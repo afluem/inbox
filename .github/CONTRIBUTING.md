@@ -47,6 +47,6 @@ raises the minor version. Merging it tags the version, runs
 `just check-ci`, and publishes the archives, the image
 `ghcr.io/afluem/inbox`, their attestations and the GitHub release.
 
-The workflow needs the secrets `RELEASE_APP_CLIENT_ID` and
-`RELEASE_APP_PRIVATE_KEY` of a GitHub App that may write contents, pull
-requests and issues.
+The workflow uses the token GitHub gives it and needs no secrets. GitHub does
+not start CI by itself on a pull request opened with that token, so
+`just check-ci` runs on the tag before anything is published.
