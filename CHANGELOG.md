@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/afluem/inbox/compare/v0.1.0...v0.2.0) (2026-12-23)
+
+
+### Added
+
+* set up sending and deploy on any cloud ([fc87798](https://github.com/afluem/inbox/commit/fc877986967ce0e91cf8507caf193534eadc95f3))
+
 ## 0.1.0 (2026-12-23)
 
 
