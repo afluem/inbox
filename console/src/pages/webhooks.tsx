@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Ellipsis, Plus, Webhook as WebhookIcon } from "lucide-react";
+import { Ellipsis, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { ask, type CreatedWebhook, client, type Webhook, type WebhookEvent } from "../api.ts";
 import {
@@ -13,6 +13,7 @@ import {
   Input,
   Menu,
   PageHeader,
+  PageIcon,
   SecretDialog,
   Status,
 } from "../kit/index.ts";
@@ -255,7 +256,7 @@ export function WebhooksPage() {
         />
       ) : null}
       {list.data?.data.length === 0 ? (
-        <EmptyState icon={<WebhookIcon size={16} />} title="No webhooks yet." />
+        <EmptyState icon={<PageIcon name="hook" />} title="No webhooks yet." />
       ) : null}
     </>
   );

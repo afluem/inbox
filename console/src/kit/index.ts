@@ -9,6 +9,7 @@ export * from "./link.tsx";
 export * from "./list.tsx";
 export * from "./menu.tsx";
 export * from "./page.tsx";
+export * from "./page-icon.tsx";
 export * from "./secret.tsx";
 export * from "./shortcuts.tsx";
 export * from "./status.tsx";

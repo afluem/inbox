@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Globe, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ask, client, type DnsCheck, type Domain } from "../api.ts";
 import { plural, stamp } from "../format.ts";
@@ -14,6 +14,7 @@ import {
   type KeyValueItem,
   LinkList,
   PageHeader,
+  PageIcon,
   Status,
   Timestamp,
 } from "../kit/index.ts";
@@ -215,7 +216,7 @@ export function DomainPage({
       />
       {list.isError && !list.data ? <LoadFailed what="The domain" error={list.error} /> : null}
       {list.data && !domain ? (
-        <EmptyState icon={<Globe size={16} />} title="This domain does not exist." />
+        <EmptyState icon={<PageIcon name="at" />} title="This domain does not exist." />
       ) : null}
       {domain && !reachable ? <LocalOnly /> : null}
       {domain && reachable ? (

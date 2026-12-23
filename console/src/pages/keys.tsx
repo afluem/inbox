@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { KeyRound, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { type Access, ask, type CreatedKey, client, type Key } from "../api.ts";
 import { ACCESS, stamp } from "../format.ts";
@@ -13,6 +13,7 @@ import {
   Field,
   Input,
   PageHeader,
+  PageIcon,
   RadioGroup,
   SecretDialog,
   Segmented,
@@ -226,7 +227,7 @@ export function KeysPage() {
         />
       ) : null}
       {keys.data?.data.length === 0 ? (
-        <EmptyState icon={<KeyRound size={16} />} title="No API keys yet." />
+        <EmptyState icon={<PageIcon name="key" />} title="No API keys yet." />
       ) : null}
     </>
   );

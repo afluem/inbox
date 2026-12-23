@@ -10,10 +10,18 @@ import {
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
-import { CloudOff, Inbox as InboxIcon } from "lucide-react";
+import { CloudOff } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { errorText, type Instance, isSignedOut } from "./api.ts";
-import { Button, type Command, CommandMenu, EmptyState, LINK, Page } from "./kit/index.ts";
+import {
+  Button,
+  type Command,
+  CommandMenu,
+  EmptyState,
+  LINK,
+  Page,
+  PageIcon,
+} from "./kit/index.ts";
 import { ActivityPage } from "./pages/activity.tsx";
 import { AgentsPage } from "./pages/agents.tsx";
 import { agentClientOf } from "./pages/agents-model.ts";
@@ -104,12 +112,12 @@ function Frame({ instance }: { instance: Instance }) {
   const [searching, setSearching] = useState(false);
   const inboxes = useQuery({ ...inboxesQuery(), enabled: searching }).data?.data ?? [];
   const commands: Command[] = [
-    ...PAGES.flatMap(({ pages }) => pages).map(({ label, href, key, icon: Icon }) => ({
+    ...PAGES.flatMap(({ pages }) => pages).map(({ label, href, key, icon }) => ({
       id: href,
       label,
       group: "Go to",
       keys: `g ${key}`,
-      icon: <Icon size={16} aria-hidden />,
+      icon: <PageIcon name={icon} />,
       run: () => go(href),
     })),
     ...inboxes.map((inbox) => ({
@@ -117,7 +125,7 @@ function Frame({ instance }: { instance: Instance }) {
       label: inbox.address,
       group: "Inboxes",
       keywords: [inbox.name],
-      icon: <InboxIcon size={16} aria-hidden />,
+      icon: <PageIcon name="envelope" />,
       run: () => go(inboxPath(inbox.address)),
     })),
   ];

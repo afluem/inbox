@@ -1,12 +1,5 @@
 import { type InfiniteData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Inbox as InboxIcon,
-  ListChecks,
-  Paperclip,
-  Reply,
-  Search,
-  ShieldAlert,
-} from "lucide-react";
+import { Paperclip, Reply, Search } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import type { MessageStatus, Summary, Thread } from "../api.ts";
 import { NOTABLE, nameOf, partyOf, STATUS, subjectOf, when } from "../format.ts";
@@ -20,11 +13,13 @@ import {
   LoadMore,
   moveRow,
   onRowKeys,
+  PageIcon,
+  type PageIconName,
   Status,
   Timestamp,
   useShortcut,
 } from "../kit/index.ts";
-import { type Place, type Queue, reviewPath, threadPath } from "../paths.ts";
+import { type Place, type Queue, reviewPath, threadPath, type View } from "../paths.ts";
 import {
   instanceQuery,
   type MailFilter,
@@ -101,11 +96,11 @@ export function useEntries(place: Place, inbox: string | undefined) {
   return { list: messages, more, entries: rows.map((m) => ({ id: m.id, ...entryOf(m, place) })) };
 }
 
-const EMPTY = {
-  threads: { title: "No mail yet.", icon: InboxIcon },
-  approve: { title: "Nothing waits for approval.", icon: ListChecks },
-  held: { title: "No held messages.", icon: ShieldAlert },
-  rules: { title: "", icon: InboxIcon },
+const EMPTY: Record<View, { title: string; icon: PageIconName }> = {
+  threads: { title: "No mail yet.", icon: "envelope" },
+  approve: { title: "Nothing waits for approval.", icon: "rubberStamp" },
+  held: { title: "No held messages.", icon: "lock" },
+  rules: { title: "", icon: "cog" },
 };
 
 const LOADING = ["a", "b", "c", "d", "e", "f"];
@@ -300,7 +295,7 @@ export function MailList({
             />
           ) : (
             <EmptyState
-              icon={<empty.icon size={16} />}
+              icon={<PageIcon name={empty.icon} />}
               title={empty.title}
               action={place.view === "threads" ? action : undefined}
             />

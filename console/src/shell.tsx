@@ -1,21 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import {
-  Bot,
-  Globe,
-  History,
-  Inbox as InboxIcon,
-  Keyboard,
-  KeyRound,
-  ListChecks,
-  LogOut,
-  type LucideIcon,
-  Menu as MenuIcon,
-  Search,
-  Send,
-  Server,
-  Webhook,
-} from "lucide-react";
+import { Keyboard, LogOut, Menu as MenuIcon, Search } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { ask, client, type Instance } from "./api.ts";
 import {
@@ -28,6 +13,8 @@ import {
   Drawer,
   Kbd,
   Menu,
+  PageIcon,
+  type PageIconName,
   readTheme,
   Status,
   type Theme,
@@ -52,31 +39,31 @@ export interface NavPage {
   href: string;
   /** Goes there after G. */
   key: string;
-  icon: LucideIcon;
+  icon: PageIconName;
 }
 
 export const PAGES: { group?: string; pages: NavPage[] }[] = [
   {
     pages: [
-      { label: "Inboxes", href: INBOXES, key: "i", icon: InboxIcon },
-      { label: "Review", href: REVIEW, key: "r", icon: ListChecks },
+      { label: "Inboxes", href: INBOXES, key: "i", icon: "envelope" },
+      { label: "Review", href: REVIEW, key: "r", icon: "rubberStamp" },
     ],
   },
   {
     group: "Connect",
     pages: [
-      { label: "Agents", href: AGENTS, key: "a", icon: Bot },
-      { label: "API keys", href: KEYS, key: "k", icon: KeyRound },
-      { label: "Webhooks", href: WEBHOOKS, key: "w", icon: Webhook },
+      { label: "Agents", href: AGENTS, key: "a", icon: "bubble" },
+      { label: "API keys", href: KEYS, key: "k", icon: "key" },
+      { label: "Webhooks", href: WEBHOOKS, key: "w", icon: "hook" },
     ],
   },
   {
     group: "Instance",
     pages: [
-      { label: "Domains", href: DOMAINS, key: "d", icon: Globe },
-      { label: "Sending", href: SENDING, key: "s", icon: Send },
-      { label: "Activity", href: ACTIVITY, key: "t", icon: History },
-      { label: "Settings", href: SETTINGS, key: "e", icon: Server },
+      { label: "Domains", href: DOMAINS, key: "d", icon: "at" },
+      { label: "Sending", href: SENDING, key: "s", icon: "loop" },
+      { label: "Activity", href: ACTIVITY, key: "t", icon: "receipt" },
+      { label: "Settings", href: SETTINGS, key: "e", icon: "cog" },
     ],
   },
 ];
@@ -191,7 +178,7 @@ function Sidebar({
         {PAGES.map(({ group, pages }) => (
           <div key={group ?? "mail"} className="flex flex-col gap-px">
             {group ? <span className="px-2 pb-1.5 text-faint text-sm">{group}</span> : null}
-            {pages.map(({ label, href, icon: Icon }) => (
+            {pages.map(({ label, href, icon }) => (
               <A
                 key={href}
                 href={href}
@@ -203,7 +190,7 @@ function Sidebar({
                     : "text-muted hover:bg-hover hover:text-ink",
                 )}
               >
-                <Icon size={16} aria-hidden />
+                <PageIcon name={icon} />
                 <span className="flex-1">{label}</span>
                 {href === REVIEW && instance.waiting_approval > 0 ? (
                   <Count>{instance.waiting_approval}</Count>

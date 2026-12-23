@@ -1,5 +1,4 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { History } from "lucide-react";
 import type { ReactNode } from "react";
 import type { ActivityEntry } from "../api.ts";
 import { when } from "../format.ts";
@@ -9,6 +8,7 @@ import {
   EmptyState,
   LoadMore,
   PageHeader,
+  PageIcon,
   Timestamp,
 } from "../kit/index.ts";
 import { activityQuery } from "../queries.ts";
@@ -122,7 +122,7 @@ export function ActivityPage() {
         />
       ) : null}
       {list.data && rows.length === 0 ? (
-        <EmptyState icon={<History size={16} />} title="No activity yet." />
+        <EmptyState icon={<PageIcon name="receipt" />} title="No activity yet." />
       ) : null}
     </>
   );

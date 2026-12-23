@@ -1,15 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowLeft,
-  ChevronsUpDown,
-  Ellipsis,
-  Inbox as InboxIcon,
-  Keyboard,
-  ListChecks,
-  type LucideIcon,
-  ShieldAlert,
-  SlidersHorizontal,
-} from "lucide-react";
+import { ArrowLeft, ChevronsUpDown, Ellipsis, Keyboard } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { ask, client, type Inbox, type Instance } from "../api.ts";
 import {
@@ -18,6 +8,8 @@ import {
   CopyButton,
   cx,
   Menu,
+  PageIcon,
+  type PageIconName,
   Tooltip,
   useShortcut,
   useShortcutsHelp,
@@ -33,11 +25,11 @@ import { Compose } from "./write.tsx";
 
 type Go = (href: string) => void;
 
-const VIEWS: { view: View; label: string; icon: LucideIcon }[] = [
-  { view: "threads", label: "Inbox", icon: InboxIcon },
-  { view: "approve", label: "To approve", icon: ListChecks },
-  { view: "held", label: "Held", icon: ShieldAlert },
-  { view: "rules", label: "Rules", icon: SlidersHorizontal },
+const VIEWS: { view: View; label: string; icon: PageIconName }[] = [
+  { view: "threads", label: "Inbox", icon: "envelope" },
+  { view: "approve", label: "To approve", icon: "rubberStamp" },
+  { view: "held", label: "Held", icon: "lock" },
+  { view: "rules", label: "Rules", icon: "cog" },
 ];
 
 const waitingIn = (inbox: Inbox | undefined, view: View) =>
@@ -75,7 +67,7 @@ function Rail({
           <Mark />
         </A>
       </Tooltip>
-      {(address ? VIEWS : []).map(({ view: id, label, icon: Icon }) => {
+      {(address ? VIEWS : []).map(({ view: id, label, icon }) => {
         const waiting = waitingIn(inbox, id);
         return (
           <Tooltip key={id} label={label} side="right">
@@ -87,10 +79,10 @@ function Rail({
                 id === view ? "bg-selected text-ink" : "text-muted hover:bg-hover hover:text-ink",
               )}
             >
-              <Icon size={17} aria-hidden className="max-md:hidden" />
+              <PageIcon name={icon} size={20} className="max-md:hidden" />
               <span className="md:sr-only">{label}</span>
               {waiting ? (
-                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-medium text-[10px] text-on-primary tabular-nums ring-ground md:absolute md:top-0 md:right-0 md:ring-2">
+                <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-medium text-[10px] text-on-primary tabular-nums ring-ground md:absolute md:-top-1 md:-right-1 md:ring-2">
                   {waiting}
                 </span>
               ) : null}

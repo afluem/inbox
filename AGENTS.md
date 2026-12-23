@@ -44,7 +44,9 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
   `server`, which they share.
 - `internal/web`: the built console, embedded. `console/`: its source, React,
   built into `internal/web/dist`. `src/kit/` has every component and
-  `src/kit/theme.css` every color, size and font; pages use only those.
+  `src/kit/theme.css` every color, size and font; pages use only those. The
+  icon of a page is a `PageIcon`, whose drawings are generated in
+  `afluem/design-system`; the ones in controls are Lucide.
 
 ## Rules
 
