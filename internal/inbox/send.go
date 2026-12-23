@@ -191,12 +191,12 @@ func complete(d *Draft, r store.Message) {
 		switch {
 		case r.Direction == store.Outbound:
 			for _, t := range r.To {
-				d.To = append(d.To, t.Address)
+				d.To = append(d.To, written(t.Name, t.Address))
 			}
-		case r.ReplyTo != "":
+		case r.ReplyTo != "" && r.ReplyTo != r.From:
 			d.To = []string{r.ReplyTo}
 		default:
-			d.To = []string{r.From}
+			d.To = []string{written(r.FromName, r.From)}
 		}
 	}
 	if d.Subject == "" {
@@ -205,6 +205,10 @@ func complete(d *Draft, r store.Message) {
 			d.Subject = "Re: " + r.Subject
 		}
 	}
+}
+
+func written(name, address string) string {
+	return (&netmail.Address{Name: name, Address: address}).String()
 }
 
 func (s *Service) check(ctx context.Context, d *Draft) (to, cc, bcc []store.Address, err error) {

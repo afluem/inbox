@@ -401,6 +401,20 @@ func TestThreadsAndBounces(t *testing.T) {
 	}
 }
 
+func TestAnswersKeepNames(t *testing.T) {
+	s := inboxtest.New(t, relay, zone)
+	i := create(t, s, "a")
+	m := receive(t, s, i.Address, letter{from: "=?utf-8?q?Lena_M=C3=BCller?= <lena@plain.example>"})
+	want := []store.Address{{Name: "Lena Müller", Address: "lena@plain.example"}}
+	for range 2 {
+		sent, err := s.Send(t.Context(), person, inbox.Draft{Inbox: i.ID, ReplyTo: m.ID, Text: "x"})
+		if err != nil || !slices.Equal(sent.To, want) {
+			t.Fatalf("the answer goes to %v, %v, want %v", sent.To, err, want)
+		}
+		m = sent
+	}
+}
+
 func TestWait(t *testing.T) {
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
