@@ -1,3 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
+import { Ellipsis, Plus } from "lucide-react";
+import { useRef, useState } from "react";
+import { ask, type CreatedWebhook, client, type Webhook, type WebhookEvent } from "../api.ts";
 import {
   Button,
   Checkbox,
@@ -12,11 +16,7 @@ import {
   PageIcon,
   SecretDialog,
   Status,
-} from "@afluem/react";
-import { useQuery } from "@tanstack/react-query";
-import { Ellipsis, Plus } from "lucide-react";
-import { useRef, useState } from "react";
-import { ask, type CreatedWebhook, client, type Webhook, type WebhookEvent } from "../api.ts";
+} from "../kit/index.ts";
 import { webhooksQuery } from "../queries.ts";
 import {
   Confirm,
@@ -24,7 +24,7 @@ import {
   InboxScope,
   LoadFailed,
   useAction,
-  usePhone,
+  useNarrow,
   useScopeText,
   useTitle,
 } from "../ui.tsx";
@@ -73,7 +73,7 @@ function WebhookDialog({
             save.mutate();
           }}
         >
-          <Dialog.Body className="af-form">
+          <Dialog.Body>
             <Dialog.Title>{webhook ? "Edit webhook" : "Create webhook"}</Dialog.Title>
             <FormError title="The webhook was not saved." error={save.error} />
             <Field label="URL">
@@ -88,8 +88,8 @@ function WebhookDialog({
                 onChange={(e) => setURL(e.currentTarget.value)}
               />
             </Field>
-            <fieldset className="af-choices">
-              <legend className="af-field-label mb-2">Events</legend>
+            <fieldset>
+              <legend className="mb-1 font-medium text-sm">Events</legend>
               {EVENTS.map(({ value, label }) => (
                 <Checkbox
                   key={value}
@@ -132,14 +132,14 @@ function CreateWebhook() {
       {open ? <WebhookDialog open onOpenChange={setOpen} onCreated={setCreated} /> : null}
       <SecretDialog
         open={created !== undefined}
-        onOpenChange={(next) => {
-          if (!next) setCreated(undefined);
-        }}
+        onClose={() => setCreated(undefined)}
         title="Webhook created"
         noun="secret"
         secret={created?.secret ?? ""}
       >
-        Verifies the signature of each request, as in Standard Webhooks.
+        <p className="text-muted">
+          Verifies the signature of each request, as in Standard Webhooks.
+        </p>
       </SecretDialog>
     </>
   );
@@ -151,7 +151,7 @@ function LastDelivery({ webhook }: { webhook: Webhook }) {
     return (
       <Status status={webhook.disabled_reason === "Turned off" ? "unknown" : "fail"}>Off</Status>
     );
-  if (!last) return <span className="af-muted">None yet</span>;
+  if (!last) return <span className="text-muted">None yet</span>;
   if (last.state === "delivered") return <Status status="ok">Delivered</Status>;
   if (last.state === "failed") return <Status status="fail">Failed</Status>;
   return (
@@ -225,16 +225,15 @@ function Actions({ webhook }: { webhook: Webhook }) {
 export function WebhooksPage() {
   const list = useQuery(webhooksQuery());
   const scope = useScopeText();
-  const phone = usePhone();
+  const narrow = useNarrow();
   useTitle("Webhooks");
   const columns: Column<Webhook>[] = [
     {
       id: "url",
       header: "URL",
-      mono: true,
       cell: (w) => w.url,
       detail: (w) =>
-        phone ? (
+        narrow ? (
           <LastDelivery webhook={w} />
         ) : (
           (w.disabled_reason ?? w.last_delivery?.error ?? w.events.join(", "))
@@ -251,7 +250,7 @@ export function WebhooksPage() {
       {list.data?.data.length ? (
         <DataTable
           label="Webhooks"
-          columns={columns.filter((c) => !phone || !["inboxes", "last"].includes(c.id))}
+          columns={columns.filter((c) => !narrow || !["inboxes", "last"].includes(c.id))}
           rows={list.data.data}
           rowKey={(w) => w.id}
         />

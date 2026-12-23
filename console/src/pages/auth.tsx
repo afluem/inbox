@@ -1,15 +1,16 @@
-import { Alert, Button, CopyValue, Field, Input } from "@afluem/react";
 import { type FormEvent, type ReactNode, useState } from "react";
-import { ask, client } from "../api.ts";
+import { ApiError, ask, client } from "../api.ts";
+import { Alert, Button, CopyValue, Field, FORM, Input } from "../kit/index.ts";
+import { Mark } from "../shell.tsx";
 import { FormError, useAction, useTitle } from "../ui.tsx";
 
 export function Frame({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main className="grid min-h-dvh place-items-center bg-surface px-4 py-12">
-      <div className="flex w-full max-w-[400px] flex-col gap-6">
-        <div className="flex flex-col gap-4">
-          <span className="text-title font-extrabold text-ink">Inbox</span>
-          <h1 className="text-page-title text-ink">{title}</h1>
+    <main className="flex min-h-dvh items-start justify-center px-4 pt-[max(48px,14dvh)] pb-12">
+      <div className="flex w-full max-w-[380px] flex-col gap-7">
+        <div className="flex flex-col gap-6">
+          <Mark size={32} />
+          <h1 className="font-medium text-2xl [overflow-wrap:anywhere]">{title}</h1>
         </div>
         {children}
       </div>
@@ -20,12 +21,14 @@ export function Frame({ title, children }: { title: string; children: ReactNode 
 /** Creates the first account, with the code the instance printed when it started. */
 export function SetupPage({ code: known, onDone }: { code: string; onDone: () => void }) {
   const [code, setCode] = useState(known);
+  const [asks, setAsks] = useState(!known);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const setup = useAction({
     run: () => ask(client.POST("/v1/setup", { body: { code: code.trim(), email, password } })),
     onDone,
   });
+  if (!asks && setup.error instanceof ApiError && setup.error.code === "wrong_code") setAsks(true);
   useTitle("Create your account");
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -33,9 +36,9 @@ export function SetupPage({ code: known, onDone }: { code: string; onDone: () =>
   };
   return (
     <Frame title="Create your account">
-      <form className="af-form" onSubmit={submit}>
+      <form className={FORM} onSubmit={submit}>
         <FormError title="The account was not created." error={setup.error} />
-        {known ? null : (
+        {asks ? (
           <Field label="Setup code" help="In the log of the instance, after it starts">
             <Input
               required
@@ -45,7 +48,7 @@ export function SetupPage({ code: known, onDone }: { code: string; onDone: () =>
               onChange={(e) => setCode(e.currentTarget.value)}
             />
           </Field>
-        )}
+        ) : null}
         <Field label="Email">
           <Input
             required
@@ -88,7 +91,7 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
   };
   return (
     <Frame title="Log in">
-      <form className="af-form" onSubmit={submit}>
+      <form className={FORM} onSubmit={submit}>
         <FormError title="You were not logged in." error={login.error} />
         <Field label="Email">
           <Input
@@ -117,7 +120,7 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
           </Alert>
         ) : (
           <Button variant="ghost" onClick={() => setLost(true)}>
-            Forgot the password
+            Forgot password?
           </Button>
         )}
       </form>

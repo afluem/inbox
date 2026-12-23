@@ -1,15 +1,18 @@
-import { Alert, Button, Dialog, Field, Input } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { PenLine } from "lucide-react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ask, client } from "../api.ts";
+import { Alert, Button, cx, Dialog, Kbd, Tooltip, useShortcut } from "../kit/index.ts";
 import { threadPath } from "../paths.ts";
 import { instanceQuery } from "../queries.ts";
-import { FormError, Textarea, useAction } from "../ui.tsx";
+import { FormError, submitKeys, useAction } from "../ui.tsx";
 import { sendingPath } from "./sending-model.ts";
 
+const LINE = "flex items-center gap-3 border-line border-b px-5";
+const INNER = "h-11 w-full min-w-0 bg-transparent text-ink outline-none pointer-coarse:text-[16px]";
+
 /** A new message from an inbox. A person wrote it, so nobody approves it. */
-export function WriteMessage({
+export function Compose({
   from,
   onNavigate,
 }: {
@@ -21,6 +24,7 @@ export function WriteMessage({
   const [draft, setDraft] = useState({ to: "", subject: "", text: "" });
   const set = (next: Partial<typeof draft>) => setDraft({ ...draft, ...next });
   const first = useRef<HTMLInputElement>(null);
+  const id = useId();
   const send = useAction({
     run: () =>
       ask(
@@ -36,8 +40,15 @@ export function WriteMessage({
     done: (m) => `Sending to ${m.to.map((a) => a.address).join(", ")}`,
     onDone: (m) => {
       setOpen(false);
+      setDraft({ to: "", subject: "", text: "" });
       onNavigate(threadPath(m.thread_id, m.id));
     },
+  });
+  useShortcut({
+    keys: "c",
+    description: "Compose",
+    group: "Mail",
+    run: () => setOpen(true),
   });
   return (
     <Dialog.Root
@@ -47,61 +58,77 @@ export function WriteMessage({
         if (!next) send.reset();
       }}
     >
-      <Dialog.Trigger render={<Button variant="primary" />}>
-        <PenLine size={16} aria-hidden />
-        Write message
-      </Dialog.Trigger>
-      <Dialog.Popup initialFocus={first}>
+      <Tooltip label="Compose" keys="c">
+        <Button variant="primary" onClick={() => setOpen(true)}>
+          <PenLine size={15} aria-hidden />
+          <span className="max-sm:sr-only">Compose</span>
+        </Button>
+      </Tooltip>
+      <Dialog.Popup wide initialFocus={first}>
         <form
           onSubmit={(event) => {
             event.preventDefault();
             send.mutate();
           }}
         >
-          <Dialog.Body className="af-form">
+          <div className={cx(LINE, "min-h-12 gap-2")}>
             <Dialog.Title>New message</Dialog.Title>
-            <FormError title="The message was not sent." error={send.error} />
-            {sendingOff ? (
-              <Alert
-                title="Sending is off, so only inboxes of this instance receive it."
-                action={
-                  <Button size="sm" onClick={() => onNavigate(sendingPath())}>
-                    Set up sending
-                  </Button>
-                }
-              />
-            ) : null}
-            <Field label="To">
-              <Input
-                ref={first}
-                mono
-                required
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                placeholder="ana@example.com"
-                value={draft.to}
-                onChange={(e) => set({ to: e.currentTarget.value })}
-              />
-            </Field>
-            <Field label="Subject">
-              <Input
-                required
-                autoComplete="off"
-                value={draft.subject}
-                onChange={(e) => set({ subject: e.currentTarget.value })}
-              />
-            </Field>
-            <Field label="Message">
-              <Textarea
-                required
-                tall
-                value={draft.text}
-                onChange={(e) => set({ text: e.currentTarget.value })}
-              />
-            </Field>
-          </Dialog.Body>
+            <span className="min-w-0 truncate text-muted">{`from ${from}`}</span>
+          </div>
+          {send.error || sendingOff ? (
+            <div className="flex flex-col gap-3 border-line border-b px-5 py-3">
+              <FormError title="The message was not sent." error={send.error} />
+              {sendingOff ? (
+                <Alert
+                  title="Sending is off, so only inboxes of this instance receive it."
+                  action={
+                    <Button size="sm" onClick={() => onNavigate(sendingPath())}>
+                      Set up sending
+                    </Button>
+                  }
+                />
+              ) : null}
+            </div>
+          ) : null}
+          <div className={LINE}>
+            <label className="w-14 shrink-0 text-muted" htmlFor={`${id}-to`}>
+              To
+            </label>
+            <input
+              id={`${id}-to`}
+              ref={first}
+              required
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              className={INNER}
+              value={draft.to}
+              onChange={(e) => set({ to: e.currentTarget.value })}
+            />
+          </div>
+          <div className={LINE}>
+            <label className="w-14 shrink-0 text-muted" htmlFor={`${id}-subject`}>
+              Subject
+            </label>
+            <input
+              id={`${id}-subject`}
+              required
+              autoComplete="off"
+              className={INNER}
+              value={draft.subject}
+              onChange={(e) => set({ subject: e.currentTarget.value })}
+            />
+          </div>
+          <textarea
+            required
+            aria-label="Message"
+            className="field-sizing-content scroll-quiet block max-h-[50dvh] min-h-56 w-full resize-none bg-transparent px-5 py-4 text-read outline-none pointer-coarse:text-[16px]"
+            value={draft.text}
+            onChange={(e) => set({ text: e.currentTarget.value })}
+            onKeyDown={submitKeys}
+          />
           <Dialog.Footer>
+            <Kbd keys="mod+enter" className="mr-1 pointer-coarse:hidden" />
             <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
             <Button variant="primary" type="submit" loading={send.isPending}>
               Send message

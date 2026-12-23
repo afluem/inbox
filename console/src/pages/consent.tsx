@@ -1,9 +1,9 @@
-import { Alert, Button, KeyValue, RadioGroup } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ask, type ConsentAnswer, client, errorText, isSignedOut } from "../api.ts";
 import { ACCESS } from "../format.ts";
+import { Alert, Button, FORM, KeyValue, RadioGroup } from "../kit/index.ts";
 import { LOGIN, rememberReturn } from "../paths.ts";
 import { inboxesQuery, instanceQuery } from "../queries.ts";
 import { FormError, InboxScope, useAction, useTitle } from "../ui.tsx";
@@ -109,14 +109,13 @@ export function ConsentPage({
   return (
     <Frame title={`Connect ${name}?`}>
       <KeyValue
-        wide
         items={[
           { label: "Signed in as", value: me.data?.email },
           { label: "Returns to", value: consent.data.host, mono: true },
         ]}
       />
       <form
-        className="af-form"
+        className={FORM}
         onSubmit={(event) => {
           event.preventDefault();
           answer.mutate(true);

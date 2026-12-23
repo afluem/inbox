@@ -1,3 +1,8 @@
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { Check, Circle, Plus, Search } from "lucide-react";
+import { useRef, useState } from "react";
+import { ask, client, type Inbox } from "../api.ts";
+import { when } from "../format.ts";
 import {
   Button,
   Dialog,
@@ -13,14 +18,8 @@ import {
   Select,
   Status,
   Timestamp,
-  Toolbar,
   useShortcut,
-} from "@afluem/react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Check, Circle, Plus, Search } from "lucide-react";
-import { useRef, useState } from "react";
-import { ask, client, type Inbox } from "../api.ts";
-import { when } from "../format.ts";
+} from "../kit/index.ts";
 import { AGENTS, DOMAINS, inboxPath, SENDING } from "../paths.ts";
 import {
   agentsQuery,
@@ -76,7 +75,7 @@ function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
             create.mutate();
           }}
         >
-          <Dialog.Body className="af-form">
+          <Dialog.Body>
             <Dialog.Title>Create inbox</Dialog.Title>
             <FormError title="The inbox was not created." error={create.error} />
             <Field label="Address" help="Empty picks a random one">
@@ -191,7 +190,6 @@ function FirstSteps({
       }
     >
       <ItemList
-        className="[&>li]:items-center"
         items={steps.map(({ done, end, ...step }) => ({
           ...step,
           lead: done ? (
@@ -210,12 +208,8 @@ function end(inbox: Inbox) {
   if (inbox.waiting_approval > 0)
     return <Status status="warn">{`${inbox.waiting_approval} to approve`}</Status>;
   if (inbox.held > 0) return <Status status="warn">{`${inbox.held} held`}</Status>;
-  if (!inbox.last_message_at) return <span className="af-muted">No mail</span>;
-  return (
-    <Timestamp plain value={inbox.last_message_at}>
-      {when(inbox.last_message_at)}
-    </Timestamp>
-  );
+  if (!inbox.last_message_at) return <span className="text-muted">No mail</span>;
+  return <Timestamp value={inbox.last_message_at}>{when(inbox.last_message_at)}</Timestamp>;
 }
 
 export function InboxesPage({
@@ -241,10 +235,8 @@ export function InboxesPage({
       {list.data && !q ? <FirstSteps inboxes={rows.length} onNavigate={onNavigate} /> : null}
       {list.isError && !list.data ? <LoadFailed what="The inboxes" error={list.error} /> : null}
       {list.data && some ? (
-        <div className="af-stack grid-cols-1">
-          <Toolbar>
-            <ListSearch value={q} onSearch={onSearch} label="Search address or name" />
-          </Toolbar>
+        <div className="flex flex-col gap-4">
+          <ListSearch value={q} onSearch={onSearch} label="Search address or name" />
           {rows.length > 0 ? (
             <LinkList
               label="Inboxes"
@@ -253,7 +245,6 @@ export function InboxesPage({
                 id: inbox.id,
                 href: inboxPath(inbox.address),
                 title: inbox.address,
-                mono: true,
                 detail: inbox.name || undefined,
                 end: end(inbox),
               }))}

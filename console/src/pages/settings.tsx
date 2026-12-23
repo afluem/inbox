@@ -1,5 +1,5 @@
-import { Card, KeyValue, PageHeader } from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
+import { Card, KeyValue, LINK, PageHeader } from "../kit/index.ts";
 import { instanceQuery } from "../queries.ts";
 import { useTitle } from "../ui.tsx";
 
@@ -12,14 +12,13 @@ const POLICY = {
 /** The settings the instance started with; they change where it runs, not here. */
 export function SettingsPage() {
   const instance = useQuery(instanceQuery()).data;
-  useTitle("Instance");
-  if (!instance) return <PageHeader title="Instance" />;
+  useTitle("Settings");
+  if (!instance) return <PageHeader title="Settings" />;
   return (
     <>
-      <PageHeader title="Instance" />
-      <Card padded>
+      <PageHeader title="Settings" />
+      <Card>
         <KeyValue
-          wide
           items={[
             { label: "Account", value: instance.email },
             { label: "Version", value: instance.version, mono: true },
@@ -29,7 +28,7 @@ export function SettingsPage() {
             {
               label: "Contract",
               value: (
-                <a className="af-link" href="/openapi.json" target="_blank" rel="noreferrer">
+                <a className={LINK} href="/openapi.json" target="_blank" rel="noreferrer">
                   openapi.json
                 </a>
               ),

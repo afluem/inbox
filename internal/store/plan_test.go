@@ -254,6 +254,50 @@ func TestPagesOfSeveralInboxes(t *testing.T) {
 	}
 }
 
+func TestThreadSender(t *testing.T) {
+	db := open(t)
+	fill(t, db, 1, 0)
+	ctx, now := t.Context(), time.Now()
+	err := db.Write(ctx, func(q Q) error {
+		for n, m := range []Message{
+			{ThreadID: "thr_answered", Direction: Inbound, Status: Received, From: "ana@example.com", Detail: Detail{FromName: "Ana"}},
+			{ThreadID: "thr_answered", Direction: Outbound, Status: Sent, From: "inb_0@inbox.example"},
+			{ThreadID: "thr_answered", Direction: Inbound, Status: Held, From: "ana@evil.example"},
+			{ThreadID: "thr_written", Direction: Outbound, Status: Sent, From: "inb_0@inbox.example"},
+		} {
+			m.ID, m.InboxID, m.HeaderID, m.CreatedAt = fmt.Sprintf("msg_%d", n), "inb_0", fmt.Sprint(n), now
+			if err := InsertMessage(ctx, q, m); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		filter Filter
+		want   Address
+	}{
+		"a person sees who wrote last":      {Filter{Limit: 5}, Address{Address: "ana@evil.example"}},
+		"held mail is hidden from an agent": {Filter{Hide: Held, Limit: 5}, Address{Name: "Ana", Address: "ana@example.com"}},
+	} {
+		list, err := ListThreads(ctx, db.Read(), c.filter)
+		if err != nil || len(list) != 2 {
+			t.Fatalf("%s: got %d threads, %v", name, len(list), err)
+		}
+		if list[0].Last.ThreadID != "thr_written" {
+			slices.Reverse(list)
+		}
+		if list[0].From != nil {
+			t.Errorf("%s: a thread without received mail has the sender %v", name, *list[0].From)
+		}
+		if list[1].From == nil || *list[1].From != c.want {
+			t.Errorf("%s: got %v, want %v", name, list[1].From, c.want)
+		}
+	}
+}
+
 func TestSearchPages(t *testing.T) {
 	db := open(t)
 	fill(t, db, 3, 0)

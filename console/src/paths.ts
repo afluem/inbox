@@ -11,17 +11,56 @@ export const SETUP = "/setup";
 export const LOGIN = "/login";
 export const CONSENT = "/authorize";
 
-export const inboxPath = (address: string, tab?: "held" | "rules") =>
-  `${INBOXES}/${encodeURIComponent(address)}${tab ? `?tab=${tab}` : ""}`;
+/** What a person sees of an inbox; "rules" is the one that is not a list. */
+export type View = "threads" | "approve" | "held" | "rules";
+
+/** What waits for a person, in every inbox. */
+export type Queue = "approve" | "held";
+
+/** The list a thread is read from: a view of its inbox, or a queue of Review. */
+export interface Place {
+  view: View;
+  q: string;
+  review?: Queue;
+}
+
+const queryOf = (query: Record<string, string | undefined>) => {
+  const text = new URLSearchParams(
+    Object.entries(query).flatMap(([k, v]) => (v ? [[k, v]] : [])),
+  ).toString();
+  return text ? `?${text}` : "";
+};
+
+const viewQuery = ({ view, q }: { view?: View; q?: string }) =>
+  queryOf({ tab: view === "threads" ? undefined : view, q });
+
+export const inboxPath = (address: string, view?: View, q?: string) =>
+  `${INBOXES}/${encodeURIComponent(address)}${viewQuery({ view, q })}`;
+
+export const reviewPath = (queue: Queue) => `${REVIEW}${queue === "held" ? "?tab=held" : ""}`;
 
 export const domainPath = (name: string) => `${DOMAINS}/${encodeURIComponent(name)}`;
 
-/** A thread, opened at one of its messages. From Review, a decision goes on to the next message. */
-export const threadPath = (id: string, message?: string, review?: "approve" | "held") =>
-  `/threads/${id}${review ? `?review=${review}` : ""}${message ? `#${message}` : ""}`;
+/** A thread, opened at one of its messages, beside the list it is read from. */
+export const threadPath = (id: string, message?: string, place?: Partial<Place>) =>
+  `/threads/${id}${place?.review ? queryOf({ review: place.review }) : viewQuery(place ?? {})}${message ? `#${message}` : ""}`;
+
+const viewOf = (tab: unknown): View =>
+  tab === "approve" || tab === "held" || tab === "rules" ? tab : "threads";
+
+/** Reads a place from the query of a URL. */
+export function placeOf(search: Record<string, unknown>): Place {
+  const review =
+    search.review === "approve" || search.review === "held" ? search.review : undefined;
+  return {
+    view: review ?? viewOf(search.tab),
+    q: search.q === undefined || review ? "" : String(search.q),
+    review,
+  };
+}
 
 /**
- * Splits an href from the design system into the parts TanStack Router takes.
+ * Splits an href into the parts TanStack Router takes.
  * A link to the page on screen, such as a tab, keeps the scroll.
  */
 export function splitHref(href: string) {

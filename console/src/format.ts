@@ -1,5 +1,5 @@
-import type { StatusKind } from "@afluem/react";
 import type { Access, Message, MessageStatus, Summary } from "./api.ts";
+import type { StatusKind } from "./kit/status.tsx";
 
 /** A moment on the clock of the reader, as tables show it: "2026-12-23 15:44". Its tooltip has UTC. */
 export const stamp = (iso: string, timeZone?: string) =>

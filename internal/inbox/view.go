@@ -61,9 +61,10 @@ type Message struct {
 
 // Thread is a conversation in a list.
 type Thread struct {
-	ID       string  `json:"id" doc:"The id of the thread"`
-	Messages int     `json:"messages" doc:"How many messages it has"`
-	Last     Summary `json:"last" doc:"Its last message"`
+	ID       string         `json:"id" doc:"The id of the thread"`
+	Messages int            `json:"messages" doc:"How many messages it has"`
+	From     *store.Address `json:"from,omitempty" doc:"Who wrote its last received message, absent without one"`
+	Last     Summary        `json:"last" doc:"Its last message"`
 }
 
 func preview(s string, n int) string {

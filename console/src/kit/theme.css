@@ -1,0 +1,207 @@
+@layer theme, base, components, utilities;
+
+@import "tailwindcss";
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist-mono/wght.css";
+
+/* Every color, size and font of the console. Change one here and it changes everywhere. */
+@theme {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-white: #ffffff;
+
+  --color-ground: light-dark(#f5f4f1, #0b0b0c);
+  --color-surface: light-dark(#ffffff, #121213);
+  --color-raised: light-dark(#ffffff, #1a1a1c);
+  --color-sunken: light-dark(#f8f7f5, #18181a);
+  --color-hover: light-dark(#1c19140a, #ffffff0d);
+  --color-selected: light-dark(#1c191412, #ffffff17);
+  --color-line: light-dark(#e9e7e2, #ffffff17);
+  --color-line-strong: light-dark(#d9d6cf, #ffffff2b);
+  --color-control: light-dark(#8a867e, #77757a);
+
+  --color-ink: light-dark(#191815, #f1f0ee);
+  --color-muted: light-dark(#5e5b55, #a9a7a3);
+  --color-faint: light-dark(#69665f, #979591);
+
+  --color-primary: light-dark(#191815, #f1f0ee);
+  --color-primary-hover: light-dark(#35332e, #d9d7d3);
+  --color-on-primary: light-dark(#ffffff, #121213);
+
+  --color-focus: light-dark(#2f62c9, #86acf7);
+  --color-ok: light-dark(#1c7a4d, #56c08a);
+  --color-warn: light-dark(#8f5a00, #e0a63f);
+  --color-warn-wash: light-dark(#fdf7ea, #e0a63f14);
+  --color-warn-line: light-dark(#ecdcb8, #e0a63f3d);
+  --color-fail: light-dark(#b5322a, #f58074);
+  --color-fail-wash: light-dark(#fdf3f1, #f5807414);
+  --color-fail-line: light-dark(#f0cfca, #f580743d);
+  --color-danger: light-dark(#b5322a, #c9453b);
+  --color-danger-hover: light-dark(#9a2921, #b23a31);
+  --color-info: light-dark(#2f62c9, #86acf7);
+
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --text-*: initial;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 18px;
+  --text-base: 14px;
+  --text-base--line-height: 20px;
+  --text-read: 15px;
+  --text-read--line-height: 25px;
+  --text-lg: 17px;
+  --text-lg--line-height: 24px;
+  --text-xl: 21px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 26px;
+  --text-2xl--line-height: 32px;
+
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+
+  --shadow-control: 0 1px 1px light-dark(#1c191408, #00000033);
+  --shadow-raised:
+    0 0 0 1px light-dark(#1c191412, #ffffff1f), 0 4px 8px -2px light-dark(#1c19140f, #00000066),
+    0 16px 32px -8px light-dark(#1c191424, #00000099);
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+
+  :root[data-theme="light"] {
+    color-scheme: light;
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  body {
+    background: var(--color-ground);
+    color: var(--color-ink);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    letter-spacing: -0.006em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2 {
+    letter-spacing: -0.022em;
+    text-wrap: balance;
+  }
+
+  :where(
+    a,
+    button,
+    summary,
+    label,
+    select,
+    [role="menuitem"],
+    [role="menuitemradio"],
+    [role="option"]
+  ):not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  ::placeholder {
+    color: var(--color-faint);
+    opacity: 1;
+  }
+
+  ::selection {
+    background: light-dark(#cfdcf8, #2f4f8f);
+  }
+
+  svg {
+    flex-shrink: 0;
+  }
+}
+
+/* A brush draws the icon of a page again, from where it lands to where it lifts. */
+@utility page-icon {
+  & mask {
+    mask-type: alpha;
+  }
+
+  & [data-brush] {
+    fill: none;
+    stroke: #000;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :is(a:is(:hover, :focus-visible), [role="option"][aria-selected="true"]) & [data-brush] {
+      stroke-dasharray: 1;
+      animation: brush 700ms cubic-bezier(0.65, 0, 0.35, 1) backwards;
+    }
+
+    :is(a:is(:hover, :focus-visible), [role="option"][aria-selected="true"]) & [data-dot] {
+      animation: brush-dot 120ms 580ms linear backwards;
+    }
+  }
+}
+
+@keyframes brush {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes brush-dot {
+  from {
+    opacity: 0;
+  }
+}
+
+/* What opens over the page fades in from its trigger and leaves faster. */
+@utility pop {
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 140ms ease-out,
+    scale 140ms ease-out;
+
+  &[data-starting-style] {
+    opacity: 0;
+    scale: 0.98;
+  }
+
+  &[data-ending-style] {
+    opacity: 0;
+    transition-duration: 90ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* Shows only what is still loading after a moment. */
+@utility late {
+  animation: late 200ms 300ms ease-out both;
+}
+
+@keyframes late {
+  from {
+    opacity: 0;
+  }
+}
+
+@utility scroll-quiet {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}

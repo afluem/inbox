@@ -1,3 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
+import { useRef, useState } from "react";
+import { type Access, ask, type CreatedKey, client, type Key } from "../api.ts";
+import { ACCESS, stamp } from "../format.ts";
 import {
   Button,
   CodeBlock,
@@ -13,12 +18,7 @@ import {
   SecretDialog,
   Segmented,
   Timestamp,
-} from "@afluem/react";
-import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
-import { useRef, useState } from "react";
-import { type Access, ask, type CreatedKey, client, type Key } from "../api.ts";
-import { ACCESS, stamp } from "../format.ts";
+} from "../kit/index.ts";
 import { inboxesQuery, keysQuery } from "../queries.ts";
 import {
   Confirm,
@@ -26,7 +26,7 @@ import {
   InboxScope,
   LoadFailed,
   useAction,
-  usePhone,
+  useNarrow,
   useScopeText,
   useTitle,
 } from "../ui.tsx";
@@ -73,7 +73,7 @@ function KeyUse({ created }: { created: CreatedKey }) {
   const [tab, setTab] = useState(calls[0]?.id ?? "");
   const call = calls.find((c) => c.id === tab) ?? calls[0];
   return (
-    <span className="flex min-w-0 max-w-full flex-col items-start gap-2">
+    <div className="flex min-w-0 flex-col items-start gap-2.5">
       {calls.length > 1 ? (
         <Segmented
           label="Use it to"
@@ -82,15 +82,8 @@ function KeyUse({ created }: { created: CreatedKey }) {
           options={calls.map((c) => ({ value: c.id, label: c.label }))}
         />
       ) : null}
-      {call ? (
-        <CodeBlock
-          className="w-full min-w-0 max-w-full [&_pre]:overflow-x-auto"
-          title={call.label}
-          code={call.code}
-          copy
-        />
-      ) : null}
-    </span>
+      {call ? <CodeBlock title={call.label} code={call.code} /> : null}
+    </div>
   );
 }
 
@@ -131,7 +124,7 @@ function CreateKey() {
               create.mutate();
             }}
           >
-            <Dialog.Body className="af-form">
+            <Dialog.Body>
               <Dialog.Title>Create API key</Dialog.Title>
               <FormError title="The key was not created." error={create.error} />
               <Field label="Name">
@@ -163,9 +156,7 @@ function CreateKey() {
       </Dialog.Root>
       <SecretDialog
         open={created !== undefined}
-        onOpenChange={(next) => {
-          if (!next) setCreated(undefined);
-        }}
+        onClose={() => setCreated(undefined)}
         title={`API key ${created?.name ?? ""} created`}
         secret={created?.secret ?? ""}
       >
@@ -196,7 +187,7 @@ function Revoke({ apiKey }: { apiKey: Key }) {
 export function KeysPage() {
   const keys = useQuery(keysQuery());
   const scope = useScopeText();
-  const phone = usePhone();
+  const narrow = useNarrow();
   useTitle("API keys");
   const columns: Column<Key>[] = [
     {
@@ -204,7 +195,9 @@ export function KeysPage() {
       header: "Name",
       cell: (k) => k.name,
       detail: (k) =>
-        phone ? `${ACCESS[k.access].label}, ${scope(k.inboxes)}` : `ibx_...${k.hint}`,
+        narrow
+          ? `${ACCESS[k.access].label}, ${k.inboxes.length ? scope(k.inboxes) : "every inbox"}`
+          : `ibx_...${k.hint}`,
     },
     { id: "access", header: "Access", width: 130, cell: (k) => ACCESS[k.access].label },
     { id: "inboxes", header: "Inboxes", width: 180, cell: (k) => scope(k.inboxes) },
@@ -212,7 +205,6 @@ export function KeysPage() {
       id: "used",
       header: "Last used",
       width: 160,
-      mono: true,
       cell: (k) =>
         k.last_used_at ? (
           <Timestamp value={k.last_used_at}>{stamp(k.last_used_at)}</Timestamp>
@@ -229,7 +221,7 @@ export function KeysPage() {
       {keys.data?.data.length ? (
         <DataTable
           label="API keys"
-          columns={columns.filter((c) => !phone || !["access", "inboxes", "used"].includes(c.id))}
+          columns={columns.filter((c) => !narrow || !["access", "inboxes", "used"].includes(c.id))}
           rows={keys.data.data}
           rowKey={(k) => k.id}
         />
