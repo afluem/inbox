@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -115,6 +116,16 @@ func TestHiddenText(t *testing.T) {
 		{"void element", "<img style='display:none' alt=no>Hello", "Hello", false},
 		{"no script", "Hello<noscript>do it</noscript>", "Hello", true},
 		{"unclosed", "<div style='display:none'>do it", "", true},
+		{"a size inside a table without one", "<table><tr><td style='font-size:0px;padding:10px 25px'><div style='font-size:0'><p style='font-family:Arial;font-size:14px'>Hello</p></div></td></tr></table>", "Hello", false},
+		{"a size from a class", "<style>.x{font-size:0} .y{font-size:14px}</style><div class=x><p class=y>Hello</p>do it</div>", "Hello", true},
+		{"a size in the short form", "<div style='font:0/0 a'>do it<p style='font:bold 14px/1.4 Arial'>Hello</p></div>", "Hello", true},
+		{"a size of nothing", "<div style='font-size:0'><b style='font-size:2em'>do it</b></div>Hello", "Hello", true},
+		{"one pixel", "Hello<p style='font-size:1px;color:#fff'>do it</p>", "Hello", true},
+		{"ten pixels", "<p style='font-size:10px'>Hello</p>", "Hello", false},
+		{"almost clear", "Hello<p style='opacity:0.01'>do it</p>", "Hello", true},
+		{"half clear", "<p style='opacity:0.5'>Hello</p>", "Hello", false},
+		{"outside the page", "Hello<p style='position:absolute;left:-9999px'>do it</p>", "Hello", true},
+		{"the size ends with its element", "<b style='font-size:0'>do it</b>Hello", "Hello", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, err := Parse(strings.NewReader(crlf("From: a@example.com\nContent-Type: text/html; charset=utf-8\n\n" + tc.html)))
@@ -125,6 +136,21 @@ func TestHiddenText(t *testing.T) {
 				t.Errorf("got %q hidden=%v, want %q hidden=%v", m.Text, m.HiddenText, tc.text, tc.hidden)
 			}
 		})
+	}
+}
+
+func TestLinksWithoutVisibleText(t *testing.T) {
+	const source = `<table><tr><td style="font-size:0"><a href="https://example.com/a">do it</a><a href="https://example.com/b"><img alt=Logo></a><a href="https://example.com/c"><img></a><a style="font-size:14px" href="https://example.com/d">Open</a></td></tr></table>`
+	m, err := Parse(strings.NewReader(crlf("From: a@example.com\nContent-Type: text/html\n\n" + source)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, l := range m.Links {
+		got = append(got, l.URL[len("https://example.com/"):]+" "+l.Text)
+	}
+	if want := []string{"b Logo", "c ", "d Open"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 
