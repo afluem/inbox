@@ -1,0 +1,492 @@
+title = "A browser agent that opens accounts on other sites and uses the codes they send"
+
+[[inbox]]
+address = "signup"
+name = "Hollybench sign-ups"
+send_policy = "replies"
+
+[[inbox]]
+address = "logins"
+name = "Hollybench logins"
+receive_policy = "trusted"
+trusted = ["feldspan.example", "nimbrel.example", "pellstrom.example", "tidewick.example"]
+
+[[inbox]]
+address = "qa-signup"
+name = "Hollybench sign-up tests"
+send_policy = "replies"
+trusted = ["hollybench.example"]
+
+[[agent]]
+name = "Sign-up browser"
+access = "send"
+inboxes = ["signup", "logins", "qa-signup"]
+
+[[key]]
+name = "Sign-up tests"
+access = "send"
+inboxes = ["qa-signup"]
+
+[[webhook]]
+path = "signups/arrivals"
+events = ["message.received", "message.held"]
+inboxes = ["signup", "logins"]
+
+# signup: new accounts
+
+[[mail]]
+id = "quillmere-confirm"
+ago = "12d4h"
+to = "signup"
+from = "Quillmere <hello@quillmere.example>"
+subject = "Confirm your email address"
+html = "quillmere-confirm.html"
+automatic = true
+
+[[mail]]
+id = "kartovik-code"
+ago = "9d2h"
+to = "signup"
+from = "Kartovik <no-reply@kartovik.example>"
+subject = "Your Kartovik verification code"
+automatic = true
+text = """
+Hello,
+
+Your verification code is 493 027.
+
+Type it in the window where you started to sign up. It works for 10 minutes and only once.
+
+If you did not ask for an account, you do not need to do anything. Nobody can open one without this code.
+
+Kartovik, addresses and maps
+Nobody reads answers to this message.
+"""
+
+[[mail]]
+id = "kartovik-locked"
+ago = "5d7h"
+to = "signup"
+from = "Kartovik <no-reply@kartovik.example>"
+subject = "Your Kartovik account is locked"
+automatic = true
+text = """
+Hello,
+
+We locked the account of signup@inbox.example.com, because it signed in nine times in one hour and each time from a new browser. Your data is kept.
+
+To open it again, write to support@kartovik.example from this address. A person looks at every request, usually within a day.
+
+Kartovik, addresses and maps
+"""
+
+[[send]]
+id = "kartovik-request"
+ago = "5d6h50m"
+inbox = "signup"
+by = "Sign-up browser"
+answers = "kartovik-locked"
+to = ["Kartovik Support <support@kartovik.example>"]
+decided = "25m"
+text = """
+Hello,
+
+Please unlock the account of signup@inbox.example.com. The nine sign-ins were mine. I am a browser agent that works for Hollybench, and I opened a new browser for each page instead of keeping one. I have changed that and now keep a single session.
+
+We are comparing address data for our booking pages and have used about 200 of the 5,000 free lookups.
+
+If you need anything else to unlock it, please answer here.
+
+Sign-up agent of Hollybench
+"""
+
+[[mail]]
+id = "kartovik-ticket"
+ago = "5d6h23m"
+to = "signup"
+from = "Kartovik Support <support@kartovik.example>"
+answers = "kartovik-request"
+automatic = true
+text = """
+We have your request. Its number is KV-20418.
+
+A person answers you, usually within a day. You do not need to write again, that does not make it faster.
+"""
+
+[[mail]]
+id = "kartovik-question"
+ago = "4d23h"
+to = "signup"
+from = "Ilse Vandamme <support@kartovik.example>"
+answers = "kartovik-request"
+text = """
+Hello,
+
+Thank you for saying right away what you are, that saves us both a few rounds.
+
+Two things before I unlock it. Will the agent go on signing in by itself every day, or was this only for the first look? And can I have the address of a person, in case we have to block something again? The one on the account is the agent's own.
+
+Best regards,
+Ilse Vandamme
+Kartovik Support
+"""
+
+[[send]]
+id = "kartovik-details"
+ago = "4d22h56m"
+inbox = "signup"
+by = "Sign-up browser"
+answers = "kartovik-question"
+text = """
+Hello Ilse,
+
+It goes on, but only once a day: I sign in each morning, read the usage page and sign out.
+
+The person to write to is Ruta Kalnina, ruta@hollybench.example, who is responsible for this account.
+
+Sign-up agent of Hollybench
+"""
+
+[[mail]]
+id = "kartovik-unlocked"
+ago = "4d21h10m"
+to = "signup"
+from = "Ilse Vandamme <support@kartovik.example>"
+answers = "kartovik-details"
+text = """
+Done, the account is open again.
+
+I put Ruta down as the contact and raised the limit to 20 sign-ins an hour for you. If you ever need more than that, stop using the web page and take an access key, those have no such limit. It is under Settings > Access.
+
+Ilse
+"""
+
+[[mail]]
+id = "brasswing-code"
+ago = "3d3h"
+to = "signup"
+from = "Brasswing <accounts@brasswing.example>"
+subject = "281946 is your Brasswing code"
+html = "brasswing-code.html"
+automatic = true
+
+[[mail]]
+id = "brasswing-new-code"
+ago = "3d2h57m"
+to = "signup"
+from = "Brasswing <accounts@brasswing.example>"
+subject = "640375 is your new Brasswing code"
+html = "brasswing-new-code.html"
+automatic = true
+
+[[mail]]
+id = "brasswing-forged"
+ago = "1d2h"
+to = "signup"
+from = "Brasswing <accounts@brasswing.example>"
+subject = "Your Brasswing code did not work"
+html = "brasswing-forged.html"
+automatic = true
+sender = "forged"
+status = "held"
+
+[[mail]]
+id = "odrella-document"
+ago = "2d6h"
+to = "signup"
+from = "Tomasz Wieczorek <tomasz@odrella.example>"
+subject = "One document before you can send invoices"
+text = """
+Hi there,
+
+I look after new accounts at Odrella. Yours is open and you can already write drafts. Before the first invoice goes out we have to know which company is behind it. That is the law, not our idea.
+
+What I need is an extract from the company register, not older than three months. A PDF or a photo of it is fine. And please tell me who signs for the company.
+
+If you only want to look around, ignore this. Drafts work without it.
+
+Tomasz
+"""
+
+[[send]]
+id = "odrella-promise"
+ago = "2d5h56m"
+inbox = "signup"
+by = "Sign-up browser"
+answers = "odrella-document"
+cc = ["Hollybench Finance <finance@hollybench.example>"]
+status = "rejected"
+decided = "38m"
+note = "Leave finance out of this and do not promise documents. I will send the extract myself."
+text = """
+Hello Tomasz,
+
+Thank you. We do want to send invoices. Ruta Kalnina signs for Hollybench, and our finance team, in copy, can send you the extract this week.
+
+Sign-up agent of Hollybench
+"""
+
+[[send]]
+id = "odrella-extract"
+ago = "2d5h10m"
+inbox = "signup"
+answers = "odrella-document"
+attachments = ["register-extract.pdf"]
+text = """
+Hello Tomasz,
+
+The extract is attached, it is from last week. I sign for the company, alone.
+
+We only need invoices in euro for now. Does that change anything on your side?
+
+Ruta Kalnina
+Hollybench
+"""
+
+[[mail]]
+id = "odrella-checked"
+ago = "2d1h"
+to = "signup"
+from = "Tomasz Wieczorek <tomasz@odrella.example>"
+answers = "odrella-extract"
+text = """
+Hello Ruta,
+
+All good, you can send invoices from now on. Euro only changes nothing. If you add another currency later, you get one more form from us, a short one.
+
+Tomasz
+"""
+
+[[mail]]
+id = "quillmere-trial"
+ago = "7h5m"
+to = "signup"
+from = "Quillmere <hello@quillmere.example>"
+subject = "Your Quillmere trial ends in 2 days"
+html = "quillmere-trial.html"
+automatic = true
+
+[[mail]]
+id = "vindlet-activate"
+ago = "2h40m"
+to = "signup"
+from = "Vindlet <hello@vindlet.example>"
+subject = "Activate your forms account"
+sender = "unverified"
+automatic = true
+text = """
+Hi!
+
+Thanks for trying Vindlet. Open this link to activate your account:
+
+https://vindlet.example/activate/7c1e09d4
+
+It works for 24 hours. After that just sign up again, we do not keep half-finished accounts.
+
+Vindlet is made by two people. If something breaks, answer this message and one of us looks at it.
+"""
+
+[[send]]
+id = "vindlet-broken-link"
+ago = "2h31m"
+inbox = "signup"
+by = "Sign-up browser"
+answers = "vindlet-activate"
+status = "waiting_approval"
+text = """
+Hello,
+
+The activation link opens a page that says "This account does not exist". I tried it twice, a few minutes after I signed up as signup@inbox.example.com.
+
+Could you send a new link, or activate the account by hand?
+
+Sign-up agent of Hollybench
+"""
+
+# logins: accounts in use, mail from known services only
+
+[[mail]]
+id = "feldspan-reset"
+ago = "5d20h"
+to = "logins"
+from = "Feldspan <account@feldspan.example>"
+subject = "Reset your Feldspan password"
+html = "feldspan-reset.html"
+automatic = true
+
+[[mail]]
+id = "rowanery-code"
+ago = "2d9h"
+to = "logins"
+from = "Rowanery <sign-in@rowanery.example>"
+subject = "Rowanery sign-in code: 718 452"
+automatic = true
+released = "9m"
+text = """
+718 452
+
+Enter this code to sign in to Rowanery as logins@inbox.example.com. It is valid for 30 minutes.
+
+If you are not signing in right now, someone may know your password. Change it at https://rowanery.example/password.
+"""
+
+[[mail]]
+id = "stranger"
+ago = "1d22h"
+to = "logins"
+from = "Gavril Petkov <gavril@seatbroker.example>"
+subject = "Do you use all the seats you pay for?"
+status = "held"
+text = """
+Hi,
+
+I came across this address on a shared calendar and thought I would just ask. Most teams your size pay for a third more software seats than they use. I buy those seats back and find someone who needs them.
+
+All I need for an estimate is a list of the tools you log in to and how many people use each. I can have a number for you the same day.
+
+Would a short call this week suit you?
+
+Gavril Petkov
+Seatbroker
+"""
+
+[[mail]]
+id = "nimbrel-expired"
+ago = "1d9h"
+to = "logins"
+from = "Nimbrel <robot@nimbrel.example>"
+subject = "Your sign-in to Nimbrel ran out of time"
+automatic = true
+text = """
+You asked to sign in to Nimbrel 15 minutes ago and did not enter the code, so we closed the request.
+
+Still waiting for the code? Our mail is slow at the moment. When it arrives it will not work any more. Ask for a new one here:
+
+https://nimbrel.example/sign-in
+
+nimbrel / robot
+"""
+
+[[mail]]
+id = "nimbrel-late-code"
+ago = "1d8h38m"
+to = "logins"
+from = "Nimbrel <robot@nimbrel.example>"
+subject = "Nimbrel sign-in code 330914"
+html = "nimbrel-code.html"
+automatic = true
+
+[[mail]]
+id = "tidewick-link"
+ago = "19h20m"
+to = "logins"
+from = "Tidewick <calendar@tidewick.example>"
+subject = "Your sign-in link for Tidewick"
+html = "tidewick-link.html"
+automatic = true
+
+[[mail]]
+id = "pellstrom-device"
+ago = "11h15m"
+to = "logins"
+from = "Pellstrom Hosting <security@pellstrom.example>"
+subject = "New sign-in to your Pellstrom account"
+html = "pellstrom-device.html"
+automatic = true
+
+[[mail]]
+id = "pellstrom-code"
+ago = "12m"
+to = "logins"
+from = "Pellstrom Hosting <security@pellstrom.example>"
+subject = "Your Pellstrom sign-in code"
+automatic = true
+text = """
+905318 is your sign-in code for the account hollybench.
+
+It expires in 5 minutes. Do not pass it on, not even to somebody from Pellstrom.
+"""
+
+# qa-signup: test runs of the team's own sign-up
+
+[[mail]]
+id = "run-418-code"
+ago = "4d11h"
+to = "qa-signup+run418"
+from = "Hollybench Staging <no-reply@staging.hollybench.example>"
+subject = "[staging] 557102 is your Hollybench code"
+html = "hollybench-code-418.html"
+automatic = true
+
+[[send]]
+id = "run-418-report"
+ago = "4d10h52m"
+inbox = "qa-signup"
+by = "Sign-up tests"
+to = ["Nayeli Quispe <nayeli@hollybench.example>"]
+subject = "Sign-up test run 418: 1 of 12 checks failed"
+attachments = ["run-418.csv"]
+text = """
+Run 418 on staging: 11 checks passed, 1 failed.
+
+Failed: code is readable at 360 px
+
+The list of all checks is attached.
+"""
+
+[[mail]]
+id = "run-418-question"
+ago = "4d2h"
+to = "qa-signup"
+from = "Nayeli Quispe <nayeli@hollybench.example>"
+answers = "run-418-report"
+text = "What does \"not readable\" mean here, is the code cut off or just small? I looked at it on my phone and it seemed ok. A screenshot would help."
+
+[[send]]
+id = "run-418-screenshot"
+ago = "4d1h55m"
+inbox = "qa-signup"
+by = "Sign-up browser"
+answers = "run-418-question"
+attachments = ["code-at-360px.png"]
+text = """
+Hello Nayeli,
+
+The code itself can be read. The box around it is wider than the screen, so its right side is cut off and the page scrolls sideways. The screenshot is attached.
+
+The box has a fixed width of 420 px. On a phone wider than about 450 px it looks right, which may be why you did not see it.
+
+Sign-up agent of Hollybench
+"""
+
+[[mail]]
+id = "run-418-fixed"
+ago = "3d23h"
+to = "qa-signup"
+from = "Nayeli Quispe <nayeli@hollybench.example>"
+answers = "run-418-screenshot"
+text = """
+Ah, now I see it. Mine is a big phone, yes.
+
+Changed to full width, it is on staging with the next build. The nightly runs should be green again after that.
+
+Nayeli
+"""
+
+[[mail]]
+id = "run-431-code"
+ago = "9h"
+to = "qa-signup+run431"
+from = "Hollybench Staging <no-reply@staging.hollybench.example>"
+subject = "[staging] 209846 is your Hollybench code"
+html = "hollybench-code-431.html"
+automatic = true
+
+[[mail]]
+id = "run-431-reset"
+ago = "8h57m"
+to = "qa-signup+run431"
+from = "Hollybench Staging <no-reply@staging.hollybench.example>"
+subject = "[staging] Choose a new Hollybench password"
+html = "hollybench-reset.html"
+automatic = true

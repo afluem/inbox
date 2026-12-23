@@ -1,0 +1,7 @@
+document,kind,order,amount_eur,days_open,status
+PF-7655,invoice,PO-2188,96.40,34,paid
+PF-7681,invoice,PO-2196,142.00,27,paid
+PF-7702,invoice,PO-2201,58.90,12,open
+PF-7719,invoice,,310.00,9,open
+PF-7724,invoice,PO-2213,74.25,6,open
+,open balance,,443.15,,

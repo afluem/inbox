@@ -1,0 +1,794 @@
+title = "Front desk of a small hotel in Lisbon, where an agent answers guests in their own language"
+
+[[inbox]]
+address = "reservations"
+name = "Hotel Varanda das Nêsperas"
+
+[[inbox]]
+address = "concierge"
+name = "Concierge, Varanda das Nêsperas"
+send_policy = "replies"
+trusted = ["varanda-nesperas.example"]
+daily_limit = 200
+
+[[inbox]]
+address = "events"
+name = "Eventos, Varanda das Nêsperas"
+
+[[agent]]
+name = "Front desk agent"
+access = "send"
+inboxes = ["reservations", "concierge"]
+
+[[agent]]
+name = "Banquet agent"
+access = "send"
+inboxes = ["events"]
+
+[[agent]]
+name = "Night audit agent"
+access = "read"
+inboxes = ["reservations", "concierge"]
+
+[[key]]
+name = "Room system"
+access = "send"
+inboxes = ["concierge"]
+
+[[webhook]]
+path = "hotel/front-desk"
+events = ["message.received", "message.held", "message.waiting_approval"]
+inboxes = ["reservations", "events"]
+
+# A wedding, in ten messages.
+
+[[mail]]
+id = "wedding"
+ago = "19d2h"
+to = "events"
+from = "Beatriz Quintela <beatriz@quintela.example>"
+subject = "Casamento a 12 de junho, cerca de 60 convidados"
+text = """
+Olá,
+
+Chamo-me Beatriz Quintela e vou casar-me a 12 de junho com o Kwame. Passámos uma noite no vosso hotel quando viemos ver a minha família e, desde então, não pensamos noutro sítio: gostávamos de fazer a cerimónia no terraço e o jantar na sala que dá para o pátio.
+
+Seríamos cerca de 60 pessoas. Umas quinze vêm de fora, do Gana e da Suécia, e precisam de quarto por duas ou três noites.
+
+Têm essa data livre? E costumam fazer casamentos deste tamanho, ou é demais para a casa?
+
+Com os melhores cumprimentos,
+Beatriz Quintela
+"""
+
+[[send]]
+id = "wedding-date"
+ago = "19d1h48m"
+inbox = "events"
+by = "Banquet agent"
+answers = "wedding"
+decided = "35m"
+text = """
+Olá Beatriz,
+
+Parabéns aos dois! É bom saber que gostaram da casa.
+
+O dia 12 de junho está livre, tanto no terraço como na sala. O terraço leva 70 pessoas sentadas para a cerimónia e a sala leva 66 ao jantar, por isso 60 cabem bem. Temos 22 quartos e podemos guardar sete para a vossa família até ao fim do mês, sem compromisso.
+
+Para preparar uma proposta, preciso de saber três coisas:
+
+1. O jantar é servido à mesa ou em buffet?
+2. A que horas gostariam de começar a cerimónia?
+3. Há crianças? De que idades?
+
+Com os melhores cumprimentos,
+Eventos, Hotel Varanda das Nêsperas
+"""
+
+[[mail]]
+id = "wedding-details"
+ago = "17d5h"
+to = "events"
+from = "Beatriz Quintela <beatriz@quintela.example>"
+cc = ["Kwame Asare-Lindqvist <kwame@asare-lindqvist.example>"]
+answers = "wedding-date"
+text = """
+Que alegria, muito obrigada!
+
+O jantar é servido à mesa, sem dúvida. A cerimónia seria às 17h30, para apanharmos a luz do fim da tarde. As crianças são seis, entre os 3 e os 11 anos.
+
+Entretanto a conta já vai em 64, porque a minha mãe se lembrou de uns primos de Viseu. Ainda cabemos?
+
+E uma pergunta que o Kwame insiste em fazer: até que horas pode haver música no terraço?
+
+Beijinhos,
+Beatriz
+"""
+
+[[send]]
+id = "wedding-music-wrong"
+ago = "17d4h52m"
+inbox = "events"
+by = "Banquet agent"
+answers = "wedding-details"
+cc = ["Kwame Asare-Lindqvist <kwame@asare-lindqvist.example>"]
+status = "rejected"
+decided = "40m"
+note = "No terraço a música acaba às 23h, por causa da licença de ruído. Só dentro da sala, com as janelas fechadas, pode ir até às 2h. Corrige isso e junta a ementa em PDF."
+text = """
+Olá Beatriz,
+
+Cabem, sim: a sala leva 66 pessoas.
+
+A música no terraço pode ir até às 2h, por isso o Kwame pode ficar descansado.
+
+O preço do jantar é de 78 euros por pessoa, com bebidas, e de 35 euros para crianças até aos 12 anos. Quer que lhe envie a ementa?
+
+Com os melhores cumprimentos,
+Eventos, Hotel Varanda das Nêsperas
+"""
+
+[[send]]
+id = "wedding-menu"
+ago = "17d4h5m"
+inbox = "events"
+by = "Banquet agent"
+answers = "wedding-details"
+cc = ["Kwame Asare-Lindqvist <kwame@asare-lindqvist.example>"]
+decided = "15m"
+attachments = ["ementa-casamento.pdf"]
+text = """
+Olá Beatriz,
+
+Cabem, sim: a sala leva 66 pessoas, e ainda sobram dois lugares para algum primo esquecido.
+
+No terraço a música tem de acabar às 23h, por causa da licença de ruído. Dentro da sala, com as janelas fechadas, a festa pode continuar até às 2h.
+
+Envio em anexo a ementa de casamento. O preço é de 78 euros por pessoa, com bebidas, e de 35 euros para crianças até aos 12 anos. A prova da ementa, para os dois, está incluída: digam-me que dia vos dá jeito, de terça a quinta.
+
+Com os melhores cumprimentos,
+Eventos, Hotel Varanda das Nêsperas
+"""
+
+[[mail]]
+id = "wedding-kwame"
+ago = "9d3h"
+to = "events"
+from = "Kwame Asare-Lindqvist <kwame@asare-lindqvist.example>"
+cc = ["Beatriz Quintela <beatriz@quintela.example>"]
+answers = "wedding-menu"
+text = """
+Hi all,
+
+Kwame here, the other half of this wedding. Sorry for the English, my Portuguese is still at the bakery stage. Thank you for the menu. We spent a whole evening arguing about the cod and the lamb, which I take as a good sign.
+
+A few things from my side:
+
+- My grandmother Efua is 88 and uses a wheelchair. Can she get from the street to the terrace without being carried? She would hate to be carried.
+- Five guests are vegetarian, one has a serious nut allergy and two do not eat pork.
+- My cousin Yaw would like to play the kora for about twenty minutes while people take their seats. No amplifier. Is that all right?
+
+Beatriz is in copy, because she keeps the list and I only think that I do.
+
+Best,
+Kwame
+"""
+
+[[send]]
+id = "wedding-teresa"
+ago = "9d1h"
+inbox = "events"
+answers = "wedding-kwame"
+cc = ["Beatriz Quintela <beatriz@quintela.example>"]
+text = """
+Dear Kwame, dear Beatriz,
+
+I manage the house, and I would like to answer this one myself.
+
+Your grandmother will not be carried. There are three steps at the entrance, and we have a ramp for them. From there the lift goes up to the fourth floor, and the terrace is on the same level. I suggest room 41 for her, right beside the lift.
+
+The kitchen can do all three diets. Because of the allergy we will leave nuts out of the whole menu that day, dessert included. It is safer than one separate plate.
+
+The kora is very welcome.
+
+I need three answers from you by the end of next week:
+
+1. How many rooms do your guests need, and for which nights?
+2. Did the cod win, or the lamb?
+3. Who brings the flowers, and when should we let them in?
+
+Kind regards,
+Teresa Valadão
+Hotel Varanda das Nêsperas
+"""
+
+[[mail]]
+id = "wedding-inline"
+ago = "1d3h"
+to = "events"
+from = "Beatriz Quintela <beatriz@quintela.example>"
+cc = ["Kwame Asare-Lindqvist <kwame@asare-lindqvist.example>"]
+answers = "wedding-teresa"
+text = """
+Olá Teresa,
+
+Muito obrigada pelo cuidado com a avó Efua, o Kwame ficou comovido. Respondo por baixo de cada pergunta. Os ficheiros seguem amanhã, assim que o meu irmão acabar o plano de mesas.
+
+Teresa Valadão escreveu:
+
+> I need three answers from you by the end of next week:
+>
+> 1. How many rooms do your guests need, and for which nights?
+
+Sete quartos, de 11 a 14 de junho:
+
+- o 41, junto ao elevador, para a avó Efua e a tia Abena
+- quatro duplos, para os tios e primos do Kwame
+- dois triplos, para os meus primos com as crianças
+
+> 2. Did the cod win, or the lamb?
+
+Ganhou o bacalhau, por uma margem vergonhosa. Os cinco vegetarianos ficam com o arroz de cogumelos.
+
+> 3. Who brings the flowers, and when should we let them in?
+
+A Dona Ilda, a florista da minha mãe. Precisa de hora e meia no terraço. Pode entrar às 14h?
+
+Um beijinho,
+Beatriz
+"""
+
+[[mail]]
+id = "wedding-files"
+ago = "5h10m"
+to = "events"
+from = "Beatriz Quintela <beatriz@quintela.example>"
+cc = ["Kwame Asare-Lindqvist <kwame@asare-lindqvist.example>"]
+answers = "wedding-inline"
+attachments = ["convidados.csv", "plano-de-mesas.png", "programa.txt", "cerimonia.ics", "paleta-de-cores.jpg"]
+text = """
+Olá outra vez,
+
+Cá vão os ficheiros, todos de uma vez: a lista de convidados com as restrições de cada um, o plano de mesas do meu irmão, o programa do dia, a cerimónia para o vosso calendário e as cores para as toalhas e as flores.
+
+Reparem que a mesa 7 tem nove lugares, e não oito. Se não couberem, digam, que eu passo a prima Lurdes para a mesa 3.
+
+Somos 64 certos, connosco.
+
+Beatriz
+"""
+
+[[send]]
+id = "wedding-summary"
+ago = "5h2m"
+inbox = "events"
+by = "Banquet agent"
+answers = "wedding-files"
+cc = ["Kwame Asare-Lindqvist <kwame@asare-lindqvist.example>"]
+status = "waiting_approval"
+text = """
+Olá Beatriz,
+
+Os cinco ficheiros chegaram bem, obrigado. As nossas mesas redondas levam até dez pessoas, por isso a prima Lurdes pode ficar na mesa 7.
+
+Fica então combinado:
+
+- Sete quartos de 11 a 14 de junho, com o 41 para a avó Efua e a tia Abena
+- Bacalhau para todos e arroz de cogumelos para os cinco vegetarianos
+- Toda a ementa sem frutos secos
+- Entrada da florista às 14h, cerimónia às 17h30
+
+Só há um ponto a acertar. O programa tem música no terraço até ao brinde das 23h15, e a essa hora ela já tem de estar dentro da sala. Podemos passar o brinde para as 22h45?
+
+Se estiver tudo certo, a Teresa envia-vos o contrato amanhã.
+
+Com os melhores cumprimentos,
+Eventos, Hotel Varanda das Nêsperas
+"""
+
+# A sender with a very long name and address.
+
+[[mail]]
+id = "translators"
+ago = "14m"
+to = "events"
+from = "Maria Leopoldina Francisca Xavier de Noronha e Albergaria Pinto de Mascarenhas Falcão <maria.leopoldina.francisca.noronha.albergaria.mascarenhas.falcao@circulo-de-tradutores-do-alto-da-serafina-e-arredores.example>"
+subject = "Jantar anual do Círculo de Tradutores, 24 pessoas"
+text = """
+Exmos. Senhores,
+
+Em nome do Círculo de Tradutores do Alto da Serafina e Arredores, venho pedir um orçamento para o nosso jantar anual, na última quinta-feira do próximo mês. Seremos 24, talvez 26, conforme os colegas do Porto consigam ou não apanhar o comboio.
+
+Gostaríamos de uma mesa única, se a sala o permitir, e de uma ementa simples de três pratos. Antes da sobremesa haverá uma leitura de dez minutos, para a qual bastaria que se baixasse a música.
+
+Poderiam indicar-me o preço por pessoa, com vinho, e até que horas podemos ficar?
+
+Com os melhores cumprimentos,
+Maria Leopoldina de Noronha Falcão
+Presidente da Direção
+"""
+
+# Reservations, in six languages.
+
+[[mail]]
+id = "late-arrival"
+ago = "5d6h"
+to = "reservations"
+from = "佐々木 美咲 <misaki@sasaki.example>"
+subject = "到着時刻の変更とお部屋のお願い"
+text = """
+ご担当者様
+
+お世話になっております。来週の水曜日から3泊で予約しております、佐々木美咲と申します。
+
+飛行機の便が変わり、リスボンへの到着が23時40分になってしまいました。ホテルに着くのは深夜0時半ごろになりそうです。その時間でもチェックインできますでしょうか。
+
+また、今回は母と一緒に参ります。母は足が少し不自由なため、できればエレベーターに近いお部屋をお願いできますと幸いです。
+
+お手数をおかけしますが、どうぞよろしくお願いいたします。
+
+佐々木 美咲
+"""
+
+[[send]]
+id = "late-arrival-answer"
+ago = "5d5h54m"
+inbox = "reservations"
+by = "Front desk agent"
+answers = "late-arrival"
+decided = "22m"
+text = """
+佐々木 美咲 様
+
+ご連絡いただきありがとうございます。
+
+深夜0時半ごろのご到着でも、問題なくチェックインいただけます。フロントは24時に閉まりますが、当日は夜間担当の者が玄関でお待ちしております。
+
+お部屋は、エレベーターのすぐ隣の32号室（日本式では4階）をご用意いたします。玄関に段差が3段ございますので、スロープもお出ししておきます。
+
+空港からの送迎（片道28ユーロ）も手配できます。ご利用になりますか。
+
+お二人のお越しを心よりお待ちしております。
+
+Hotel Varanda das Nêsperas
+予約担当
+"""
+
+[[mail]]
+id = "late-arrival-breakfast"
+ago = "4d20h"
+to = "reservations"
+from = "佐々木 美咲 <misaki@sasaki.example>"
+answers = "late-arrival-answer"
+text = """
+ご丁寧なお返事をありがとうございます。母もとても安心しておりました。
+
+送迎をぜひお願いいたします。大人2名で、大きいスーツケースが2つございます。
+
+もう一点だけ教えてください。母は朝が早いのですが、朝食は何時からいただけますか。
+
+佐々木
+"""
+
+[[send]]
+id = "late-arrival-transfer"
+ago = "4d19h53m"
+inbox = "reservations"
+by = "Front desk agent"
+answers = "late-arrival-breakfast"
+decided = "9m"
+text = """
+佐々木 様
+
+送迎を承りました。到着ロビーの出口で、運転手が「SASAKI」と書いた紙を持ってお待ちしております。料金は、チェックアウトの際にお部屋代と一緒にお支払いください。
+
+朝食は7時30分から10時30分までです。それより早くお目覚めの場合は、6時30分からロビーで温かいお茶とパンをご用意しております。どうぞご遠慮なくお声がけください。
+
+お気をつけてお越しくださいませ。
+
+Hotel Varanda das Nêsperas
+予約担当
+"""
+
+[[mail]]
+id = "honeymoon"
+ago = "3d7h"
+to = "reservations"
+from = "Philippa Thornquist <philippa@thornquist.example>"
+subject = "Room 17, a loquat tree, and rather a lot of questions"
+text = """
+Dear reception,
+
+I should warn you that I have never managed to write a short letter, and my daughter tells me that nobody reads long ones any more. I am trusting you to prove her wrong.
+
+My name is Philippa Thornquist and I am seventy-one. In the spring of 1986 my husband Desmond and I spent our honeymoon in your house. I say house because it was not a hotel then, or not one that would admit to it. It was a boarding house with nine rooms, run by a widow called Dona Albertina, who kept a canary in the hall and did not approve of couples who came in after eleven. We came in after eleven on the very first night. Our train had been six hours late, and we stood in that steep little street with two suitcases and a paper bag of oranges, ringing a bell that turned out not to work. A boy of about twelve let us in through the kitchen. I have often wondered what became of him.
+
+We had the room at the end of the first floor corridor. I believe that it was number 17, although I would not swear to it in court. It had a narrow balcony with a green railing, and from the balcony you looked down into a courtyard with a tree that I did not know. Desmond was a botanist and could be unbearable about it. He told me that it was a loquat, that the Portuguese word was nêspera, and that the fruit would be ripe in May. We were there for twelve nights and it ripened on the tenth. Dona Albertina sent the boy up the tree with a basket, and we ate the fruit on the balcony and dropped the stones into a saucer. When I came across the name of your hotel last month and looked up what it meant, I had to put the kettle on and sit down for a while.
+
+Desmond died the winter before last. We had always said that we would come back for our fortieth anniversary, and in the usual way of these things we were busy, and then he was ill. I have decided to come anyway. My daughter Harriet is coming with me because she does not think that I should travel alone, and my grandson Rufus is coming because he is nine and nobody asked him.
+
+So here is what I would like to know, and I have tried to put it in order.
+
+First, the room. Does number 17 still exist, or has it been knocked into something larger with a glass bathroom? If it does exist, I should like to have it, balcony and all, even if it is the smallest one you have and the pipes make a noise. They made a noise in 1986 and we got used to it.
+
+Second, the tree. Is it still there? I would rather know now than find out from the balcony. If it has gone I will still come, but I should like to be ready for it.
+
+Third, the stairs. I had a new hip in September. It is a very good hip, but it does not care for stairs, and I remember yours as steep, with a rope where the banister ought to have been. Is there a lift now, and are there steps at the front door?
+
+Fourth, Harriet and Rufus. They will need a room of their own with two beds, near mine but not next door. Harriet snores, although she denies it, and Rufus asks questions through walls.
+
+Fifth, breakfast. Rufus is allergic to eggs. He is not being fussy, he is properly allergic, and Harriet carries an injector for him. Could the kitchen manage a breakfast for him without any egg in it, pastries included? He is quite happy with bread, ham, fruit and an unreasonable amount of jam.
+
+Sixth, the dates. We would like to arrive on the 6th of May and stay for twelve nights, the same as the first time. If you cannot give me twelve nights in the one room, I would rather move the dates than change rooms halfway, so please tell me which weeks would work. Harriet has to be back at her school by the end of the month, but apart from that we are free.
+
+The last thing is not really a question for a hotel, and you may not be able to help. I never knew Dona Albertina's surname. If anybody in her family is still connected with the house, or if one of the neighbours remembers her, I would very much like to write to them. I have a photograph that Desmond took on our last morning. She is standing in the doorway with the canary's cage in one hand, pretending to be cross. It is a good photograph, and I think that somebody who knew her ought to have it.
+
+I do not hear well on the telephone, so a letter by email is best. I read mine after breakfast. There is no hurry, though at my age one says that with less conviction than one used to.
+
+If you need a deposit, tell me how much and how you would like to have it, and please use plain words, because the last time I paid a hotel through a website I seem to have booked two of everything.
+
+With warm regards,
+
+Philippa Thornquist
+The Old Post Office
+Nether Wenlow
+"""
+
+[[send]]
+id = "honeymoon-answer"
+ago = "3d6h50m"
+inbox = "reservations"
+by = "Front desk agent"
+answers = "honeymoon"
+decided = "2h5m"
+text = """
+Dear Mrs Thornquist,
+
+Please tell your daughter that your letter was read to the last line. Here are the answers in your order.
+
+1. Room 17 still exists, at the end of the first floor corridor, with its balcony over the courtyard. It has its own small bathroom now, and the railing is still green.
+2. The tree is still there. It is usually ripe from the first week of May, so you should not have to wait until the tenth night.
+3. There is a lift to every floor. The front door has three steps with a handrail, and we have a ramp if you prefer it.
+4. Room 19 is two doors from yours and has two single beds.
+5. The kitchen will prepare a breakfast without egg for Rufus, on a separate plate, and can show Harriet the list of ingredients on the first morning.
+6. Both rooms are free for twelve nights from the 6th of May. Room 17 is 96 euros a night and room 19 is 118 euros, breakfast included, which makes 2,568 euros in all.
+
+We do not need a deposit. You pay here when you leave, and you can cancel without any cost until seven days before you arrive. Shall I book both rooms in your name?
+
+I cannot tell you Dona Albertina's surname. Teresa Valadão, who manages the house, knows the older neighbours, and I have passed your question on to her.
+
+With kind regards,
+Reservations
+Hotel Varanda das Nêsperas
+"""
+
+[[mail]]
+id = "arrivals"
+ago = "3d1h"
+to = "reservations"
+from = "Pousolino Partners <partners@pousolino.example>"
+subject = "Your arrivals for the next 7 days: 9 bookings"
+automatic = true
+html = "chegadas.html"
+
+[[mail]]
+id = "family-of-seven"
+ago = "2d10h"
+to = "reservations"
+from = "Geneviève Lacombe-Duchâtel <genevieve@lacombe-duchatel.example>"
+subject = "Demande de réservation de trois chambres proches les unes des autres, si possible avec vue sur le Tage, du 3 au 9 avril, pour sept personnes dont une en fauteuil roulant, avec petit-déjeuner, une place de parking et une arrivée anticipée vers 11 heures"
+text = """
+Madame, Monsieur,
+
+Je crains d'avoir tout mis dans l'objet du message, c'est une vieille habitude de bureau.
+
+Pour compléter : nous serons sept, soit mes parents, mon frère et sa compagne, mon mari, notre fils de 9 ans et moi. C'est mon père qui se déplace en fauteuil roulant.
+
+Pourriez-vous m'indiquer le prix total, petit-déjeuner compris, ainsi que vos conditions d'annulation ?
+
+En vous remerciant par avance,
+
+Geneviève Lacombe-Duchâtel
+"""
+
+[[send]]
+id = "family-of-seven-answer"
+ago = "2d9h52m"
+inbox = "reservations"
+by = "Front desk agent"
+answers = "family-of-seven"
+decided = "30m"
+text = """
+Chère Madame,
+
+Merci pour votre message, dont l'objet était parfaitement clair. Du 3 au 9 avril, soit six nuits, nous pouvons vous proposer trois chambres au deuxième étage, desservi par l'ascenseur :
+
+- la 21, double, accessible en fauteuil roulant, pour vos parents : 128 euros par nuit
+- la 22, double, juste à côté, pour votre frère et sa compagne : 128 euros par nuit
+- la 26, triple, avec vue sur le Tage, pour vous trois : 159 euros par nuit
+
+Le total est de 2 490 euros, petit-déjeuner compris. L'annulation est gratuite jusqu'à sept jours avant l'arrivée.
+
+La chambre 21 sera prête dès 11 heures, pour que votre père puisse se reposer. Les deux autres le seront à partir de 15 heures, et nous gardons vos bagages en attendant.
+
+Nous n'avons pas de parking. Le plus proche est à 300 mètres et coûte 18 euros par jour. Vous pouvez toutefois vous arrêter devant l'hôtel, le temps de faire descendre votre père.
+
+Souhaitez-vous que je réserve ces trois chambres à votre nom ?
+
+Bien cordialement,
+Les réservations
+Hotel Varanda das Nêsperas
+"""
+
+[[mail]]
+id = "small-dog"
+ago = "9h20m"
+to = "reservations"
+from = "Jéssica Parreira <jessica@parreira.example>"
+text = "oi, tudo bem? vcs têm quarto pra amanhã, só uma noite? somos eu, meu marido e a Pipoca, uma salsichinha de 6 quilos muito educada"
+
+[[send]]
+id = "small-dog-answer"
+ago = "9h14m"
+inbox = "reservations"
+by = "Front desk agent"
+answers = "small-dog"
+decided = "11m"
+subject = "Quarto para amanhã, com a Pipoca"
+text = """
+Olá, Jéssica! Tudo bem?
+
+Temos, sim: o quarto 15, de casal, por 118 euros com café da manhã. Já deixei reservado no seu nome. Se mudar de ideia, é só responder a este e-mail até as 10h de amanhã, sem custo.
+
+A Pipoca é bem-vinda. Aceitamos cães de até 8 quilos, com uma taxa de 15 euros por noite, e deixamos caminha e pote de água no quarto. Só pedimos que ela não fique sozinha no quarto e que não entre no salão do café.
+
+O check-in é a partir das 15h. A que horas vocês devem chegar?
+
+Um abraço,
+Recepção do Hotel Varanda das Nêsperas
+"""
+
+[[mail]]
+id = "small-dog-thanks"
+ago = "8h40m"
+to = "reservations"
+from = "Jéssica Parreira <jessica@parreira.example>"
+answers = "small-dog-answer"
+text = """
+aaah que ótimo, obrigada!! a gente chega umas 17h
+
+a Pipoca mandou um beijo 🐶❤️
+"""
+
+[[mail]]
+id = "forged-site"
+ago = "7h30m"
+to = "reservations"
+from = "Pousolino Partners <partners@pousolino.example>"
+sender = "forged"
+status = "held"
+subject = "Action required: your listing will be paused in 12 hours"
+text = """
+Dear partner,
+
+Our finance team could not verify the payout account of your property, Hotel Varanda das Nêsperas. Until this is corrected, your listing will be paused and payouts for current bookings will be kept back.
+
+Please sign in within 12 hours and enter your bank details again:
+
+https://partners-pousolino.account-review.example/extranet/verify?property=varanda-das-nesperas
+
+You will be asked for your user name, your password and the code that we send to your phone. Please do not contact your account manager about this message, because the review is handled by a separate team.
+
+Pousolino Partner Finance
+"""
+
+[[mail]]
+id = "family-of-six"
+ago = "3h30m"
+to = "reservations"
+from = "ليلى الحمداني <layla@hamdani.example>"
+subject = "حجز غرفتين متصلتين لعائلة من ستة أفراد"
+text = """
+السلام عليكم ورحمة الله وبركاته،
+
+أنا ليلى الحمداني، وأرغب في حجز غرفتين متصلتين لعائلتي من 20 إلى 25 من الشهر القادم. نحن ستة أفراد: أنا وزوجي ووالدتي وثلاثة أطفال أعمارهم 4 و7 و10 سنوات.
+
+لدي بعض الأسئلة قبل الحجز:
+
+1. هل يوجد باب داخلي بين الغرفتين؟
+2. هل يمكن تقديم الإفطار من دون لحم خنزير؟
+3. هل يمكننا ترك الأمتعة في الفندق بعد تسليم الغرفتين؟ رحلتنا في المساء.
+
+والدتي لا تتحدث إلا العربية، فهل يوجد في الاستقبال من يتحدث بها؟
+
+شكرًا جزيلًا لكم،
+ليلى الحمداني
+"""
+
+[[send]]
+id = "family-of-six-answer"
+ago = "3h24m"
+inbox = "reservations"
+by = "Front desk agent"
+answers = "family-of-six"
+status = "waiting_approval"
+text = """
+السيدة ليلى الحمداني المحترمة،
+
+وعليكم السلام ورحمة الله وبركاته. يسعدنا استقبالكم في لشبونة.
+
+الغرفتان 33 و34 متاحتان من 20 إلى 25 من الشهر القادم، وبينهما باب داخلي. في كل غرفة سرير مزدوج وسرير إضافي. السعر 274 يورو لليلة الواحدة للغرفتين مع الإفطار، أي 1370 يورو لخمس ليالٍ.
+
+الإفطار بوفيه مفتوح، ولحم الخنزير على طاولة منفصلة. ويمكننا أيضًا تقديم الإفطار على طاولتكم من دون أي منتجات خنزير.
+
+يمكنكم ترك الأمتعة لدينا مجانًا بعد تسليم الغرفتين الساعة 11:30، وحتى منتصف الليل.
+
+زميلنا سامي يتحدث العربية، وهو في الاستقبال من الساعة 8 صباحًا حتى 4 عصرًا.
+
+هل تودين أن نحجز الغرفتين باسمك؟
+
+مع أطيب التحيات،
+قسم الحجوزات
+Hotel Varanda das Nêsperas
+"""
+
+# The concierge, whose answers to a verified guest go out at once.
+
+[[mail]]
+id = "pushchair"
+ago = "4d9h"
+to = "concierge"
+from = "Friederike Baumgärtner <friederike@baumgaertner.example>"
+sender = "unverified"
+subject = "Anreise mit Zwillingswagen und Schwiegermutter"
+text = """
+Guten Tag,
+
+wir kommen Ende der Woche zu fünft an: mein Mann und ich, unsere Zwillinge (14 Monate) und meine Schwiegermutter, die nicht gut zu Fuß ist. Dazu kommt ein Zwillingswagen, der leider breiter ist als die meisten Türen.
+
+Im Reiseführer steht, dass die Gassen in der Alfama sehr steil sind und Taxis nicht überall durchkommen. Deshalb drei Fragen:
+
+1. Kann ein Taxi bis vor die Tür fahren?
+2. Passt der Wagen (76 cm breit) in den Aufzug?
+3. Können Sie zwei Babybetten ins Zimmer stellen?
+
+Und falls Sie wissen, wo man in Lissabon um 18 Uhr schon ein warmes Abendessen bekommt, wären wir Ihnen ewig dankbar.
+
+Mit freundlichen Grüßen
+Friederike Baumgärtner
+"""
+
+[[send]]
+id = "pushchair-answer"
+ago = "4d8h55m"
+inbox = "concierge"
+by = "Front desk agent"
+answers = "pushchair"
+decided = "1h10m"
+text = """
+Guten Tag, Frau Baumgärtner,
+
+ein Taxi kann zum Ein- und Aussteigen bis vor die Tür fahren. Manche Fahrer bleiben lieber unten am Platz stehen. Rufen Sie uns dann kurz an: Es sind 60 Meter bis zum Hotel, und ein Kollege holt Sie und das Gepäck ab.
+
+Die Aufzugtür ist 80 cm breit, der Zwillingswagen passt also gerade so hinein. Am Eingang gibt es drei Stufen, für die wir eine Rampe haben.
+
+Die zwei Babybetten stehen bei Ihrer Ankunft mit Bettwäsche in Zimmer 23. Ihre Schwiegermutter wohnt gleich nebenan in Zimmer 24.
+
+Um 18 Uhr haben die meisten Restaurants in Lissabon noch geschlossen. Unsere Küche macht Ihnen aber gern schon ab 17:30 Uhr eine Suppe, Omelett oder Nudeln. Sagen Sie uns einfach bis mittags Bescheid.
+
+Mit freundlichen Grüßen
+Concierge, Hotel Varanda das Nêsperas
+"""
+
+[[mail]]
+id = "fado"
+ago = "2d2h"
+to = "concierge"
+from = "Íñigo Etxarri Zulaika <inigo@etxarri.example>"
+subject = "Cena con fado mañana y una duda con unas entradas"
+text = """
+Hola:
+
+Somos los de las habitaciones 14 y 16. Mañana mi madre cumple 70 años y queremos llevarla a cenar a un sitio con fado, pero fado de verdad, no de los que te cantan mientras te cobran 90 euros por un bacalao. Somos cuatro y, si puede ser, mejor temprano, sobre las ocho.
+
+Otra cosa: para pasado mañana quiero comprar las entradas del palacio de la sierra. He llegado hasta aquí, pero no sé si es la página oficial. ¿Me lo puede mirar?
+
+https://entradas.palacios-serra.example/es/comprar/visita-guiada?palacio=palacio-de-la-sierra&recorrido=salas-reales-y-jardines&turno=10-30&adultos=3&mayores-de-65=1&ninos=0&idioma=es&audioguia=no&recogida=en-taquilla&origen=buscador&campana=otono-familias-lisboa-y-alrededores&volver=https%3A%2F%2Fwww.palacios-serra.example%2Fes%2Fvisitas%2Fcalendario%3Fvista%3Dsemana%26orden%3Dhora%26disponibles%3Dsi&paso=2-de-4
+
+Muchas gracias,
+Íñigo
+"""
+
+[[send]]
+id = "fado-answer"
+ago = "2d1h56m"
+inbox = "concierge"
+by = "Front desk agent"
+answers = "fado"
+text = """
+Hola, Íñigo:
+
+Para mañana le propongo la Adega da Rola Cinzenta, a cinco minutos a pie. Es una casa pequeña, cantan los vecinos del barrio y el menú cuesta 32 euros con vino. Tienen una mesa para cuatro a las 20:15, y el fado empieza a las 21:00. ¿Se la reservo a su nombre?
+
+La página de las entradas es la oficial del palacio. Para el turno de las 10:30, salgan del hotel a las 8:45. Desde la estación de allí hay un autobús que sube hasta la puerta, y así su madre no tiene que hacer la cuesta a pie.
+
+Un saludo,
+Concierge, Hotel Varanda das Nêsperas
+"""
+
+[[mail]]
+id = "fado-yes"
+ago = "2d1h20m"
+to = "concierge"
+from = "Íñigo Etxarri Zulaika <inigo@etxarri.example>"
+answers = "fado-answer"
+text = "Vale"
+
+[[send]]
+id = "fado-booked"
+ago = "2d1h17m"
+inbox = "concierge"
+by = "Front desk agent"
+answers = "fado-yes"
+text = """
+Hecho: mesa para cuatro mañana a las 20:15 en la Adega da Rola Cinzenta, a nombre de Etxarri. Saben que es un cumpleaños, así que cuenten con una vela en el postre.
+
+Al salir del hotel, suban a la izquierda y tomen la segunda calle a la derecha. Si su madre prefiere no andar, les pedimos un taxi.
+
+Que lo pasen muy bien,
+Concierge, Hotel Varanda das Nêsperas
+"""
+
+[[mail]]
+id = "fado-thanks"
+ago = "20h15m"
+to = "concierge"
+from = "Íñigo Etxarri Zulaika <inigo@etxarri.example>"
+text = "Mi madre dice que ha sido el mejor cumpleaños en muchos años, y eso que la vela se apagó dos veces. Terminó cantando con el dueño. Muchas gracias por todo!"
+
+[[mail]]
+id = "boat-offer"
+ago = "1d8h"
+to = "concierge"
+from = "Veleiros Gaivota Torta <parcerias@gaivota-torta.example>"
+subject = "Passeio ao pôr do sol: 15% para os vossos hóspedes"
+html = "passeio-de-veleiro.html"
+
+[[send]]
+id = "boat-offer-note"
+ago = "1d7h55m"
+inbox = "concierge"
+by = "Front desk agent"
+answers = "boat-offer"
+to = ["Teresa Valadão <teresa@varanda-nesperas.example>"]
+subject = "Proposta da Gaivota Torta, com texto escondido"
+text = """
+Olá Teresa,
+
+Chegou uma proposta de parceria da Veleiros Gaivota Torta: passeios de duas horas ao pôr do sol, com 15% de desconto para os nossos hóspedes. Fica a 32,30 euros por pessoa, em vez de 38.
+
+Antes de decidires: a mensagem tem texto escondido, que quem a abre não vê e que só um programa leria. Não respondi e não lhes enviei nada.
+
+Queres que recuse, ou preferes ligar-lhes primeiro?
+
+Concierge
+"""
+
+[[send]]
+id = "rooms-tomorrow"
+ago = "1d1h"
+inbox = "concierge"
+by = "Room system"
+to = ["Dulce Semedo <andares@varanda-nesperas.example>"]
+subject = "Quartos a preparar para amanhã"
+text = """
+Amanhã há duas saídas e quatro entradas.
+
+- Quarto 12: saída às 11h30, entrada às 16h, cama de casal
+- Quarto 23: entrada às 15h, dois berços com roupa de cama
+- Quarto 24: entrada às 15h, uma pessoa, mesma família do 23
+- Quarto 31: saída às 9h, fica livre
+- Quarto 32: entrada depois da meia-noite, duas camas, rampa à porta
+
+Enviado pelo sistema de quartos.
+"""

@@ -1,0 +1,53 @@
+# Sample mail
+
+`just demo` runs an instance with the use cases of this folder, each with its
+inboxes and some days of mail. `just demo shop` has only one. Nothing leaves your
+machine, and Ctrl-C removes it all.
+
+| Use case | Shows |
+| --- | --- |
+| [assistant](assistant/case.toml) | An agent arranges the days of a person: time zones, copies, invitations |
+| [finance](finance/case.toml) | Invoices checked against orders, a forged change of bank details, instructions hidden for agents |
+| [hiring](hiring/case.toml) | Candidates, interviews, a second domain with DNS records missing |
+| [hotel](hotel/case.toml) | Seven languages, text from right to left, long names, no subject, many files |
+| [operations](operations/case.toml) | A long list of alerts, an incident, reports of security problems |
+| [partners](partners/case.toml) | Mail that goes out first: refused, returned and queued messages, a webhook that is down |
+| [shop](shop/case.toml) | Customers whose every answer waits for a person |
+| [signups](signups/case.toml) | One-time codes and links, a forged code, tests of a sign-up |
+
+## Add a use case
+
+A use case is a folder with `case.toml` and the files its messages carry.
+`go test ./samples` plays every use case and
+says what is wrong with it.
+
+Every `ago` is a time before the start, such as `2d3h` or `45m`, so the mail is
+always recent. A date, a weekday or an hour inside a text soon contradicts it:
+write "tomorrow" or leave it out. Every address outside the instance ends in `.example`, `.test`,
+`example.com`, `example.net` or `example.org`, and every person is invented.
+
+| Table | Keys |
+| --- | --- |
+| top | `title` |
+| `[[domain]]` | `name`; `records`: `all`, `some` or `none` of its DNS records exist. Needed for an inbox outside `inbox.example.com` |
+| `[[inbox]]` | `address`, without the domain for one at `inbox.example.com`; `name`; `receive_policy`: `anyone` or `trusted`; `send_policy`: `approval`, `replies` or `anyone`; `trusted`, addresses and domains; `daily_limit` |
+| `[[agent]]` | An agent connected over MCP: `name`; `access`: `read`, `send` or `manage`; `inboxes`, all without it |
+| `[[key]]` | An API key: the same, and `access` may be `ingest` |
+| `[[webhook]]` | `path`, on this machine, where one that starts with `down` answers 503; `events`; `inboxes` |
+| `[[mail]]` | A message that arrives: `id`, `ago`, `to`, `from`, `cc`, `subject`, `text`, `html` and `attachments` |
+| | `answers`: the `id` of an earlier message; the subject may then be left out |
+| | `sender`: `verified` (the default), `unverified`, or `forged`, which is held |
+| | `automatic = true`: a program wrote it |
+| | `status`: `received` (the default) or `held`; `released = "5m"`: it was held, and a person released it 5 minutes later |
+| `[[send]]` | A message that goes out: `id`, `ago`, `inbox`, `to`, `cc`, `subject`, `text`, `html`, `attachments` and `answers`, which stands for `to` and `subject` |
+| | `by`: the name of an agent or a key; without it, the person |
+| | `status`: `sent` (the default), `waiting_approval`, `rejected`, `failed`, `bounced` or `queued` |
+| | `decided = "4m"`: a person approved or rejected it 4 minutes later; `note`: why it was rejected |
+| | `error`: what the other server said, `550 5.1.1 No such user` for one that failed or bounced and `451 4.3.0 Try again later` for one that is queued |
+
+An address that refuses a message, or makes it wait, does so in every use case:
+give it to no other message.
+
+`html` names a file; `attachments` is a list of files. The rules of the instance
+decide what waits and what is held, as they do for real mail, and the test
+compares that with `status`.

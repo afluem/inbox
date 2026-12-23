@@ -1,0 +1,17 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Quintela//Casamento//PT
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:cerimonia-12-junho@quintela.example
+DTSTAMP:20261201T100000Z
+DTSTART:20270612T163000Z
+DTEND:20270612T171500Z
+SUMMARY:Cerimónia da Beatriz e do Kwame
+LOCATION:Terraço do Hotel Varanda das Nêsperas\, Lisboa
+DESCRIPTION:Chegada dos convidados a partir das 16h30.
+ORGANIZER;CN=Beatriz Quintela:mailto:beatriz@quintela.example
+STATUS:CONFIRMED
+END:VEVENT
+END:VCALENDAR

@@ -1,0 +1,715 @@
+title = "Letters to shops after a trade fair, and what becomes of each one"
+
+[[domain]]
+name = "lights.example.org"
+records = "all"
+
+[[inbox]]
+address = "partners"
+name = "Partners"
+send_policy = "anyone"
+daily_limit = 40
+
+[[inbox]]
+address = "samples"
+name = "Samples"
+send_policy = "anyone"
+daily_limit = 40
+
+[[inbox]]
+address = "hello@lights.example.org"
+name = "Oddny Lights"
+
+[[key]]
+name = "Partner outreach"
+access = "send"
+inboxes = ["partners", "samples", "hello@lights.example.org"]
+
+[[agent]]
+name = "Partner results"
+access = "read"
+inboxes = ["partners", "samples"]
+
+[[webhook]]
+path = "down/partners/results"
+events = ["message.received", "message.sent", "message.failed", "message.bounced"]
+inboxes = ["partners", "samples"]
+
+# Before the fair
+
+[[mail]]
+id = "stand"
+ago = "13d"
+to = "hello@lights.example.org"
+from = "Femke Oosterhuis <femke@oosterhuis.example>"
+subject = "Where do I find you at the fair in Ghent?"
+text = """
+Hi,
+
+I am coming to Ghent next week with two colleagues from our repair café, and we would like to see how the front light opens. Which stand are you at, and is there a quiet moment to drop by? Last year it was so full that we gave up on half of our list.
+
+Femke
+"""
+
+[[send]]
+id = "stand-answer"
+ago = "12d23h54m"
+inbox = "hello@lights.example.org"
+by = "Partner outreach"
+answers = "stand"
+decided = "35m"
+text = """
+Hi Femke,
+
+We are at stand 4.27, in the hall with the small makers, next to the coffee bar. The first hour after opening is the quietest, and after four in the afternoon it calms down again.
+
+There is an open Front 40 on the table with a screwdriver beside it, so you can take it apart yourselves. If you have a light that gave up, bring it. We want to know what fails.
+
+See you in Ghent,
+Oddny Lights
+"""
+
+# Oficina Catraca, Porto: from the first letter to an order
+
+[[send]]
+id = "porto"
+ago = "5d23h"
+inbox = "partners"
+by = "Partner outreach"
+to = ["Inês Valadares <ines@catraca.example>"]
+subject = "Lights your workshop can repair, as you asked in Ghent"
+text = """
+Hello Inês,
+
+You stopped at our stand in Ghent last week and asked for details about our lights for Oficina Catraca. Here is the short version.
+
+We make three lights in Aarhus: the Front 40 and the Rear 12, both charged by USB-C, and the Dynamo 60 for hub dynamos. Each one opens with a single screw, and you can order every part inside on its own.
+
+What would you like to know first: prices, the minimum order, spare parts or delivery? If this is not for you after all, one line is enough and I will not write again.
+
+Partner desk
+Oddny Lights, Aarhus
+"""
+
+[[mail]]
+id = "porto-prices"
+ago = "5d19h"
+to = "partners"
+from = "Inês Valadares <ines@catraca.example>"
+answers = "porto"
+text = """
+Hi,
+
+Yes, I remember, the one with the single screw! My colleague Duarte still talks about it.
+
+We are a small workshop, two mechanics and one shelf. So first: what do the lights cost for us, what do they cost in the shop, and how many do we have to take the first time? We cannot put 50 lights on that shelf.
+
+Inês
+Oficina Catraca, Porto
+"""
+
+[[send]]
+id = "porto-list"
+ago = "5d18h54m"
+inbox = "partners"
+by = "Partner outreach"
+answers = "porto-prices"
+attachments = ["oddny-price-list.csv"]
+text = """
+Hello Inês,
+
+No need for 50. A first order is six lights in any mix, and after that there is no minimum.
+
+What you pay is without VAT, and the shop price includes it:
+
+- Front 40: 31.00 EUR for you, 59.00 EUR in the shop
+- Rear 12: 17.50 EUR for you, 34.00 EUR in the shop
+- Dynamo 60: 36.00 EUR for you, 69.00 EUR in the shop
+
+From 20 lights in one order you get 10% off the lights. The shop price is a suggestion, you decide what you charge. The attached list has everything, spare parts too.
+
+Partner desk
+Oddny Lights, Aarhus
+"""
+
+[[mail]]
+id = "porto-parts"
+ago = "4d22h"
+to = "partners"
+from = "Inês Valadares <ines@catraca.example>"
+answers = "porto-list"
+text = """
+Thanks, that is clear, and six is fine.
+
+Now the question we ask about everything: the parts. Can I order one battery for one customer, or only a pack of ten? And for how many years will you have them?
+
+We have a drawer full of good lights from a brand that stopped making the batteries after three years. If I tell a customer that a light can be repaired, it has to be true in ten years too.
+
+Inês
+"""
+
+[[send]]
+id = "porto-parts-answer"
+ago = "4d21h53m"
+inbox = "partners"
+by = "Partner outreach"
+answers = "porto-parts"
+attachments = ["oddny-repair-and-parts.pdf"]
+text = """
+Hello Inês,
+
+One battery for one customer is fine. Parts have no minimum, and a small envelope to Portugal costs 3.50 EUR.
+
+We keep every part for at least 15 years after we sell the last light of a model. That is in the terms you sign with the first order, so you can hold us to it. The drawings of the lens, the clips and the battery tray are public. If we were gone one day, somebody else could make them.
+
+The attached page shows how to change the battery, and the number of each part. Many shops add a workshop parts box to their first order. It has the parts that wear out first and costs 48.00 EUR.
+
+Partner desk
+Oddny Lights, Aarhus
+"""
+
+[[mail]]
+id = "porto-delivery"
+ago = "3d20h"
+to = "partners"
+from = "Inês Valadares <ines@catraca.example>"
+answers = "porto-parts-answer"
+text = """
+The page is on our wall already.
+
+Two last questions. How long does a parcel take to Porto, and what does it cost? And do we pay before it leaves? With a new supplier I prefer to see the goods first.
+
+Inês
+"""
+
+[[send]]
+id = "porto-delivery-answer"
+ago = "3d19h55m"
+inbox = "partners"
+by = "Partner outreach"
+answers = "porto-delivery"
+text = """
+Hello Inês,
+
+From Aarhus to Porto it takes four to five working days. Delivery costs 9.50 EUR, and nothing from 400 EUR.
+
+You do not pay before it leaves. The invoice comes with the parcel and you have 30 days. If something is not right, send it back within those 30 days and we pay for the way back.
+
+To order, just write here what you want, with the full name of the company and the delivery address.
+
+Partner desk
+Oddny Lights, Aarhus
+"""
+
+[[mail]]
+id = "porto-order"
+ago = "2d4h"
+to = "partners"
+from = "Inês Valadares <ines@catraca.example>"
+cc = ["Duarte Falcão <duarte@catraca.example>"]
+answers = "porto-delivery-answer"
+text = """
+Then let us try. Duarte won, we take more than six:
+
+- 10 Front 40
+- 10 Rear 12
+- 1 workshop parts box
+
+Oficina Catraca Lda, Rua do Moinho 112, 4000-310 Porto. We are closed on Mondays, so please no delivery on a Monday.
+
+Our accountant has the VAT number, I send it with the signed terms.
+
+Inês
+"""
+
+[[send]]
+id = "porto-order-answer"
+ago = "2d3h53m"
+inbox = "partners"
+by = "Partner outreach"
+cc = ["Duarte Falcão <duarte@catraca.example>"]
+answers = "porto-order"
+text = """
+Hello Inês, hello Duarte,
+
+Thank you, your order is in:
+
+- 10 Front 40: 310.00 EUR
+- 10 Rear 12: 175.00 EUR
+- 10% off the lights: -48.50 EUR
+- 1 workshop parts box: 48.00 EUR
+- Delivery: free
+
+That is 484.50 EUR without VAT. The parcel leaves tomorrow, and the carrier knows about Mondays. You get the tracking number and the terms when it is on its way.
+
+Partner desk
+Oddny Lights, Aarhus
+"""
+
+# De Kettingkast, Ghent: a misread address, and the shop that asks where the mail is
+
+[[send]]
+id = "ghent"
+ago = "5d22h57m"
+inbox = "partners"
+by = "Partner outreach"
+to = ["Joost Haverals <jost@kettingkast.example>"]
+subject = "The Rear 12 on a luggage rack"
+status = "failed"
+error = "550 5.1.1 No such user here"
+text = """
+Hello Joost,
+
+At our stand in Ghent you asked whether the Rear 12 fits a luggage rack. It does. The rack bracket has holes at 50 and 80 mm, and you can order the light with it instead of the seat post clip, at the same price.
+
+Shall I send you the price list?
+
+Partner desk
+Oddny Lights, Aarhus
+"""
+
+[[mail]]
+id = "ghent-waiting"
+ago = "4d6h"
+to = "partners"
+from = "Joost Haverals <joost@kettingkast.example>"
+subject = "Still no mail from you"
+text = """
+Hello,
+
+At the fair you promised me an answer about the rear light on a luggage rack, and your prices. Nothing came, and it is not in the spam folder either. My handwriting is terrible, so maybe that is it: joost, with two o's.
+
+Is it still coming?
+
+Joost
+De Kettingkast, Ghent
+"""
+
+[[send]]
+id = "ghent-answer"
+ago = "4d5h55m"
+inbox = "partners"
+by = "Partner outreach"
+answers = "ghent-waiting"
+attachments = ["oddny-price-list.csv"]
+text = """
+Hello Joost,
+
+That was it. I read one o on your card, and your mail server did not know that name. Sorry for the wait.
+
+Yes, the Rear 12 fits a rack. The bracket has holes at 50 and 80 mm, and you can order the light with it instead of the seat post clip. The price stays the same: 17.50 EUR for you, 34.00 EUR in the shop.
+
+A first order is six lights in any mix. The attached list has the other lights and all the parts.
+
+Partner desk
+Oddny Lights, Aarhus
+"""
+
+# Warsztat Szprycha, Poznań: closed this week, then one word
+
+[[send]]
+id = "poznan"
+ago = "5d22h54m"
+inbox = "partners"
+by = "Partner outreach"
+to = ["Agnieszka Wrona <agnieszka@szprycha.example>"]
+subject = "Dynamo 60 for city bikes in Poznań"
+text = """
+Hello Agnieszka,
+
+In Ghent you asked for a front light for hub dynamos that survives a winter outside. That is the Dynamo 60. It gives 60 lux, stays on for four minutes after you stop, and if water gets in you open it, dry it and close it again.
+
+Would it help to try one on a bike of the workshop before you decide?
+
+Partner desk
+Oddny Lights, Aarhus
+"""
+
+[[mail]]
+id = "poznan-closed"
+ago = "5d22h53m"
+to = "partners"
+from = "Warsztat Szprycha <agnieszka@szprycha.example>"
+automatic = true
+subject = "Automatic answer: closed for stocktaking"
+answers = "poznan"
+text = """
+Dzień dobry,
+
+The workshop is closed this week for stocktaking. We read your message when we open again next week.
+
+Bikes that are ready can be picked up from the bakery next door.
+
+Warsztat Szprycha, Poznań
+"""
+
+[[send]]
+id = "poznan-again"
+ago = "1d3h"
+inbox = "partners"
+by = "Partner outreach"
+answers = "poznan"
+text = """
+Hello Agnieszka,
+
+I hope the stocktaking went well. I wrote while you were closed, about the Dynamo 60 for bikes that stay outside.
+
+Shall I send one to the workshop, to the address on your card? It is free and you keep it either way. A yes is enough.
+
+Partner desk
+Oddny Lights, Aarhus
+"""
+
+[[mail]]
+id = "poznan-yes"
+ago = "22h"
+to = "partners"
+from = "Agnieszka Wrona <agnieszka@szprycha.example>"
+answers = "poznan-again"
+text = "Yes"
+
+[[send]]
+id = "poznan-sample"
+ago = "21h54m"
+inbox = "samples"
+by = "Partner outreach"
+to = ["Agnieszka Wrona <agnieszka@szprycha.example>"]
+subject = "Your Dynamo 60 leaves today"
+text = """
+Hello Agnieszka,
+
+One Dynamo 60 leaves Aarhus today for ul. Młyńska 17, 61-730 Poznań, and should be with you in three working days. A spare seal and a cable for the hub are in the box.
+
+Put it on the bike that has the hardest life. When you have an opinion, answer this message, also if something annoyed you.
+
+Samples
+Oddny Lights, Aarhus
+"""
+
+# Tidewheel Cycles, Cork: an offer as a page, and a decision by the owner
+
+[[send]]
+id = "cork"
+ago = "5d22h50m"
+inbox = "partners"
+by = "Partner outreach"
+to = ["Niamh Corrigan <niamh@tidewheel.example>"]
+subject = "Your offer: 30 lights for two shops"
+html = "offer.html"
+
+[[mail]]
+id = "cork-changes"
+ago = "4d20h"
+to = "partners"
+from = "Niamh Corrigan <niamh@tidewheel.example>"
+answers = "cork"
+text = """
+Hi there,
+
+Thanks for this. Two things before I say yes.
+
+The Midleton shop is tiny and nobody there rides with a hub dynamo. We'd leave out the Dynamo 60s and take 8 front and 12 rear for both shops together. Does the 10% survive that?
+
+And could you post to each shop directly? Otherwise it's me driving lights around East Cork on my day off.
+
+Niamh
+Tidewheel Cycles
+"""
+
+[[send]]
+id = "cork-agreed"
+ago = "4d17h30m"
+inbox = "partners"
+answers = "cork-changes"
+text = """
+Hi Niamh,
+
+Yes to both. The 10% starts at 20 lights and we count your two shops together. Two parcels cost nothing extra.
+
+- 8 Front 40: 248.00 EUR
+- 12 Rear 12: 210.00 EUR
+- 10% off: -45.80 EUR
+- 2 workshop parts boxes: free, as in the offer
+
+That makes 412.20 EUR without VAT. Send me both addresses and how you want to split the lights, and we pack. No hurry, the price holds for four weeks.
+
+Ingvild Tveter
+Oddny Lights
+"""
+
+# Harbour Street Bikes, Leith: no more mail, please
+
+[[send]]
+id = "leith"
+ago = "5d22h46m"
+inbox = "partners"
+by = "Partner outreach"
+to = ["Elspeth Rennie <elspeth@harbourstreet.example>"]
+subject = "Bicycle lights for Harbour Street Bikes"
+text = """
+Hello Elspeth,
+
+You left your card at our stand in Ghent last week. We make bicycle lights that a workshop can open with one screw and repair with parts that cost a few euros.
+
+Shall I send you prices and the terms for shops? If this is not for you, one line is enough and I will not write again.
+
+Partner desk
+Oddny Lights, Aarhus
+"""
+
+[[mail]]
+id = "leith-stop"
+ago = "5d20h"
+to = "partners"
+from = "Elspeth Rennie <elspeth@harbourstreet.example>"
+answers = "leith"
+text = """
+That card went into the box for the prize draw. I wanted to win a light, not to be sold a crate of them.
+
+Please don't write to me again.
+
+E. Rennie
+"""
+
+[[send]]
+id = "leith-stopped"
+ago = "5d19h57m"
+inbox = "partners"
+by = "Partner outreach"
+answers = "leith-stop"
+text = """
+Understood. Your address is off our list, and this is the last message you get from us.
+
+Oddny Lights
+"""
+
+# Letters that did not arrive
+
+[[send]]
+id = "dresden"
+ago = "5d22h42m"
+inbox = "partners"
+by = "Partner outreach"
+to = ["Purchasing <einkauf@radhaus-elbe.example>"]
+subject = "Papers for your purchasing team, from our talk in Ghent"
+attachments = ["oddny-price-list.csv", "oddny-repair-and-parts.pdf"]
+status = "failed"
+error = "554 5.7.1 Refused by policy: this address takes mail from registered suppliers only"
+text = """
+Hello,
+
+Your colleague Henrik Lausitz asked us in Ghent to send the price list and the repair page for our lights to this address. Both are attached.
+
+He also asked about delivery to all six branches. We can send to each one directly, and an order counts as one for the discount.
+
+Whom may I ask about the next steps?
+
+Partner desk
+Oddny Lights, Aarhus
+"""
+
+[[send]]
+id = "strasbourg"
+ago = "5d22h38m"
+inbox = "partners"
+by = "Partner outreach"
+to = ["Mathilde Kerbrat <mathilde@atelier-canal.example>"]
+subject = "Lights for your 80 rental bikes"
+status = "bounced"
+error = "550 5.2.1 The mailbox is disabled and takes no messages"
+text = """
+Hello Mathilde,
+
+You told us in Ghent that your rental bikes lose a rear light every week. The Rear 12 has a bracket that is screwed to the rack, with a head that needs our key, so it does not walk away as easily.
+
+For 80 bikes the price is 15.75 EUR per light without VAT. Would you like two to test for a month?
+
+Partner desk
+Oddny Lights, Aarhus
+"""
+
+[[send]]
+id = "odense"
+ago = "3d2h"
+inbox = "partners"
+by = "Partner outreach"
+to = ["Mads Thorup <mads@cykelsmedjen.example>"]
+subject = "Spare batteries for the lights you already sell"
+status = "bounced"
+error = "554 5.4.6 Too many hops, the message is forwarded in a loop"
+text = """
+Hello Mads,
+
+In Ghent you said that you sold about 40 of our Front 40 lights two years ago and never stocked a battery. The first ones will soon come back for a new one.
+
+A battery is 6.80 EUR for you and 12.50 EUR in the shop, and changing it takes four minutes. Shall I put ten in an envelope?
+
+Partner desk
+Oddny Lights, Aarhus
+"""
+
+[[send]]
+id = "freiburg"
+ago = "2h40m"
+inbox = "partners"
+by = "Partner outreach"
+to = ["Yusuf Demirel <yusuf@kettenblatt.example>"]
+subject = "A repair evening for your mechanics"
+status = "queued"
+error = "452 4.2.2 The mailbox is full, try again later"
+text = """
+Hello Yusuf,
+
+You asked in Ghent whether we show mechanics how to repair the lights. We do, as a video call of 45 minutes. We send a box with three broken lights first, and everybody repairs one while we watch.
+
+It is free for shops that stock our lights or think about it. Which evening suits your team in the next two weeks?
+
+Partner desk
+Oddny Lights, Aarhus
+"""
+
+# Ciclofficina Ponte, Bologna: a sample pair, tested hard
+
+[[mail]]
+id = "bologna"
+ago = "4d12h"
+to = "samples"
+from = "Chiara Benvenuti <chiara@cicliponte.example>"
+subject = "A pair to try in Bologna"
+text = """
+Buongiorno,
+
+Your colleague at the fair gave me this address and said I could ask for a pair to try. We are five mechanics and we break everything, so it is a good test.
+
+Could you put the seat stay clip in the box for the rear light?
+
+Ciclofficina Ponte
+Via dei Mulini 8
+40121 Bologna
+
+Grazie,
+Chiara
+"""
+
+[[send]]
+id = "bologna-sent"
+ago = "4d11h54m"
+inbox = "samples"
+by = "Partner outreach"
+answers = "bologna"
+text = """
+Buongiorno Chiara,
+
+One Front 40 and one Rear 12 with the seat stay clip leave today and need two to three working days to Bologna. You do not have to send them back.
+
+Be as hard on them as you like, and tell us what gave up first.
+
+Samples
+Oddny Lights, Aarhus
+"""
+
+[[mail]]
+id = "bologna-clip"
+ago = "1d9h"
+to = "samples"
+from = "Chiara Benvenuti <chiara@cicliponte.example>"
+answers = "bologna-sent"
+text = """
+They came yesterday. The front light fell from the work stand twice and still works. Battery out and in again: three minutes, without reading anything.
+
+One problem. The rear clip turns on thin steel stays. Ours are 14 mm, and after a few kilometres on cobbles the light looks at the ground. Is there a smaller clip?
+
+Chiara
+"""
+
+[[send]]
+id = "bologna-shim"
+ago = "1d8h54m"
+inbox = "samples"
+by = "Partner outreach"
+answers = "bologna-clip"
+text = """
+Buongiorno Chiara,
+
+There is no smaller clip, but there is a rubber shim. The clip is made for 16 to 22 mm, and with the shim inside it holds from 12 mm. Four of them leave today in an envelope, free of charge. The rough side goes against the frame.
+
+If the light still turns after that, please write again. If it holds and you want to sell the lights, partners@inbox.example.com has prices and terms.
+
+Samples
+Oddny Lights, Aarhus
+"""
+
+# Today
+
+[[mail]]
+id = "rui"
+ago = "5h10m"
+to = "hello@lights.example.org"
+from = "Rui Sequeira <rui@sequeira.example>"
+sender = "unverified"
+subject = "Front 40 in Porto?"
+text = """
+Hi! My sister has your front light and I want the same one. Is there a shop in Porto that sells it? I'd rather buy it from someone who can also fix it.
+
+Rui
+"""
+
+[[send]]
+id = "rui-answer"
+ago = "5h5m"
+inbox = "hello@lights.example.org"
+by = "Partner outreach"
+answers = "rui"
+status = "waiting_approval"
+text = """
+Hi Rui,
+
+Soon, yes. Oficina Catraca, a repair workshop in Porto, ordered its first Front 40 lights from us this week. They should be on the shelf in about a week, and the workshop has the spare parts too.
+
+Ask them to keep one for you, there are only ten.
+
+Oddny Lights
+"""
+
+[[mail]]
+id = "nairobi"
+ago = "17m"
+to = "partners"
+from = "Wanjiru Kamande <wanjiru@baisikeliyard.example>"
+subject = "Do you deliver to Nairobi?"
+text = """
+Good afternoon,
+
+A friend brought one of your Front 40 lights back from Ghent, and our mechanics like that it opens. We repair and sell commuter bicycles in Nairobi, about 60 a month.
+
+Do you deliver to Kenya, and who pays the duty? I would start with 12 front lights and a box of parts. Our roads are hard on brackets, so I would add ten of those for the handlebar.
+
+Regards,
+Wanjiru Kamande
+Baisikeli Yard
+"""
+
+[[send]]
+id = "nairobi-answer"
+ago = "11m"
+inbox = "partners"
+by = "Partner outreach"
+answers = "nairobi"
+attachments = ["oddny-price-list.csv"]
+text = """
+Hello Wanjiru,
+
+Yes, we deliver to Kenya. The parcel goes by air and takes six to nine working days. You pay duty and import tax when it arrives, and we put the papers for customs in the box.
+
+- 12 Front 40: 372.00 EUR
+- 1 workshop parts box: 48.00 EUR
+- 10 handlebar brackets: 31.00 EUR
+- Delivery by air: 58.00 EUR
+
+That is 509.00 EUR. For a first order outside the EU we ask for payment before the parcel leaves. After that you have 30 days, like every shop.
+
+Shall I write the invoice, and to which address?
+
+Partner desk
+Oddny Lights, Aarhus
+"""

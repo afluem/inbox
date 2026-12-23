@@ -34,6 +34,11 @@ Open the link it prints, create your account, create an inbox and choose
 **Send test message**. Nothing leaves your machine, and all of it is in
 `data/`.
 
+To see it in use first, `just demo` runs an instance full of
+[sample mail](samples/README.md): support of a shop, hiring, invoices, alerts,
+a hotel and more, with drafts to approve and messages to release. It prints the
+address and the password.
+
 ## Run it on a server
 
 From an empty cloud account, [deploy](deploy/README.md) makes the server and

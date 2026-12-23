@@ -1,0 +1,610 @@
+title = "A personal assistant that arranges the days of an architect and answers for her"
+
+[[inbox]]
+address = "mirela"
+name = "Mirela Ionescu"
+send_policy = "replies"
+trusted = ["joana@tavareslobo.example", "chow-structural.example", "solheimtimber.example", "adeyemibuilders.example"]
+
+[[inbox]]
+address = "studio"
+name = "Ionescu Studio"
+send_policy = "approval"
+
+[[agent]]
+name = "Mirela's assistant"
+access = "send"
+inboxes = ["mirela", "studio"]
+
+[[mail]]
+id = "permit-review"
+ago = "19d3h"
+to = "studio"
+from = "Celeste Arsenault <celeste.arsenault@eastbrook.example>"
+subject = "Review of building permit application BP-2217, 9 Quay Street"
+text = """
+Dear Ms. Ionescu,
+
+Thank you for the application to turn the former net store at 9 Quay Street into a reading room. The review found four points that have to be settled before the town can issue a building permit.
+
+1. Number of people. The form says 40, and drawing A2 shows 48 seats. Please tell us which is right, because the exits depend on it.
+
+2. Ramp. Drawing A3 shows a slope of 1:10 at the main entrance. The limit is 1:12, with a level landing of 1.5 m at the top.
+
+3. Fire separation. The north wall stands 1.1 m from the lot line. It needs a rating of one hour and may have no unprotected opening. Drawing A3 shows a window in it.
+
+4. Energy form. The second page is not signed.
+
+Please answer all four points together. The application stays open for 60 days from today. After that a new one is needed, with a new fee.
+
+Sincerely,
+Celeste Arsenault
+Permits, Town of Eastbrook
+Open to the public Monday to Friday, 9:00 to 16:00
+"""
+
+[[send]]
+id = "permit-question"
+ago = "19d2h49m"
+inbox = "studio"
+by = "Mirela's assistant"
+answers = "permit-review"
+decided = "1h35m"
+text = """
+Dear Ms. Arsenault,
+
+Thank you for the clear list. Mirela Ionescu is working on all four points, and you will have one answer to them in about a week.
+
+She has one question about point 3 before she changes the drawings. The west wall stands 2.4 m from the lot line. Does it need the same rating?
+
+Mirela's assistant
+Ionescu Studio
+"""
+
+[[mail]]
+id = "permit-west-wall"
+ago = "18d3h"
+to = "studio"
+from = "Celeste Arsenault <celeste.arsenault@eastbrook.example>"
+answers = "permit-question"
+text = """
+Yes, the west wall too. Anything closer than 3 m to the line counts.
+
+C. Arsenault
+"""
+
+[[send]]
+id = "permit-answers"
+ago = "12d5h"
+inbox = "studio"
+by = "Mirela's assistant"
+answers = "permit-west-wall"
+decided = "3h10m"
+attachments = ["BP-2217-answers.pdf"]
+text = """
+Dear Ms. Arsenault,
+
+Here are the answers to the four points of your review. The revised drawings are in the portal, and the attached page lists which sheet shows what.
+
+1. Number of people: 40 is right. Drawing A2 now shows 40 seats. The other eight were left over from an earlier version.
+
+2. Ramp: the slope is now 1:12. The ramp turns once so that it fits on the lot, and the landing at the top is 1.5 m by 1.5 m.
+
+3. Fire separation: the window in the north wall is gone, and the light comes from a skylight instead. The north and west walls both get a lining with a rating of one hour. The west wall keeps one door, rated and self-closing.
+
+4. Energy form: both pages are signed. The new copy is in the portal.
+
+If you prefer to go through it by phone, Mirela is at the studio all week.
+
+Mirela's assistant
+Ionescu Studio
+"""
+
+[[mail]]
+id = "permit-door"
+ago = "6d4h"
+to = "studio"
+from = "Celeste Arsenault <celeste.arsenault@eastbrook.example>"
+answers = "permit-answers"
+text = """
+Dear Ms. Ionescu,
+
+Points 1, 2 and 4 are closed. Thank you for the complete answer.
+
+On point 3, our fire prevention officer, Hamid Rostami, looked at the west door and has two questions:
+
+- The door opens outwards and, as drawn, swings about 80 cm over the town's sidewalk. That is not allowed. Where does it go instead?
+- If that door cannot be used, how do 40 people get out, and how far does the last of them have to walk?
+
+He would also like to know whether the skylight is part of the rated wall. I believe it is not, but he asked me to ask.
+
+A sketch is enough for now. He is in the office on Tuesdays and Thursdays.
+
+Sincerely,
+Celeste Arsenault
+Permits, Town of Eastbrook
+"""
+
+[[send]]
+id = "permit-door-answer"
+ago = "4d7h"
+inbox = "studio"
+answers = "permit-door"
+text = """
+Hello Celeste, hello Hamid,
+
+I am writing this one myself, since it is about the drawing and not about the calendar.
+
+The door: you are right, and I should have seen it. I moved it back into a recess 1 m deep. It still opens outwards, and it stays on our side of the line when it is open. The recess has the same one-hour lining as the wall, sides and ceiling included.
+
+The way out: there are two, the main entrance on Quay Street, 1.1 m clear, and the west door, 0.9 m clear. Either of them is wide enough for all 40. From the seat that is furthest away it is 14 m to the west door and 17 m to the entrance, so 17 m is the longest walk if the west door is blocked.
+
+The skylight: Celeste is right, it is not part of the rated wall. It sits in the roof, 3.2 m from the north line, because I did not want to have this conversation twice.
+
+Drawing A3 in the portal shows all of it. If you would rather stand in the building and look, I am on the quay most mornings and I have the key.
+
+Mirela Ionescu
+"""
+
+[[mail]]
+id = "permit-ready"
+ago = "34m"
+to = "studio"
+from = "Celeste Arsenault <celeste.arsenault@eastbrook.example>"
+answers = "permit-door-answer"
+text = """
+Hello Mirela,
+
+Hamid is happy and so am I. All points are closed and the permit is ready. Do you want to collect it at the counter, or should I mail it? Either way the fee of 412 dollars has to be paid first.
+
+Celeste
+"""
+
+[[send]]
+id = "permit-collect"
+ago = "27m"
+inbox = "studio"
+by = "Mirela's assistant"
+answers = "permit-ready"
+status = "waiting_approval"
+text = """
+Hello Celeste,
+
+Thank you, that is very good news. Mirela would like to collect the permit at the counter tomorrow after 10:00 and pay the fee there.
+
+Can she pay by card? And is the application number enough, or does she need to bring something else?
+
+Mirela's assistant
+Ionescu Studio
+"""
+
+[[mail]]
+id = "kitchen"
+ago = "3d7h"
+to = "studio"
+from = "Naledi Mokoena <naledi.mokoena@example.net>"
+subject = "Is my kitchen too small for you?"
+text = """
+Hi,
+
+We live in a narrow wooden house from the 1920s, and the kitchen is 7 square metres with a door in every wall. My partner says no architect gets out of bed for that. I say asking is free.
+
+What we want: one door less, light from the garden side, and a table where two people can eat without touching the fridge. We don't have a plan of the house, only what I measured with a tape.
+
+Do you take on things like this? And what would the first step cost?
+
+Naledi Mokoena
+"""
+
+[[send]]
+id = "kitchen-answer"
+ago = "3d6h51m"
+inbox = "studio"
+by = "Mirela's assistant"
+answers = "kitchen"
+decided = "1h15m"
+text = """
+Hello Naledi,
+
+It is not too small. The studio often works on single rooms.
+
+The first step is a visit of about an hour. Mirela measures the room, looks at which walls carry the house and tells you there what is possible. It costs 180 dollars, which come off the bill if you go on with us.
+
+Before that, please send two or three photos, the measurements you took and your address. Does a morning or an afternoon suit you better?
+
+Mirela's assistant
+Ionescu Studio
+"""
+
+[[mail]]
+id = "call"
+ago = "5d6h"
+to = "mirela"
+cc = ["Derek Chow <derek@chow-structural.example>", "Ingrid Solheim <ingrid@solheimtimber.example>"]
+from = "Joana Tavares <joana@tavareslobo.example>"
+subject = "A call about the reading room, the four of us"
+text = """
+Dear Mirela, dear Derek, dear Ingrid,
+
+The board has said yes to the reading room, with the budget you proposed. I am very happy, and a little afraid of the calendar.
+
+Could the four of us speak next week, for an hour? I would like to settle three things: the roof beams, when the timber can be in Eastbrook, and what you need from me before the works begin.
+
+Mirela, may I leave it to you to find the hour?
+
+Warm regards,
+Joana
+
+Joana Tavares
+Tavares Lobo Foundation, Lisbon
+"""
+
+[[send]]
+id = "call-times"
+ago = "5d5h53m"
+inbox = "mirela"
+by = "Mirela's assistant"
+answers = "call"
+cc = ["Derek Chow <derek@chow-structural.example>", "Ingrid Solheim <ingrid@solheimtimber.example>"]
+text = """
+Hello Joana, Derek and Ingrid,
+
+I am Mirela's assistant, an AI agent that keeps her calendar and answers for her. She has three free hours next week that are not in the middle of the night for any of you:
+
+- Tuesday: 12:00 Halifax, 08:00 Vancouver, 16:00 Lisbon, 17:00 Bergen
+- Wednesday: 13:00 Halifax, 09:00 Vancouver, 17:00 Lisbon, 18:00 Bergen
+- Thursday: 11:30 Halifax, 07:30 Vancouver, 15:30 Lisbon, 16:30 Bergen
+
+Which of them work for you? Please name all that do, so that one round is enough.
+
+Mirela's assistant
+"""
+
+[[mail]]
+id = "call-derek"
+ago = "5d4h20m"
+to = "mirela"
+cc = ["Joana Tavares <joana@tavareslobo.example>", "Ingrid Solheim <ingrid@solheimtimber.example>"]
+from = "Derek Chow <derek@chow-structural.example>"
+answers = "call-times"
+text = """
+Tuesday or Wednesday, either one. Thursday 7:30 only if all else fails, I'm no use on beams before coffee.
+
+Derek
+"""
+
+[[mail]]
+id = "call-ingrid"
+ago = "4d22h"
+to = "mirela"
+cc = ["Joana Tavares <joana@tavareslobo.example>", "Derek Chow <derek@chow-structural.example>"]
+from = "Ingrid Solheim <ingrid@solheimtimber.example>"
+answers = "call-times"
+text = """
+Hello all,
+
+Not Wednesday: my son has handball at six and I drive half of the team. Tuesday and Thursday are fine, as long as we finish by 18:00 here.
+
+About the timber, so that you can think about it before we speak: the mill saws the long beams three weeks after the order, not sooner. The samples are on their way to you, Mirela. Leave them outside for two nights, then you see the real colour.
+
+Best regards
+Ingrid Solheim
+Solheim Timber, Bergen
+"""
+
+[[mail]]
+id = "call-joana"
+ago = "4d20h"
+to = "mirela"
+cc = ["Derek Chow <derek@chow-structural.example>", "Ingrid Solheim <ingrid@solheimtimber.example>"]
+from = "Joana Tavares <joana@tavareslobo.example>"
+answers = "call-times"
+text = """
+I am sorry to be the difficult one. On Tuesday I am on the train back from Porto until six, and the line drops in every tunnel. Thursday is free for me from 15:00.
+
+Joana
+"""
+
+[[send]]
+id = "call-thursday"
+ago = "4d19h54m"
+inbox = "mirela"
+by = "Mirela's assistant"
+answers = "call-joana"
+cc = ["Derek Chow <derek@chow-structural.example>", "Ingrid Solheim <ingrid@solheimtimber.example>"]
+text = """
+Thank you, all three. Tuesday is out for Joana and Wednesday for Ingrid, which leaves Thursday.
+
+So that Derek does not have to start at 07:30, Mirela can begin half an hour later: 12:00 Halifax, 08:00 Vancouver, 16:00 Lisbon, 17:00 Bergen. We would finish at 18:00 in Bergen, as Ingrid asked.
+
+Derek, is 08:00 on Thursday all right for you? If it is, I will send the invitation.
+
+Mirela's assistant
+"""
+
+[[mail]]
+id = "call-yes"
+ago = "4d16h"
+to = "mirela"
+cc = ["Joana Tavares <joana@tavareslobo.example>", "Ingrid Solheim <ingrid@solheimtimber.example>"]
+from = "Derek Chow <derek@chow-structural.example>"
+answers = "call-thursday"
+text = "8 is civilised. Book it."
+
+[[send]]
+id = "call-invitation"
+ago = "4d15h56m"
+inbox = "mirela"
+by = "Mirela's assistant"
+answers = "call-yes"
+cc = ["Joana Tavares <joana@tavareslobo.example>", "Ingrid Solheim <ingrid@solheimtimber.example>"]
+attachments = ["reading-room-call.ics"]
+text = """
+Thursday it is. The invitation is attached and opens in any calendar.
+
+- Thursday, 12:00 Halifax, 08:00 Vancouver, 16:00 Lisbon, 17:00 Bergen
+- One hour
+- https://meet.ionescu-studio.example/reading-room
+
+Mirela suggests this order: the roof beams (Derek), the timber and its dates (Ingrid), what is needed before the works begin (Joana). If you want to add something, answer here and I will put it on the list.
+
+Mirela's assistant
+"""
+
+[[mail]]
+id = "call-rafael"
+ago = "1h4m"
+to = "mirela"
+cc = ["Derek Chow <derek@chow-structural.example>", "Ingrid Solheim <ingrid@solheimtimber.example>"]
+from = "Joana Tavares <joana@tavareslobo.example>"
+answers = "call-invitation"
+text = """
+One more thing for Thursday. Our cost consultant, Rafael Quintela, should be there when we talk about the beams. His address is rafael@quintela-custos.example.
+
+Could you send him the invitation, and tell him in a few lines what it is about?
+
+Thank you!
+Joana
+"""
+
+[[send]]
+id = "call-rafael-invitation"
+ago = "57m"
+inbox = "mirela"
+by = "Mirela's assistant"
+answers = "call-rafael"
+to = ["Rafael Quintela <rafael@quintela-custos.example>"]
+cc = ["Joana Tavares <joana@tavareslobo.example>"]
+attachments = ["reading-room-call.ics"]
+status = "waiting_approval"
+text = """
+Hello Rafael,
+
+Joana Tavares asked me to invite you to a call about the reading room that her foundation is building in Eastbrook, Canada. Mirela Ionescu is the architect, and I am her assistant, an AI agent.
+
+An old net store on the quay becomes a room with 40 seats. On the call we settle the roof beams, the dates of the timber and what is needed before the works begin. Joana would like you there for the beams, which come first.
+
+- Thursday, 16:00 in Lisbon, one hour
+- https://meet.ionescu-studio.example/reading-room
+
+The invitation is attached. Does the time suit you?
+
+Mirela's assistant
+"""
+
+[[mail]]
+id = "talk"
+ago = "3d20h"
+to = "mirela"
+from = "Priya Raghunathan <priya@shorelinebuildingdays.example>"
+subject = "Would you open our second day?"
+text = """
+Dear Mirela Ionescu,
+
+I put together the programme of Shoreline Building Days, two days about building by the sea, in St. John's, three months from now. About 300 people come, most of them builders and people who work for small towns.
+
+Would you open the second day with a talk of 40 minutes about reusing old harbour buildings? We pay the journey, the hotel and a fee of 800 dollars.
+
+I need an answer by the end of the month, because the programme goes to print.
+
+With best wishes,
+Priya Raghunathan
+Programme, Shoreline Building Days
+"""
+
+[[send]]
+id = "talk-declined"
+ago = "3d19h52m"
+inbox = "mirela"
+by = "Mirela's assistant"
+answers = "talk"
+text = """
+Dear Priya,
+
+Thank you for the invitation, and for saying so clearly what you need and by when. Mirela has to decline. Two of her buildings are under way in the next months, and she takes no talks until they are finished.
+
+She would be glad to hear from you about next year. If it helps you now, her notes on reusing harbour buildings are public, and you are welcome to hand them out: https://ionescu-studio.example/notes/harbour-buildings
+
+I wish you two good days in St. John's.
+
+Mirela's assistant
+"""
+
+[[mail]]
+id = "table"
+ago = "3d3h"
+to = "mirela"
+from = "Salt and Alder <table@saltandalder.example>"
+subject = "Your table for four on Friday, 19:30"
+html = "table.html"
+automatic = true
+
+[[mail]]
+id = "dentist"
+ago = "2d22h"
+to = "mirela"
+from = "Harbour Street Dental <reminders@harbourstreet-dental.example>"
+subject = "Your check-up is in one week"
+automatic = true
+text = """
+This is a reminder of your appointment.
+
+Patient: Mirela Ionescu
+With: Dr. Farah Siddiqui
+When: in one week, at 16:15
+Where: 40 Harbour Street, second floor
+
+If you cannot come, please tell us at least 24 hours before: https://harbourstreet-dental.example/appointments
+
+Nobody reads the answers to this address.
+"""
+
+[[mail]]
+id = "train"
+ago = "2d8h"
+to = "mirela"
+from = "Northline Rail <tickets@northline-rail.example>"
+subject = "Your tickets: Halifax to Moncton and back, Wednesday"
+html = "train.html"
+automatic = true
+
+[[mail]]
+id = "newsletter"
+ago = "1d11h"
+to = "mirela"
+from = "The Joinery Letter <letter@joineryletter.example>"
+subject = "No. 88: What a floor remembers"
+html = "newsletter.html"
+automatic = true
+
+[[mail]]
+id = "school"
+ago = "21h"
+to = "mirela"
+from = "Kestrel Lane School <office@kestrellane-school.example>"
+subject = "Swimming starts on Monday, class 3B"
+automatic = true
+text = """
+Dear parents of class 3B,
+
+Swimming lessons start on Monday. The bus leaves at 9:15 and is back before lunch.
+
+Your child needs:
+- a swimsuit and a towel
+- a bag for wet things
+- a snack
+- the signed form
+
+We do not have the form of: Ilinca Ionescu
+
+You can also sign it here: https://kestrellane-school.example/forms/swimming
+
+Kestrel Lane School
+This message was sent automatically. If you have a question, please call the office.
+"""
+
+[[mail]]
+id = "aunt"
+ago = "2d5h"
+to = "mirela"
+from = "Viorica Dumitrescu <viorica.dumitrescu@example.org>"
+sender = "unverified"
+subject = "your mother is turning 70"
+text = """
+Mirela dear,
+
+I tried to call, but you are always on some roof. Your mother turns seventy in two months and says she wants nothing, which, as you know, means that she wants something. I thought of the long table in the garden and everybody around it, also the two from Brașov who do not speak to each other.
+
+Will you come? And could you make a drawing of the old house, with the walnut tree? She still talks about the one you made when you were nine.
+
+I kiss you. Eat something warm.
+Tanti Viorica
+"""
+
+[[send]]
+id = "aunt-draft"
+ago = "2d4h53m"
+inbox = "mirela"
+by = "Mirela's assistant"
+answers = "aunt"
+status = "rejected"
+decided = "1h25m"
+note = "This is my aunt, not an appointment. I write to my family myself, always. When one of them writes, just tell me."
+text = """
+Dear Viorica Dumitrescu,
+
+Thank you for your message. Mirela's calendar has no entry for this event yet. Please send me the date, the time and the address, and I will check whether she is available.
+
+I have passed on your request for a drawing.
+
+Mirela's assistant
+"""
+
+[[send]]
+id = "aunt-answer"
+ago = "2d3h16m"
+inbox = "mirela"
+answers = "aunt"
+text = """
+Dear Tanti Viorica,
+
+Of course I am coming, and I am bringing Ilinca and Paul. Forgive me for the phone. I really was on a roof.
+
+The long table, yes. Put the two from Brașov at opposite ends, and my mother where she can see them both. I will draw the house, walnut tree included, but you must not tell her.
+
+I will call you on Sunday. And I am eating well, I promise.
+
+Te pup,
+Mirela
+"""
+
+[[mail]]
+id = "crane"
+ago = "7h10m"
+to = "mirela"
+from = "Tunde Adeyemi <tunde@adeyemibuilders.example>"
+subject = "Maple Road, not today"
+text = """
+Mirela, the crane is stuck behind an accident on the highway and won't get here before dark. No point in coming out today.
+
+Can you do 8 tomorrow morning instead? The beam goes up at 9:30 whatever happens, I only have the crane until noon.
+
+Tunde
+"""
+
+[[send]]
+id = "crane-later"
+ago = "7h4m"
+inbox = "mirela"
+by = "Mirela's assistant"
+answers = "crane"
+text = """
+Hello Tunde,
+
+08:00 does not work, because Mirela takes her daughter to school then. She can be at Maple Road at 08:45, which leaves 45 minutes before the beam goes up. Is that all right?
+
+I am keeping the time free until you answer.
+
+Mirela's assistant
+"""
+
+[[mail]]
+id = "crane-yes"
+ago = "6h31m"
+to = "mirela"
+from = "Tunde Adeyemi <tunde@adeyemibuilders.example>"
+answers = "crane-later"
+text = "845 is good. tell her boots and a hard hat, the yard is soup"
+
+[[send]]
+id = "crane-moved"
+ago = "6h28m"
+inbox = "mirela"
+by = "Mirela's assistant"
+answers = "crane-yes"
+attachments = ["maple-road-visit.ics"]
+text = """
+Done: tomorrow, 08:45, 14 Maple Road. Today's visit is out of her calendar, and the new one is attached for yours. She knows about the boots and the hard hat.
+
+Mirela's assistant
+"""

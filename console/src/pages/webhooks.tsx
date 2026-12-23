@@ -23,9 +23,9 @@ import {
   FormError,
   InboxScope,
   LoadFailed,
+  Scope,
   useAction,
   useNarrow,
-  useScopeText,
   useTitle,
 } from "../ui.tsx";
 
@@ -224,7 +224,6 @@ function Actions({ webhook }: { webhook: Webhook }) {
 
 export function WebhooksPage() {
   const list = useQuery(webhooksQuery());
-  const scope = useScopeText();
   const narrow = useNarrow();
   useTitle("Webhooks");
   const columns: Column<Webhook>[] = [
@@ -239,7 +238,7 @@ export function WebhooksPage() {
           (w.disabled_reason ?? w.last_delivery?.error ?? w.events.join(", "))
         ),
     },
-    { id: "inboxes", header: "Inboxes", width: 200, cell: (w) => scope(w.inboxes) },
+    { id: "inboxes", header: "Inboxes", width: 240, cell: (w) => <Scope ids={w.inboxes} /> },
     { id: "last", header: "Last event", width: 130, cell: (w) => <LastDelivery webhook={w} /> },
     { id: "actions", header: "", width: 60, align: "end", cell: (w) => <Actions webhook={w} /> },
   ];

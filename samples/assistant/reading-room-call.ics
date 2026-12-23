@@ -1,0 +1,24 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Ionescu Studio//Calendar//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:reading-room-call@ionescu-studio.example
+DTSTAMP:20270108T013000Z
+SEQUENCE:0
+DTSTART:20270114T160000Z
+DTEND:20270114T170000Z
+SUMMARY:Call about the reading room
+LOCATION:https://meet.ionescu-studio.example/reading-room
+DESCRIPTION:1. The roof beams (Derek)\n2. The timber and its dates (Ingrid)\n
+ 3. What is needed before the works begin (Joana)
+ORGANIZER;CN=Mirela Ionescu:mailto:mirela@inbox.example.com
+STATUS:CONFIRMED
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Call about the reading room
+TRIGGER:-PT15M
+END:VALARM
+END:VEVENT
+END:VCALENDAR
