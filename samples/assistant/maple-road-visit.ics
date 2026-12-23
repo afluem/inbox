@@ -1,0 +1,18 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Ionescu Studio//Calendar//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:maple-road-visit@ionescu-studio.example
+DTSTAMP:20270112T140000Z
+SEQUENCE:1
+DTSTART:20270113T124500Z
+DTEND:20270113T133000Z
+SUMMARY:Site visit before the roof beam goes up
+LOCATION:14 Maple Road
+DESCRIPTION:With Tunde Adeyemi. Bring boots and a hard hat.
+ORGANIZER;CN=Mirela Ionescu:mailto:mirela@inbox.example.com
+STATUS:CONFIRMED
+END:VEVENT
+END:VCALENDAR

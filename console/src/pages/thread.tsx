@@ -203,7 +203,7 @@ function Text({ message }: { message: Message }) {
     .split(/\r?\n(?:[ \t]*\r?\n)+/)
     .map((paragraph, i) => (
       // biome-ignore lint/suspicious/noArrayIndexKey: the paragraphs of a message do not move
-      <p key={i} className="whitespace-pre-wrap">
+      <p key={i} dir="auto" className="whitespace-pre-wrap">
         {message.status === "held" ? paragraph : <Linked text={paragraph} />}
       </p>
     ));
@@ -353,7 +353,7 @@ function MessageView({
             title="The HTML hides text from people. The text version leaves it out."
           />
         ) : null}
-        {(m.codes ?? []).map((code) => (
+        {(m.status === "held" ? [] : (m.codes ?? [])).map((code) => (
           <Code key={code}>{code}</Code>
         ))}
         <Body message={m} />
@@ -431,11 +431,12 @@ function Reply({ to, primary, go }: { to: Message; primary: boolean; go: (href: 
       <div className="flex items-end gap-2 rounded-xl border border-line-strong bg-surface p-1.5 pl-3.5 shadow-control focus-within:border-focus focus-within:outline-1 focus-within:outline-focus">
         <textarea
           ref={field}
+          dir="auto"
           required
           rows={1}
           aria-label={`Reply to ${address}`}
           placeholder={`Reply to ${address}`}
-          className="field-sizing-content scroll-quiet block max-h-[40dvh] min-h-8 w-full min-w-0 resize-none bg-transparent py-1.5 outline-none pointer-coarse:min-h-10 pointer-coarse:py-2 pointer-coarse:text-[16px]"
+          className="field-sizing-content scroll-quiet block max-h-[40dvh] min-h-8 w-full min-w-0 resize-none bg-transparent py-1.5 outline-none placeholder:truncate pointer-coarse:min-h-10 pointer-coarse:py-2 pointer-coarse:text-[16px]"
           value={text}
           onChange={(e) => setText(e.currentTarget.value)}
           onKeyDown={submitKeys}
@@ -522,7 +523,9 @@ export function ThreadView({
   if (messages && first)
     content = (
       <div className="mx-auto flex min-h-full w-full max-w-[760px] flex-col px-4 sm:px-8">
-        <h1 className="pt-6 font-medium text-xl [overflow-wrap:anywhere] sm:pt-8">{title}</h1>
+        <h1 dir="auto" className="pt-6 font-medium text-xl [overflow-wrap:anywhere] sm:pt-8">
+          {title}
+        </h1>
         {hasNextPage ? (
           <div className="pt-4">
             <Button size="sm" loading={isFetchingNextPage} onClick={() => void fetchNextPage()}>

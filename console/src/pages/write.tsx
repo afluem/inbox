@@ -112,6 +112,7 @@ export function Compose({
             </label>
             <input
               id={`${id}-subject`}
+              dir="auto"
               required
               autoComplete="off"
               className={INNER}
@@ -120,6 +121,7 @@ export function Compose({
             />
           </div>
           <textarea
+            dir="auto"
             required
             aria-label="Message"
             className="field-sizing-content scroll-quiet block max-h-[50dvh] min-h-56 w-full resize-none bg-transparent px-5 py-4 text-read outline-none pointer-coarse:text-[16px]"

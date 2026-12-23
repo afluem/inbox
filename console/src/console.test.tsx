@@ -294,6 +294,7 @@ test("a held message says why, and only a person releases it", async () => {
   replies["POST /v1/messages/msg_1/release"] = { ...held, status: "received" };
   open("/threads/thr_1");
   expect(await screen.findByText(/example.org did not send this message/)).toBeTruthy();
+  expect(screen.queryByText("771234")).toBeNull();
   expect(screen.queryByRole("button", { name: "Send reply" })).toBeNull();
   press("Release to agents");
   await waitFor(() => expect(bodyOf("POST /v1/messages/msg_1/release")).toBeUndefined());

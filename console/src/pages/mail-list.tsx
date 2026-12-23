@@ -124,7 +124,9 @@ function Row({ entry, current, place }: { entry: Entry; current: boolean; place:
         )}
       >
         <span className="col-start-1 row-start-1 flex min-w-0 items-baseline gap-1.5">
-          <span className="truncate font-medium">{entry.party}</span>
+          <span dir="auto" className="truncate font-medium">
+            {entry.party}
+          </span>
           {entry.messages > 1 ? (
             <span className="text-faint text-sm tabular-nums">
               {entry.messages}
@@ -137,16 +139,16 @@ function Row({ entry, current, place }: { entry: Entry; current: boolean; place:
           <Timestamp value={entry.at}>{when(entry.at)}</Timestamp>
         </span>
         <span className="col-span-2 row-start-2 flex min-w-0 flex-col @3xl:col-span-1 @3xl:col-start-2 @3xl:row-start-1 @3xl:flex-row @3xl:items-baseline @3xl:gap-2.5">
-          <span className="truncate @3xl:max-w-[60%] @3xl:shrink-0">{entry.subject}</span>
-          <span className="truncate text-muted @max-3xl:text-sm @3xl:flex-1">
+          <span dir="auto" className="truncate text-left @3xl:max-w-[60%] @3xl:shrink-0">
+            {entry.subject}
+          </span>
+          <span className="flex min-w-0 items-baseline gap-1.5 text-muted @max-3xl:text-sm @3xl:flex-1">
             {entry.own ? (
-              <Reply
-                size={14}
-                aria-label="Answered:"
-                className="mr-1.5 inline-block align-[-2px] text-faint"
-              />
+              <Reply size={14} aria-label="Answered:" className="shrink-0 self-center text-faint" />
             ) : null}
-            {entry.preview}
+            <span dir="auto" className="truncate text-left">
+              {entry.preview}
+            </span>
           </span>
         </span>
         <span className="col-span-2 row-start-3 flex min-w-0 items-center gap-3 empty:hidden not-empty:pt-1 @3xl:col-span-1 @3xl:col-start-3 @3xl:row-start-1 @3xl:pt-0!">

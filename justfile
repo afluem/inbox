@@ -24,6 +24,15 @@ dev:
     echo "just dev: one of the two stopped; see its output above" >&2
     exit 1
 
+[doc("Run an instance full of sample mail at http://localhost:8080, or with only the use cases named: just demo shop hotel. Ctrl-C removes it")]
+demo *cases: console
+    #!/usr/bin/env -S mise exec -- bash
+    set -euo pipefail
+    dir="$(mktemp -d)"
+    trap 'rm -rf "$dir"' EXIT
+    go build -o "$dir/" ./cmd/inbox ./cmd/inbox-demo
+    "$dir/inbox-demo" -server "$dir/inbox" {{cases}}
+
 [doc("Regenerate openapi.json from the Go types and the console's types from it")]
 gen:
     go run ./cmd/inbox openapi > openapi.json.new
@@ -35,7 +44,7 @@ fmt:
     golangci-lint fmt
     pnpm --dir console fmt
 
-[doc("Build the console and both programs into bin/")]
+[doc("Build the console and every program into bin/")]
 build: console
     go build -trimpath -ldflags "-s -w -X main.version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)" -o bin/ ./cmd/...
 
@@ -57,7 +66,7 @@ check: go-check console-check workflow-check
 
 [private]
 go-check:
-    @files="$(gofmt -l ./cmd ./internal ./scenarios)"; if [ -n "$files" ]; then echo "$files"; echo "run: just fmt"; exit 1; fi
+    @files="$(gofmt -l ./cmd ./internal ./samples ./scenarios)"; if [ -n "$files" ]; then echo "$files"; echo "run: just fmt"; exit 1; fi
     go vet ./...
     golangci-lint run
     go test -race -count=1 ./...

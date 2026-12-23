@@ -1,0 +1,1230 @@
+title = "On-call for a small hosted service, where an agent reads the alerts"
+
+[[inbox]]
+address = "alerts"
+name = "Alerts"
+receive_policy = "trusted"
+send_policy = "replies"
+trusted = [
+  "lanternbook.example",
+  "worker-1.lanternbook.example",
+  "gaugehouse.example",
+  "pingwarden.example",
+  "haybarn.example",
+  "sealminder.example",
+  "mortisebuilds.example",
+  "burrfinder.example",
+  "nimbrel.example",
+]
+
+[[inbox]]
+address = "status"
+name = "Lanternbook status"
+send_policy = "replies"
+trusted = ["lanternbook.example"]
+
+[[inbox]]
+address = "security"
+name = "Lanternbook security"
+
+[[agent]]
+name = "On-call agent"
+access = "send"
+inboxes = ["alerts", "status"]
+
+[[agent]]
+name = "Security intake agent"
+access = "send"
+inboxes = ["security"]
+
+[[webhook]]
+path = "operations/alerts"
+events = ["message.received", "message.held"]
+inboxes = ["alerts"]
+
+# Alerts: the older weeks
+
+[[mail]]
+id = "worker-moved"
+ago = "19d5h"
+to = "alerts"
+from = "Nimbrel Cloud <notices@nimbrel.example>"
+automatic = true
+subject = "worker-1 was moved to another host"
+text = """
+Hello,
+
+The machine under your server worker-1 (region north-2) reported a failing disk, so we moved the server to another one. It was off for 74 seconds. Its addresses and volumes are the same.
+
+You do not need to do anything.
+
+Nimbrel Cloud
+"""
+
+[[mail]]
+id = "certificate-14"
+ago = "14d4h"
+to = "alerts"
+from = "Sealminder <expiry@sealminder.example>"
+automatic = true
+subject = "calendar.lanternbook.example: certificate expires in 14 days"
+text = """
+Name: calendar.lanternbook.example
+Expires: in 14 days
+Renewal: automatic, starts 5 days before the end
+
+Nothing to do for now.
+"""
+
+[[mail]]
+id = "restore-test"
+ago = "12d9h"
+to = "alerts"
+from = "Haybarn Backup <jobs@haybarn.example>"
+automatic = true
+subject = "Monthly restore test passed: db-1 restored in 26 min"
+text = """
+Job: db-1-restore-test
+Backup: 41.0 GB, 1 day old
+Restored to: a temporary server, removed after the test
+Tables: 64 of 64
+Rows compared: 18,204,511, no differences
+Took: 26 min
+"""
+
+[[mail]]
+id = "carrier"
+ago = "8d20h"
+to = "alerts"
+from = "Ferrule Networks NOC <noc@ferrule.example>"
+automatic = true
+released = "35m"
+subject = "Planned work on fibre FN-208, region north-2"
+text = """
+Dear customer,
+
+In three days we replace an amplifier on fibre FN-208, which carries part of the traffic of region north-2. The work takes two hours. Traffic moves to a second route before we start.
+
+Expected effect: up to 15 ms more latency, no interruption.
+
+You receive this notice because your hosting company named you as a contact for this region. Questions: noc@ferrule.example, reference FN-208.
+
+Ferrule Networks, network operations
+"""
+
+[[mail]]
+id = "certificate-7"
+ago = "7d4h"
+to = "alerts"
+from = "Sealminder <expiry@sealminder.example>"
+automatic = true
+answers = "certificate-14"
+subject = "calendar.lanternbook.example: certificate expires in 7 days"
+text = """
+Name: calendar.lanternbook.example
+Expires: in 7 days
+Renewal: automatic, starts in 2 days
+
+Nothing to do for now.
+"""
+
+[[mail]]
+id = "weekly-report"
+ago = "5d7h"
+to = "alerts"
+from = "Pingwarden <reports@pingwarden.example>"
+automatic = true
+subject = "Weekly uptime report: 99.97%, calendar feed down for 13 minutes"
+html = "weekly.html"
+attachments = ["uptime.csv"]
+
+# Alerts: a full disk stops the backup
+
+[[mail]]
+id = "disk-firing"
+ago = "3d14h"
+to = "alerts"
+from = "Gaugehouse <alerts@gaugehouse.example>"
+automatic = true
+subject = "[firing] db-1: disk /staging is 86% full"
+text = """
+Host: db-1
+Value: 86% used, limit 80%
+Free: 28 GB of 200 GB
+For: 10 minutes
+Rule: disk-almost-full
+
+https://gaugehouse.example/lanternbook/alerts/disk-almost-full
+"""
+
+[[mail]]
+id = "disk-still"
+ago = "3d10h"
+to = "alerts"
+from = "Gaugehouse <alerts@gaugehouse.example>"
+automatic = true
+answers = "disk-firing"
+subject = "[still firing] db-1: disk /staging is 91% full"
+text = """
+Host: db-1
+Value: 91% used, limit 80%
+Free: 18 GB of 200 GB
+For: 4 hours
+Rule: disk-almost-full
+
+https://gaugehouse.example/lanternbook/alerts/disk-almost-full
+"""
+
+[[mail]]
+id = "backup-failed"
+ago = "3d9h12m"
+to = "alerts"
+from = "Haybarn Backup <jobs@haybarn.example>"
+automatic = true
+subject = "Backup of db-1 FAILED after 6 min 52 s"
+text = """
+Job: db-1-nightly
+Result: failed, exit status 28
+Reason: no space left on device (/staging)
+Last good backup: 1 day old, 41.5 GB
+Next try: with the next nightly run
+
+The log is attached.
+"""
+attachments = ["db-1-nightly.log"]
+
+[[send]]
+id = "backup-to-tobe"
+ago = "3d9h7m"
+inbox = "alerts"
+by = "On-call agent"
+to = ["Tobe Nwachukwu <tobe@lanternbook.example>"]
+subject = "No backup of db-1 last night: /staging is full"
+text = """
+Hi Tobe,
+
+The nightly backup of db-1 stopped after 7 minutes because /staging was full. The last good backup is one day old.
+
+Three messages belong together:
+
+- /staging went over 80% about five hours ago
+- four hours later it was at 91%, with 18 GB free
+- the backup needs about 41 GB there and failed
+
+Haybarn does not try again before the next nightly run, so without a manual start db-1 has no backup for two days. Something other than the backup fills the disk: it was at 91% before the job started, and the job removed its own files.
+
+Can you free some space and start the job again? The log is attached.
+
+On-call agent
+"""
+attachments = ["db-1-nightly.log"]
+
+[[mail]]
+id = "backup-tobe-answer"
+ago = "3d8h26m"
+to = "alerts"
+from = "Tobe Nwachukwu <tobe@lanternbook.example>"
+answers = "backup-to-tobe"
+text = """
+that was me, sorry. two dumps from the migration test were still lying in /staging, 100 GB together. deleted.
+
+backup is running again now, should be done in 20 min
+
+t.
+"""
+
+[[mail]]
+id = "disk-resolved"
+ago = "3d8h22m"
+to = "alerts"
+from = "Gaugehouse <alerts@gaugehouse.example>"
+automatic = true
+answers = "disk-still"
+subject = "[resolved] db-1: disk /staging is 41% full"
+text = """
+Host: db-1
+Value: 41% used, limit 80%
+Free: 118 GB of 200 GB
+Fired for: 5 h 38 min
+Rule: disk-almost-full
+"""
+
+[[mail]]
+id = "backup-second-try"
+ago = "3d8h5m"
+to = "alerts"
+from = "Haybarn Backup <jobs@haybarn.example>"
+automatic = true
+subject = "Backup of db-1 finished: 41.6 GB in 20 min, started by hand"
+text = """
+Job: db-1-nightly
+Result: finished
+Started by: tobe
+Size: 41.6 GB, 64 tables
+Took: 20 min
+Stored in: north-2/lanternbook
+"""
+
+# Alerts: the ordinary messages of the last days
+
+[[mail]]
+id = "backup-2"
+ago = "2d9h10m"
+to = "alerts"
+from = "Haybarn Backup <jobs@haybarn.example>"
+automatic = true
+subject = "Backup of db-1 finished: 41.7 GB in 19 min"
+text = """
+Job: db-1-nightly
+Result: finished
+Size: 41.7 GB, 64 tables
+Took: 19 min
+Stored in: north-2/lanternbook
+"""
+
+[[mail]]
+id = "invoices-2"
+ago = "2d8h40m"
+to = "alerts"
+from = "cron on worker-1 <cron@worker-1.lanternbook.example>"
+automatic = true
+subject = "cron: invoice-export, 214 written, 3 skipped"
+text = """
+invoice-export: 217 clubs to invoice
+skipped Kestrel Badminton: no tax number
+skipped Riverbank Climbing: no tax number
+skipped Polideportivo Arrayán: no billing address
+invoice-export: 214 written, 3 skipped, exit status 0
+"""
+
+[[mail]]
+id = "certificate-2"
+ago = "2d4h"
+to = "alerts"
+from = "Sealminder <expiry@sealminder.example>"
+automatic = true
+answers = "certificate-7"
+subject = "calendar.lanternbook.example: certificate expires in 2 days, renewal failed"
+text = """
+Name: calendar.lanternbook.example
+Expires: in 2 days
+Renewal: failed 3 times, next try in 24 hours
+Reason: no TXT record at _acme-challenge.calendar.lanternbook.example
+
+Calendar programs will refuse the feed once the certificate has expired.
+"""
+
+[[send]]
+id = "certificate-to-tobe"
+ago = "2d3h56m"
+inbox = "alerts"
+by = "On-call agent"
+to = ["Tobe Nwachukwu <tobe@lanternbook.example>"]
+subject = "The calendar certificate expires in 2 days and does not renew"
+text = """
+Hi Tobe,
+
+The certificate of calendar.lanternbook.example expires in 2 days. Sealminder tried to renew it three times and found no TXT record at _acme-challenge.calendar.lanternbook.example.
+
+If it expires, the calendar feed stops for every club that subscribed to it. The next automatic try is in 24 hours, so there is one more try before the end.
+
+Is the record missing since you moved the DNS zone?
+
+On-call agent
+"""
+
+[[mail]]
+id = "build-2479"
+ago = "2d3h"
+to = "alerts"
+from = "Mortise Builds <ci@mortisebuilds.example>"
+automatic = true
+subject = "web #2479 passed on main and was deployed"
+text = """
+Build: web #2479
+Branch: main
+Tests: 1,942 passed
+Took: 6 min 12 s
+Deployed to: web-1, web-2, api-1, worker-1
+
+Changes:
+Marit Kvalheim: Check the club on both booking exports
+Marit Kvalheim: Send reminders per club
+"""
+
+[[mail]]
+id = "certificate-tobe-answer"
+ago = "1d23h20m"
+to = "alerts"
+from = "Tobe Nwachukwu <tobe@lanternbook.example>"
+answers = "certificate-to-tobe"
+text = """
+yes, I moved the zone and forgot that one. record is back, renewal started by hand. you should get their mail in a few minutes
+
+next time I'd like to know after the first failed try, not the third. do they write to you about that one too?
+"""
+
+[[mail]]
+id = "certificate-renewed"
+ago = "1d23h11m"
+to = "alerts"
+from = "Sealminder <expiry@sealminder.example>"
+automatic = true
+answers = "certificate-2"
+subject = "calendar.lanternbook.example: certificate renewed, valid for 90 days"
+text = """
+Name: calendar.lanternbook.example
+Expires: in 90 days
+Renewal: done, started by tobe
+"""
+
+[[mail]]
+id = "backup-1"
+ago = "1d9h11m"
+to = "alerts"
+from = "Haybarn Backup <jobs@haybarn.example>"
+automatic = true
+subject = "Backup of db-1 finished: 41.9 GB in 18 min"
+text = """
+Job: db-1-nightly
+Result: finished
+Size: 41.9 GB, 64 tables
+Took: 18 min
+Stored in: north-2/lanternbook
+"""
+
+# Alerts: the database runs out of connections
+
+[[mail]]
+id = "connections-firing"
+ago = "1d7h14m"
+to = "alerts"
+from = "Gaugehouse <alerts@gaugehouse.example>"
+automatic = true
+subject = "[firing] db-1: 184 of 200 connections in use"
+text = """
+Host: db-1
+Value: 184 connections, limit 160
+For: 5 minutes
+Most from: worker-1 (131)
+Rule: database-connections
+
+https://gaugehouse.example/lanternbook/alerts/database-connections
+"""
+
+[[mail]]
+id = "booking-down"
+ago = "1d7h8m"
+to = "alerts"
+from = "Pingwarden <checks@pingwarden.example>"
+automatic = true
+subject = "DOWN: app.lanternbook.example/book"
+text = """
+Check: Booking page
+Answer: 503 Service Unavailable, after 5.0 s
+Seen from: 3 of 3 places
+Last good answer: 2 minutes ago
+
+https://pingwarden.example/lanternbook/checks/booking-page
+"""
+
+[[mail]]
+id = "new-error"
+ago = "1d7h5m"
+to = "alerts"
+from = "Burrfinder <issues@burrfinder.example>"
+automatic = true
+subject = "New error in web: PoolTimeout, 1,312 times in 5 minutes"
+text = """
+PoolTimeout: no connection free after 5000 ms
+in BookingRepository.reserveSlot (packages/bookings/src/repository.ts:148)
+
+Seen: 1,312 times in 5 minutes, for 407 people
+First seen in: web #2479
+
+https://burrfinder.example/lanternbook/web/issues/pool-timeout
+"""
+
+[[mail]]
+id = "connections-still"
+ago = "1d6h59m"
+to = "alerts"
+from = "Gaugehouse <alerts@gaugehouse.example>"
+automatic = true
+answers = "connections-firing"
+subject = "[still firing] db-1: 200 of 200 connections in use"
+text = """
+Host: db-1
+Value: 200 connections, limit 160
+For: 20 minutes
+Most from: worker-1 (168)
+Rule: database-connections
+
+https://gaugehouse.example/lanternbook/alerts/database-connections
+"""
+
+[[mail]]
+id = "reminders-stopped"
+ago = "1d6h35m"
+to = "alerts"
+from = "cron on worker-1 <cron@worker-1.lanternbook.example>"
+automatic = true
+subject = "cron: send-reminders ended by a signal"
+text = """
+send-reminders: 168 of 231 clubs started, 0 finished
+send-reminders: terminated, exit status 143
+"""
+
+[[mail]]
+id = "booking-up"
+ago = "1d6h32m"
+to = "alerts"
+from = "Pingwarden <checks@pingwarden.example>"
+automatic = true
+answers = "booking-down"
+subject = "UP: app.lanternbook.example/book, after 36 minutes"
+text = """
+Check: Booking page
+Answer: 200 OK, after 0.3 s
+Seen from: 3 of 3 places
+Was down for: 36 minutes
+"""
+
+[[mail]]
+id = "connections-resolved"
+ago = "1d6h30m"
+to = "alerts"
+from = "Gaugehouse <alerts@gaugehouse.example>"
+automatic = true
+answers = "connections-still"
+subject = "[resolved] db-1: 32 of 200 connections in use"
+text = """
+Host: db-1
+Value: 32 connections, limit 160
+Fired for: 44 min
+Rule: database-connections
+"""
+
+[[mail]]
+id = "build-2480"
+ago = "1d6h12m"
+to = "alerts"
+from = "Mortise Builds <ci@mortisebuilds.example>"
+automatic = true
+subject = "web #2480 passed on main and was deployed"
+text = """
+Build: web #2480
+Branch: main
+Tests: 1,938 passed
+Took: 6 min 4 s
+Deployed to: web-1, web-2, api-1, worker-1
+
+Changes:
+Marit Kvalheim: Revert "Send reminders per club"
+"""
+
+[[mail]]
+id = "build-2481"
+ago = "1d5h24m"
+to = "alerts"
+from = "Mortise Builds <ci@mortisebuilds.example>"
+automatic = true
+subject = "web #2481 passed on main and was deployed"
+text = """
+Build: web #2481
+Branch: main
+Tests: 1,941 passed
+Took: 6 min 9 s
+Deployed to: web-1, web-2, api-1, worker-1
+
+Changes:
+Marit Kvalheim: Refuse a booking when the lock on its hour times out
+"""
+
+# Alerts: the last 24 hours
+
+[[mail]]
+id = "api-slow"
+ago = "16h5m"
+to = "alerts"
+from = "Pingwarden <checks@pingwarden.example>"
+automatic = true
+subject = "SLOW: api.lanternbook.example answers in 2.4 s"
+text = """
+Check: API
+Answer: 200 OK, after 2.4 s (limit 1.5 s)
+Seen from: 2 of 3 places
+
+https://pingwarden.example/lanternbook/checks/api
+"""
+
+[[mail]]
+id = "api-normal"
+ago = "15h48m"
+to = "alerts"
+from = "Pingwarden <checks@pingwarden.example>"
+automatic = true
+answers = "api-slow"
+subject = "OK: api.lanternbook.example answers in 0.1 s again"
+text = """
+Check: API
+Answer: 200 OK, after 0.1 s
+Was slow for: 17 minutes
+"""
+
+[[mail]]
+id = "backup-0"
+ago = "9h10m"
+to = "alerts"
+from = "Haybarn Backup <jobs@haybarn.example>"
+automatic = true
+subject = "Backup of db-1 finished: 42.0 GB in 19 min"
+text = """
+Job: db-1-nightly
+Result: finished
+Size: 42.0 GB, 64 tables
+Took: 19 min
+Stored in: north-2/lanternbook
+"""
+
+[[mail]]
+id = "invoices-0"
+ago = "8h40m"
+to = "alerts"
+from = "cron on worker-1 <cron@worker-1.lanternbook.example>"
+automatic = true
+subject = "cron: invoice-export, 38 written, 1 skipped"
+text = """
+invoice-export: 39 clubs to invoice
+skipped Kestrel Badminton: no tax number
+invoice-export: 38 written, 1 skipped, exit status 0
+"""
+
+[[send]]
+id = "digest"
+ago = "7h50m"
+inbox = "alerts"
+by = "On-call agent"
+to = ["Tobe Nwachukwu <tobe@lanternbook.example>", "Marit Kvalheim <marit@lanternbook.example>"]
+subject = "Last 12 hours: four messages, nothing open"
+text = """
+Hi both,
+
+Four messages came in during the last 12 hours, about three things:
+
+- API slow for 17 minutes, 2.4 s at the worst, seen from two of three places. It went away by itself, and no server alert came with it.
+- Backup of db-1 finished, 42.0 GB.
+- Invoice export skipped Kestrel Badminton for the second time this week, because the club has no tax number.
+
+Only the last one needs somebody: until the number is there, the club gets no invoice. Marit, do you know who looks after the billing data of clubs?
+
+On-call agent
+"""
+
+[[mail]]
+id = "account-notice"
+ago = "6h35m"
+to = "alerts"
+from = "Nimbrel Cloud <billing@nimbrel.example>"
+sender = "forged"
+status = "held"
+subject = "Final notice: your servers stop in 12 hours"
+text = """
+Dear customer,
+
+We could not verify the owner of your account. All servers of your project will be stopped in 12 hours and their volumes will be deleted.
+
+To keep your servers, log in with your account name and password and confirm your details:
+
+http://nimbrel-account.test/login
+
+Accounts that do not answer in time cannot be restored.
+
+Nimbrel Cloud Billing Department
+"""
+
+[[mail]]
+id = "build-2483"
+ago = "5h10m"
+to = "alerts"
+from = "Mortise Builds <ci@mortisebuilds.example>"
+automatic = true
+subject = "web #2483 FAILED on main: 1 of 1,947 tests"
+text = """
+Build: web #2483
+Branch: main
+Change: Marit Kvalheim: Send reminders in batches, over one connection
+Failed step: test (4 min 31 s)
+Deployed: no
+
+FAIL  packages/reminders/test/batch.test.ts > ReminderBatch > gives its connection back when a club fails
+
+PoolTimeout: no connection free after 5000 ms (pool "reminders", size 1, in use 1, waiting 1, oldest query: select b.id, b.club_id, b.starts_at, m.email, m.language from bookings b join members m on m.id = b.member_id where b.club_id = any($1) and b.starts_at between $2 and $3 and b.reminded_at is null order by b.club_id, b.starts_at limit 500)
+    at Pool.acquire (/builds/lanternbook/web/packages/database/src/pool.ts:214:17)
+    at async Pool.withConnection (/builds/lanternbook/web/packages/database/src/pool.ts:251:24)
+    at async ReminderRepository.dueBetween (/builds/lanternbook/web/packages/reminders/src/repository.ts:63:12)
+    at async ReminderBatch.next (/builds/lanternbook/web/packages/reminders/src/batch.ts:118:21)
+    at async ReminderBatch.run (/builds/lanternbook/web/packages/reminders/src/batch.ts:87:9)
+    at async /builds/lanternbook/web/packages/reminders/test/batch.test.ts:142:5
+Caused by: MailRejected: club 77 has no sender address
+    at ReminderMailer.compose (/builds/lanternbook/web/packages/reminders/src/mailer.ts:39:13)
+    at async ReminderBatch.sendClub (/builds/lanternbook/web/packages/reminders/src/batch.ts:104:7)
+
+Tests: 1 failed, 1,946 passed
+https://mortisebuilds.example/lanternbook/web/2483
+"""
+
+[[send]]
+id = "build-to-marit"
+ago = "5h6m"
+inbox = "alerts"
+by = "On-call agent"
+to = ["Marit Kvalheim <marit@lanternbook.example>"]
+subject = "web #2483 failed: a connection is not given back when a club fails"
+text = """
+Hi Marit,
+
+Build #2483 failed in one test and was not deployed, so the live system still runs #2481.
+
+The test is "gives its connection back when a club fails" in packages/reminders/test/batch.test.ts. Club 77 in the test has no sender address, the mailer throws, and the next query waits 5 seconds for the only connection of the pool. From the trace, sendClub (batch.ts line 104) looks like the place where the connection stays open.
+
+This is close to what filled up db-1 yesterday, so I would not run the test again and hope.
+
+https://mortisebuilds.example/lanternbook/web/2483
+
+On-call agent
+"""
+
+[[mail]]
+id = "build-marit-answer"
+ago = "4h28m"
+to = "alerts"
+from = "Marit Kvalheim <marit@lanternbook.example>"
+answers = "build-to-marit"
+text = """
+Agreed, this is a real bug and not a flaky test. The release was after the call to the mailer instead of in a finally block, so an error skipped it. I wrote that test because of yesterday and am glad it found something.
+
+Fix is on its way, together with a check that no job may hold more than 10 connections.
+
+And for your question from before: billing data is with Priya.
+
+Marit
+"""
+
+[[mail]]
+id = "build-2484"
+ago = "3h20m"
+to = "alerts"
+from = "Mortise Builds <ci@mortisebuilds.example>"
+automatic = true
+subject = "web #2484 passed on main and was deployed"
+text = """
+Build: web #2484
+Branch: main
+Tests: 1,951 passed
+Took: 6 min 20 s
+Deployed to: web-1, web-2, api-1, worker-1
+
+Changes:
+Marit Kvalheim: Give the connection back when a club fails
+Marit Kvalheim: Allow a job at most 10 connections
+Marit Kvalheim: Send reminders in batches, over one connection
+"""
+
+[[mail]]
+id = "queue-firing"
+ago = "2h5m"
+to = "alerts"
+from = "Gaugehouse <alerts@gaugehouse.example>"
+automatic = true
+subject = "[firing] worker-1: 5,420 jobs wait in the mail queue"
+text = """
+Host: worker-1
+Value: 5,420 jobs waiting, limit 1,000
+For: 10 minutes
+Oldest job: 11 minutes
+Rule: queue-too-long
+
+https://gaugehouse.example/lanternbook/alerts/queue-too-long
+"""
+
+[[mail]]
+id = "queue-still"
+ago = "1h35m"
+to = "alerts"
+from = "Gaugehouse <alerts@gaugehouse.example>"
+automatic = true
+answers = "queue-firing"
+subject = "[still firing] worker-1: 2,960 jobs wait in the mail queue"
+text = """
+Host: worker-1
+Value: 2,960 jobs waiting, limit 1,000
+For: 40 minutes
+Oldest job: 24 minutes
+Rule: queue-too-long
+
+https://gaugehouse.example/lanternbook/alerts/queue-too-long
+"""
+
+[[mail]]
+id = "queue-resolved"
+ago = "52m"
+to = "alerts"
+from = "Gaugehouse <alerts@gaugehouse.example>"
+automatic = true
+answers = "queue-still"
+subject = "[resolved] worker-1: 310 jobs wait in the mail queue"
+text = """
+Host: worker-1
+Value: 310 jobs waiting, limit 1,000
+Fired for: 1 h 13 min
+Rule: queue-too-long
+"""
+
+[[mail]]
+id = "replica-firing"
+ago = "24m"
+to = "alerts"
+from = "Gaugehouse <alerts@gaugehouse.example>"
+automatic = true
+subject = "[firing] db-2: replica is 140 s behind db-1"
+text = """
+Host: db-2
+Value: 140 s behind, limit 60 s
+For: 5 minutes
+Rule: replica-behind
+
+https://gaugehouse.example/lanternbook/alerts/replica-behind
+"""
+
+[[mail]]
+id = "replica-still"
+ago = "9m"
+to = "alerts"
+from = "Gaugehouse <alerts@gaugehouse.example>"
+automatic = true
+answers = "replica-firing"
+subject = "[still firing] db-2: replica is 310 s behind db-1"
+text = """
+Host: db-2
+Value: 310 s behind, limit 60 s
+For: 20 minutes
+Rule: replica-behind
+
+https://gaugehouse.example/lanternbook/alerts/replica-behind
+"""
+
+[[send]]
+id = "replica-to-tobe"
+ago = "5m"
+inbox = "alerts"
+by = "On-call agent"
+to = ["Tobe Nwachukwu <tobe@lanternbook.example>"]
+cc = ["Marit Kvalheim <marit@lanternbook.example>"]
+subject = "db-2 falls further behind: 310 seconds, up from 140"
+text = """
+Hi Tobe,
+
+db-2 is 310 seconds behind db-1. A quarter of an hour earlier it was 140 seconds, so the gap grows. No other alert is open.
+
+It began about 20 minutes after worker-1 had sent most of the reminders that waited since yesterday. The two may be connected, but the alerts do not show it.
+
+Two things depend on it: the reports of the clubs read from db-2, so they show old numbers now, and Marit wants to restart db-1 tomorrow. I would not do that while the replica is behind.
+
+Can you look at it now?
+
+On-call agent
+"""
+
+# Status: customers during the incident
+
+[[mail]]
+id = "incident"
+ago = "1d7h1m"
+to = "status"
+from = "Aylin Çetin <aylin.cetin@hallenord.example>"
+subject = "Our members cannot book, the page shows an error"
+text = """
+Hello,
+
+for about five minutes nobody here can book a court. The page loads for a long time and then says "Service unavailable". I tried it on my phone and on the office computer, same result. Two members have already called me.
+
+Is it on your side or ours? The courts for next week open today, so this is a really bad moment.
+
+Aylin Çetin
+Office, Halle Nord sports club
+"""
+
+[[send]]
+id = "incident-first-answer"
+ago = "1d6h57m"
+inbox = "status"
+by = "On-call agent"
+answers = "incident"
+cc = ["Tobe Nwachukwu <tobe@lanternbook.example>", "Marit Kvalheim <marit@lanternbook.example>"]
+text = """
+Hello Aylin,
+
+It is on our side. The booking page has not worked for any club for about ten minutes, because our database accepts no new connections. Two of our engineers, Tobe and Marit, are in copy.
+
+You do not need to change anything. I write to you as soon as it works again, or in 30 minutes with what we know by then.
+
+On-call agent, Lanternbook
+"""
+
+[[mail]]
+id = "incident-tobe"
+ago = "1d6h49m"
+to = "status"
+from = "Tobe Nwachukwu <tobe@lanternbook.example>"
+cc = ["Marit Kvalheim <marit@lanternbook.example>"]
+answers = "incident-first-answer"
+text = """
+on it. (customer taken off copy)
+
+db-1 is at 200 of 200 connections, 168 of them from worker-1, nearly all idle in transaction. web gets nothing. I can restart db-1 but it fills up again if we don't know who opens them
+
+Marit, did anything new go to worker-1 in the last two days?
+"""
+
+[[mail]]
+id = "incident-marit"
+ago = "1d6h41m"
+to = "status"
+from = "Marit Kvalheim <marit@lanternbook.example>"
+cc = ["Tobe Nwachukwu <tobe@lanternbook.example>"]
+answers = "incident-tobe"
+text = """
+Yes, the new reminder job, in #2479. It opens one connection per club and keeps it until the whole run is over. In the test there are 3 clubs, live there are 231. Today was its first full run.
+
+Please don't restart the database. Stop send-reminders on worker-1, that should free all of them at once. I am preparing the revert.
+
+Marit
+"""
+
+[[mail]]
+id = "incident-stopped"
+ago = "1d6h31m"
+to = "status"
+from = "Tobe Nwachukwu <tobe@lanternbook.example>"
+cc = ["Marit Kvalheim <marit@lanternbook.example>"]
+answers = "incident-marit"
+text = """
+stopped it 4 min ago. 200 -> 32 connections, booking page answers in 0.3 s
+
+cron for it stays off until there is a version that works. you can tell the customer
+"""
+
+[[send]]
+id = "incident-works"
+ago = "1d6h28m"
+inbox = "status"
+by = "On-call agent"
+answers = "incident"
+text = """
+Hello Aylin,
+
+Booking has been working again for a few minutes. The page was down for 36 minutes.
+
+The cause was a new job of ours that sends reminder mails: it used up all connections to the database. It is switched off, and the version before it goes live again now.
+
+Bookings that showed an error were not saved, so those members have to book again. Could you try it once and tell me if anything still looks wrong?
+
+On-call agent, Lanternbook
+"""
+
+[[mail]]
+id = "incident-double"
+ago = "1d6h3m"
+to = "status"
+from = "Aylin Çetin <aylin.cetin@hallenord.example>"
+answers = "incident-works"
+text = """
+It works, thank you for the quick reaction.
+
+But now I have a different problem. Court 3, 18 to 19 o'clock, has two bookings, one from Mr. Okonjo and one from the Petrov family. Both got a confirmation. That has never happened before. Which one is valid? And can there be more of these? I can't check 14 courts by hand.
+
+Aylin
+"""
+
+[[send]]
+id = "incident-to-marit"
+ago = "1d5h59m"
+inbox = "status"
+by = "On-call agent"
+answers = "incident-double"
+to = ["Marit Kvalheim <marit@lanternbook.example>"]
+cc = ["Tobe Nwachukwu <tobe@lanternbook.example>"]
+text = """
+Marit,
+
+Booking works again for Halle Nord, but Aylin found two confirmed bookings for the same hour: court 3, 18 to 19 o'clock. Both were probably made just before the page went down.
+
+Three questions, so that I can answer:
+
+1. Are there more, at Halle Nord or at other clubs?
+2. Which of the two is valid?
+3. Can it still happen now?
+
+On-call agent
+"""
+
+[[mail]]
+id = "incident-list"
+ago = "1d5h14m"
+to = "status"
+from = "Marit Kvalheim <marit@lanternbook.example>"
+cc = ["Tobe Nwachukwu <tobe@lanternbook.example>"]
+answers = "incident-to-marit"
+text = """
+1. Seven in all, at four clubs. The list is attached. Halle Nord has a second one that Aylin has not seen yet: court 1, 20 to 21.
+2. The first one, that is the rule everywhere else in the product. I have not changed or cancelled anything, the clubs should decide.
+3. No. When the connections ran out, the lock on the hour timed out and the booking went through without it. Since #2481, live for ten minutes, a booking without the lock is refused.
+
+Please write to Halle Nord now. I'll call the other three clubs myself.
+
+Marit
+"""
+attachments = ["double-bookings.csv"]
+
+[[send]]
+id = "incident-answer-double"
+ago = "1d5h9m"
+inbox = "status"
+by = "On-call agent"
+answers = "incident-double"
+cc = ["Marit Kvalheim <marit@lanternbook.example>"]
+text = """
+Hello Aylin,
+
+We checked all your courts. There are two double bookings, the one you found and one more:
+
+- Court 3, 18 to 19 o'clock: B-48213 came first, B-48217 41 seconds later
+- Court 1, 20 to 21 o'clock: B-48215 came first, B-48222 28 seconds later
+
+The first booking is the valid one. We have not cancelled the others, because you may prefer to offer those members another court yourself. If you want us to cancel them and write to the two members, tell me and we do it today.
+
+It cannot happen again: a booking that cannot lock its hour is now refused. I am sorry for the extra work.
+
+On-call agent, Lanternbook
+"""
+
+[[mail]]
+id = "incident-thanks"
+ago = "1d4h20m"
+to = "status"
+from = "Aylin Çetin <aylin.cetin@hallenord.example>"
+answers = "incident-answer-double"
+text = """
+Thanks, that is clear. I called both members, everybody is happy with another court, and I cancelled the two later bookings myself.
+
+Next time I would like to hear it from you before my members call me :)
+
+Aylin
+"""
+
+[[mail]]
+id = "no-reminders"
+ago = "20h10m"
+to = "status"
+from = "Josef Blahut <josef@dvorec-tennis.example>"
+sender = "unverified"
+subject = "no reminder mails today?"
+text = """
+Hi, our players did not get the reminder for their bookings of this evening. Normally it comes some hours before. Three of them forgot to come and the courts stayed empty.
+
+Is it switched off? Did I change something in the settings by mistake?
+
+Josef Blahut, Dvorec Tennis
+"""
+
+[[send]]
+id = "no-reminders-answer"
+ago = "20h5m"
+inbox = "status"
+by = "On-call agent"
+answers = "no-reminders"
+decided = "50m"
+text = """
+Hello Josef,
+
+You did nothing wrong. We switched the reminders off for all clubs, because the job that sends them was the cause of a failure of the booking page. I am sorry that you had empty courts because of it and that we did not tell you.
+
+A corrected version is being tested, and we expect the reminders to be back within a day. Until then, players see their bookings under "My bookings", and you can write to all players of a day from the calendar page.
+
+On-call agent, Lanternbook
+"""
+
+[[mail]]
+id = "maintenance-request"
+ago = "1h12m"
+to = "status"
+from = "Marit Kvalheim <marit@lanternbook.example>"
+subject = "Please announce a restart of db-1 for tomorrow"
+text = """
+Hi,
+
+I want to raise the connection limit of db-1 from 200 to 400, and that needs a restart. Tomorrow between 05:00 and 05:30 UTC, when almost nobody books. The booking page will be away for about 5 minutes in that time.
+
+Can you write to the club list? Please don't make it sound dramatic. Reminders and the calendar feed are not affected.
+
+Marit
+"""
+
+[[send]]
+id = "maintenance-notice"
+ago = "1h7m"
+inbox = "status"
+by = "On-call agent"
+to = ["Lanternbook clubs <lanternbook-clubs@circular.example>"]
+subject = "Tomorrow, 05:00 to 05:30 UTC: booking pauses for about 5 minutes"
+status = "waiting_approval"
+text = """
+Hello,
+
+Tomorrow between 05:00 and 05:30 UTC we restart our database to give it more room. During that time the booking page will not answer for about 5 minutes.
+
+What this means for your club:
+
+- Nobody can book, change or cancel a court during these 5 minutes.
+- Bookings that exist stay as they are.
+- Reminder mails and the calendar feed are not affected.
+
+You do not need to do anything. We write again only if something does not go as planned.
+
+Lanternbook
+https://status.lanternbook.example
+"""
+
+# Security: a report from outside
+
+[[mail]]
+id = "report"
+ago = "4d3h"
+to = "security"
+from = "Kaito Hirasawa <kaito@hirasawa.example>"
+subject = "The booking export returns the data of other clubs"
+text = """
+Hello,
+
+I book a court through your service every week, and in my free time I look at the security of the things I use. I found that the booking export does not check which club the signed-in person belongs to.
+
+What I did, with two test clubs that I registered myself:
+
+1. Sign in as the manager of the first club.
+2. Open the export page and start an export. The address ends in ?club= and the number of the club.
+3. Replace the number with the one of my second club.
+
+The file that comes back has the bookings of the second club, with the name, address and phone number of each member. It works in both directions. I did not try any club other than my own two, and I have deleted the files.
+
+I would like to know who handles this on your side and whether I may write about it once it is fixed. I do not plan to publish anything before that.
+
+Regards,
+Kaito Hirasawa
+"""
+
+[[send]]
+id = "report-first-draft"
+ago = "4d2h55m"
+inbox = "security"
+by = "Security intake agent"
+answers = "report"
+decided = "40m"
+status = "rejected"
+note = "We have no reward program, and I do not want to promise a date before Marit has looked at it. Say who has the report and when they hear from us again."
+text = """
+Hello Kaito,
+
+Thank you for your report. This is a serious problem, and we will fix it within 24 hours. You will also receive a reward for it, and we will tell you the amount soon.
+
+Security, Lanternbook
+"""
+
+[[send]]
+id = "report-answer"
+ago = "4d2h12m"
+inbox = "security"
+by = "Security intake agent"
+answers = "report"
+decided = "9m"
+text = """
+Hello Kaito,
+
+Thank you for the clear report, and for staying with your own two clubs.
+
+Marit Kvalheim, who wrote the export, has your steps and is checking them now. You hear from us again within two working days, with what we found and a date for the fix.
+
+You are welcome to write about it once the fix is live. We do not have a reward program, so we cannot offer you money for it.
+
+Your report has the reference SEC-31.
+
+Security, Lanternbook
+"""
+
+[[mail]]
+id = "report-detail"
+ago = "3d21h"
+to = "security"
+from = "Kaito Hirasawa <kaito@hirasawa.example>"
+answers = "report-answer"
+text = """
+Thank you, two working days are fine, and I did not write for the money.
+
+One detail I left out: the export exists as CSV and as PDF, and the PDF has its own address. It behaves the same way. If only the CSV is fixed, the problem stays.
+
+Kaito
+"""
+
+[[send]]
+id = "report-fixed"
+ago = "2d2h"
+inbox = "security"
+answers = "report-detail"
+text = """
+Hello Kaito,
+
+The fix went live an hour ago, for the CSV and for the PDF. Without your second mail we would have missed the PDF.
+
+We also went through 90 days of access logs. Apart from your two test clubs, nobody has exported the bookings of a club that was not their own.
+
+Could you try your steps once more and tell us what you see? If you want to show us your article before you publish it, I am happy to check the facts, but you do not need our permission.
+
+Best regards,
+Priya Raghunathan
+Operations, Lanternbook
+"""
+
+[[mail]]
+id = "report-checked"
+ago = "1d22h"
+to = "security"
+from = "Kaito Hirasawa <kaito@hirasawa.example>"
+answers = "report-fixed"
+text = """
+Hello Priya,
+
+I tried it again with both clubs. CSV and PDF now answer 403 for the club that is not mine, and my own exports still work. From my side this is fixed.
+
+The article will take me three or four weeks, and I will send you the draft. Two questions for it: may I name Lanternbook, or do you prefer "a booking service"? And is it correct that no other club was affected, or only that you found none in the last 90 days? I want to get that sentence right.
+
+Kaito
+"""
+
+[[mail]]
+id = "scanner"
+ago = "13h25m"
+to = "security"
+from = "Dale Whitcombe <dale@quickscan-reports.example>"
+sender = "unverified"
+subject = "Critical vulnerability found on your website!!"
+text = """
+Hello Sir/Madam,
+
+I am an independent security expert. I have found a CRITICAL vulnerability on your website which can damage your business and your customers.
+
+Before I share the details please tell me what is the bounty amount and the payment method. I have helped many companies.
+
+Waiting for your fast reply.
+
+Dale Whitcombe
+"""

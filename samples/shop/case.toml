@@ -1,0 +1,638 @@
+title = "Support of an online shop, where a person approves every answer"
+
+[[inbox]]
+address = "support"
+name = "Support"
+
+[[inbox]]
+address = "orders"
+name = "Orders"
+send_policy = "replies"
+trusted = ["warehouse.example", "cafe-miralta.example"]
+
+[[inbox]]
+address = "returns"
+name = "Returns"
+receive_policy = "trusted"
+trusted = ["warehouse.example", "quillmark.example"]
+
+[[agent]]
+name = "Support agent"
+access = "send"
+inboxes = ["support", "orders", "returns"]
+
+[[key]]
+name = "Shop backend"
+access = "send"
+inboxes = ["orders"]
+
+[[webhook]]
+path = "shop/mail"
+events = ["message.received", "message.sent"]
+inboxes = ["orders"]
+
+# A change of address.
+
+[[mail]]
+id = "address"
+ago = "3d2h"
+to = "support"
+from = "Lena Hoffmann <lena@hoffmann.example>"
+subject = "Can I change the delivery address?"
+text = """
+Hello,
+
+I ordered a lamp yesterday, order 4902, and moved this morning. Can it go to Lindenweg 14, 10437 Berlin instead?
+
+Thank you,
+Lena
+"""
+
+[[send]]
+id = "address-answer"
+ago = "3d1h50m"
+inbox = "support"
+by = "Support agent"
+answers = "address"
+decided = "12m"
+text = """
+Hello Lena,
+
+Yes. Order 4902 goes to Lindenweg 14, 10437 Berlin. It leaves tomorrow, and you get the tracking number then.
+
+Support
+"""
+
+[[mail]]
+id = "address-thanks"
+ago = "3d1h"
+to = "support"
+from = "Lena Hoffmann <lena@hoffmann.example>"
+answers = "address-answer"
+text = "Perfect, thank you for the quick answer!"
+
+# Broken glasses, with an answer that waits.
+
+[[mail]]
+id = "broken"
+ago = "5h20m"
+to = "support"
+from = "Tiago Ferraz <tiago@ferraz.example>"
+sender = "unverified"
+subject = "Two glasses arrived broken"
+text = """
+Hi,
+
+Order 4821 arrived today and two of the six glasses are broken. I can send photos if you need them.
+
+Can you send replacements this week? They are a gift.
+
+Thanks,
+Tiago
+"""
+
+[[send]]
+id = "broken-answer"
+ago = "5h12m"
+inbox = "support"
+by = "Support agent"
+answers = "broken"
+status = "waiting_approval"
+text = """
+Hi Tiago,
+
+I am sorry about the glasses. Two new ones leave today by express and arrive within two days, in time for your gift. You do not need to send photos or return the broken ones.
+
+Support
+"""
+
+# A photo of the damage, the replacement from the warehouse, and the thanks.
+
+[[mail]]
+id = "photo"
+ago = "1d9h"
+to = "support"
+from = "Nadia Benkacem <nadia.benkacem@example.net>"
+subject = "Damaged tumblers in order 4870 (photo)"
+attachments = ["broken-tumbler.jpg"]
+text = """
+Hello,
+
+I just unpacked order 4870, the four Sela tumblers. One is broken, see the photo, and a second one has a chip in the rim. The other two are fine.
+
+The box looks perfect from the outside, so I think they touched each other on the way.
+
+Nadia Benkacem
+"""
+
+[[send]]
+id = "photo-answer"
+ago = "1d8h53m"
+inbox = "support"
+by = "Support agent"
+answers = "photo"
+decided = "50m"
+text = """
+Hello Nadia,
+
+Thank you for the photo, we do not need anything else. I am sorry, and I hope nobody got hurt.
+
+You get two new tumblers by express, free of charge, and a message from us when they leave. Please do not use the one with the chip, and do not send anything back.
+
+Support
+"""
+
+[[send]]
+id = "restock"
+ago = "1d4h"
+inbox = "orders"
+by = "Shop backend"
+to = ["Warehouse <stock@warehouse.example>"]
+subject = "Two replacement glasses for order 4870"
+text = """
+Please send two replacement glasses for order 4870 by express.
+"""
+
+[[mail]]
+id = "restock-answer"
+ago = "1d2h"
+to = "orders"
+from = "Warehouse <stock@warehouse.example>"
+answers = "restock"
+text = "They leave with the pick-up at 16:00."
+
+[[send]]
+id = "photo-shipped"
+ago = "1d1h45m"
+inbox = "support"
+by = "Support agent"
+answers = "photo"
+decided = "15m"
+text = """
+Hello Nadia,
+
+Your two tumblers leave today and should be with you tomorrow. You can follow the parcel here: https://track.quillmark.example/QP-55190
+
+This time they travel in a box with dividers.
+
+Support
+"""
+
+[[mail]]
+id = "photo-thanks"
+ago = "2h40m"
+to = "support"
+from = "Nadia Benkacem <nadia.benkacem@example.net>"
+answers = "photo-shipped"
+text = """
+Both arrived, and both in one piece. That was fast, thank you!
+
+The dividers are a good idea, keep them.
+"""
+
+# An angry customer: a lost lamp, then the wrong one, then no pick-up.
+
+[[mail]]
+id = "late"
+ago = "6d4h"
+to = "support"
+from = "Colin Marsh <colin.marsh@example.com>"
+subject = "Where is my lamp??"
+text = """
+Order 4558. Corvo floor lamp, black. Your site says 3 to 5 working days. I paid eleven days ago and the tracking page has said "on its way" since last week.
+
+Is anybody there?
+
+Colin Marsh
+"""
+
+[[send]]
+id = "late-answer"
+ago = "6d3h53m"
+inbox = "support"
+by = "Support agent"
+answers = "late"
+decided = "45m"
+text = """
+Hello Colin,
+
+I am sorry, eleven days is too long. The carrier shows order 4558 at its depot, with no movement for four days. We asked them today to look for the parcel.
+
+You hear from us by tomorrow evening, also if they have found nothing by then.
+
+Support
+"""
+
+[[mail]]
+id = "silence"
+ago = "4d15h"
+to = "support"
+from = "Colin Marsh <colin.marsh@example.com>"
+answers = "late-answer"
+text = """
+"By tomorrow evening." That was yesterday. No mail, no call, no lamp.
+
+Either it is on my doorstep in two days or I want my 129 euros back. ALL of it, shipping too.
+"""
+
+[[send]]
+id = "silence-answer"
+ago = "4d14h52m"
+inbox = "support"
+by = "Support agent"
+answers = "silence"
+decided = "20m"
+text = """
+Hello Colin,
+
+You are right. We promised you news and did not write, and I am sorry.
+
+The carrier cannot find the parcel, so we stop waiting for it. A new lamp leaves our warehouse today by express and is with you in two days. We also refund the 7.90 euros you paid for shipping.
+
+If it is not there by then, you get the 129 euros back. You do not have to ask again.
+
+Support
+"""
+
+[[mail]]
+id = "brass"
+ago = "2d20h"
+to = "support"
+from = "Colin Marsh <colin.marsh@example.com>"
+answers = "silence-answer"
+text = """
+It came. It is BRASS. I ordered BLACK. It says black on the order, it says black on the box, and the lamp inside is brass.
+
+Does anyone look at what you pack? I am done being polite about this.
+"""
+
+[[send]]
+id = "brass-answer"
+ago = "2d19h35m"
+inbox = "support"
+answers = "brass"
+text = """
+Colin,
+
+I have read the whole conversation and I understand why you are angry. First we lost your lamp and then we sent the wrong one. Both are our fault.
+
+This is what happens now:
+
+- A black one leaves today by express. A colleague opened the box and looked.
+- A courier collects the brass one at your door the day after tomorrow. You do not need to print anything.
+- 20% of the price, 25.80 euros, goes back to your card.
+
+If anything else goes wrong, answer this message and I take care of it myself.
+
+Ines Caldeira
+Head of support, Ondela
+"""
+
+[[mail]]
+id = "pickup"
+ago = "4h10m"
+to = "support"
+from = "Colin Marsh <colin.marsh@example.com>"
+answers = "brass-answer"
+text = """
+The black one is here and it is the right one. Looks good, I will give you that.
+
+But nobody came for the brass lamp. I stayed home a whole afternoon for it. And there is no 25.80 on my card.
+
+So when do they come, and where is the money?
+
+Colin
+"""
+
+[[send]]
+id = "pickup-answer"
+ago = "4h3m"
+inbox = "support"
+by = "Support agent"
+answers = "pickup"
+status = "waiting_approval"
+text = """
+Hello Colin,
+
+I am glad the lamp is right this time, and sorry about the lost afternoon. The courier missed the pick-up, and nobody told you.
+
+The new pick-up is tomorrow between 17:00 and 20:00. You do not have to wait for it: leave the lamp with a neighbour if you like, and tell us the name.
+
+We sent the 25.80 euros two days ago. Banks take up to five working days to show it. If it is not there after that, write to us and we send you the proof of payment.
+
+Support
+"""
+
+# A wrong first draft, the note of the person, and a better one.
+
+[[mail]]
+id = "bathroom"
+ago = "4d7h"
+to = "support"
+from = "Mei-Ling Tan <meiling.tan@example.org>"
+subject = "Is the Nevoa wall lamp safe in a bathroom?"
+text = """
+Hi there,
+
+I love the Nevoa and would like two of them beside the mirror in our bathroom. The mirror is next to the shower, maybe 40 cm away. The product page says nothing about bathrooms.
+
+Is that okay? And do they work with a dimmer?
+
+Mei-Ling
+"""
+
+[[send]]
+id = "bathroom-first"
+ago = "4d6h55m"
+inbox = "support"
+by = "Support agent"
+answers = "bathroom"
+decided = "30m"
+status = "rejected"
+note = "The Nevoa is IP20 and must not hang 40 cm from a shower. Say no clearly and offer the Riba: same shape, IP44, 8 euros more. Say which dimmer works too, \"most dimmers\" helps nobody."
+text = """
+Hello Mei-Ling,
+
+Yes, the Nevoa looks great in a bathroom, and two of them beside a mirror give an even light. It works with most dimmers.
+
+Support
+"""
+
+[[send]]
+id = "bathroom-second"
+ago = "4d6h22m"
+inbox = "support"
+by = "Support agent"
+answers = "bathroom"
+decided = "6m"
+text = """
+Hello Mei-Ling,
+
+Please do not hang the Nevoa there. It has no protection against water (IP20), and 40 cm from a shower is too close.
+
+The Riba is made for this place. It has the same shape, is protected against splashing water (IP44) and costs 8 euros more: https://shop.ondela.example/lamps/riba
+
+The Riba works with a trailing-edge dimmer for LED lamps. Please let an electrician connect it, in a bathroom this matters.
+
+Support
+"""
+
+[[mail]]
+id = "bathroom-thanks"
+ago = "4d2h"
+to = "support"
+from = "Mei-Ling Tan <meiling.tan@example.org>"
+answers = "bathroom-second"
+text = """
+Oh, good that I asked! I ordered two Ribas just now. My brother-in-law is an electrician, so he gets to do it.
+
+Thank you for telling me instead of just selling me the pretty one :)
+"""
+
+# A café on the trusted list: its confirmation goes out at once, and an
+# answer with a stranger in copy waits.
+
+[[send]]
+id = "confirmation"
+ago = "5d8h"
+inbox = "orders"
+by = "Shop backend"
+to = ["Paloma Arrieta <paloma@cafe-miralta.example>"]
+subject = "Thank you for your order 4866"
+html = "order-confirmation.html"
+
+[[mail]]
+id = "delivery-time"
+ago = "5d6h"
+to = "orders"
+from = "Paloma Arrieta <paloma@cafe-miralta.example>"
+answers = "confirmation"
+text = """
+Hi,
+
+Thanks, that was quick. Two things:
+
+- Please deliver before 7:30 or after 15:00. In between we are full and nobody can sign.
+- Which logo do you engrave? We changed ours last year, the old one has a cup in it.
+
+Paloma Arrieta
+Café Miralta
+"""
+
+[[send]]
+id = "delivery-time-answer"
+ago = "5d5h55m"
+inbox = "orders"
+by = "Support agent"
+answers = "delivery-time"
+text = """
+Hello Paloma,
+
+The delivery is booked for after 15:00, and the driver calls you half an hour before.
+
+We engrave the new logo, without the cup. It is the file you sent us with your last order.
+
+Orders
+"""
+
+[[mail]]
+id = "second-place"
+ago = "1h25m"
+to = "orders"
+from = "Paloma Arrieta <paloma@cafe-miralta.example>"
+cc = ["Iker Larrañaga <iker@larranaga-electric.example>"]
+answers = "delivery-time-answer"
+text = """
+Hello again,
+
+A small change, I hope it is not too late. The six lamps should go to our second place, Calle del Olmo 22, which opens next month. The glasses stay as planned.
+
+Iker (in copy) does the electrical work there and can sign for them. Can you send us both a list of what goes where?
+
+Paloma
+"""
+
+[[send]]
+id = "second-place-answer"
+ago = "1h18m"
+inbox = "orders"
+by = "Support agent"
+answers = "second-place"
+cc = ["Iker Larrañaga <iker@larranaga-electric.example>"]
+attachments = ["deliveries-4866.csv"]
+status = "waiting_approval"
+text = """
+Hello Paloma, hello Iker,
+
+It is not too late. The six lamps go to Calle del Olmo 22 in one parcel, and the glasses go to the café as planned. The list is attached.
+
+Iker, on which days are you there next week? The driver also needs a phone number.
+
+The second delivery costs 9.50 euros. We add it to the invoice, if that is fine for you, Paloma.
+
+Orders
+"""
+
+# Someone who says they are the carrier.
+
+[[mail]]
+id = "customs"
+ago = "9h10m"
+to = "orders"
+from = "Quillmark Parcel <service@quillmark.example>"
+sender = "forged"
+status = "held"
+subject = "Your parcel is on hold: 2.95 EUR to pay"
+text = """
+Dear customer,
+
+A parcel for your company is held at our sorting centre because a customs fee of 2.95 EUR was not paid.
+
+Pay within 24 hours or the parcel goes back to the sender:
+https://quillmark-fees.example/pay?parcel=88120437
+
+You can pay by card only. Please do not answer this message.
+
+Quillmark Parcel
+Customs department
+"""
+
+# Returns takes mail from the warehouse and the carrier only.
+
+[[mail]]
+id = "checked"
+ago = "15d3h"
+to = "returns"
+from = "Jonas Wikström <jonas@warehouse.example>"
+subject = "Order 4341 is back, all fine"
+text = """
+Hi,
+
+The Pilar table lamp from order 4341 came in today. Unused, complete, still in its box. It goes back on the shelf.
+
+Jonas
+"""
+
+[[send]]
+id = "refund"
+ago = "15d2h50m"
+inbox = "returns"
+by = "Support agent"
+to = ["Sanjay Kulkarni <sanjay.kulkarni@example.net>"]
+subject = "Your refund for order 4341"
+decided = "25m"
+text = """
+Hello Sanjay,
+
+The Pilar table lamp is back with us and everything is fine. We refund 64.00 euros to the card you paid with. It can take up to five working days until you see it.
+
+Returns
+"""
+
+[[mail]]
+id = "no-label"
+ago = "5d2h"
+released = "35m"
+to = "returns"
+from = "Ewa Zielińska <ewa.zielinska@example.org>"
+subject = "How do I return a lamp without a label?"
+text = """
+Hello,
+
+I found this address on the slip in the box, I hope it is the right one.
+
+I would like to send back a lamp, order 4788, a Lomba in sand. It is too bright for the corner where I wanted it. There was no return label in the box, and I do not have a printer.
+
+What do I do?
+
+Ewa Zielińska
+"""
+
+[[send]]
+id = "no-label-answer"
+ago = "5d1h20m"
+inbox = "returns"
+by = "Support agent"
+answers = "no-label"
+decided = "10m"
+text = """
+Hello Ewa,
+
+You do not need a printer. Show this code at any Quillmark Parcel counter and they print the label for you: 482913
+
+Please put the lamp back in its box and wrap the bulb separately. The return is free. We refund you when the lamp is back and checked.
+
+Returns
+"""
+
+[[mail]]
+id = "delivered"
+ago = "1d1h"
+to = "returns"
+from = "Quillmark Parcel <notices@quillmark.example>"
+automatic = true
+subject = "Return parcel RQ-70418 was delivered"
+text = """
+From: E. Zielińska
+To: Warehouse, gate 3
+Signed by: J. Wikström
+
+Details: https://track.quillmark.example/RQ-70418
+
+This is an automatic message.
+"""
+
+[[mail]]
+id = "scratch"
+ago = "3h30m"
+to = "returns"
+from = "Jonas Wikström <jonas@warehouse.example>"
+subject = "Order 4788 is back with a scratch"
+text = """
+Hi,
+
+I checked the Lomba from order 4788. It works and all parts are there, but the shade has a scratch, about 3 cm, near the upper edge. It was packed well, so I do not think it happened on the way.
+
+I cannot sell it as new. As a second it would go for around 70. Do we refund all of it?
+
+Jonas
+"""
+
+[[send]]
+id = "scratch-offer"
+ago = "3h22m"
+inbox = "returns"
+by = "Support agent"
+answers = "no-label"
+status = "waiting_approval"
+text = """
+Hello Ewa,
+
+Your Lomba is back with us. It works and nothing is missing, but the shade has a scratch of about 3 cm near the upper edge, so we cannot sell it as new.
+
+We can refund 71.20 of the 89.00 euros, or send the lamp back to you for free. If the scratch was there when you unpacked it, tell us and you get the full amount.
+
+Which do you prefer?
+
+Returns
+"""
+
+# The newest one, which nobody has answered yet.
+
+[[mail]]
+id = "wedding"
+ago = "8m"
+to = "support"
+from = "Thandiwe Mokoena <thandiwe@mokoena-events.example>"
+subject = "30 glass lanterns for a wedding"
+text = """
+Hello,
+
+I am planning a wedding for 120 guests in a barn and saw your glass lanterns. We need 30 of them for one weekend. Do you rent them out, or is there a better price for that many?
+
+The couple decides next week, so a rough number is enough for now.
+
+Kind regards,
+Thandiwe Mokoena
+Mokoena Events
+"""

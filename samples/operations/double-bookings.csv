@@ -1,0 +1,8 @@
+club,court,hour,first_booking,second_booking,seconds_apart
+Halle Nord,Court 3,18:00-19:00,B-48213,B-48217,41
+Halle Nord,Court 1,20:00-21:00,B-48215,B-48222,28
+Dvorec Tennis,Clay 2,17:30-18:30,B-48209,B-48214,63
+Dvorec Tennis,Clay 2,18:30-19:30,B-48210,B-48216,55
+Kestrel Badminton,Hall B,19:00-20:00,B-48211,B-48219,37
+Polideportivo Arrayán,Pista 4,21:00-22:00,B-48218,B-48223,19
+Polideportivo Arrayán,Pista 1,20:00-21:00,B-48220,B-48224,12

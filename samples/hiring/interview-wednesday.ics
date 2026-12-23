@@ -1,0 +1,34 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Pellworth//Interviews//EN
+CALSCALE:GREGORIAN
+METHOD:REQUEST
+BEGIN:VTIMEZONE
+TZID:Africa/Johannesburg
+BEGIN:STANDARD
+DTSTART:19700101T000000
+TZOFFSETFROM:+0200
+TZOFFSETTO:+0200
+TZNAME:SAST
+END:STANDARD
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:data-engineer-mariana-quintela@pellworth.example
+SEQUENCE:0
+DTSTAMP:20261218T090300Z
+DTSTART;TZID=Africa/Johannesburg:20270113T150000
+DTEND;TZID=Africa/Johannesburg:20270113T154500
+SUMMARY:Interview: Mariana Quintela\, data engineer
+DESCRIPTION:A talk of 45 minutes with Refilwe Tshabane\, who leads the data
+  team. Nothing to prepare.
+LOCATION:https://meet.pellworth.example/data-engineer-mq
+URL:https://meet.pellworth.example/data-engineer-mq
+ORGANIZER;CN=Pellworth Interviews:mailto:interviews@inbox.example.com
+ATTENDEE;CN=Mariana Quintela;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSV
+ P=TRUE:mailto:mariana@quintela.example
+ATTENDEE;CN=Refilwe Tshabane;ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED:mailto:
+ refilwe@pellworth.example
+STATUS:CONFIRMED
+TRANSP:OPAQUE
+END:VEVENT
+END:VCALENDAR

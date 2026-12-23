@@ -225,11 +225,11 @@ export function InboxScope({
 }
 
 /** Names the inboxes of a key, an agent or a webhook. */
-export function useScopeText() {
+function useScope() {
   const list = useQuery(inboxesQuery()).data;
   return (ids: string[]) => {
-    if (ids.length === 0) return "Every inbox";
-    if (!list) return "";
+    if (ids.length === 0) return ["Every inbox"];
+    if (!list) return [];
     const known = ids.flatMap((id) => list.data.find((i) => i.id === id)?.address ?? []);
     const rest = ids.length - known.length;
     if (rest > 0)
@@ -240,8 +240,30 @@ export function useScopeText() {
           list.next_cursor ? "more inboxes" : "deleted inboxes",
         ),
       );
-    return known.join(", ");
+    return known;
   };
+}
+
+/** The inboxes that ids name, in one line of text. */
+export function useScopeText() {
+  const scope = useScope();
+  return (ids: string[]) => scope(ids).join(", ");
+}
+
+/** The inboxes that ids name, one on each line and at most three lines. */
+export function Scope({ ids }: { ids: string[] }) {
+  const names = useScope()(ids);
+  const shown = names.length > 3 ? names.slice(0, 2) : names;
+  return (
+    <span title={names.length > shown.length ? names.join(", ") : undefined}>
+      {shown.map((name) => (
+        <span key={name} className="block truncate" title={name}>
+          {name}
+        </span>
+      ))}
+      {names.length > shown.length ? `and ${names.length - shown.length} more` : null}
+    </span>
+  );
 }
 
 /** The rows of a paged list and the props of its `LoadMore`, absent when one page holds them all. */

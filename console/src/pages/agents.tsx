@@ -17,7 +17,15 @@ import {
   Timestamp,
 } from "../kit/index.ts";
 import { agentsQuery, inboxesQuery, instanceQuery } from "../queries.ts";
-import { Confirm, LoadFailed, useAction, useNarrow, useScopeText, useTitle } from "../ui.tsx";
+import {
+  Confirm,
+  LoadFailed,
+  Scope,
+  useAction,
+  useNarrow,
+  useScopeText,
+  useTitle,
+} from "../ui.tsx";
 import { type AgentClientId, agentsPath, guides, prompts } from "./agents-model.ts";
 
 function Disconnect({ agent }: { agent: ConnectedAgent }) {
@@ -69,7 +77,7 @@ export function AgentsPage({ current }: { current: AgentClientId }) {
           : undefined,
     },
     { id: "access", header: "Access", width: 120, cell: (a) => ACCESS[a.access].label },
-    { id: "inboxes", header: "Inboxes", width: 160, cell: (a) => scope(a.inboxes) },
+    { id: "inboxes", header: "Inboxes", width: 240, cell: (a) => <Scope ids={a.inboxes} /> },
     {
       id: "used",
       header: "Last used",

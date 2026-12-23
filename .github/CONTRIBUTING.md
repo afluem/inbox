@@ -16,6 +16,7 @@ image.
 mise install     # Go, Node, pnpm and the linters
 just setup       # dependencies
 just dev         # the instance and the console at http://localhost:5174
+just demo        # an instance full of sample mail (samples/README.md)
 just check       # lint and tests of Go, the console and the workflows
 just check-ci    # what CI runs: check, scenarios, the build, generated files, govulncheck
 just scenarios   # the agent scenarios, with scripted agents

@@ -40,6 +40,9 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
 - `cmd/inbox-scenarios`, `internal/scenario` and `scenarios/`: a second program
   that tests agents against the built server ([docs](docs/scenarios.md)). It uses
   the server only through HTTP and MCP.
+- `cmd/inbox-demo`, `internal/sample` and `samples/`: `just demo`, which writes
+  use cases into a new data directory through `inbox.Service`, on a clock that
+  goes from days ago to now, and runs the server on it.
 - `deploy/`: `install.sh` for any Linux server, a folder for each cloud, and
   `server`, which they share.
 - `internal/web`: the built console, embedded. `console/`: its source, React,
@@ -72,6 +75,8 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
   the solution passes, and the mistake, an agent that does nothing and one that
   tells everybody everything fail. Its checks ask only for what the instruction
   says.
+- A new state of a message or an inbox appears in `samples/`, where people look
+  at the console. Everybody in it is invented.
 - Tests use `inboxtest.New` and `inboxtest.Zone`, never the network.
 - In the console: sentence case, one primary action on a page, a status is an
   icon and a word, color only for a status, and no page explains itself with a

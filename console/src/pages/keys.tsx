@@ -25,6 +25,7 @@ import {
   FormError,
   InboxScope,
   LoadFailed,
+  Scope,
   useAction,
   useNarrow,
   useScopeText,
@@ -200,7 +201,7 @@ export function KeysPage() {
           : `ibx_...${k.hint}`,
     },
     { id: "access", header: "Access", width: 130, cell: (k) => ACCESS[k.access].label },
-    { id: "inboxes", header: "Inboxes", width: 180, cell: (k) => scope(k.inboxes) },
+    { id: "inboxes", header: "Inboxes", width: 240, cell: (k) => <Scope ids={k.inboxes} /> },
     {
       id: "used",
       header: "Last used",

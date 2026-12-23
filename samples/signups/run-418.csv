@@ -1,0 +1,13 @@
+run,check,address,seconds,result
+418,sign-up form opens,qa-signup+run418@inbox.example.com,1.2,pass
+418,form refuses a bad address,qa-signup+run418@inbox.example.com,0.8,pass
+418,account is created,qa-signup+run418@inbox.example.com,2.1,pass
+418,code arrives,qa-signup+run418@inbox.example.com,6.4,pass
+418,code is readable at 600 px,qa-signup+run418@inbox.example.com,0.3,pass
+418,code is readable at 360 px,qa-signup+run418@inbox.example.com,0.3,fail
+418,code opens the account,qa-signup+run418@inbox.example.com,1.9,pass
+418,old code is refused,qa-signup+run418@inbox.example.com,1.1,pass
+418,one-click link opens the account,qa-signup+run418@inbox.example.com,2.4,pass
+418,link is refused the second time,qa-signup+run418@inbox.example.com,1.0,pass
+418,welcome page shows the workshop name,qa-signup+run418@inbox.example.com,0.9,pass
+418,account is removed,qa-signup+run418@inbox.example.com,1.6,pass

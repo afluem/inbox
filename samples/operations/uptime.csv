@@ -1,0 +1,7 @@
+check,address,checks,failed_checks,minutes_down,uptime_percent,median_ms,slowest_ms
+Booking page,app.lanternbook.example/book,10080,2,2,99.98,212,1900
+Sign-in,app.lanternbook.example/sign-in,10080,0,0,100.00,148,900
+API,api.lanternbook.example/health,10080,5,5,99.95,96,2700
+Calendar feed,calendar.lanternbook.example/feed,10080,13,13,99.87,388,6100
+Member import,app.lanternbook.example/import,10080,0,0,100.00,640,4200
+Status page,status.lanternbook.example,10080,0,0,100.00,61,400

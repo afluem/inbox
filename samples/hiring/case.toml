@@ -1,0 +1,725 @@
+title = "Hiring at a company of 40 people, where an agent answers candidates and books interviews"
+
+# This domain is new: the records for sending are still missing.
+[[domain]]
+name = "careers.example.net"
+records = "some"
+
+[[inbox]]
+address = "jobs"
+name = "Pellworth Jobs"
+
+[[inbox]]
+address = "interviews"
+name = "Pellworth Interviews"
+send_policy = "replies"
+trusted = ["pellworth.example"]
+
+[[inbox]]
+address = "talent@careers.example.net"
+name = "Pellworth Talent"
+daily_limit = 20
+
+[[agent]]
+name = "Hiring assistant"
+access = "send"
+inboxes = ["jobs", "interviews", "talent@careers.example.net"]
+
+[[key]]
+name = "Applicant tracker"
+access = "read"
+inboxes = ["jobs", "interviews"]
+
+[[webhook]]
+path = "hiring/tracker"
+events = ["message.received", "message.sent", "message.bounced"]
+inboxes = ["jobs", "interviews"]
+
+# Mariana applies for data engineer, and some details are missing.
+
+[[mail]]
+id = "mariana"
+ago = "7d4h"
+to = "jobs"
+from = "Mariana Quintela <mariana@quintela.example>"
+subject = "Data engineer: Mariana Quintela"
+attachments = ["mariana-quintela-cv.pdf"]
+text = """
+Hello,
+
+I would like to apply for the data engineer position. My CV is attached.
+
+For the last four years I have been responsible for the nightly load of fourteen warehouses at a logistics company in Recife, in the north-east of Brazil. Before that I built the first sales reports of a chain of food shops, so tills, stock counts and returns are familiar ground.
+
+Your page says that the shops and the online store count stock in two different systems. I have been through that once, and it took us most of a year to find out why the two never agreed. I would enjoy doing it again with what I know now.
+
+The page also says that the role is remote. Does that include South America?
+
+Best regards,
+Mariana Quintela
+"""
+
+[[send]]
+id = "mariana-missing"
+ago = "7d3h54m"
+inbox = "jobs"
+by = "Hiring assistant"
+answers = "mariana"
+decided = "38m"
+text = """
+Hello Mariana,
+
+Thank you for your application, and for reading our page so closely. Yes, the role is open to South America, as long as you share at least four working hours with Cape Town.
+
+Three things are missing before Refilwe Tshabane, who leads the data team, can look at it:
+
+1. How much notice do you have to give?
+2. Which hours could you share with us? We work from 08:30 to 17:00 in Cape Town.
+3. What do you expect to be paid?
+
+An answer to this message is enough.
+
+Kind regards,
+Hiring assistant, Pellworth
+"""
+
+[[mail]]
+id = "mariana-details"
+ago = "6d19h"
+to = "jobs"
+from = "Mariana Quintela <mariana@quintela.example>"
+answers = "mariana-missing"
+text = """
+Hello, answers below.
+
+> 1. How much notice do you have to give?
+
+30 days, counted from the first day of a month.
+
+> 2. Which hours could you share with us?
+
+I start at 07:00, which is 12:00 in Cape Town, so we have five hours every day. If there is something important in your morning I can start earlier now and then, but not every day.
+
+> 3. What do you expect to be paid?
+
+55 000 rand a month as a contractor. If you prefer to employ me through another company, let us talk about it, because the taxes are different.
+
+Mariana
+"""
+
+# The interview with Mariana, five hours apart.
+
+[[send]]
+id = "mariana-times"
+ago = "5d22h"
+inbox = "interviews"
+by = "Hiring assistant"
+to = ["Mariana Quintela <mariana@quintela.example>"]
+subject = "Interview for the data engineer role"
+decided = "25m"
+text = """
+Hello Mariana,
+
+Refilwe Tshabane has read your application and would like to talk to you. It is a video call of 45 minutes.
+
+She has time on:
+
+- Tuesday at 10:00
+- Wednesday at 15:00
+- Friday at 11:30
+
+Which one suits you?
+
+Kind regards,
+Hiring assistant, Pellworth
+"""
+
+[[mail]]
+id = "mariana-zone"
+ago = "5d18h"
+to = "interviews"
+from = "Mariana Quintela <mariana@quintela.example>"
+answers = "mariana-times"
+text = """
+Good news, thank you!
+
+Are these times in Cape Town or in Recife? If Tuesday at 10:00 is yours, it is 5 in the morning here, and Refilwe would not meet the best version of me :)
+
+Mariana
+"""
+
+[[send]]
+id = "mariana-zone-answer"
+ago = "5d17h57m"
+inbox = "interviews"
+by = "Hiring assistant"
+answers = "mariana-zone"
+text = """
+Hello Mariana,
+
+They are Cape Town times, and I should have written that. Cape Town is five hours ahead of Recife, so only one of the three is in your working day:
+
+- Wednesday, 15:00 in Cape Town, 10:00 in Recife
+
+If that does not work, Refilwe can also do Thursday, 13:30 in Cape Town and 08:30 in Recife.
+
+Kind regards,
+Hiring assistant, Pellworth
+"""
+
+[[mail]]
+id = "mariana-wednesday"
+ago = "5d15h"
+to = "interviews"
+from = "Mariana Quintela <mariana@quintela.example>"
+answers = "mariana-zone-answer"
+text = """
+Wednesday, 10:00 for me and 15:00 for you, is perfect.
+
+Is there anything I should prepare? And is it only Refilwe, or the whole team?
+
+Mariana
+"""
+
+[[send]]
+id = "mariana-invitation"
+ago = "5d14h56m"
+inbox = "interviews"
+by = "Hiring assistant"
+answers = "mariana-wednesday"
+cc = ["Refilwe Tshabane <refilwe@pellworth.example>"]
+attachments = ["interview-wednesday.ics"]
+text = """
+Hello Mariana,
+
+It is booked: Wednesday, 15:00 in Cape Town, 10:00 in Recife. The attached invitation shows it in your own time.
+
+The call is at https://meet.pellworth.example/data-engineer-mq and only Refilwe will be there. She is in copy here.
+
+There is nothing to prepare. She will ask about the nine copies of the order database in your CV, and she will leave ten minutes for your questions.
+
+Kind regards,
+Hiring assistant, Pellworth
+"""
+
+[[mail]]
+id = "mariana-moves"
+ago = "1d9h"
+to = "interviews"
+from = "Mariana Quintela <mariana@quintela.example>"
+cc = ["Refilwe Tshabane <refilwe@pellworth.example>"]
+answers = "mariana-invitation"
+text = """
+Hello both,
+
+I am sorry to do this. A release at work moved to Wednesday morning, and I am the one on call for it. I do not want to talk to you with one eye on another screen.
+
+Could we move to Thursday, at the same time or later? After 14:00 in Recife I am free on any day, but I imagine that is your evening.
+
+Mariana
+"""
+
+[[mail]]
+id = "refilwe-thursday"
+ago = "1d6h10m"
+to = "interviews"
+from = "Refilwe Tshabane <refilwe@pellworth.example>"
+cc = ["Mariana Quintela <mariana@quintela.example>"]
+answers = "mariana-moves"
+text = """
+No problem at all, releases come first.
+
+Thursday 15:00 is my call with the stores. 16:00 or 17:00 our time both work.
+
+Refilwe
+"""
+
+[[send]]
+id = "mariana-new-invitation"
+ago = "1d6h6m"
+inbox = "interviews"
+by = "Hiring assistant"
+answers = "mariana-moves"
+cc = ["Refilwe Tshabane <refilwe@pellworth.example>"]
+attachments = ["interview-thursday.ics"]
+text = """
+Hello Mariana,
+
+I have moved it to Thursday, 16:00 in Cape Town, 11:00 in Recife. The attached invitation replaces the one for Wednesday, and the link stays the same.
+
+If an hour later is better for you, Refilwe can do that too: 17:00 in Cape Town, 12:00 in Recife. Please tell me by tomorrow evening.
+
+Good luck with the release.
+
+Kind regards,
+Hiring assistant, Pellworth
+"""
+
+[[mail]]
+id = "mariana-confirms"
+ago = "17h20m"
+to = "interviews"
+from = "Mariana Quintela <mariana@quintela.example>"
+cc = ["Refilwe Tshabane <refilwe@pellworth.example>"]
+answers = "mariana-new-invitation"
+text = """
+Thursday, 11:00 here and 16:00 there. Confirmed, and the old one is gone from my calendar.
+
+Thank you both for being so easy about it. See you on Thursday, Refilwe!
+
+Mariana
+"""
+
+# Nomvula applies for store manager and is invited to the shop.
+
+[[mail]]
+id = "nomvula"
+ago = "5d6h"
+to = "jobs"
+from = "Nomvula Khuzwayo <nomvula.khuzwayo@postbox.example>"
+subject = "Store manager, Woodstock"
+attachments = ["CV Nomvula Khuzwayo.pdf"]
+text = """
+Good morning
+
+Please find my CV for the position of store manager in Woodstock.
+
+I am assistant manager at Kloofmere Linen, where I run the shop three days a week. My manager is not leaving, and I am ready for a shop of my own.
+
+I can start after one month's notice. Saturdays are fine, Sundays by arrangement because I sing in a choir.
+
+Kind regards
+
+Nomvula Khuzwayo
+Observatory, Cape Town
+"""
+
+[[send]]
+id = "nomvula-invitation"
+ago = "4d5h"
+inbox = "interviews"
+by = "Hiring assistant"
+to = ["Nomvula Khuzwayo <nomvula.khuzwayo@postbox.example>"]
+cc = ["Riaan Vermaas <riaan@pellworth.example>"]
+subject = "Come and see our Claremont store"
+decided = "1h35m"
+text = """
+Hello Nomvula,
+
+Thank you for your application for the Woodstock store. Riaan Vermaas, who is responsible for our stores, would like to meet you. He is in copy.
+
+The Woodstock store is still full of paint, so we would meet in Claremont, at 14 Vineyard Lane, on Tuesday at 08:30. You would talk to Riaan for half an hour and then spend an hour on the floor with the team while they open.
+
+Does that work with your shifts? If not, Riaan is there on Wednesday at the same time.
+
+Kind regards,
+Hiring assistant, Pellworth
+"""
+
+[[mail]]
+id = "nomvula-accepts"
+ago = "3d21h"
+to = "interviews"
+from = "Nomvula Khuzwayo <nomvula.khuzwayo@postbox.example>"
+cc = ["Riaan Vermaas <riaan@pellworth.example>"]
+answers = "nomvula-invitation"
+text = """
+Good morning
+
+Tuesday 08:30 in Claremont suits me, I only start at 12:00 that day. I will bring my two reference letters.
+
+Kind regards
+
+Nomvula Khuzwayo
+"""
+
+# The careers page takes an application with a wrong address.
+
+[[mail]]
+id = "ines-form"
+ago = "4d9h"
+to = "jobs"
+from = "Pellworth careers page <careers-form@pellworth.example>"
+automatic = true
+subject = "New application: store manager, Inês Valadares"
+html = "careers-form.html"
+
+[[send]]
+id = "ines-missing"
+ago = "4d8h55m"
+inbox = "jobs"
+by = "Hiring assistant"
+answers = "ines-form"
+to = ["Inês Valadares <ines.valadares@corrreio.example>"]
+subject = "Your application for the Woodstock store"
+decided = "52m"
+status = "bounced"
+error = "550 5.1.1 No such user here"
+text = """
+Hello Inês,
+
+Thank you for applying to run our Woodstock store. We liked that you already know who comes in on a Tuesday.
+
+Two answers were empty in the form:
+
+- When could you start?
+- Can you work two Saturdays a month?
+
+If you have a CV, please send that too. One page is enough.
+
+Kind regards,
+Hiring assistant, Pellworth
+"""
+
+[[mail]]
+id = "ines-again"
+ago = "20h15m"
+to = "jobs"
+from = "Inês Valadares <ines.valadares@correio.example>"
+subject = "I typed my address wrong in your form"
+text = """
+Hi,
+
+I applied for the store manager job on your careers page a few days ago and I was getting a bit sad about the silence. Then I looked at the copy I had saved: I wrote my own email address with three r's. If you answered me, it went nowhere, sorry!
+
+The right one is the one I am writing from. Is the job still open?
+
+Inês Valadares
+"""
+
+[[send]]
+id = "ines-answer"
+ago = "20h11m"
+inbox = "jobs"
+by = "Hiring assistant"
+answers = "ines-again"
+decided = "46m"
+text = """
+Hello Inês,
+
+It is still open, and I am glad you looked. We did answer, and our message came back. I have corrected the address in your application.
+
+Two answers were empty in the form:
+
+- When could you start?
+- Can you work two Saturdays a month?
+
+If you have a CV, please send that too. One page is enough.
+
+Kind regards,
+Hiring assistant, Pellworth
+"""
+
+# Gerrit writes a very long letter, and the first draft of the answer is cold.
+
+[[mail]]
+id = "gerrit"
+ago = "3d8h"
+to = "jobs"
+from = "G. Bosman <gerrit@bosman.example>"
+sender = "unverified"
+subject = "Letter of application for the position of Store Manager"
+text = """
+Dear Sir or Madam,
+
+My daughter showed me your advertisement for a store manager in Woodstock. She says that nobody writes letters any more and that I should send you one page with bullets. I have tried it, and the page with bullets could have been about anybody, so I am sending you the letter after all. I hope you have a few minutes.
+
+My name is Gerrit Bosman. I am 58 years old and I live in Paarl. For twenty-six years I had a shop on the main street there, Bosman and Daughter, Hardware and Household. My daughter was four years old when we painted the sign, and she had no say in it. We sold screws by weight, keys, paint, buckets, pots, lamps, gas bottles, mouse traps and, in December, a great many plastic chairs. At the busiest we were seven people. Last year the owner of the building sold it, the new owner wanted to put flats there, and in March I locked the door for the last time. I am not bitter about it. Twenty-six years is a good run for a shop.
+
+I will tell you what I think a shop is, and then you can decide whether we would get along. A shop is a place where somebody comes in with a problem and does not always know its name. A woman once came in and asked me for a hinge. We talked for a while, and it turned out that her father had come to live with them and could not open the bathroom door with his walking frame. She did not need a hinge. She needed the door to open to the other side, and that is one hour's work and costs nothing but four screws. I sold her four screws. She came back for the next eighteen years, and so did her brother, and he bought a lawnmower.
+
+I read on your page that you sell things for the home: pans, linen, lamps, glasses. I know that it is a different kind of shop from mine, with nicer light. But people break a glass for the same reasons everywhere, and they come in on a Saturday with the same face. I do not think I would have to learn the people. I would have to learn the linen.
+
+You will want to know about numbers. I did my own books until 2009, and after that with a bookkeeper, Mrs Adonis, who did not let me get away with anything. We counted stock twice a year, all of it, with the doors closed, and I paid for lunch. In the last ten years the difference was never above one per cent, except in 2016, when a pallet of paint was delivered to our neighbour and he painted his house with it before anybody noticed. We came to an agreement. I know what margin is, I know what a slow month is, and I know the difference between a product that does not sell and a product that stands in the wrong place. In my experience it is the second one more often than people think. I once moved the paraffin heaters from the back wall to the door on the first cold morning of May, and sold in two days what I had not sold in two winters.
+
+You will also want to know about people. I have hired perhaps thirty in my life and dismissed two. Both times I waited too long, and both times it was unfair to the others, not to the one who had to go. If you ask me what I have learned, it is that. Four of the people who worked for me now have shops of their own. One of them, Sipho, started with me at sixteen, sweeping, and he now sells irrigation in Worcester and earns more than I ever did. He phones me when he has a difficult customer. I would be glad to give you his number.
+
+What I cannot do. I have never worked for a boss, apart from my father, and he does not count. I will need to get used to asking before I change something, and I would rather say it now than have you find it out in the second week. I am slow with computers but not afraid of them. Our till was a computer for the last twelve years, and I changed its paper, its prices and once its hard disk. I do not lift more than twenty kilos any more, on the advice of my back. And I talk too much, as you see.
+
+What I can do. I can open a shop on time, every day, in any weather. I can teach a young person to look up when the door opens. I can tell from the sound of a lamp why it does not work. I speak Afrikaans and English, and enough isiXhosa to be corrected in a friendly way. I can write a sign that people read. I can stand at a door with an angry man and end up helping him carry something to his car.
+
+You may ask why somebody of my age does not simply stop. My wife asked the same. I tried it from March until June. I repaired everything in the house, and then I repaired some things that were not broken. In July I began to walk to the bakery at the hour when I used to open, and to stand there longer than one needs to for bread. The young man at the counter was putting the old loaves in front of the new ones, and one morning I went round the counter and showed him another way to do it, and he was very kind about it. When I came home I told my wife, and she said, Gerrit, find a shop.
+
+I went to look at your building in Woodstock last week. I hope you do not mind. The windows are good and the light is on the left in the morning, so I would not put the linen there, it will lose its colour by the summer. The step at the entrance is higher than it looks. You will want a strip on it before you open, or a ramp, which is better, because of the prams and because of people like the father of the woman with the hinge.
+
+There is one more thing, and then I will let you go. The advertisement says that you are forty people. When I read that I thought that it is a number at which one still knows all the names, and I would like to work in such a place once more before I really do stop.
+
+I thank you for reading this far, if you did. My daughter says that you will not. We have a bet on it, for a box of rusks.
+
+Yours faithfully,
+
+Gerrit Bosman
+Paarl
+"""
+
+[[send]]
+id = "gerrit-cold"
+ago = "3d7h54m"
+inbox = "jobs"
+by = "Hiring assistant"
+answers = "gerrit"
+decided = "1h50m"
+status = "rejected"
+note = "This reads like a parking fine. He told us about his whole life in shops: thank him for something he wrote, and use his name. The letter says enough, so do not ask for a CV. Ask only when he can start and about Saturdays. Riaan has measured the step at the entrance and there will be a ramp, you can tell him that."
+text = """
+Dear applicant,
+
+Your application exceeds the usual length. Please send a CV of no more than two pages, and state your start date and your availability on Saturdays.
+
+Applications with missing information cannot be considered.
+
+Hiring assistant, Pellworth
+"""
+
+[[send]]
+id = "gerrit-warm"
+ago = "3d6h1m"
+inbox = "jobs"
+by = "Hiring assistant"
+answers = "gerrit"
+decided = "7m"
+text = """
+Dear Mr Bosman,
+
+Please tell your daughter that she owes you a box of rusks. We read all of it, and the story of the four screws has already been told twice in the office today.
+
+You are right about the step in Woodstock. Riaan Vermaas, who is responsible for our stores, measured it after he read your letter, and there will be a ramp.
+
+Your letter tells us more than a CV would, so we do not need one. Only two things are missing:
+
+- When could you start?
+- Would two Saturdays a month be possible for you?
+
+Riaan speaks to the candidates for Woodstock next week, and you will hear from us about a time.
+
+Kind regards,
+Hiring assistant, Pellworth
+"""
+
+[[mail]]
+id = "gerrit-thanks"
+ago = "6h40m"
+to = "jobs"
+from = "G. Bosman <gerrit@bosman.example>"
+sender = "unverified"
+answers = "gerrit-warm"
+text = """
+Dear Pellworth,
+
+The rusks have been delivered. They are the ones with aniseed.
+
+I can start on any day you say, but give me until the first of the month if you can, because I promised my neighbour a gate. Saturdays are no trouble. I have worked nearly every one of them since I was twenty.
+
+I am glad about the ramp.
+
+Yours faithfully,
+Gerrit Bosman
+"""
+
+# Tomasz withdraws.
+
+[[mail]]
+id = "tomasz-withdraws"
+ago = "2d7h"
+to = "interviews"
+from = "Tomasz Zawilski <t.zawilski@skrzynka.example>"
+cc = ["Refilwe Tshabane <refilwe@pellworth.example>"]
+subject = "Monday's interview: I have to withdraw"
+text = """
+Dear Refilwe,
+
+I have to cancel our interview on Monday and withdraw my application for the data engineer role. Yesterday I accepted an offer from a company here in Gdynia, five minutes from my children's school, and that settled it.
+
+I am sorry for the short notice. The two stock counts that never agree are the most interesting problem I have heard of this year, and I would still like to know the answer some day.
+
+I wish you a good hire.
+
+Tomasz Zawilski
+"""
+
+[[send]]
+id = "tomasz-answer"
+ago = "2d6h56m"
+inbox = "interviews"
+by = "Hiring assistant"
+answers = "tomasz-withdraws"
+cc = ["Refilwe Tshabane <refilwe@pellworth.example>"]
+text = """
+Dear Tomasz,
+
+Congratulations on the new job, and thank you for telling us before Monday. The interview is cancelled and your application is closed, so there is nothing left for you to do.
+
+We delete your CV and our notes after 30 days. If you would like us to keep them for a later role, answer this message and we will.
+
+Kind regards,
+Hiring assistant, Pellworth
+"""
+
+# A recruiter writes without being asked, and then once more.
+
+[[mail]]
+id = "crispin"
+ago = "5d2h"
+to = "talent@careers.example.net"
+from = "Crispin Halloway <crispin.halloway@brightlark.example>"
+subject = "3 data engineers ready to interview this week"
+text = """
+Hi there,
+
+Hope your week is going well! I saw that Pellworth is hiring a Data Engineer, and I'm working with three outstanding candidates who would be a great fit. All of them are pre-screened and available immediately.
+
+We only charge on success: 22% of the first year's salary, with a free replacement in the first 90 days.
+
+Do you have 15 minutes tomorrow or on Thursday? You can also pick a slot here: https://brightlark.example/crispin
+
+Best,
+Crispin
+
+Crispin Halloway
+Senior Talent Partner, Brightlark Search
+"""
+
+[[send]]
+id = "crispin-no"
+ago = "5d1h55m"
+inbox = "talent@careers.example.net"
+by = "Hiring assistant"
+answers = "crispin"
+decided = "3h5m"
+text = """
+Hello Crispin,
+
+Thank you for writing. We fill both of our open roles ourselves and do not work with agencies for them, so please do not send us any CVs.
+
+If that changes, we will write to you.
+
+Kind regards,
+Hiring assistant, Pellworth
+"""
+
+[[mail]]
+id = "crispin-bump"
+ago = "3h20m"
+to = "talent@careers.example.net"
+from = "Crispin Halloway <crispin.halloway@brightlark.example>"
+answers = "crispin-no"
+text = """
+Hi again,
+
+Totally understand! Just floating this back to the top of your inbox, because one of the three has another offer and decides on Friday.
+
+For a first placement I could go down to 18%. Worth a quick call?
+
+Best,
+Crispin
+
+Crispin Halloway
+Senior Talent Partner, Brightlark Search
+"""
+
+# A person writes from the new domain, and the missing record gets in the way.
+
+[[send]]
+id = "meetup"
+ago = "2d4h"
+inbox = "talent@careers.example.net"
+to = ["Data Evenings Cape Town <organisers@dataevenings.example>"]
+subject = "A data engineer role for your members"
+status = "failed"
+error = "550 5.7.1 Refused: careers.example.net has no SPF record"
+text = """
+Hi all,
+
+Refilwe Tshabane and I were at your evening about slow reports last month and enjoyed it a lot. Refilwe is hiring a data engineer, and I think some of your members would like the job: a small team, two stock systems that do not agree, and nobody who tells you which tools to use.
+
+Could you mention it at the next evening or put it in your newsletter? Everything is at https://careers.example.net/data-engineer
+
+We would also be happy to host an evening. We have a room for 30 and good coffee.
+
+Thank you,
+Anele Fortuin
+People and hiring, Pellworth
+"""
+
+# Kasper gets a polite no, once a person has read it.
+
+[[mail]]
+id = "kasper"
+ago = "5h6m"
+to = "jobs"
+from = "Kasper Ehnbom <kasper@ehnbom.example>"
+subject = "A geography teacher applies for data engineer"
+attachments = ["Kasper Ehnbom CV.pdf"]
+text = """
+Hi!
+
+I teach geography and maths in Malmö, and for the past year I have spent my evenings learning SQL. I just finished a course of 120 hours. For the final work I measured how late the school buses are at 1,200 stops. The answer is four minutes, and eleven when it rains.
+
+I know that your page asks for three years of experience and that I have none. But I learn fast, I am used to explaining difficult things to people who would rather be outside, and I would take a junior salary.
+
+CV attached. If the answer is no, I would be grateful for a line about what to learn next.
+
+Best wishes,
+Kasper
+"""
+
+[[send]]
+id = "kasper-no"
+ago = "4h59m"
+inbox = "jobs"
+by = "Hiring assistant"
+answers = "kasper"
+status = "waiting_approval"
+text = """
+Hello Kasper,
+
+Thank you for your application. We enjoyed the school buses, and above all that you checked the rain.
+
+We will not take it further this time. The person we hire will be the second engineer in the team and will be on call alone from the third month, so we need somebody who has done that before. It says nothing about how well you would learn it.
+
+You asked what to learn next. Two things would have made this harder for us to decide:
+
+- Run your bus project every night on its own for a few weeks, and write down what breaks.
+- Add tests that tell you when the data is wrong, before a reader does.
+
+We expect to look for a junior engineer next year. If you agree, we keep your CV until then and write to you first.
+
+We wish you all the best, and your pupils too.
+
+Kind regards,
+Hiring assistant, Pellworth
+"""
+
+# The newest question, with an answer that waits.
+
+[[mail]]
+id = "farida"
+ago = "19m"
+to = "jobs"
+from = "Farida Nazirova <farida.nazirova@postbox.example>"
+subject = "store manager job"
+text = """
+Hi, is the store manager job in Woodstock still open? I manage a shoe shop now, team of 6. Can't find a closing date on the page.
+
+Farida
+
+Sent from my phone
+"""
+
+[[send]]
+id = "farida-answer"
+ago = "15m"
+inbox = "jobs"
+by = "Hiring assistant"
+answers = "farida"
+status = "waiting_approval"
+text = """
+Hi Farida,
+
+Yes, it is open until Friday at 17:00, and you are right that the page should say so.
+
+To apply, answer this message with your CV and tell us two things: when you could start, and whether you can work two Saturdays a month.
+
+Kind regards,
+Hiring assistant, Pellworth
+"""
