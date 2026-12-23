@@ -2,25 +2,22 @@ package relay
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"io"
 	"log/slog"
 	"net"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/emersion/go-sasl"
 	"github.com/emersion/go-smtp"
 
 	"github.com/afluem/inbox/internal/config"
 	"github.com/afluem/inbox/internal/inbox"
 	"github.com/afluem/inbox/internal/inbox/inboxtest"
 	"github.com/afluem/inbox/internal/store"
+	"github.com/afluem/inbox/internal/transport"
 )
 
 type server struct {
@@ -89,9 +86,9 @@ func TestSend(t *testing.T) {
 	}{
 		{"taken", []string{"ana@example.com"}, nil, store.Sent, ""},
 		{"one unknown", []string{"ana@example.com", "unknown@example.com"}, nil, store.Sent, "unknown@example.com: 550 no such user"},
-		{"all unknown", []string{"unknown@example.com"}, nil, store.Failed, "The relay answered 550: no such user"},
-		{"refused", []string{"ana@example.com"}, &smtp.SMTPError{Code: 554, Message: "spam"}, store.Failed, "The relay answered 554: spam"},
-		{"busy", []string{"ana@example.com"}, &smtp.SMTPError{Code: 451, Message: "later"}, store.Queued, "The relay answered 451: later"},
+		{"all unknown", []string{"unknown@example.com"}, nil, store.Failed, "The server answered 550: no such user"},
+		{"refused", []string{"ana@example.com"}, &smtp.SMTPError{Code: 554, Message: "spam"}, store.Failed, "The server answered 554: spam"},
+		{"busy", []string{"ana@example.com"}, &smtp.SMTPError{Code: 451, Message: "later"}, store.Queued, "The server answered 451: later"},
 		{"inbox of the instance", []string{"other@inbox.example"}, nil, store.Sent, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -136,81 +133,38 @@ func TestSettleGivesUp(t *testing.T) {
 	m, now := store.Message{}, time.Now()
 	down := errors.New("connection refused")
 	for range retries {
-		if event := settle(&m, nil, down, now); event != "" || m.Status != store.Queued || !m.Next.After(now) {
+		if event := settle(&m, transport.Result{}, down, now); event != "" || m.Status != store.Queued || !m.Next.After(now) {
 			t.Fatalf("attempt %d: %s, next %v", m.Attempts, m.Status, m.Next)
 		}
 	}
-	if event := settle(&m, nil, down, now); event != inbox.EventFailed || m.Status != store.Failed {
+	if event := settle(&m, transport.Result{}, down, now); event != inbox.EventFailed || m.Status != store.Failed {
 		t.Errorf("after %d attempts: %s, %q", m.Attempts, m.Status, event)
 	}
 }
 
-func TestPasswordNeedsTLS(t *testing.T) {
-	_, r := start(t)
-	r.Username, r.Host = "user", "relay.example.com"
-	if _, err := submit(t.Context(), *r, "x", "a@x", []string{"b@x"}, strings.NewReader("")); err == nil || !strings.Contains(err.Error(), "tls=off") {
-		t.Errorf("tls=off with a password: %v", err)
+func TestSettlePartly(t *testing.T) {
+	now := time.Now()
+	later := &smtp.SMTPError{Code: 451, Message: "later"}
+	m := store.Message{}
+	settle(&m, transport.Result{Done: []string{"a@x", "b@x"}, Refused: []string{"b@x: 550 no such user"}}, later, now)
+	if m.Status != store.Queued || len(m.Done) != 2 {
+		t.Fatalf("after a partial delivery: %s, done %v", m.Status, m.Done)
 	}
-	r.Plain = false
-	if _, err := submit(t.Context(), *r, "x", "a@x", []string{"b@x"}, strings.NewReader("")); err == nil {
-		t.Error("a relay without STARTTLS took the message")
-	}
-}
-
-func TestSubmitEncrypted(t *testing.T) {
-	web := httptest.NewUnstartedServer(nil)
-	web.StartTLS()
-	defer web.Close()
-	roots := x509.NewCertPool()
-	roots.AddCert(web.Certificate())
-	for _, implicit := range []bool{false, true} {
-		l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		s := &server{}
-		srv := smtp.NewServer(authenticated{s})
-		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: web.TLS.Certificates}
-		addr := l.Addr().String()
-		if implicit {
-			l = tls.NewListener(l, srv.TLSConfig)
-		}
-		done := make(chan error, 1)
-		go func() { done <- srv.Serve(l) }()
-		r := config.Relay{Addr: addr, Host: "example.com", Username: "user", Password: "right", Implicit: implicit, Roots: roots}
-		if _, err := submit(t.Context(), r, "inbox.example", "a@inbox.example", []string{"b@example.com"}, strings.NewReader("Subject: x\r\n\r\nhi\r\n")); err != nil || !strings.Contains(s.body, "hi") {
-			t.Errorf("implicit=%v: %v, body %q", implicit, err, s.body)
-		}
-		r.Password = "wrong"
-		if _, err := submit(t.Context(), r, "inbox.example", "a@inbox.example", []string{"b@example.com"}, strings.NewReader("")); err == nil || !strings.Contains(err.Error(), "INBOX_RELAY_URL") {
-			t.Errorf("implicit=%v with a wrong password: %v", implicit, err)
-		}
-		r.Roots = nil
-		if _, err := submit(t.Context(), r, "inbox.example", "a@inbox.example", []string{"b@example.com"}, strings.NewReader("")); err == nil {
-			t.Errorf("implicit=%v: took a certificate nobody trusts", implicit)
-		}
-		_ = srv.Close()
-		if err := <-done; err != nil {
-			t.Error(err)
-		}
+	m.Attempts = len(retries)
+	if event := settle(&m, transport.Result{}, later, now); event != inbox.EventSent || m.Status != store.Sent || m.Error != "b@x: 550 no such user; The server answered 451: later" {
+		t.Errorf("at the end: %s %q, %q", m.Status, m.Error, event)
 	}
 }
 
-type authenticated struct{ *server }
-
-func (a authenticated) NewSession(*smtp.Conn) (smtp.Session, error) { return login(a), nil }
-
-type login struct{ *server }
-
-func (login) AuthMechanisms() []string { return []string{sasl.Plain} }
-
-func (login) Auth(string) (sasl.Server, error) {
-	return sasl.NewPlainServer(func(_, user, password string) error {
-		if user != "user" || password != "right" {
-			return smtp.ErrAuthFailed
+func TestTokens(t *testing.T) {
+	for reply, want := range map[string]string{
+		"Ok 0100018f7a3b2c1d-1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809-000000": "0100018f7a3b2c1d-1a2b3c4d-5e6f-7081-92a3-b4c5d6e7f809-000000",
+		"OK": "", "queued by the next server": "",
+	} {
+		if got := strings.Join(tokens(reply), " "); got != want {
+			t.Errorf("%q: got %q, want %q", reply, got, want)
 		}
-		return nil
-	}), nil
+	}
 }
 
 func TestSlowMessageHoldsUpNoOther(t *testing.T) {

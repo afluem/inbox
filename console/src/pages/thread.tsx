@@ -13,13 +13,13 @@ import {
   Status,
   Timestamp,
 } from "@afluem/react";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ellipsis } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ask, client, type Message } from "../api.ts";
 import { checksOf, nameOf, STATUS, senderStatus, size, stamp, subjectOf } from "../format.ts";
-import { inboxPath, REVIEW, threadPath } from "../paths.ts";
-import { messagesQuery, threadQuery } from "../queries.ts";
+import { inboxPath, REVIEW, SENDING, threadPath } from "../paths.ts";
+import { domainsQuery, instanceQuery, messagesQuery, threadQuery } from "../queries.ts";
 import { Confirm, FormError, LoadFailed, Textarea, useAction, useTitle } from "../ui.tsx";
 
 export type Review = "approve" | "held";
@@ -276,13 +276,35 @@ function MessageCard({
 }
 
 /** A person's own answer. It leaves at once: nobody approves it. */
-function Reply({ to, primary }: { to: Message; primary: boolean }) {
+function Reply({
+  to,
+  primary,
+  onNavigate,
+}: {
+  to: Message;
+  primary: boolean;
+  onNavigate: (href: string) => void;
+}) {
   const [text, setText] = useState("");
+  const sendingOff = useQuery(instanceQuery()).data?.sending === "off";
+  const domains = useQuery(domainsQuery()).data?.data;
+  const address = to.reply_to || to.from.address;
   const send = useAction({
     run: () => ask(client.POST("/v1/messages", { body: { in_reply_to: to.id, text } })),
     done: (m) => `Replied to ${addresses(m.to)}`,
     onDone: () => setText(""),
   });
+  if (sendingOff && domains && !domains.some((d) => address.endsWith(`@${d.name}`)))
+    return (
+      <Alert
+        title={`Sending is off, so a reply cannot reach ${address}.`}
+        action={
+          <Button size="sm" onClick={() => onNavigate(SENDING)}>
+            Set up sending
+          </Button>
+        }
+      />
+    );
   return (
     <form
       className="af-form"
@@ -292,7 +314,7 @@ function Reply({ to, primary }: { to: Message; primary: boolean }) {
       }}
     >
       <FormError title="The reply was not sent." error={send.error} />
-      <Field label={`Reply to ${to.reply_to || to.from.address}`}>
+      <Field label={`Reply to ${address}`}>
         <Textarea required value={text} onChange={(e) => setText(e.currentTarget.value)} />
       </Field>
       <div>
@@ -369,7 +391,9 @@ export function ThreadPage({
         {query.isError ? <LoadFailed what="The thread" error={query.error} /> : null}
       </>
     );
-  const answered = messages.findLast((m) => m.direction === "inbound" && m.status === "received");
+  const answered = messages.findLast(
+    (m) => m.direction === "inbound" && m.status === "received" && !m.test,
+  );
   const undecided = messages.some((m) => m.status === "held" || m.status === "waiting_approval");
   return (
     <>
@@ -393,7 +417,9 @@ export function ThreadPage({
             }}
           />
         ))}
-        {answered ? <Reply key={answered.id} to={answered} primary={!undecided} /> : null}
+        {answered ? (
+          <Reply key={answered.id} to={answered} primary={!undecided} onNavigate={onNavigate} />
+        ) : null}
       </div>
     </>
   );

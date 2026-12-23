@@ -4,6 +4,7 @@ package inbox
 
 import (
 	"context"
+	"crypto"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 	"github.com/afluem/inbox/internal/config"
 	"github.com/afluem/inbox/internal/mailauth"
 	"github.com/afluem/inbox/internal/store"
+	"github.com/afluem/inbox/internal/transport"
 )
 
 // Service holds the instance.
@@ -32,9 +34,16 @@ type Service struct {
 	Outbox chan struct{}
 	Hooks  chan struct{}
 
+	// Direct delivers mail without a relay, for an instance set to do so.
+	Direct transport.Direct
+
 	setup string
 
+	signing sync.Mutex
+	signs   crypto.Signer
+
 	mu      sync.Mutex
+	sending Sending
 	changed map[string]chan struct{}
 	hashing chan struct{}
 	parsing chan struct{}

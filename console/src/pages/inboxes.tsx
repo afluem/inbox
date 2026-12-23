@@ -21,8 +21,14 @@ import { Check, Circle, Plus, Search } from "lucide-react";
 import { useRef, useState } from "react";
 import { ask, client, type Inbox } from "../api.ts";
 import { when } from "../format.ts";
-import { AGENTS, inboxPath } from "../paths.ts";
-import { agentsQuery, domainsQuery, inboxPagesQuery, keysQuery } from "../queries.ts";
+import { AGENTS, DOMAINS, inboxPath, SENDING } from "../paths.ts";
+import {
+  agentsQuery,
+  domainsQuery,
+  inboxPagesQuery,
+  instanceQuery,
+  keysQuery,
+} from "../queries.ts";
 import { FormError, LoadFailed, rowsOf, useAction, useTitle } from "../ui.tsx";
 
 function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
@@ -117,7 +123,10 @@ function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
   );
 }
 
-/** The first two steps of a new instance; gone once both are done. */
+const HIDDEN = "inbox.first-steps-hidden";
+const SERVER_GUIDE = "https://github.com/afluem/inbox/blob/main/docs/install.md";
+
+/** What a new instance still lacks; gone once all is done or a person hides it. */
 function FirstSteps({
   inboxes,
   onNavigate,
@@ -125,29 +134,73 @@ function FirstSteps({
   inboxes: number;
   onNavigate: (href: string) => void;
 }) {
-  const agents = useQuery(agentsQuery());
-  const keys = useQuery(keysQuery());
-  if (!agents.data || !keys.data) return null;
-  const connected = agents.data.data.length + keys.data.data.length > 0;
-  if (inboxes > 0 && connected) return null;
-  const mark = (done: boolean) =>
-    done ? <Check size={16} aria-label="Done" /> : <Circle size={16} aria-label="To do" />;
+  const [hidden, setHidden] = useState(() => localStorage.getItem(HIDDEN) !== null);
+  const instance = useQuery(instanceQuery()).data;
+  const agents = useQuery(agentsQuery()).data?.data;
+  const keys = useQuery(keysQuery()).data?.data;
+  const domains = useQuery(domainsQuery()).data?.data;
+  if (hidden || !instance || !agents || !keys || !domains) return null;
+  const go = (label: string, href: string) => (
+    <Button size="sm" onClick={() => onNavigate(href)}>
+      {label}
+    </Button>
+  );
+  const steps = [
+    { id: "inbox", title: "Create an inbox", done: inboxes > 0 },
+    {
+      id: "agent",
+      title: "Connect an agent, or create an API key",
+      done: agents.length + keys.length > 0,
+      end: go("Connect agent", AGENTS),
+    },
+    {
+      id: "receive",
+      title: "Receive mail from the internet",
+      detail: instance.local ? "This instance runs on localhost, which only you reach." : undefined,
+      done: !instance.local && domains.some((d) => d.status === "ok" || d.status === "warn"),
+      end: instance.local ? (
+        <Button size="sm" render={<a href={SERVER_GUIDE} target="_blank" rel="noreferrer" />}>
+          Run it on a server
+        </Button>
+      ) : (
+        go("Check DNS", DOMAINS)
+      ),
+    },
+    {
+      id: "send",
+      title: "Send mail to other addresses",
+      done: instance.sending !== "off",
+      end: go("Set up sending", SENDING),
+    },
+  ];
+  if (steps.every((s) => s.done)) return null;
   return (
-    <Section title="First steps">
+    <Section
+      title="First steps"
+      aside={
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            localStorage.setItem(HIDDEN, "1");
+            setHidden(true);
+          }}
+        >
+          Hide
+        </Button>
+      }
+    >
       <ItemList
-        items={[
-          { id: "inbox", lead: mark(inboxes > 0), title: "Create an inbox" },
-          {
-            id: "agent",
-            lead: mark(connected),
-            title: "Connect an agent, or create an API key",
-            end: connected ? undefined : (
-              <Button size="sm" onClick={() => onNavigate(AGENTS)}>
-                Connect agent
-              </Button>
-            ),
-          },
-        ]}
+        className="[&>li]:items-center"
+        items={steps.map(({ done, end, ...step }) => ({
+          ...step,
+          lead: done ? (
+            <Check size={16} aria-label="Done" />
+          ) : (
+            <Circle size={16} aria-label="To do" />
+          ),
+          end: done ? undefined : end,
+        }))}
       />
     </Section>
   );

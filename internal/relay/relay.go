@@ -1,5 +1,4 @@
-// Package relay sends the queued messages of the instance through its
-// SMTP relay.
+// Package relay sends the queued messages of the instance.
 package relay
 
 import (
@@ -8,26 +7,25 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/emersion/go-sasl"
 	"github.com/emersion/go-smtp"
 
-	"github.com/afluem/inbox/internal/config"
 	"github.com/afluem/inbox/internal/inbox"
 	"github.com/afluem/inbox/internal/store"
+	"github.com/afluem/inbox/internal/transport"
 )
 
 // retries is how long after each failed attempt the next one comes.
 var retries = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour, 3 * time.Hour, 6 * time.Hour, 12 * time.Hour, 24 * time.Hour}
 
 const (
-	atOnce      = 4
-	sendTimeout = 5 * time.Minute
-	grace       = 10 * time.Second
+	atOnce = 4
+	grace  = 10 * time.Second
 )
 
 // Worker sends messages until its context ends.
@@ -90,11 +88,12 @@ func (w Worker) attempt(ctx context.Context, m store.Message) error {
 	defer cancel()
 	stop := context.AfterFunc(ctx, func() { time.AfterFunc(grace, cancel) })
 	defer stop()
-	refused, err := w.deliver(sending, m)
+	res, err := w.deliver(sending, m)
 	if err != nil && sending.Err() != nil {
 		return ctx.Err()
 	}
-	event := settle(&m, refused, err, w.Service.Now())
+	event := settle(&m, res, err, w.Service.Now())
+	m.Relayed = tokens(res.Reply)
 	t := time.NewTicker(w.Interval)
 	defer t.Stop()
 	for {
@@ -113,18 +112,37 @@ func (w Worker) attempt(ctx context.Context, m store.Message) error {
 	}
 }
 
+// token is a name a server gave a message it took, such as the one Amazon
+// SES puts in the Message-ID that recipients see.
+var token = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9._-]{14,}[A-Za-z0-9]`)
+
+func tokens(reply string) []string {
+	found := token.FindAllString(reply, 3)
+	return slices.DeleteFunc(found, func(t string) bool { return !strings.ContainsAny(t, "0123456789") })
+}
+
 // settle records the result of an attempt in m and answers the event it
 // causes.
-func settle(m *store.Message, refused []string, err error, now time.Time) string {
+func settle(m *store.Message, res transport.Result, err error, now time.Time) string {
 	m.Attempts++
+	m.Done, m.Refused = append(m.Done, res.Done...), append(m.Refused, res.Refused...)
 	var reply *smtp.SMTPError
 	permanent := errors.As(err, &reply) && reply.Code >= 500
+	taken := len(m.Done) > len(m.Refused)
 	switch {
-	case err == nil:
-		m.Status, m.SentAt, m.Error = store.Sent, now, strings.Join(refused, "; ")
+	case err == nil && (taken || len(m.Refused) == 0):
+		m.Status, m.SentAt, m.Error = store.Sent, now, strings.Join(m.Refused, "; ")
 		return inbox.EventSent
+	case err == nil:
+		m.Status, m.Error = store.Failed, strings.Join(m.Refused, "; ")
+		return inbox.EventFailed
 	case permanent || m.Attempts > len(retries):
-		m.Status, m.Error = store.Failed, describe(err)
+		m.Error = strings.Join(append(slices.Clone(m.Refused), describe(err)), "; ")
+		if taken {
+			m.Status, m.SentAt = store.Sent, now
+			return inbox.EventSent
+		}
+		m.Status = store.Failed
 		return inbox.EventFailed
 	default:
 		m.Status, m.Error, m.Next = store.Queued, describe(err), now.Add(retries[m.Attempts-1])
@@ -135,117 +153,41 @@ func settle(m *store.Message, refused []string, err error, now time.Time) string
 func describe(err error) string {
 	var reply *smtp.SMTPError
 	if errors.As(err, &reply) {
-		return fmt.Sprintf("The relay answered %d: %s", reply.Code, reply.Message)
+		return fmt.Sprintf("The server answered %d: %s", reply.Code, reply.Message)
 	}
-	return "The relay did not take the message: " + err.Error()
+	return "The message was not taken: " + strings.ReplaceAll(err.Error(), "\n", "; ")
 }
 
-// deliver sends m and answers the recipients the relay refused while it
-// took others.
-func (w Worker) deliver(ctx context.Context, m store.Message) (refused []string, err error) {
+// deliver sends m to the recipients that need it and answers what became
+// of them.
+func (w Worker) deliver(ctx context.Context, m store.Message) (res transport.Result, err error) {
 	local, remote, err := w.Service.Local(ctx, m.Recipients())
 	if err != nil {
-		return nil, err
+		return res, err
 	}
+	settled := func(a string) bool { return slices.Contains(m.Done, a) }
+	local, remote = slices.DeleteFunc(local, settled), slices.DeleteFunc(remote, settled)
 	raw, err := w.Service.Blobs.Get(m.ID)
 	if err != nil {
-		return nil, err
+		return res, err
 	}
 	defer raw.Close()
 	spool, err := w.Service.Blobs.Spool(raw)
 	if err != nil {
-		return nil, err
+		return res, err
 	}
 	defer spool.Close()
 	if len(local) > 0 {
 		if _, err := w.Service.Receive(ctx, inbox.Envelope{To: local, Local: true}, spool); err != nil {
-			return nil, err
+			return res, err
 		}
 		if _, err := spool.Seek(0, io.SeekStart); err != nil {
-			return nil, err
+			return res, err
 		}
 	}
-	if len(remote) == 0 {
-		return nil, nil
+	if len(remote) > 0 {
+		res, err = w.Service.Submit(ctx, m.From, remote, spool)
 	}
-	if w.Service.Config.Relay == nil {
-		return nil, &smtp.SMTPError{Code: 550, Message: "this instance has no relay"}
-	}
-	return submit(ctx, *w.Service.Config.Relay, w.Service.Config.Hostname, m.From, remote, spool)
-}
-
-func submit(ctx context.Context, r config.Relay, hello, from string, to []string, raw io.Reader) (refused []string, err error) {
-	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
-	defer cancel()
-	conn, err := (&net.Dialer{Timeout: 30 * time.Second}).DialContext(ctx, "tcp", r.Addr)
-	if err != nil {
-		return nil, err
-	}
-	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
-	defer stop()
-	c, err := open(ctx, conn, r)
-	if err != nil {
-		return nil, errors.Join(err, conn.Close())
-	}
-	defer c.Close()
-	if err := c.Hello(hello); err != nil {
-		return nil, err
-	}
-	if r.Username != "" {
-		if err := c.Auth(sasl.NewPlainClient("", r.Username, r.Password)); err != nil {
-			var reply *smtp.SMTPError
-			if errors.As(err, &reply) {
-				return nil, fmt.Errorf("it refused the user name or the password of INBOX_RELAY_URL: %d %s", reply.Code, reply.Message)
-			}
-			return nil, err
-		}
-	}
-	if err := c.Mail(from, nil); err != nil {
-		return nil, err
-	}
-	var last error
-	for _, address := range to {
-		err := c.Rcpt(address, nil)
-		var reply *smtp.SMTPError
-		if errors.As(err, &reply) {
-			refused, last = append(refused, fmt.Sprintf("%s: %d %s", address, reply.Code, reply.Message)), err
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-	}
-	if len(refused) == len(to) {
-		return nil, last
-	}
-	d, err := c.Data()
-	if err != nil {
-		return nil, err
-	}
-	if _, err := io.Copy(d, raw); err != nil {
-		return nil, err
-	}
-	if err := d.Close(); err != nil {
-		return nil, err
-	}
-	_ = c.Quit()
-	return refused, nil
-}
-
-func open(ctx context.Context, conn net.Conn, r config.Relay) (*smtp.Client, error) {
-	switch {
-	case r.Implicit:
-		t := tlsClient(conn, r)
-		if err := t.HandshakeContext(ctx); err != nil {
-			return nil, err
-		}
-		return smtp.NewClient(t), nil
-	case r.Plain:
-		if r.Username != "" && !inbox.Loopback(r.Host) {
-			return nil, errors.New("tls=off with a password is only for a relay on this machine")
-		}
-		return smtp.NewClient(conn), nil
-	default:
-		return smtp.NewClientStartTLS(conn, r.TLS())
-	}
+	res.Done = append(res.Done, local...)
+	return res, err
 }

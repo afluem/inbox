@@ -34,7 +34,6 @@ export function SettingsPage() {
                 </a>
               ),
             },
-            { label: "Relay", value: instance.relay ?? "None. Set INBOX_RELAY_URL to send." },
             {
               label: "New inboxes",
               value: `Send: ${POLICY[instance.default_send_policy].toLowerCase()}`,

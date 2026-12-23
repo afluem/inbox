@@ -92,17 +92,21 @@ type Detail struct {
 	HTML           bool           `json:"html,omitempty"`
 	Differs        bool           `json:"differs,omitempty"`
 	Local          bool           `json:"local,omitempty"`
+	Test           bool           `json:"test,omitempty"`
 	HeldReason     string         `json:"held_reason,omitempty"`
 	WaitingReason  string         `json:"waiting_reason,omitempty"`
 	CreatedBy      string         `json:"created_by,omitempty"`
 	DecidedBy      string         `json:"decided_by,omitempty"`
 	Note           string         `json:"note,omitempty"`
 	Error          string         `json:"error,omitempty"`
+	Done           []string       `json:"done,omitempty"`
+	Refused        []string       `json:"refused,omitempty"`
 	Size           int            `json:"size"`
 }
 
 // Message is one message of an inbox, received or sent. In a list, Text is
-// empty unless the filter asks for it.
+// empty unless the filter asks for it. Relayed are the names the relay gave
+// it, which SaveMessage stores and nothing reads back.
 type Message struct {
 	Seq       int64
 	ID        string
@@ -116,6 +120,7 @@ type Message struct {
 	Preview   string
 	Text      string
 	HeaderID  string
+	Relayed   []string
 	Digest    []byte
 	Attempts  int
 	Next      time.Time
@@ -153,6 +158,7 @@ type Check struct {
 	Name     string `json:"name" doc:"What the record is for"`
 	Host     string `json:"host" doc:"The type and host of the record"`
 	Expected string `json:"expected" doc:"The value to publish"`
+	Hint     bool   `json:"hint,omitempty" doc:"expected describes the value, which this instance does not know"`
 	Found    string `json:"found,omitempty" doc:"What DNS answers"`
 	Status   string `json:"status" enum:"ok,warn,fail" doc:"ok, warn when mail still arrives without it, fail when mail does not arrive"`
 	Detail   string `json:"detail,omitempty" doc:"What is wrong"`

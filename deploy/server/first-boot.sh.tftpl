@@ -1,0 +1,42 @@
+#!/bin/bash
+set -euo pipefail
+
+disk=""
+for _ in $(seq 120); do
+  for path in ${join(" ", disks)}; do
+    if [ -b "$path" ]; then
+      disk="$(readlink -f "$path")"
+      break 2
+    fi
+  done
+  sleep 5
+done
+if [ -z "$disk" ]; then
+  echo "the data disk did not appear" >&2
+  exit 1
+fi
+
+# blkid answers 2 only when the disk is empty; any other failure must not format it.
+code=0
+blkid --probe "$disk" > /dev/null || code=$?
+case "$code" in
+  0) ;;
+  2) mkfs.ext4 -q -L inbox "$disk" ;;
+  *)
+    echo "cannot read $disk" >&2
+    exit 1
+    ;;
+esac
+mkdir -p /var/lib/inbox
+echo "UUID=$(blkid --match-tag UUID --output value "$disk") /var/lib/inbox ext4 defaults,noatime,nofail 0 2" >> /etc/fstab
+systemctl daemon-reload
+mount /var/lib/inbox
+
+cat > /usr/local/sbin/inbox-install <<'INBOX_INSTALL'
+${install}
+INBOX_INSTALL
+chmod 755 /usr/local/sbin/inbox-install
+%{ for name, value in settings ~}
+export ${name}='${replace(value, "'", "'\\''")}'
+%{ endfor ~}
+/usr/local/sbin/inbox-install%{ if version != "" } --version '${version}'%{ endif }

@@ -1,6 +1,7 @@
 import {
   Alert,
   Button,
+  Card,
   Dialog,
   DnsRecord,
   EmptyState,
@@ -36,6 +37,13 @@ function DomainStatus({ domain, local }: { domain: Domain; local: boolean }) {
   if (local && domain.main) return <Status status="unknown">This computer only</Status>;
   return <Status status={domain.status}>{WORD[domain.status]}</Status>;
 }
+
+/** Why an instance without a hostname has no DNS to set up. */
+const LocalOnly = () => (
+  <Alert title="Only this computer can write to localhost.">
+    Set INBOX_HOSTNAME to receive mail from the internet and to add domains.
+  </Alert>
+);
 
 function AddDomain({ onNavigate }: { onNavigate: (href: string) => void }) {
   const [open, setOpen] = useState(false);
@@ -108,8 +116,9 @@ export function DomainsPage({ onNavigate }: { onNavigate: (href: string) => void
       <PageHeader
         title="Domains"
         count={list.data?.data.length}
-        actions={<AddDomain onNavigate={onNavigate} />}
+        actions={local ? undefined : <AddDomain onNavigate={onNavigate} />}
       />
+      {local ? <LocalOnly /> : null}
       {list.isError && !list.data ? <LoadFailed what="The domains" error={list.error} /> : null}
       {list.data ? (
         <LinkList
@@ -189,28 +198,27 @@ export function DomainPage({
       {list.data && !domain ? (
         <EmptyState icon={<PageIcon name="at" />} title="This domain does not exist." />
       ) : null}
-      {domain && !reachable ? (
-        <Alert title="Only this computer can write to localhost.">
-          Set INBOX_HOSTNAME to receive mail from the internet.
-        </Alert>
-      ) : null}
+      {domain && !reachable ? <LocalOnly /> : null}
       {domain && reachable ? (
         <div className="af-stack gap-5">
-          {domain.records.map((record) => (
-            <div key={`${record.name} ${record.host}`} className="af-stack">
-              <DnsRecord
-                name={record.name}
-                host={record.host}
-                expected={record.expected}
-                found={record.status === "ok" ? undefined : record.found}
-                status={record.status}
-                word={wordOf(record)}
-              />
-              {record.detail && (record.found || record.status === "warn") ? (
-                <p className="af-muted text-caption">{record.detail}</p>
-              ) : null}
-            </div>
-          ))}
+          <Card className="divide-y divide-line">
+            {domain.records.map((record) => (
+              <div key={`${record.name} ${record.host}`}>
+                <DnsRecord
+                  className={record.hint ? "[&_button]:hidden" : undefined}
+                  name={record.name}
+                  host={record.host}
+                  expected={record.expected}
+                  found={record.status === "ok" ? undefined : record.found}
+                  status={record.status}
+                  word={wordOf(record)}
+                />
+                {record.detail && (record.found || record.status !== "fail") ? (
+                  <p className="af-muted px-4 pb-3 text-caption">{record.detail}</p>
+                ) : null}
+              </div>
+            ))}
+          </Card>
           {domain.checked_at ? (
             <p className="af-muted text-caption">
               Checked <Timestamp value={domain.checked_at}>{stamp(domain.checked_at)}</Timestamp>

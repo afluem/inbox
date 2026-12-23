@@ -51,10 +51,16 @@ func GetMessage(ctx context.Context, q Q, id string) (Message, error) {
 }
 
 // SaveMessage stores what a decision or an attempt changed: the status,
-// the detail, the attempts and the times.
+// the detail, the attempts, the times and the names a relay gave it.
 func SaveMessage(ctx context.Context, q Q, m Message) error {
-	return must(ctx, q, `UPDATE messages SET status = ?, detail = ?, attempts = ?, next_attempt_at = ?, sent_at = ? WHERE id = ?`,
+	err := must(ctx, q, `UPDATE messages SET status = ?, detail = ?, attempts = ?, next_attempt_at = ?, sent_at = ? WHERE id = ?`,
 		m.Status, toJSON(m.Detail), m.Attempts, ms(m.Next), ms(m.SentAt), m.ID)
+	for _, relayID := range m.Relayed {
+		if err == nil {
+			_, err = exec(ctx, q, "INSERT OR IGNORE INTO relay_ids (inbox_id, relay_id, message_id) VALUES (?, ?, ?)", m.InboxID, relayID, m.ID)
+		}
+	}
+	return err
 }
 
 // DeleteMessage removes a message and its search index.
@@ -331,6 +337,36 @@ func ByHeaderIDs(ctx context.Context, q Q, inboxID string, ids []string) (Messag
 	args := []any{inboxID}
 	where := in("header_id", ids, &args)
 	return one(ctx, q, scanMessage, "SELECT "+messageColumns+messageFrom+"WHERE m.seq = (SELECT max(seq) FROM messages INDEXED BY messages_header WHERE inbox_id = ? AND "+where+")", args...) //nolint:gosec // G202: where holds only placeholders
+}
+
+// ByRelayIDs answers the message of an inbox whose relay gave it the name
+// before the @ in one of ids. Some services replace the Message-ID, so
+// those who answer name a message the instance never wrote.
+func ByRelayIDs(ctx context.Context, q Q, inboxID string, ids []string) (Message, error) {
+	if len(ids) == 0 {
+		return Message{}, ErrNotFound
+	}
+	names := make([]string, len(ids))
+	for i, id := range ids {
+		names[i], _, _ = strings.Cut(id, "@")
+	}
+	args := []any{inboxID}
+	where := in("relay_id", names, &args)
+	return one(ctx, q, scanMessage, "SELECT "+messageColumns+messageFrom+"WHERE m.id = (SELECT message_id FROM relay_ids WHERE inbox_id = ? AND "+where+" LIMIT 1)", args...) //nolint:gosec // G202: where holds only placeholders
+}
+
+// recent is how many messages of an inbox AskedAbout looks at.
+const recent = 200
+
+// AskedAbout answers the latest of the recent messages an inbox sent to an
+// address with a subject, of which an answer has the same or one with
+// "Re: ".
+func AskedAbout(ctx context.Context, q Q, inboxID, address, subject string) (Message, error) {
+	subject = strings.ToLower(strings.TrimSpace(subject))
+	return one(ctx, q, scanMessage, "SELECT "+messageColumns+messageFrom+`WHERE m.seq = (SELECT max(r.seq)
+		FROM (SELECT seq, direction, sent_at, subject, detail FROM messages WHERE inbox_id = ? ORDER BY seq DESC LIMIT ?) r
+		WHERE r.direction = 'outbound' AND r.sent_at > 0 AND lower(r.subject) IN (?, 're: ' || ?)
+		AND EXISTS (SELECT 1 FROM json_each(r.detail, '$.to') t WHERE lower(t.value ->> 'address') = lower(?)))`, inboxID, recent, subject, subject, address)
 }
 
 // WroteTo reports whether the inbox sent address a message in the thread.

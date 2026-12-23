@@ -37,6 +37,8 @@ const (
 	maxLinkText   = 10_000
 	agentInboxes  = 50
 	agentThread   = 10
+
+	longestProxied = 100
 )
 
 var images = []string{"image/png", "image/jpeg", "image/gif", "image/webp"}
@@ -196,6 +198,7 @@ func tool[In any](s *server, m *mcp.Server, name, description string, hints *mcp
 		var a inbox.Actor
 		if req.Extra != nil && req.Extra.TokenInfo != nil {
 			a, _ = req.Extra.TokenInfo.Extra["actor"].(inbox.Actor)
+			ctx = marked(ctx, req.Extra.Header)
 		}
 		result, err := call(ctx, a, in)
 		failed := err != nil
@@ -233,7 +236,26 @@ func inboxForAgent(i store.Inbox) agentInbox {
 	return agentInbox{i.Address, i.Name, i.ReceivePolicy, i.SendPolicy, i.Waiting, i.Held}
 }
 
-func seconds(n int) time.Duration { return time.Duration(min(max(n, 0), longestWait)) * time.Second }
+type cutOff struct{}
+
+// marked notes in the context of a request that it came through
+// Cloudflare, which cuts one without an answer after about two minutes.
+func marked(ctx context.Context, h http.Header) context.Context {
+	if h.Get("Cf-Ray") == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, cutOff{}, true)
+}
+
+// seconds is how long a request may wait: as long as it asks, up to what
+// its caller and the way it came allow.
+func seconds(ctx context.Context, n int) time.Duration {
+	longest := longestWait
+	if ctx.Value(cutOff{}) != nil {
+		longest = longestProxied
+	}
+	return time.Duration(min(max(n, 0), longest)) * time.Second
+}
 
 func (s *server) tools(m *mcp.Server) {
 	s.inboxTools(m)
@@ -305,7 +327,7 @@ func (s *server) inboxTools(m *mcp.Server) {
 			if in.Timeout <= 0 {
 				in.Timeout = defaultWait
 			}
-			got, cursor, err := s.Wait(ctx, a, inbox.Waited{Inbox: in.Inbox, From: in.From, To: in.To, Subject: in.Subject, After: in.After, Since: in.Since, Timeout: seconds(in.Timeout)})
+			got, cursor, err := s.Wait(ctx, a, inbox.Waited{Inbox: in.Inbox, From: in.From, To: in.To, Subject: in.Subject, After: in.After, Since: in.Since, Timeout: seconds(ctx, in.Timeout)})
 			if err != nil {
 				return nil, err
 			}
@@ -348,7 +370,7 @@ func (s *server) readingTools(m *mcp.Server) {
 			Offset int    `json:"offset,omitempty" jsonschema:"next_offset of the previous part"`
 			Wait   int    `json:"wait_seconds,omitempty" jsonschema:"how long to wait for the decision about a message you sent, up to 300"`
 		}) (any, error) {
-			got, err := s.Settled(ctx, a, in.ID, seconds(in.Wait))
+			got, err := s.Settled(ctx, a, in.ID, seconds(ctx, in.Wait))
 			return s.forAgent(got, in.Offset, maxAgentText), err
 		})
 	tool(s, m, "get_thread", "Reads the last messages of a conversation, oldest first, without the quotes of earlier ones. get_message has the whole of a message whose text ends early, and its links.", reads,

@@ -7,3 +7,8 @@ node_modules/
 !/internal/web/dist/.gitkeep
 .env
 *.local
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars

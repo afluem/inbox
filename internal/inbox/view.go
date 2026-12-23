@@ -44,6 +44,7 @@ type Message struct {
 	Authentication *store.Authentication `json:"authentication,omitempty" doc:"What could be verified about the sender"`
 	Trusted        bool                  `json:"trusted,omitempty" doc:"The sender is verified and on the trusted list of the inbox"`
 	Automatic      bool                  `json:"automatic,omitempty" doc:"A program sent it, so an answer waits for approval"`
+	Test           bool                  `json:"test,omitempty" doc:"The instance wrote it to try the inbox, and nobody reads an answer"`
 	HiddenText     bool                  `json:"hidden_text,omitempty" doc:"The message had text styled so that a person would not see it, which is left out of text"`
 	Truncated      bool                  `json:"truncated,omitempty" doc:"text holds only the start of the message; the raw message has all of it"`
 	HasHTML        bool                  `json:"has_html,omitempty" doc:"The message has an HTML version"`
@@ -95,7 +96,7 @@ func (s *Service) View(m store.Message) Message {
 		URL: s.page(m),
 		ID:  m.ID, ThreadID: m.ThreadID, InboxID: m.InboxID, Inbox: m.Inbox, Direction: m.Direction, Status: m.Status,
 		From: store.Address{Name: m.FromName, Address: m.From}, To: m.To, Cc: m.Cc, Bcc: m.Bcc, ReplyTo: m.ReplyTo, Subject: m.Subject, Text: m.Text,
-		Codes: m.Codes, Links: m.Links, Attachments: m.Attachments, Trusted: m.Trusted, Automatic: m.Automatic, HiddenText: m.HiddenText,
+		Codes: m.Codes, Links: m.Links, Attachments: m.Attachments, Trusted: m.Trusted, Automatic: m.Automatic, Test: m.Test, HiddenText: m.HiddenText,
 		Truncated: m.Truncated, HasHTML: m.HTML, TextDiffers: m.Differs, Note: m.Note, CreatedBy: m.CreatedBy, DecidedBy: m.DecidedBy, Size: m.Size, CreatedAt: m.CreatedAt,
 	}
 	if v.To == nil {

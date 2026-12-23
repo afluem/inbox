@@ -55,9 +55,9 @@ approves it:
 | --- | --- |
 | `waiting_approval` | a person decides; `reason` says why |
 | `queued`, `sending` | it goes out now, or is tried again after the `reason` |
-| `sent` | the relay took it, or it was delivered here; `reason` names the recipients the relay refused, if any |
+| `sent` | the server that sends took it, or it was delivered here; `reason` names the recipients it refused, if any |
 | `rejected` | a person refused it; `note` says what to do instead |
-| `failed` | the relay refused it, or did not take it in 46 hours; `reason` has its answer |
+| `failed` | the server that sends refused it, or did not take it in 46 hours; `reason` has its answer |
 | `bounced` | it came back |
 
 Received messages are `received`, or `held`, which only a person sees.
@@ -110,7 +110,7 @@ want all of them. The answer has the `secret`, which is shown once. `PATCH
 | `message.held` | a message is held for a person |
 | `message.waiting_approval` | an agent wrote a message that needs approval |
 | `message.rejected` | a person rejected it |
-| `message.sent` | the relay took it, or an inbox of the instance did |
+| `message.sent` | the server that sends took it, or an inbox of the instance did |
 | `message.failed` | it could not be sent |
 | `message.bounced` | it came back |
 

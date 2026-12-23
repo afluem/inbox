@@ -8,7 +8,7 @@ shows.
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `INBOX_HOSTNAME` | `localhost` | The name of the server. It turns on TLS and the standard ports |
-| `INBOX_RELAY_URL` | none | The SMTP server that sends mail: `smtp://user:password@host:587` (STARTTLS) or `smtps://user:password@host:465`. `?tls=off` is for a relay on a private network without a password |
+| `INBOX_RELAY_URL` | chosen in the console | How mail leaves: `smtp://user:password@host:587` (STARTTLS), `smtps://user:password@host:465`, or `direct` to [deliver it from this server](mail.md#deliver-from-this-server). `?tls=off` is for a server on a private network without a password. Once set, the console shows it and cannot change it |
 | `INBOX_DATA_DIR` | `data` | Where everything is stored |
 | `INBOX_PUBLIC_URL` | `https://<hostname>` | The address people and agents use, when it is another one |
 | `INBOX_TLS` | `auto` with a hostname | `off` when a proxy terminates TLS |
@@ -20,7 +20,8 @@ shows.
 | `INBOX_MAX_MESSAGE_MB` | `25` | The largest message it receives, 1 to 100 |
 | `INBOX_WEBHOOK_PRIVATE_NETWORKS` | `false` | Lets webhooks use private addresses and http |
 | `INBOX_SETUP_CODE` | random, in the log | The code that creates the account, at least 16 characters |
-| `INBOX_SECRET_KEY` | `secret.key` in the data directory | The key webhook secrets come from, at least 32 characters |
+| `INBOX_INGEST_KEY` | none | A key that can only [hand mail in](install.md#no-port-25), at least 32 characters |
+| `INBOX_SECRET_KEY` | `secret.key` in the data directory | The key that webhook secrets come from and that encrypts the sending password, at least 32 characters |
 
 ## Commands
 

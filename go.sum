@@ -4,6 +4,8 @@ github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk
 github.com/BurntSushi/toml v1.6.0/go.mod h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho=
 github.com/afluem/bounce v0.1.0 h1:QdiMyTCa83lU1TovwAzStuylJCoy8zNOswovGk+OEYE=
 github.com/afluem/bounce v0.1.0/go.mod h1:mZxaqP4HpY+9KA96nYPUhzcGzjadnAaTLJuzzM3POcA=
+github.com/afluem/carrier v0.4.2 h1:5nFlaQLxjYLO1Iz3p42xrQo+YKgW5ckxKfthFjxrZA4=
+github.com/afluem/carrier v0.4.2/go.mod h1:RozfvClUyo0Om7zqoupJJorQYts/Va8ev/C68bS0EFo=
 github.com/danielgtaylor/huma/v2 v2.41.0 h1:LqEFny+YOmAsLMxXa5mfT9sHAjhOd65pihHU49NOgYU=
 github.com/danielgtaylor/huma/v2 v2.41.0/go.mod h1:qScIxkbYjBqNOg21sN4nhT69CC9X8ydMr+/OdJSWqW8=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=

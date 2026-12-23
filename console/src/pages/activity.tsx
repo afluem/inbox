@@ -25,7 +25,7 @@ type Row = ActivityEntry & { key: string };
 const COLUMNS: Column<Row>[] = [
   {
     id: "at",
-    header: "When, UTC",
+    header: "When",
     width: 160,
     mono: true,
     cell: (e) => <Timestamp value={e.at}>{stamp(e.at)}</Timestamp>,
@@ -57,7 +57,7 @@ const PHONE: Column<Row>[] = [
   },
   {
     id: "at",
-    header: "When, UTC",
+    header: "When",
     width: 124,
     mono: true,
     cell: (e) => <Timestamp value={e.at}>{stamp(e.at).slice(5)}</Timestamp>,

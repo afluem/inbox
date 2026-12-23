@@ -14,7 +14,7 @@ import (
 var codes = []any{
 	"address_taken", "already_set_up", "bad_request", "being_sent", "cross_origin", "daily_limit", "domain_exists", "domain_in_use", "forbidden", "held",
 	"idempotency_key_reused", "internal", "invalid", "invalid_client", "message_deleted", "method_not_allowed", "no_hostname", "no_relay", "not_acceptable", "not_found",
-	"not_held", "not_waiting", "person_required", "request_timeout", "too_large", "too_many_attempts", "unauthorized", "unknown_recipient", "unsupported_media_type",
+	"not_held", "not_waiting", "person_required", "relay_refused", "request_timeout", "set_by_environment", "too_large", "too_many_attempts", "unauthorized", "unknown_recipient", "unsupported_media_type",
 	"wrong_code", "wrong_credentials",
 }
 
@@ -52,7 +52,7 @@ func (s *server) describe(api huma.API) {
 		doc.Paths[path].Get.Responses["200"] = &huma.Response{Description: "The bytes", Content: map[string]*huma.MediaType{kind: {Schema: binary}}}
 	}
 	for _, item := range doc.Paths {
-		for _, op := range []*huma.Operation{item.Get, item.Post, item.Patch, item.Delete} {
+		for _, op := range []*huma.Operation{item.Get, item.Post, item.Put, item.Patch, item.Delete} {
 			if op != nil && op.Responses["429"] != nil {
 				op.Responses["429"].Headers = map[string]*huma.Param{"Retry-After": {Description: "Seconds to wait", Schema: &huma.Schema{Type: huma.TypeInteger}}}
 			}
@@ -83,7 +83,7 @@ func (s *server) describe(api huma.API) {
 func (s *server) lost(v1 *http.ServeMux) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		allowed := ""
-		for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPatch, http.MethodDelete} {
+		for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
 			probe := r.Clone(r.Context())
 			probe.Method = method
 			if _, pattern := v1.Handler(probe); pattern != "/v1/" {

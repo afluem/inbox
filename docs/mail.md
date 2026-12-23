@@ -63,13 +63,36 @@ rule:
 
 A person who writes from the console sends at once.
 
-Mail between inboxes of the same instance is delivered inside it and needs
-no relay.
+Mail between inboxes of the same instance is delivered inside it, also while
+sending is off.
 
-## Send through a relay
+## Send
 
-The instance sends to other servers through an SMTP server you already have
-or any sending service:
+**Sending** in the console chooses how mail leaves. It checks the login before
+it stores it.
+
+| Service | It asks for |
+| --- | --- |
+| Amazon SES | the region and [SMTP credentials](https://docs.aws.amazon.com/ses/latest/dg/smtp-credentials.html) |
+| Cloudflare Email Service | an API token that may send email |
+| Resend | an API key |
+| Postmark | a Server API token |
+| SendGrid | an API key |
+| Mailgun | the region and the SMTP login of a domain |
+| Brevo | an SMTP login and key |
+| Another SMTP server | its name, port and encryption, and a login if it has one |
+| This server | port 25 open towards other servers |
+
+At the service, verify the domain you send from and add the DNS records it
+gives you.
+
+**Send test** sends a message from the domain to itself. It shows that the
+service took it, that it came back, and whether SPF, DKIM and DMARC let
+receivers verify the sender. On a server that does not receive from the
+internet, it goes to an address you give.
+
+The password is stored encrypted, and no answer of the API holds it. To
+set the server from outside, use `INBOX_RELAY_URL`:
 
 ```
 INBOX_RELAY_URL=smtp://user:password@smtp.example.net:587
@@ -79,15 +102,27 @@ INBOX_RELAY_URL=smtp://user:password@smtp.example.net:587
 Percent-encode special characters of the password. For a password in a file,
 use `INBOX_RELAY_URL_FILE`.
 
-At the service, verify the domain you send from and add the SPF and DKIM
-records it gives you. **Domains** shows whether SPF and DMARC exist.
+### Deliver from this server
 
-A message the relay refuses for now is tried again after 1, 5 and 15 minutes
+**This server** delivers to the mail servers of the recipients and needs no
+service. The instance signs each message with a DKIM key that it makes, and
+**Domains** shows the SPF, DKIM and reverse DNS records to publish. AWS, Google
+Cloud and Azure block port 25 towards other servers by default, and Gmail and
+Outlook trust a new address slowly: for anything but a server with a history,
+use a service.
+
+### Retries, bounces and answers
+
+A message the server refuses for now is tried again after 1, 5 and 15 minutes
 and 1, 3, 6, 12 and 24 hours. One it refuses for good, or still refuses
 after the last try, is `failed`, with its answer in `reason`. A bounce that
 comes back to the inbox makes it `bounced`; one that the domain of its
-sender disowns does not count.
+sender disowns does not count. When some recipients are refused and others
+not, only the refused ones are in `reason`.
 
-The instance records that a message was sent as soon as the relay takes it.
+Some services replace the `Message-ID`. The instance keeps the name the
+service gives a message, so answers and bounces still join their thread.
+
+The instance records that a message was sent as soon as the server takes it.
 If the process is killed in between, the message goes out again after the
 start: a recipient may then get two copies with the same `Message-ID`.

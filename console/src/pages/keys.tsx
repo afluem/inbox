@@ -210,7 +210,7 @@ export function KeysPage() {
     { id: "inboxes", header: "Inboxes", width: 180, cell: (k) => scope(k.inboxes) },
     {
       id: "used",
-      header: "Last used, UTC",
+      header: "Last used",
       width: 160,
       mono: true,
       cell: (k) =>

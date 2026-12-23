@@ -40,6 +40,12 @@ There is one account in this version, the one the setup code creates.
   on to an address the client did not register.
 - Log in takes 5 tries in a row from an address and then one every 12
   seconds. An address stands for its /64 network in IPv6.
+- The password of the sending service is stored with AES-256-GCM under a key
+  that comes from the one of the instance, goes only to an encrypted
+  connection or to the same machine, and is in no answer. It stays only while
+  the server and the user name stay the same.
+- Turning on **This server** in Sending connects to port 25 of Gmail to see
+  whether the provider lets it out, and sends nothing.
 - Webhooks go to public addresses only, checked after DNS on the connection
   itself, and follow no redirect.
 - HTML mail opens in a sandboxed frame without scripts and without remote

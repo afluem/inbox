@@ -1,20 +1,27 @@
 import type { StatusKind } from "@afluem/react";
 import type { Access, Message, MessageStatus, Summary } from "./api.ts";
 
-/** A moment in UTC, as tables show it: "2026-12-23 15:44". */
-export const stamp = (iso: string) => new Date(iso).toISOString().slice(0, 16).replace("T", " ");
+/** A moment on the clock of the reader, as tables show it: "2026-12-23 15:44". Its tooltip has UTC. */
+export const stamp = (iso: string, timeZone?: string) =>
+  new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short", timeZone }).format(
+    new Date(iso),
+  );
 
 /** A moment in a list of mail: the hour today, the day this year, the date before it. */
-export function when(iso: string, now = new Date()): string {
-  const at = new Date(iso).toISOString();
-  const today = now.toISOString();
-  if (at.slice(0, 10) === today.slice(0, 10)) return at.slice(11, 16);
+export function when(iso: string, now = new Date(), timeZone?: string): string {
+  const at = stamp(iso, timeZone);
+  const today = stamp(now.toISOString(), timeZone);
+  if (at.slice(0, 10) === today.slice(0, 10)) return at.slice(11);
   if (at.slice(0, 4) !== today.slice(0, 4)) return at.slice(0, 10);
-  return new Intl.DateTimeFormat("en-US", {
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  }).format(new Date(iso));
+  return new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", timeZone }).format(
+    new Date(iso),
+  );
+}
+
+/** How long something took: "4 s", "2 min". */
+export function lasted(from: string, to: string): string {
+  const seconds = Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 1000));
+  return seconds < 100 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
 }
 
 export function size(bytes: number): string {

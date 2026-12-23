@@ -16,6 +16,9 @@ export type InboxChanges = Schemas["InboxChanges"];
 export type Instance = Schemas["Instance"];
 export type Key = Schemas["Key"];
 export type Message = Schemas["Message"];
+export type NewSending = Schemas["NewSending"];
+export type Sending = Schemas["Sending"];
+export type SendingTest = Schemas["SendingTest"];
 export type MessageStatus = Message["status"];
 export type Summary = Schemas["Summary"];
 export type Thread = Schemas["Thread"];
@@ -58,11 +61,12 @@ export async function ask<T>(call: Promise<Answer<T>>): Promise<T> {
   );
 }
 
-/** What to tell a person about a failed call. */
+/** What to tell a person about a failed call. One that starts with an address or a host keeps it as it is. */
 export function errorText(error: unknown): string {
   if (!(error instanceof ApiError)) return "The instance did not answer.";
   const text = error.message;
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? "" : "."}`;
+  const name = /^\S*[@._/:]\S/.test(text);
+  return `${name ? text.charAt(0) : text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? "" : "."}`;
 }
 
 export const isSignedOut = (error: unknown) => error instanceof ApiError && error.status === 401;

@@ -1,6 +1,14 @@
 import { AGENTS } from "../paths.ts";
 
-export type AgentClientId = "claude-code" | "claude" | "cursor" | "vscode" | "other";
+export type AgentClientId =
+  | "claude-code"
+  | "codex"
+  | "cursor"
+  | "gemini-cli"
+  | "vscode"
+  | "chatgpt"
+  | "claude"
+  | "other";
 
 export interface Guide {
   id: AgentClientId;
@@ -10,7 +18,10 @@ export interface Guide {
 
 const SIGN_IN = "Sign in to this instance in the browser and choose what the agent may do.";
 
-/** How each client connects to the MCP server and signs in over OAuth; nobody pastes a key. */
+/**
+ * How each client connects to the MCP server and signs in over OAuth; nobody pastes a key.
+ * Clients on the person's machine come first, since they also reach an instance on localhost.
+ */
 export function guides(url: string): Guide[] {
   return [
     {
@@ -26,16 +37,19 @@ export function guides(url: string): Guide[] {
       ],
     },
     {
-      id: "claude",
-      label: "Claude",
+      id: "codex",
+      label: "Codex",
       steps: [
         {
-          title: "Add a custom connector",
-          detail:
-            "In Settings > Connectors. Claude connects from Anthropic's servers, so the URL must be reachable from the internet.",
-          code: { title: "Remote MCP server URL", code: url },
+          title: "Add the server",
+          detail: "In a terminal.",
+          code: { title: "Terminal", code: `codex mcp add inbox --url ${url}` },
         },
-        { title: "Sign in", detail: `Choose Connect. ${SIGN_IN}` },
+        {
+          title: "Sign in",
+          detail: SIGN_IN,
+          code: { title: "Terminal", code: "codex mcp login inbox" },
+        },
       ],
     },
     {
@@ -54,6 +68,18 @@ export function guides(url: string): Guide[] {
       ],
     },
     {
+      id: "gemini-cli",
+      label: "Gemini CLI",
+      steps: [
+        {
+          title: "Add the server",
+          detail: "In a terminal.",
+          code: { title: "Terminal", code: `gemini mcp add --transport http inbox ${url}` },
+        },
+        { title: "Sign in", detail: `Run /mcp auth inbox. ${SIGN_IN}` },
+      ],
+    },
+    {
       id: "vscode",
       label: "VS Code",
       steps: [
@@ -66,6 +92,35 @@ export function guides(url: string): Guide[] {
           },
         },
         { title: "Sign in", detail: `Choose Start above inbox in mcp.json. ${SIGN_IN}` },
+      ],
+    },
+    {
+      id: "chatgpt",
+      label: "ChatGPT",
+      steps: [
+        {
+          title: "Add a custom MCP server",
+          detail:
+            "In Plugins, under the plus button. ChatGPT connects from OpenAI's servers, so the URL must be reachable from the internet.",
+          code: { title: "MCP server URL", code: url },
+        },
+        {
+          title: "Sign in",
+          detail: `Set the authentication to OAuth and select Create as a plugin. ${SIGN_IN}`,
+        },
+      ],
+    },
+    {
+      id: "claude",
+      label: "Claude",
+      steps: [
+        {
+          title: "Add a custom connector",
+          detail:
+            "In Settings > Connectors. Claude connects from Anthropic's servers, so the URL must be reachable from the internet.",
+          code: { title: "Remote MCP server URL", code: url },
+        },
+        { title: "Sign in", detail: `Choose Connect. ${SIGN_IN}` },
       ],
     },
     {
@@ -83,15 +138,17 @@ export function guides(url: string): Guide[] {
   ];
 }
 
-/** What to ask a connected agent first. */
-export const PROMPTS = [
-  "Create an inbox called signups and tell me its address.",
-  "Wait for the next message in signups and give me the code in it.",
-  "Answer the last message in signups and tell me whether it waits for approval.",
+/** What to ask a connected agent first, about an inbox that exists when there is one. */
+export const prompts = (address?: string) => [
+  ...(address ? [] : ["Create an inbox called signups and tell me its address."]),
+  `Wait for the next message in ${address ?? "signups"} and give me the code in it.`,
+  `Answer the last message in ${address ?? "signups"} and tell me whether it waits for approval.`,
 ];
 
 export const agentClientOf = (value: unknown): AgentClientId =>
-  (["claude", "cursor", "vscode", "other"] as const).find((id) => id === value) ?? "claude-code";
+  (["codex", "cursor", "gemini-cli", "vscode", "chatgpt", "claude", "other"] as const).find(
+    (id) => id === value,
+  ) ?? "claude-code";
 
 export const agentsPath = (id: AgentClientId) =>
   id === "claude-code" ? AGENTS : `${AGENTS}?client=${id}`;

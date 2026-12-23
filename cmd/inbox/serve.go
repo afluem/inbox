@@ -25,6 +25,8 @@ import (
 
 	"github.com/emersion/go-smtp"
 
+	"github.com/afluem/carrier"
+
 	"github.com/afluem/inbox/internal/blob"
 	"github.com/afluem/inbox/internal/config"
 	"github.com/afluem/inbox/internal/httpapi"
@@ -33,6 +35,7 @@ import (
 	"github.com/afluem/inbox/internal/relay"
 	"github.com/afluem/inbox/internal/smtpd"
 	"github.com/afluem/inbox/internal/store"
+	"github.com/afluem/inbox/internal/transport"
 	"github.com/afluem/inbox/internal/webhook"
 )
 
@@ -54,7 +57,10 @@ func open(ctx context.Context, cfg config.Config, log *slog.Logger) (*inbox.Serv
 	if err != nil {
 		return nil, nil, errors.Join(err, db.Close())
 	}
-	return inbox.New(db, blobs, cfg, mailauth.Checker{DNS: mailauth.Resolver{Resolver: net.DefaultResolver}, Timeout: 15 * time.Second}, key, log), db.Close, nil
+	dns := mailauth.Resolver{Resolver: net.DefaultResolver}
+	service := inbox.New(db, blobs, cfg, mailauth.Checker{DNS: dns, Timeout: 15 * time.Second}, key, log)
+	service.Direct = transport.Direct{Resolver: dns, Dialer: carrier.Dialer{HELO: cfg.Hostname}}
+	return service, db.Close, nil
 }
 
 // secretKey answers the key of the instance: INBOX_SECRET_KEY, or the one
@@ -91,7 +97,7 @@ func serve(ctx context.Context, cfg config.Config) error {
 	if err != nil {
 		return errors.Join(err, closeDB())
 	}
-	err = listen(ctx, cfg, service, handler, log, func() { welcome(cfg, setupCode) })
+	err = listen(ctx, cfg, service, handler, log, func() { welcome(cfg, service.Relay(), setupCode) })
 	return errors.Join(err, closeDB())
 }
 
@@ -205,10 +211,14 @@ func clean(ctx context.Context, service *inbox.Service, log *slog.Logger) {
 	}
 }
 
-func welcome(cfg config.Config, setupCode string) {
-	sends := "nothing outside this instance; set INBOX_RELAY_URL"
-	if cfg.Relay != nil {
-		sends = "through " + cfg.Relay.Addr
+func welcome(cfg config.Config, relay *config.Relay, setupCode string) {
+	sends := "nothing outside this instance until you choose how, in the console"
+	switch {
+	case relay == nil:
+	case relay.Direct:
+		sends = "straight to the servers of the recipients"
+	default:
+		sends = "through " + relay.Addr
 	}
 	fmt.Fprintf(os.Stderr, "\n  Console   %s\n  Agents    %s/mcp\n  Receives  mail for @%s on %s\n  Sends     %s\n", cfg.PublicURL, cfg.PublicURL, cfg.Hostname, cfg.SMTPAddr, sends)
 	if setupCode != "" {

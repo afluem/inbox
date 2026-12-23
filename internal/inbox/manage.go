@@ -9,7 +9,11 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 	"unicode/utf8"
+
+	"blitiri.com.ar/go/spf"
 
 	"github.com/afluem/inbox/internal/config"
 	"github.com/afluem/inbox/internal/id"
@@ -402,6 +406,9 @@ func (s *Service) DeleteDomain(ctx context.Context, a Actor, name string) error 
 		if err := store.DeleteDomain(ctx, q, name); err != nil {
 			return err
 		}
+		if err := store.SetSetting(ctx, q, handedSetting+name, ""); err != nil {
+			return err
+		}
 		return s.log(ctx, q, a, "domain.deleted", name, "")
 	})
 }
@@ -424,49 +431,209 @@ func (s *Service) CheckDomain(ctx context.Context, a Actor, name string) (store.
 	return store.GetDomain(ctx, s.DB.Read(), name)
 }
 
+// records asks DNS for everything at once.
 func (s *Service) records(ctx context.Context, name string) []store.Check {
 	ctx, cancel := context.WithTimeout(ctx, s.Mail.Timeout)
 	defer cancel()
+	looks := []func(context.Context, string) store.Check{s.checkMX}
+	if !s.receivesOverHTTP(ctx, name) {
+		looks = append(looks, s.checkServer)
+	}
+	if r := s.Relay(); r != nil {
+		looks = append(looks, s.checkSPF, s.checkDMARC)
+		if r.Direct {
+			looks = append(looks, s.checkDKIM, s.checkReverse)
+		}
+	}
+	checks := make([]store.Check, len(looks))
+	var wg sync.WaitGroup
+	for i, look := range looks {
+		wg.Go(func() { checks[i] = look(ctx, name) })
+	}
+	wg.Wait()
+	return checks
+}
+
+const (
+	receiving = "Receiving"
+	server    = "Server"
+)
+
+func (s *Service) checkMX(ctx context.Context, name string) store.Check {
 	host := s.Config.Hostname
-	mx := store.Check{Name: "Receiving", Host: "MX " + name, Expected: "10 " + host, Status: "fail", Detail: "No MX record"}
+	c := store.Check{Name: receiving, Host: "MX " + name, Expected: "10 " + host, Status: "fail", Detail: "No MX record"}
 	records, _ := s.Mail.DNS.LookupMX(ctx, name)
 	for _, r := range records {
 		got := strings.ToLower(strings.TrimSuffix(r.Host, "."))
-		mx.Found, mx.Detail = got, "The MX record names another server"
+		c.Found, c.Detail = got, "The MX record names another server"
 		if got == host {
-			mx.Status, mx.Detail = "ok", ""
+			c.Status, c.Detail = "ok", ""
+			return c
+		}
+	}
+	if s.receivesOverHTTP(ctx, name) {
+		return overHTTP(c)
+	}
+	if strings.HasSuffix(c.Found, ".mx.cloudflare.net") {
+		c.Detail = "Cloudflare receives this mail; it arrives here once an Email Worker hands it in"
+	}
+	return c
+}
+
+func (s *Service) checkServer(ctx context.Context, _ string) store.Check {
+	c := store.Check{Name: server, Host: "A " + s.Config.Hostname, Expected: "The address of this server", Hint: true, Status: "fail", Detail: "No A or AAAA record"}
+	if ips, _ := s.Mail.DNS.LookupIPAddr(ctx, s.Config.Hostname); len(ips) > 0 {
+		c.Found, c.Status, c.Detail = ips[0].String(), "ok", ""
+		if private(ips[0].IP) {
+			c.Status, c.Detail = "fail", "This address is not reachable from the internet"
+		}
+	}
+	return c
+}
+
+func (s *Service) text(ctx context.Context, name, prefix string) string {
+	list, _ := s.Mail.DNS.LookupTXT(ctx, name)
+	for _, v := range list {
+		if strings.HasPrefix(strings.ToLower(v), prefix) {
+			return v
+		}
+	}
+	return ""
+}
+
+func (s *Service) checkSPF(ctx context.Context, name string) store.Check {
+	c := store.Check{Name: "SPF", Host: "TXT " + name, Expected: "Given by your sending service", Hint: true, Found: s.text(ctx, name, "v=spf1"), Status: "ok"}
+	direct := s.Relay()
+	if direct == nil || !direct.Direct {
+		if c.Found == "" {
+			c.Status, c.Detail = "warn", "Mail then depends on the DKIM signature of the service. A test on the Sending page tells whether that is enough"
+		}
+		return c
+	}
+	c.Expected, c.Hint = "v=spf1 a:"+s.Config.Hostname+" -all", false
+	if c.Found == "" {
+		c.Status, c.Detail = "warn", "Sent mail may be marked as spam"
+		return c
+	}
+	ips, _ := s.Mail.DNS.LookupIPAddr(ctx, s.Config.Hostname)
+	for _, ip := range ips {
+		if got, _ := spf.CheckHostWithSender(ip.IP, s.Config.Hostname, "test@"+name, spf.WithContext(ctx), spf.WithResolver(s.Mail.DNS)); got != spf.Pass {
+			c.Status, c.Detail = "warn", "This record does not allow "+ip.String()+", the address of this server"
+			return c
+		}
+	}
+	return c
+}
+
+func (s *Service) checkDMARC(ctx context.Context, name string) store.Check {
+	c := store.Check{Name: "DMARC", Host: "TXT _dmarc." + name, Expected: "v=DMARC1; p=quarantine", Found: s.text(ctx, "_dmarc."+name, "v=dmarc1"), Status: "ok"}
+	if c.Found == "" {
+		c.Status, c.Detail = "warn", "Others can send mail that looks like yours"
+	}
+	return c
+}
+
+func (s *Service) checkDKIM(ctx context.Context, name string) store.Check {
+	host := Selector + "._domainkey." + name
+	c := store.Check{Name: "DKIM", Host: "TXT " + host, Status: "warn"}
+	var err error
+	if c.Expected, err = s.dkimRecord(ctx); err != nil {
+		c.Detail = "The signing key cannot be read"
+		return c
+	}
+	c.Found = s.text(ctx, host, "v=dkim1")
+	switch {
+	case c.Found == "":
+		c.Detail = "Gmail and Yahoo refuse unsigned mail from those who send a lot"
+	case strings.Join(strings.Fields(c.Found), "") != strings.Join(strings.Fields(c.Expected), ""):
+		c.Detail = "This is another key"
+	default:
+		c.Status = "ok"
+	}
+	return c
+}
+
+func (s *Service) checkReverse(ctx context.Context, _ string) store.Check {
+	c := store.Check{Name: "Reverse DNS", Host: "PTR of this server", Expected: s.Config.Hostname, Status: "warn", Detail: "Gmail and others refuse mail without it; your server provider sets it"}
+	ips, _ := s.Mail.DNS.LookupIPAddr(ctx, s.Config.Hostname)
+	if len(ips) == 0 {
+		return c
+	}
+	c.Host = "PTR " + ips[0].String()
+	names, _ := s.Mail.DNS.LookupAddr(ctx, ips[0].String())
+	for _, n := range names {
+		c.Found = strings.ToLower(strings.TrimSuffix(n, "."))
+		if c.Found == s.Config.Hostname {
+			c.Status, c.Detail = "ok", ""
 			break
 		}
 	}
-	server := store.Check{Name: "Server", Host: "A " + host, Expected: "The address of this server", Status: "fail", Detail: "No A or AAAA record"}
-	if ips, _ := s.Mail.DNS.LookupIPAddr(ctx, host); len(ips) > 0 {
-		server.Found, server.Status, server.Detail = ips[0].String(), "ok", ""
-		if private(ips[0].IP) {
-			server.Status, server.Detail = "fail", "This address is not reachable from the internet"
+	return c
+}
+
+const (
+	handedSetting  = "handed_in "
+	handedLifetime = 30 * 24 * time.Hour
+)
+
+// overHTTP is the check of a domain whose mail another program receives
+// and hands in, so its MX record names that program.
+func overHTTP(c store.Check) store.Check {
+	c.Status, c.Detail, c.Expected, c.Hint = "ok", "", "Handed in over HTTP", true
+	return c
+}
+
+// handed answers when mail for a domain last came in over HTTP, to the
+// day.
+func (s *Service) handed(ctx context.Context, domain string) (time.Time, error) {
+	text, err := store.Setting(ctx, s.DB.Read(), handedSetting+domain)
+	if err != nil || text == "" {
+		return time.Time{}, err
+	}
+	return time.Parse(time.RFC3339, text)
+}
+
+func (s *Service) receivesOverHTTP(ctx context.Context, domain string) bool {
+	at, err := s.handed(ctx, domain)
+	return err == nil && s.Now().Sub(at) < handedLifetime
+}
+
+func (s *Service) noteHanded(ctx context.Context, addresses []string) error {
+	var domains []string
+	for _, address := range addresses {
+		_, domain, _ := strings.Cut(strings.ToLower(strings.TrimSpace(address)), "@")
+		domains = append(domains, domain)
+	}
+	slices.Sort(domains)
+	for _, name := range slices.Compact(domains) {
+		at, err := s.handed(ctx, name)
+		if err != nil {
+			return err
 		}
-	}
-	checks := []store.Check{mx, server}
-	if s.Config.Relay == nil {
-		return checks
-	}
-	txt := func(name, prefix string) string {
-		list, _ := s.Mail.DNS.LookupTXT(ctx, name)
-		for _, v := range list {
-			if strings.HasPrefix(strings.ToLower(v), prefix) {
-				return v
+		if s.Now().Sub(at) < 24*time.Hour {
+			continue
+		}
+		err = s.DB.Write(ctx, func(q store.Q) error {
+			d, err := store.GetDomain(ctx, q, name)
+			if err != nil {
+				return err
 			}
+			d.Checks = slices.DeleteFunc(d.Checks, func(c store.Check) bool { return c.Name == server })
+			for i, c := range d.Checks {
+				if c.Name == receiving && c.Status != "ok" {
+					d.Checks[i] = overHTTP(c)
+				}
+			}
+			if err := store.SaveChecks(ctx, q, name, d.Checks, d.CheckedAt); err != nil {
+				return err
+			}
+			return store.SetSetting(ctx, q, handedSetting+name, s.Now().Format(time.RFC3339))
+		})
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
 		}
-		return ""
 	}
-	spf := store.Check{Name: "SPF", Host: "TXT " + name, Expected: "v=spf1 with the include your relay gives you", Found: txt(name, "v=spf1"), Status: "ok"}
-	if spf.Found == "" {
-		spf.Status, spf.Detail = "warn", "Sent mail may be marked as spam"
-	}
-	dmarc := store.Check{Name: "DMARC", Host: "TXT _dmarc." + name, Expected: "v=DMARC1; p=quarantine", Found: txt("_dmarc."+name, "v=dmarc1"), Status: "ok"}
-	if dmarc.Found == "" {
-		dmarc.Status, dmarc.Detail = "warn", "Others can send mail that looks like yours"
-	}
-	return append(checks, spf, dmarc)
+	return nil
 }
 
 func private(ip net.IP) bool { return ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() }

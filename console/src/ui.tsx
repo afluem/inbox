@@ -143,7 +143,11 @@ export function Confirm({
 }
 
 /** A text of several lines. Inside a `Field` it takes its label and its message from it. */
-export function Textarea({ mono, ...rest }: ComponentProps<"textarea"> & { mono?: boolean }) {
+export function Textarea({
+  mono,
+  tall,
+  ...rest
+}: ComponentProps<"textarea"> & { mono?: boolean; tall?: boolean }) {
   const field = useField();
   return (
     <span className="af-input h-auto">
@@ -151,8 +155,7 @@ export function Textarea({ mono, ...rest }: ComponentProps<"textarea"> & { mono?
         id={field?.id}
         aria-describedby={field?.describedBy}
         aria-invalid={field?.invalid || undefined}
-        rows={4}
-        className={`block min-h-20 w-full resize-y bg-transparent px-2.5 py-2 text-ink outline-none [field-sizing:content] ${mono ? "af-mono" : "text-body"}`}
+        className={`block ${tall ? "min-h-48" : "min-h-20"} w-full resize-y bg-transparent px-2.5 py-2 text-ink outline-none [field-sizing:content] ${mono ? "af-mono" : "text-body"}`}
         {...rest}
       />
     </span>

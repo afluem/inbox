@@ -31,7 +31,8 @@ Usage:
 
 Settings are environment variables, all optional:
   INBOX_HOSTNAME                the name of this server, such as inbox.example.com
-  INBOX_RELAY_URL               the SMTP server that sends mail, smtp://user:password@host:587
+  INBOX_RELAY_URL               the SMTP server that sends mail, smtp://user:password@host:587;
+                                without it, a person chooses in the console
   INBOX_DATA_DIR                where everything is stored (data)
 
 docs/configuration.md lists the others.

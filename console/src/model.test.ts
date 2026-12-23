@@ -1,16 +1,42 @@
 import { expect, test } from "vitest";
 import { ApiError, errorText } from "./api.ts";
-import { size, when } from "./format.ts";
+import { lasted, size, stamp, when } from "./format.ts";
 import { guides } from "./pages/agents-model.ts";
 import { parseRequest } from "./pages/consent.tsx";
 import { snippets } from "./pages/keys.tsx";
+import { PRESETS, regionOf, senderOf } from "./pages/sending-model.ts";
 import { inboxPath, rememberReturn, splitHref, takeReturn, threadPath } from "./paths.ts";
 
 test("a list shows the hour today, the day this year and the date before it", () => {
   const now = new Date("2026-12-23T15:44:00Z");
-  expect(when("2026-12-23T01:02:03Z", now)).toBe("01:02");
-  expect(when("2026-12-01T01:02:03Z", now)).toBe("Dec 1");
-  expect(when("2025-12-31T23:59:00Z", now)).toBe("2025-12-31");
+  expect(when("2026-12-23T01:02:03Z", now, "UTC")).toBe("01:02");
+  expect(when("2026-12-01T01:02:03Z", now, "UTC")).toBe("Dec 1");
+  expect(when("2025-12-31T23:59:00Z", now, "UTC")).toBe("2025-12-31");
+});
+
+test("times are on the clock of the reader", () => {
+  const now = new Date("2026-12-23T15:44:00Z");
+  expect(stamp("2026-12-23T01:02:03Z", "America/Sao_Paulo")).toBe("2026-12-22 22:02");
+  expect(when("2026-12-23T01:02:03Z", now, "America/Sao_Paulo")).toBe("Dec 22");
+  expect(when("2026-12-23T14:02:03Z", now, "America/Sao_Paulo")).toBe("11:02");
+});
+
+test("how long a test took", () => {
+  expect(lasted("2026-12-23T15:44:00.000Z", "2026-12-23T15:44:00.200Z")).toBe("1 s");
+  expect(lasted("2026-12-23T15:44:00Z", "2026-12-23T15:47:10Z")).toBe("3 min");
+});
+
+test("every service names its server and where its credential is made", () => {
+  for (const preset of PRESETS) {
+    const region = regionOf(preset, undefined);
+    expect(preset.host(region)).toMatch(/^[a-z0-9.-]+\.[a-z]+$/);
+    expect(preset.create.href(region)).toMatch(/^https:\/\//);
+    expect(regionOf(preset, preset.host(region))).toBe(region);
+    expect(senderOf({ mode: "relay", host: preset.host(region) })).toBe(preset.label);
+  }
+  expect(senderOf({ mode: "relay", service: "smtp", host: "mail.example.com" })).toBe(
+    "mail.example.com",
+  );
 });
 
 test("sizes", () => {
@@ -19,6 +45,9 @@ test("sizes", () => {
 
 test("errors read as sentences", () => {
   expect(errorText(new ApiError(409, "x", "the address is taken"))).toBe("The address is taken.");
+  expect(errorText(new ApiError(422, "x", "test@localhost is not an inbox"))).toBe(
+    "test@localhost is not an inbox.",
+  );
   expect(errorText(new TypeError("fetch failed"))).toBe("The instance did not answer.");
 });
 

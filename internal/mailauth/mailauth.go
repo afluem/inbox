@@ -56,6 +56,11 @@ func (r Resolver) LookupIPAddr(ctx context.Context, name string) ([]net.IPAddr, 
 	return r.Resolver.LookupIPAddr(ctx, rooted(name))
 }
 
+// LookupNetIP answers the addresses of a name in one family, or both.
+func (r Resolver) LookupNetIP(ctx context.Context, network, name string) ([]netip.Addr, error) {
+	return r.Resolver.LookupNetIP(ctx, network, rooted(name))
+}
+
 // Checker checks messages with one DNS resolver.
 type Checker struct {
 	DNS     spf.DNSResolver

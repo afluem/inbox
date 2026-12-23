@@ -1,0 +1,45 @@
+name: inbox
+
+services:
+  inbox:
+    image: ghcr.io/afluem/inbox:v0.1.0 # x-release-please-version
+    build: ../..
+    restart: unless-stopped
+    environment:
+      INBOX_HOSTNAME: ${INBOX_HOSTNAME:?write .env with tofu output -raw env}
+      INBOX_PUBLIC_URL: ${INBOX_PUBLIC_URL}
+      INBOX_SETUP_CODE: ${INBOX_SETUP_CODE}
+      INBOX_INGEST_KEY: ${INBOX_INGEST_KEY}
+      INBOX_RELAY_URL: ${INBOX_RELAY_URL:-}
+      INBOX_TLS: "off"
+      INBOX_HTTP_ADDR: ":8080"
+      INBOX_SMTP_ADDR: "127.0.0.1:2525"
+      INBOX_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
+    logging:
+      driver: local
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+    command: tunnel --no-autoupdate run
+    restart: unless-stopped
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      inbox:
+        condition: service_healthy
+    logging:
+      driver: local
+
+volumes:
+  data:

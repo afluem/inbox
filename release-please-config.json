@@ -16,6 +16,14 @@
         },
         {
           "type": "generic",
+          "path": "deploy/install.sh"
+        },
+        {
+          "type": "generic",
+          "path": "deploy/cloudflare/compose.yaml"
+        },
+        {
+          "type": "generic",
           "path": "README.md"
         },
         {

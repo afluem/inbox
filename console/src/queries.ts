@@ -108,6 +108,21 @@ export const activityQuery = () =>
     ask(client.GET("/v1/activity", { params: { query: { cursor, limit: PAGE_SIZE } } })),
   );
 
+/** How long a test message may take to come back before the console says so. */
+export const TEST_PATIENCE = 180_000;
+
+/** How mail leaves the instance; asked for often while a test message is on its way. */
+export const sendingQuery = () =>
+  queryOptions({
+    queryKey: ["sending"],
+    queryFn: () => ask(client.GET("/v1/sending")),
+    refetchInterval: ({ state }) => {
+      const test = state.data?.test;
+      const away = test?.returns && !test.arrived_at;
+      return away && Date.now() - Date.parse(test.sent_at) < TEST_PATIENCE ? 2000 : LIVE;
+    },
+  });
+
 export const domainsQuery = () =>
   queryOptions({ queryKey: ["domains"], queryFn: () => ask(client.GET("/v1/domains")) });
 

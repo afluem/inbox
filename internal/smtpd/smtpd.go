@@ -87,6 +87,10 @@ func (s *session) Mail(from string, _ *smtp.MailOptions) error {
 func (s *session) Rcpt(to string, _ *smtp.RcptOptions) error {
 	ctx, cancel := context.WithTimeout(context.Background(), handleTimeout)
 	defer cancel()
+	if s.service.Expects(to) {
+		s.to = append(s.to, to)
+		return nil
+	}
 	_, err := s.service.Resolve(ctx, to)
 	var refusal *inbox.Error
 	if errors.As(err, &refusal) {

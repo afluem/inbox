@@ -321,7 +321,7 @@ func (s *server) inboxes(api huma.API) {
 		Since   time.Time `query:"since" doc:"Only messages received at or after this time. Without after or since, the last five minutes count too"`
 		Timeout int       `query:"timeout" minimum:"1" maximum:"300" default:"60" doc:"Seconds to wait"`
 	}) (*out[Waited], error) {
-		m, cursor, err := s.Wait(ctx, a, inbox.Waited{Inbox: r.Inbox, From: r.From, To: r.To, Subject: r.Subject, After: r.After, Since: r.Since, Timeout: time.Duration(r.Timeout) * time.Second})
+		m, cursor, err := s.Wait(ctx, a, inbox.Waited{Inbox: r.Inbox, From: r.From, To: r.To, Subject: r.Subject, After: r.After, Since: r.Since, Timeout: seconds(ctx, r.Timeout)})
 		if m == nil {
 			return answer(Waited{TimedOut: true, Cursor: cursor}, err)
 		}
@@ -428,7 +428,7 @@ func (s *server) messages(api huma.API) {
 		ByID
 		Wait int `query:"wait" minimum:"0" maximum:"300" doc:"Seconds to wait while the message is waiting_approval, queued or sending; it is returned as it is after that"`
 	}) (*out[inbox.Message], error) {
-		m, err := s.Settled(ctx, a, r.ID, time.Duration(r.Wait)*time.Second)
+		m, err := s.Settled(ctx, a, r.ID, seconds(ctx, r.Wait))
 		return answer(s.View(m), err)
 	})
 	add(s, api, route{"DELETE", "/v1/messages/{id}", "deleteMessage", store.AccessManage, tagMessages, "Delete a message", 204, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *ByID) (*nothing, error) {
@@ -554,7 +554,7 @@ func (s *server) ingest(api huma.API) {
 		if st, err := spool.Stat(); err != nil || st.Size() > limit {
 			return nil, errors.Join(err, &inbox.Error{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Detail: fmt.Sprintf("a message has at most %d MB", limit>>20)})
 		}
-		env := inbox.Envelope{Envelope: mailauth.Envelope{From: r.From, Helo: r.Helo}}
+		env := inbox.Envelope{Envelope: mailauth.Envelope{From: r.From, Helo: r.Helo}, Handed: true}
 		if r.ClientIP != "" {
 			if env.IP, err = netip.ParseAddr(r.ClientIP); err != nil {
 				return nil, invalid("Client-IP: use an IP address")
@@ -583,7 +583,7 @@ func (s *server) recipients(ctx context.Context, a inbox.Actor, header string, r
 	if header != "" {
 		var to []string
 		for address := range strings.SplitSeq(header, ",") {
-			if _, err := s.Takes(ctx, a, address); err != nil {
+			if _, err := s.Takes(ctx, a, address); err != nil && !s.Expects(address) {
 				return nil, err
 			}
 			to = append(to, address)
@@ -599,7 +599,7 @@ func (s *server) recipients(ctx context.Context, a inbox.Actor, header string, r
 	}
 	var to []string
 	for _, address := range candidates {
-		if _, err := s.Takes(ctx, a, address); err == nil {
+		if _, err := s.Takes(ctx, a, address); err == nil || s.Expects(address) {
 			to = append(to, address)
 		}
 	}

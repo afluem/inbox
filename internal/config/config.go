@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -38,10 +39,19 @@ type Config struct {
 	PrivateWebhooks   bool
 	SetupCode         string
 	SecretKey         string
+	IngestKey         string
 	DefaultSendPolicy string
 }
 
-// Relay is the SMTP server that sends the mail of the instance.
+// How a connection to a relay is encrypted.
+const (
+	StartTLS = "starttls"
+	TLS      = "tls"
+	NoTLS    = "none"
+)
+
+// Relay is how mail leaves the instance: the SMTP server that sends it, or
+// with Direct the servers of the recipients.
 type Relay struct {
 	Addr     string
 	Host     string
@@ -49,6 +59,7 @@ type Relay struct {
 	Password string
 	Implicit bool
 	Plain    bool
+	Direct   bool
 
 	// Roots are the authorities that may sign its certificate; nil is
 	// those of the system.
@@ -58,6 +69,46 @@ type Relay struct {
 // TLS is the TLS configuration of a connection to the relay.
 func (r Relay) TLS() *tls.Config {
 	return &tls.Config{ServerName: r.Host, RootCAs: r.Roots, MinVersion: tls.VersionTLS12}
+}
+
+// Security is how the connection is encrypted: StartTLS, TLS or NoTLS.
+func (r Relay) Security() string {
+	switch {
+	case r.Implicit:
+		return TLS
+	case r.Plain:
+		return NoTLS
+	}
+	return StartTLS
+}
+
+// NewRelay answers a relay, or what is wrong with it. A password goes only
+// to an encrypted connection or to this machine.
+func NewRelay(host string, port int, security, username, password string) (Relay, error) {
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	r := Relay{Host: host, Addr: net.JoinHostPort(host, strconv.Itoa(port)), Username: username, Password: password, Implicit: security == TLS, Plain: security == NoTLS}
+	_, notIP := netip.ParseAddr(host)
+	switch {
+	case notIP != nil && !label.MatchString(host):
+		return r, fmt.Errorf("%q is not the name of a server such as smtp.example.com", host)
+	case port < 1 || port > 65535:
+		return r, errors.New("the port is a number from 1 to 65535")
+	case security != StartTLS && security != TLS && security != NoTLS:
+		return r, errors.New("security is starttls, tls or none")
+	case (username == "") != (password == ""):
+		return r, errors.New("a user name and a password go together")
+	case r.Plain && username != "" && !Loopback(host):
+		return r, errors.New("a password needs an encrypted connection, except to a server on this machine")
+	}
+	return r, nil
+}
+
+var label = regexp.MustCompile(`^[a-z0-9_](?:[a-z0-9_-]*[a-z0-9])?(?:\.[a-z0-9_](?:[a-z0-9_-]*[a-z0-9])?)*$`)
+
+// Loopback reports whether host is this machine.
+func Loopback(host string) bool {
+	ip, err := netip.ParseAddr(host)
+	return host == Local || (err == nil && ip.IsLoopback())
 }
 
 type variable struct {
@@ -133,6 +184,13 @@ var variables = []variable{
 			return errors.New("use at least 32 characters, such as the output of: openssl rand -hex 32")
 		}
 		c.SecretKey = v
+		return nil
+	}},
+	{"INBOX_INGEST_KEY", func(c *Config, v string) error {
+		if len(v) < 32 {
+			return errors.New("use at least 32 characters, such as the output of: openssl rand -hex 32")
+		}
+		c.IngestKey = v
 		return nil
 	}},
 }
@@ -242,26 +300,36 @@ func publicURL(c *Config, v string) error {
 }
 
 func relay(c *Config, v string) error {
+	if v == "direct" {
+		c.Relay = &Relay{Direct: true}
+		return nil
+	}
 	u, err := url.Parse(v)
 	if err != nil || (u.Scheme != "smtp" && u.Scheme != "smtps") || u.Hostname() == "" {
-		return errors.New("use smtp://user:password@host:587 or smtps://user:password@host:465, with special characters of the password percent-encoded")
+		return errors.New("use smtp://user:password@host:587 or smtps://user:password@host:465, with special characters of the password percent-encoded, or direct")
 	}
-	r := Relay{Host: u.Hostname(), Implicit: u.Scheme == "smtps", Username: u.User.Username()}
-	r.Password, _ = u.User.Password()
-	port := u.Port()
-	if port == "" {
-		port = "587"
-		if r.Implicit {
-			port = "465"
-		}
+	security, port := StartTLS, 587
+	if u.Scheme == "smtps" {
+		security, port = TLS, 465
 	}
-	r.Addr = net.JoinHostPort(r.Host, port)
 	switch u.Query().Get("tls") {
 	case "":
 	case "off":
-		r.Plain = !r.Implicit
+		if security == StartTLS {
+			security = NoTLS
+		}
 	default:
 		return errors.New("tls has one value, off")
+	}
+	if u.Port() != "" {
+		if port, err = strconv.Atoi(u.Port()); err != nil {
+			return errors.New("the port is a number from 1 to 65535")
+		}
+	}
+	password, _ := u.User.Password()
+	r, err := NewRelay(u.Hostname(), port, security, u.User.Username(), password)
+	if err != nil {
+		return err
 	}
 	c.Relay = &r
 	return nil

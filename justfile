@@ -73,6 +73,38 @@ workflow-check:
     actionlint
     zizmor --offline --no-progress .github/workflows
 
+[doc("Check deploy/: the installer, the Email Worker and each cloud, with no account. Downloads the providers")]
+deploy-check:
+    #!/usr/bin/env -S mise exec -- bash
+    set -euo pipefail
+    shellcheck deploy/install.sh
+    node --test deploy/cloudflare/
+    tofu fmt -check -recursive deploy
+    for dir in server aws gcp azure cloudflare; do
+      echo "deploy/$dir"
+      tofu -chdir="deploy/$dir" init -backend=false -input=false > /dev/null
+      tofu -chdir="deploy/$dir" validate
+      tofu -chdir="deploy/$dir" test
+    done
+
+[doc("Install the build as a service on this Linux machine, upgrade it, and check that it answers. CI runs it; it changes the machine")]
+install-check: build
+    #!/usr/bin/env -S mise exec -- bash
+    set -euo pipefail
+    dir="$(mktemp -d)"
+    trap 'rm -rf "$dir"' EXIT
+    tar -czf "$dir/inbox.tar.gz" -C bin inbox
+    relay="smtp://user:a\$b'c%25d%22@smtp.example.com:587"
+    sudo INBOX_HOSTNAME=inbox.example.com "INBOX_RELAY_URL=$relay" deploy/install.sh --archive "$dir/inbox.tar.gz"
+    started="$(systemctl show --property InvocationID --value inbox)"
+    if sudo INBOX_RELAY_URL=nowhere deploy/install.sh --archive "$dir/inbox.tar.gz"; then exit 1; fi
+    sudo "INBOX_RELAY_URL=$relay" deploy/install.sh --archive "$dir/inbox.tar.gz"
+    [ "$started" != "$(systemctl show --property InvocationID --value inbox)" ]
+    systemctl is-active inbox
+    sudo cat "/proc/$(systemctl show --property MainPID --value inbox)/environ" | tr '\0' '\n' | grep --fixed-strings --line-regexp "INBOX_RELAY_URL=$relay" > /dev/null
+    curl --fail --silent --show-error http://localhost/healthz
+    sudo test -f /var/lib/inbox/secret.key
+
 [doc("check, plus the scenarios, the build, generated files, tidy go.mod and known vulnerabilities, as CI runs it")]
 check-ci: check scenarios gen-check build
     go mod tidy -diff

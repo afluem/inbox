@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,13 +23,15 @@ import (
 )
 
 // Envelope is how a message arrived. Local marks one that an inbox of the
-// instance sent, whose sender needs no check, and Test one that the
-// instance itself wrote, which every inbox takes.
+// instance sent, whose sender needs no check, Test one that the instance
+// itself wrote, which every inbox takes, and Handed one that another
+// program received and handed in.
 type Envelope struct {
 	mailauth.Envelope
-	To    []string
-	Local bool
-	Test  bool
+	To     []string
+	Local  bool
+	Test   bool
+	Handed bool
 }
 
 // Resolve answers the inbox that takes mail for an address: agent+x@d is
@@ -69,6 +72,9 @@ func (s *Service) Receive(ctx context.Context, env Envelope, raw io.ReadSeeker) 
 	}
 	var ids, done []string
 	for _, to := range env.To {
+		if !env.Local && s.returned(to, auth) {
+			continue
+		}
 		inbox, err := s.Resolve(ctx, to)
 		if err != nil {
 			return ids, err
@@ -85,7 +91,7 @@ func (s *Service) Receive(ctx context.Context, env Envelope, raw io.ReadSeeker) 
 			Text: a.Text, HeaderID: a.MessageID, Digest: a.digest, CreatedAt: s.Now(),
 			Detail: store.Detail{
 				FromName: a.From.Name, To: a.To, Cc: a.Cc, ReplyTo: a.ReplyTo, References: a.References, InReplyTo: a.InReplyTo, Links: a.Links, Codes: a.Codes,
-				Attachments: a.Attachments, Authentication: auth, Automatic: a.Automatic, HiddenText: a.HiddenText, Truncated: a.Truncated, HTML: a.HTML, Local: env.Local, Size: a.size,
+				Attachments: a.Attachments, Authentication: auth, Automatic: a.Automatic, HiddenText: a.HiddenText, Truncated: a.Truncated, HTML: a.HTML, Local: env.Local, Test: env.Test, Size: a.size,
 			},
 		}
 		added, err := s.put(ctx, inbox, m, env.Test, a.dsn, raw)
@@ -98,6 +104,9 @@ func (s *Service) Receive(ctx context.Context, env Envelope, raw io.ReadSeeker) 
 		}
 	}
 	wake(s.Hooks)
+	if env.Handed {
+		return ids, s.noteHanded(ctx, env.To)
+	}
 	return ids, nil
 }
 
@@ -149,8 +158,8 @@ func (s *Service) put(ctx context.Context, inbox store.Inbox, m store.Message, t
 		if dup, err := store.HasDigest(ctx, q, inbox.ID, m.Digest); err != nil || dup {
 			return err
 		}
-		parent, err := store.ByHeaderIDs(ctx, q, inbox.ID, append(slices.Clone(m.References), m.InReplyTo))
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
+		parent, err := answered(ctx, q, inbox, m)
+		if err != nil {
 			return err
 		}
 		if !m.Authentication.Enforce {
@@ -188,6 +197,39 @@ func (s *Service) put(ctx context.Context, inbox store.Inbox, m store.Message, t
 	return true, nil
 }
 
+// answered finds the message that m answers: by the ids it names, by those
+// a relay gave, or for a verified sender, by the subject of what the inbox
+// wrote to them. A message without a parent is the zero one.
+func answered(ctx context.Context, q store.Q, inbox store.Inbox, m store.Message) (store.Message, error) {
+	named := slices.DeleteFunc(append(slices.Clone(m.References), m.InReplyTo), func(id string) bool { return id == "" })
+	if len(named) == 0 {
+		return store.Message{}, nil
+	}
+	parent, err := store.ByHeaderIDs(ctx, q, inbox.ID, named)
+	if errors.Is(err, store.ErrNotFound) {
+		parent, err = store.ByRelayIDs(ctx, q, inbox.ID, named)
+	}
+	if subject := answerTo(m.Subject); errors.Is(err, store.ErrNotFound) && subject != "" && m.Authentication.Result == "pass" {
+		parent, err = store.AskedAbout(ctx, q, inbox.ID, m.From, subject)
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		return store.Message{}, nil
+	}
+	return parent, err
+}
+
+var answerPrefix = regexp.MustCompile(`(?i)^\s*(?:(?:re|aw|sv|res|antw|odp|vs|r)\s*(?:\[\d+\])?\s*:\s*)+`)
+
+// answerTo answers a subject without the prefixes of an answer, or "" for
+// one that has none.
+func answerTo(subject string) string {
+	prefix := answerPrefix.FindString(subject)
+	if prefix == "" {
+		return ""
+	}
+	return strings.TrimSpace(subject[len(prefix):])
+}
+
 // admit decides whether an agent may read a message at once. A report
 // that a sent message came back needs no trusted sender, but one that its
 // domain disowns is held like any other.
@@ -223,7 +265,11 @@ func (s *Service) bounced(ctx context.Context, q store.Q, inbox store.Inbox, dsn
 	if dsn == nil || len(dsn.OriginalHeader["Message-Id"]) == 0 {
 		return nil, nil
 	}
-	m, err := store.ByHeaderIDs(ctx, q, inbox.ID, []string{strings.Trim(dsn.OriginalHeader["Message-Id"][0], "<>\t ")})
+	named := []string{strings.Trim(dsn.OriginalHeader["Message-Id"][0], "<>\t ")}
+	m, err := store.ByHeaderIDs(ctx, q, inbox.ID, named)
+	if errors.Is(err, store.ErrNotFound) {
+		m, err = store.ByRelayIDs(ctx, q, inbox.ID, named)
+	}
 	if errors.Is(err, store.ErrNotFound) || (err == nil && m.Direction != store.Outbound) {
 		return nil, nil
 	}

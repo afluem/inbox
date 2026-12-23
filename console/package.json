@@ -11,7 +11,7 @@
     "build": "vite build",
     "check": "biome check .",
     "fmt": "biome check --write .",
-    "types": "openapi-typescript ../openapi.json -o src/schema.d.ts",
+    "types": "openapi-typescript ../openapi.json --default-non-nullable=false -o src/schema.d.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

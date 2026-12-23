@@ -3,13 +3,13 @@ import {
   Button,
   Card,
   CopyButton,
-  CopyValue,
   EmptyState,
   Field,
   Input,
   LinkList,
   ListSearch,
   LoadMore,
+  Menu,
   PageHeader,
   PageIcon,
   RadioGroup,
@@ -19,7 +19,7 @@ import {
   Toolbar,
 } from "@afluem/react";
 import { useInfiniteQuery, usePrefetchInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import { Ellipsis, Search } from "lucide-react";
 import { useState } from "react";
 import { ask, client, type Inbox, type InboxChanges, type Thread } from "../api.ts";
 import { NOTABLE, nameOf, partyOf, STATUS, subjectOf, when } from "../format.ts";
@@ -35,6 +35,7 @@ import {
   useAction,
   useTitle,
 } from "../ui.tsx";
+import { WriteMessage } from "./write.tsx";
 
 const SEND: { value: Inbox["send_policy"]; label: string; hint: string }[] = [
   { value: "approval", label: "After approval", hint: "A person approves every message." },
@@ -164,10 +165,14 @@ function Threads({
   inbox,
   q,
   onSearch,
+  testing,
+  onTest,
 }: {
   inbox: Inbox;
   q: string;
   onSearch: (q: string) => void;
+  testing: boolean;
+  onTest: () => void;
 }) {
   const list = useInfiniteQuery(threadsQuery({ inbox: inbox.address, ...(q ? { q } : {}) }));
   const { rows, more } = rowsOf(list);
@@ -178,7 +183,11 @@ function Threads({
       <EmptyState
         icon={<PageIcon name="envelope" />}
         title="No mail yet."
-        description={<CopyValue mono>{inbox.address}</CopyValue>}
+        action={
+          <Button loading={testing} onClick={onTest}>
+            Send test message
+          </Button>
+        }
       />
     );
   return (
@@ -242,6 +251,7 @@ export function InboxPage({
   onSearch: (q: string) => void;
   onNavigate: (href: string) => void;
 }) {
+  const [deleting, setDeleting] = useState(false);
   const query = useQuery(inboxQuery(address));
   usePrefetchInfiniteQuery(threadsQuery({ inbox: address, ...(q ? { q } : {}) }));
   const inbox = query.data;
@@ -280,17 +290,30 @@ export function InboxPage({
         actions={
           <>
             <CopyButton value={inbox.address} label="Copy address" />
+            <Menu.Root>
+              <Menu.Trigger
+                render={<Button iconOnly aria-label="More actions" loading={remove.isPending} />}
+              >
+                <Ellipsis size={16} aria-hidden />
+              </Menu.Trigger>
+              <Menu.Popup align="end">
+                <Menu.Item onClick={() => test.mutate()}>Send test message</Menu.Item>
+                <Menu.Separator />
+                <Menu.Item variant="danger" onClick={() => setDeleting(true)}>
+                  Delete inbox
+                </Menu.Item>
+              </Menu.Popup>
+            </Menu.Root>
             <Confirm
-              trigger={{ size: "md", loading: remove.isPending, children: "Delete" }}
+              open={deleting}
+              onOpenChange={setDeleting}
               title={`Delete ${inbox.address}?`}
               action="Delete inbox"
               onConfirm={() => remove.mutate()}
             >
               Its mail is deleted too and cannot be restored. New mail to the address is refused.
             </Confirm>
-            <Button loading={test.isPending} onClick={() => test.mutate()}>
-              Send test message
-            </Button>
+            <WriteMessage from={inbox.address} onNavigate={onNavigate} />
           </>
         }
       />
@@ -309,7 +332,15 @@ export function InboxPage({
           { id: "rules", label: "Rules", href: inboxPath(inbox.address, "rules") },
         ]}
       />
-      {tab === "threads" ? <Threads inbox={inbox} q={q} onSearch={onSearch} /> : null}
+      {tab === "threads" ? (
+        <Threads
+          inbox={inbox}
+          q={q}
+          onSearch={onSearch}
+          testing={test.isPending}
+          onTest={() => test.mutate()}
+        />
+      ) : null}
       {tab === "held" ? <Held inbox={inbox} /> : null}
       {tab === "rules" ? (
         <Card padded>

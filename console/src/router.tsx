@@ -33,6 +33,7 @@ import { InboxPage } from "./pages/inbox.tsx";
 import { InboxesPage } from "./pages/inboxes.tsx";
 import { KeysPage } from "./pages/keys.tsx";
 import { ReviewPage } from "./pages/review.tsx";
+import { SendingPage } from "./pages/sending.tsx";
 import { SettingsPage } from "./pages/settings.tsx";
 import { ThreadPage } from "./pages/thread.tsx";
 import { WebhooksPage } from "./pages/webhooks.tsx";
@@ -46,6 +47,7 @@ import {
   KEYS,
   LOGIN,
   REVIEW,
+  SENDING,
   SETTINGS,
   SETUP,
   splitHref,
@@ -70,6 +72,7 @@ const pages = (waiting?: number): (ShellPage | { group: string })[] => [
   { id: "webhooks", label: "Webhooks", href: WEBHOOKS, key: "w", icon: <PageIcon name="hook" /> },
   { group: "Instance" },
   { id: "domains", label: "Domains", href: DOMAINS, key: "d", icon: <PageIcon name="at" /> },
+  { id: "sending", label: "Sending", href: SENDING, key: "s", icon: <PageIcon name="loop" /> },
   {
     id: "activity",
     label: "Activity",
@@ -185,11 +188,11 @@ function Shell({ instance }: { instance: Instance }) {
           navigate({ to: LOGIN, replace: true });
         }}
         sidebarFooter={
-          instance.relay ? undefined : (
-            <Link to={SETTINGS} className="af-health af-health--foot">
+          instance.sending === "off" ? (
+            <Link to={SENDING} className="af-health af-health--foot">
               <Status status="warn">Sending is off</Status>
             </Link>
-          )
+          ) : undefined
         }
       >
         <Outlet />
@@ -314,6 +317,10 @@ const routes = [
   page(`${DOMAINS}/$name`, ({ params, go }) => (
     <DomainPage key={params.name} name={params.name ?? ""} onNavigate={go} />
   )),
+  page(SENDING, ({ search, go }) => {
+    const service = search.service === undefined ? undefined : String(search.service);
+    return <SendingPage key={service} service={service} onNavigate={go} />;
+  }),
   page(AGENTS, ({ search }) => <AgentsPage current={agentClientOf(search.client)} />),
   page(KEYS, () => <KeysPage />),
   page(WEBHOOKS, () => <WebhooksPage />),

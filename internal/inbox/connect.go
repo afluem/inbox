@@ -6,11 +6,11 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
-	"net/netip"
 	"net/url"
 	"slices"
 	"time"
 
+	"github.com/afluem/inbox/internal/config"
 	"github.com/afluem/inbox/internal/id"
 	"github.com/afluem/inbox/internal/store"
 )
@@ -64,16 +64,10 @@ func (s *Service) Client(ctx context.Context, clientID, redirect string) (store.
 	return c, nil
 }
 
-// Loopback reports whether host is this machine.
-func Loopback(host string) bool {
-	ip, err := netip.ParseAddr(host)
-	return host == "localhost" || (err == nil && ip.IsLoopback())
-}
-
 func sameLoopback(registered, asked string) bool {
 	r, rerr := url.Parse(registered)
 	a, aerr := url.Parse(asked)
-	if rerr != nil || aerr != nil || r.Scheme != "http" || !Loopback(r.Hostname()) || a.User != nil || a.Fragment != "" {
+	if rerr != nil || aerr != nil || r.Scheme != "http" || !config.Loopback(r.Hostname()) || a.User != nil || a.Fragment != "" {
 		return false
 	}
 	return a.Scheme == r.Scheme && a.Hostname() == r.Hostname() && a.Path == r.Path && a.RawQuery == r.RawQuery

@@ -6,6 +6,7 @@ require (
 	blitiri.com.ar/go/spf v1.6.0
 	github.com/BurntSushi/toml v1.6.0
 	github.com/afluem/bounce v0.1.0
+	github.com/afluem/carrier v0.4.2
 	github.com/danielgtaylor/huma/v2 v2.41.0
 	github.com/emersion/go-message v0.18.2
 	github.com/emersion/go-msgauth v0.7.1

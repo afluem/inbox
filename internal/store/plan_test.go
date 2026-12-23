@@ -120,6 +120,7 @@ func TestPlans(t *testing.T) {
 		"domains":      {"SCAN d USING INDEX sqlite_autoindex_domains_1"},
 		"webhooks":     {"SCAN webhooks", "SCAN w USING COVERING INDEX sqlite_autoindex_webhooks_1", "USE TEMP B-TREE FOR ORDER BY", "USE TEMP B-TREE FOR LAST TERM OF ORDER BY"},
 		"due":          {"SCAN w", "USE TEMP B-TREE FOR ORDER BY"},
+		"asked about":  {"SCAN r", "SCAN t VIRTUAL TABLE INDEX 1:"},
 	}
 	for name, run := range map[string]func(Q) error{
 		"messages":               list(Filter{}),
@@ -138,6 +139,8 @@ func TestPlans(t *testing.T) {
 		"newest before":          func(q Q) error { _, err := NewestBefore(ctx, q, "inb_0", now); return err },
 		"digest":                 func(q Q) error { _, err := HasDigest(ctx, q, "inb_0", []byte("x")); return err },
 		"header ids":             func(q Q) error { _, err := ByHeaderIDs(ctx, q, "inb_0", []string{"0.1@x", "0.2@x"}); return err },
+		"relay ids":              func(q Q) error { _, err := ByRelayIDs(ctx, q, "inb_0", []string{"a@x", "b@x"}); return err },
+		"asked about":            func(q Q) error { _, err := AskedAbout(ctx, q, "inb_0", "ana@example.com", "Hello"); return err },
 		"wrote to":               func(q Q) error { _, err := WroteTo(ctx, q, "thr_0_0", "x"); return err },
 		"sends":                  func(q Q) error { _, _, err := CountSends(ctx, q, "x", now); return err },
 		"claim":                  func(q Q) error { _, err := ClaimQueued(ctx, q, now, 4); return err },

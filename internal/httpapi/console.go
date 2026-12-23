@@ -123,6 +123,7 @@ type Instance struct {
 	Hostname          string `json:"hostname" doc:"The domain of new inboxes"`
 	PublicURL         string `json:"public_url" doc:"Where the instance is reached"`
 	Local             bool   `json:"local" doc:"The instance has no hostname, so the internet cannot send to it"`
+	Sending           string `json:"sending" enum:"off,relay,direct" doc:"How mail leaves the instance"`
 	Relay             string `json:"relay,omitempty" doc:"The SMTP server that sends its mail"`
 	WaitingApproval   int    `json:"waiting_approval" doc:"How many messages wait for approval"`
 	Held              int    `json:"held" doc:"How many messages are held"`
@@ -305,14 +306,18 @@ func (s *server) console(api huma.API) {
 		waiting, held, err := s.Pending(ctx, a)
 		v := Instance{
 			Email: a.Name, Version: s.version, Hostname: s.Config.Hostname, PublicURL: s.Config.PublicURL, Local: s.Config.Hostname == "localhost",
-			WaitingApproval: waiting, Held: held, DefaultSendPolicy: s.Config.DefaultSendPolicy,
+			WaitingApproval: waiting, Held: held, DefaultSendPolicy: s.Config.DefaultSendPolicy, Sending: sendsNothing,
 		}
-		if s.Config.Relay != nil {
-			v.Relay = s.Config.Relay.Addr
+		if r := s.Relay(); r != nil {
+			v.Sending, v.Relay = sendsByRelay, r.Addr
+			if r.Direct {
+				v.Sending = sendsDirect
+			}
 		}
 		return answer(v, err)
 	})
 	s.decisions(api)
+	s.sending(api)
 	s.domains(api)
 	s.access(api)
 	add(s, api, route{"GET", "/v1/activity", "listActivity", person, tagConsole, "List what people, keys and agents did", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *Paging) (*out[ActivityList], error) {

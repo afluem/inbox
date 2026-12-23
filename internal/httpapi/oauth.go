@@ -13,6 +13,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/afluem/inbox/internal/config"
 	"github.com/afluem/inbox/internal/inbox"
 	"github.com/afluem/inbox/internal/mail"
 )
@@ -360,7 +361,7 @@ func checkRedirect(raw string) string {
 		return "a redirect URI has no user information and no fragment"
 	case u.Scheme == "https" && u.Hostname() == "":
 		return "https needs a host"
-	case u.Scheme == "http" && !inbox.Loopback(u.Hostname()):
+	case u.Scheme == "http" && !config.Loopback(u.Hostname()):
 		return "http is only for this machine; use https"
 	case !uriScheme.MatchString(u.Scheme) || slices.Contains(unsafe, u.Scheme):
 		return "the scheme of a redirect URI cannot receive a code"

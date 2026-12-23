@@ -1,6 +1,7 @@
 export const INBOXES = "/inboxes";
 export const REVIEW = "/review";
 export const DOMAINS = "/domains";
+export const SENDING = "/sending";
 export const AGENTS = "/agents";
 export const KEYS = "/keys";
 export const WEBHOOKS = "/webhooks";

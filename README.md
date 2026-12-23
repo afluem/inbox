@@ -8,11 +8,14 @@ enforced by the server, not by the prompt.
 
 - **One binary, one directory.** No database server, no queue, no cloud
   account. It runs on any Linux or macOS machine, or as a container.
-- **Any agent.** MCP over OAuth for Claude, Cursor, VS Code and others; a
-  REST API for everything else.
+- **Any agent.** MCP over OAuth for ChatGPT, Claude, Codex, Cursor, Gemini
+  CLI, VS Code and others; a REST API for everything else.
 - **Any mail provider.** It receives mail itself on port 25, or takes it
-  from another server over HTTP, and sends through the SMTP relay you
-  choose.
+  from another server over HTTP. It sends through Amazon SES, Cloudflare,
+  Resend, Postmark, SendGrid, Mailgun, Brevo or any SMTP server, or delivers
+  the mail itself.
+- **Any cloud.** [Ready configurations](deploy/README.md) for AWS, Google
+  Cloud, Azure and Cloudflare, and an installer for any Linux server.
 - **Mail is untrusted input.** Mail that its sender's domain disowns is
   held before an agent reads it, and text hidden in HTML is left out.
 
@@ -33,19 +36,27 @@ Open the link it prints, create your account, create an inbox and choose
 
 ## Run it on a server
 
-Point a DNS name at the server, open ports 25, 80 and 443, and:
+From an empty cloud account, [deploy](deploy/README.md) makes the server and
+what surrounds it, here at AWS with Amazon SES:
 
 ```
-export INBOX_HOSTNAME=inbox.example.com
-docker compose up -d
-docker compose logs inbox
+cd deploy/aws
+tofu init
+tofu apply -var region=eu-west-1 -var hostname=inbox.example.com -var ses=true
 ```
 
-The log has the link that creates your account. The one A record is enough
-to receive mail at `anything@inbox.example.com`: without an MX record,
-senders use the address of the name. The certificate comes from Let's
-Encrypt. [Install](docs/install.md) has the binary, a reverse proxy, and
-servers whose provider blocks port 25.
+On a server you have, point a DNS name at it, open ports 25, 80 and 443, and:
+
+```
+sudo INBOX_HOSTNAME=inbox.example.com deploy/install.sh
+```
+
+It prints the link that creates your account. The one A record is enough to
+receive mail at `anything@inbox.example.com`: without an MX record, senders
+use the address of the name. The certificate comes from Let's Encrypt.
+**Sending** in the console connects the service that sends, and tests it.
+[Install](docs/install.md) has the container, a reverse proxy, and servers
+whose provider blocks port 25.
 
 ## Connect an agent
 
@@ -54,8 +65,8 @@ claude mcp add --transport http inbox https://inbox.example.com/mcp
 ```
 
 The first time, the agent opens the browser and you choose what it may do
-and which inboxes it sees. [Agents](docs/agents.md) has the other clients
-and the nine tools.
+and which inboxes it sees. That line is for Claude Code;
+[Agents](docs/agents.md) has the other clients and the nine tools.
 
 ## Test your agent
 
@@ -100,8 +111,9 @@ for agents at `/llms.txt`.
 
 ## Documentation
 
+- [Deploy](deploy/README.md): AWS, Google Cloud, Azure, Cloudflare.
 - [Install](docs/install.md): server, container, proxy, no port 25.
-- [Mail](docs/mail.md): receiving, held mail, approval, relays, domains.
+- [Mail](docs/mail.md): receiving, held mail, approval, sending, domains.
 - [Agents](docs/agents.md): MCP clients, tools, access.
 - [Test your agent](docs/scenarios.md): 12 situations, and your own.
 - [API](docs/api.md): keys, waits, errors, pages, webhooks.
@@ -113,8 +125,7 @@ for agents at `/llms.txt`.
 ## What it does not do
 
 It is not a mail client server: there is no IMAP. It does not filter spam
-beyond checking who sent a message, does not deliver straight to other
-servers, and is not for newsletters.
+beyond checking who sent a message, and is not for newsletters.
 
 ## License
 

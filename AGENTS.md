@@ -16,6 +16,8 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
 - `just gen`: writes `openapi.json` from the Go types and
   `console/src/schema.d.ts` from it. Run it after any change to
   `internal/httpapi`; never edit those two files.
+- `just deploy-check`: the installer, the Email Worker and the configuration of
+  each cloud, with mocked providers. Run it after a change in `deploy/`.
 - `just dev`: the instance and the console with reload.
 
 ## Layout
@@ -23,7 +25,7 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
 - `cmd/inbox`: the commands, the listeners, certificates (`certificate.go`)
   and backup.
 - `internal/inbox`: every rule. `send.go` decides what waits (`waits`),
-  `receive.go` what is held (`admit`), `service.go` who may do what
+  `sending.go` how mail leaves, `receive.go` what is held (`admit`), `service.go` who may do what
   (`Actor`), `connect.go` OAuth grants, `hooks.go` events.
 - `internal/httpapi`: REST (`api.go` for keys and people, `console.go` for
   people only), `mcp.go`, `oauth.go` and `guide.go` (`/llms.txt`). It
@@ -31,12 +33,15 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
 - `internal/store`: every SQL query, and `schema.sql`. One connection writes,
   the others read. `TestPlans` explains every query.
 - `internal/mail`: parses and composes messages; `internal/mailauth`: SPF,
-  DKIM and DMARC; `internal/smtpd`: port 25; `internal/relay` and
-  `internal/webhook`: the two workers.
+  DKIM and DMARC; `internal/smtpd`: port 25; `internal/transport`: hands a message
+  to an SMTP server or delivers it; `internal/relay` and `internal/webhook`:
+  the two workers.
 - `internal/blob`: raw messages as files; `internal/config`: settings.
 - `cmd/inbox-scenarios`, `internal/scenario` and `scenarios/`: a second program
   that tests agents against the built server ([docs](docs/scenarios.md)). It uses
   the server only through HTTP and MCP.
+- `deploy/`: `install.sh` for any Linux server, a folder for each cloud, and
+  `server`, which they share.
 - `internal/web`: the built console, embedded. `console/`: its source, React
   with `@afluem/react`, built into `internal/web/dist`.
 

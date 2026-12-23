@@ -46,6 +46,13 @@ func TestLoadRelay(t *testing.T) {
 	}
 }
 
+func TestLoadDirect(t *testing.T) {
+	c, err := Load([]string{"INBOX_RELAY_URL=direct"})
+	if err != nil || c.Relay == nil || !c.Relay.Direct {
+		t.Errorf("got %+v, %v", c.Relay, err)
+	}
+}
+
 func TestLoadNamesTheProblem(t *testing.T) {
 	for _, tc := range []struct{ env, want string }{
 		{"INBOX_HOSTNAM=x.example.com", "INBOX_HOSTNAM: no such setting"},
@@ -57,6 +64,9 @@ func TestLoadNamesTheProblem(t *testing.T) {
 		{"INBOX_PUBLIC_URL=inbox.example.com", "use the address people open"},
 		{"INBOX_DEFAULT_SEND_POLICY=auto", "use approval, replies or anyone"},
 		{"INBOX_SECRET_KEY=short", "at least 32 characters"},
+		{"INBOX_INGEST_KEY=short", "at least 32 characters"},
+		{"INBOX_RELAY_URL=smtp://user:secret@mail.example.com?tls=off", "a password needs an encrypted connection"},
+		{"INBOX_RELAY_URL=smtp://user@mail.example.com", "go together"},
 	} {
 		if _, err := Load([]string{tc.env}); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: got %v, want %q", tc.env, err, tc.want)

@@ -56,7 +56,10 @@ func (s *Service) Start(ctx context.Context) (setupCode string, err error) {
 		s.setup = setupCode
 		return nil
 	})
-	return setupCode, err
+	if err != nil {
+		return "", err
+	}
+	return setupCode, s.startSending(ctx)
 }
 
 // NeedsSetup reports whether nobody has an account yet.
@@ -207,6 +210,9 @@ func only(inboxes []string) []string {
 
 // ByKey answers the actor of an API key.
 func (s *Service) ByKey(ctx context.Context, key string) (Actor, error) {
+	if want := s.Config.IngestKey; want != "" && subtle.ConstantTimeCompare([]byte(key), []byte(want)) == 1 {
+		return Actor{Kind: APIKey, Name: "INBOX_INGEST_KEY", Access: store.AccessIngest}, nil
+	}
 	k, err := store.KeyByHash(ctx, s.DB.Read(), id.Hash(key))
 	if errors.Is(err, store.ErrNotFound) {
 		return Actor{}, errUnauthorized

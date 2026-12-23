@@ -7,13 +7,14 @@ they are for the [API](api.md).
 
 ## Connect
 
-Claude Code:
+**Agents** in the console has the steps for each client with your address
+filled in, and says when one connects.
 
-```
-claude mcp add --transport http inbox https://inbox.example.com/mcp
-```
-
-Then run `/mcp`, pick `inbox` and choose Authenticate.
+| Client | Add the server | Sign in |
+| --- | --- | --- |
+| Claude Code | `claude mcp add --transport http inbox https://inbox.example.com/mcp` | `/mcp`, then Authenticate |
+| Codex | `codex mcp add inbox --url https://inbox.example.com/mcp` | `codex mcp login inbox` |
+| Gemini CLI | `gemini mcp add --transport http inbox https://inbox.example.com/mcp` | `/mcp auth inbox` |
 
 Cursor (`~/.cursor/mcp.json`) and any client with the same format:
 
@@ -27,10 +28,9 @@ VS Code (`.vscode/mcp.json`):
 { "servers": { "inbox": { "type": "http", "url": "https://inbox.example.com/mcp" } } }
 ```
 
-Claude on the web and on the desktop connects from Anthropic's servers, so
-the instance must be on the internet: add a custom connector with the same
-address. **Agents** in the console has these steps with your address filled
-in.
+ChatGPT, and Claude on the web and on the desktop, connect from the servers of
+their makers, so the instance must be on the internet: add a custom MCP server
+or connector with the same address, and OAuth as its authentication.
 
 ## Access
 

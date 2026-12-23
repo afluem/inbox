@@ -1,0 +1,575 @@
+import {
+  Alert,
+  Button,
+  Card,
+  Field,
+  Input,
+  ItemList,
+  KeyValue,
+  type KeyValueItem,
+  LinkList,
+  PageHeader,
+  Section,
+  Select,
+  Status,
+} from "@afluem/react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowUpRight, Check, CircleAlert, LoaderCircle } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { ask, client, type NewSending, type Sending, type SendingTest } from "../api.ts";
+import { checksOf, lasted } from "../format.ts";
+import { domainPath } from "../paths.ts";
+import { domainsQuery, instanceQuery, sendingQuery, TEST_PATIENCE } from "../queries.ts";
+import { Confirm, FormError, LoadFailed, useAction, useTitle } from "../ui.tsx";
+import {
+  OWN,
+  PRESETS,
+  type Preset,
+  presetOf,
+  regionOf,
+  type Service,
+  senderOf,
+  sendingPath,
+  serviceOf,
+} from "./sending-model.ts";
+
+type Go = { onNavigate: (href: string) => void };
+
+const SECURITY = { starttls: "STARTTLS", tls: "TLS", none: "Not encrypted" };
+
+function Choose({ current }: { current: Sending }) {
+  const rows = (services: Service[]) =>
+    services.map((s) => ({
+      id: s.id,
+      href: sendingPath(s.id),
+      title: s.label,
+      detail: s.needs,
+      end:
+        current.mode !== "off" && senderOf(current) === s.label ? (
+          <Status status="ok">In use</Status>
+        ) : undefined,
+    }));
+  return (
+    <>
+      <Section title="Email service">
+        <LinkList label="Email services" navigation rows={rows(PRESETS)} />
+      </Section>
+      <Section title="Your own">
+        <LinkList label="Your own servers" rows={rows(OWN)} />
+      </Section>
+    </>
+  );
+}
+
+function useConnect({ onNavigate }: Go, label: string) {
+  return useAction({
+    run: (body: NewSending) => ask(client.PUT("/v1/sending", { body })),
+    done: () => `Mail leaves through ${label}`,
+    onDone: () => onNavigate(sendingPath()),
+  });
+}
+
+function Outside({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a
+      className="af-link inline-flex items-center gap-1"
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+    >
+      {children}
+      <ArrowUpRight size={14} aria-hidden />
+    </a>
+  );
+}
+
+function Password({
+  label,
+  help,
+  kept,
+  value,
+  onChange,
+}: {
+  label: string;
+  help?: ReactNode;
+  kept: boolean;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Field label={label} help={help}>
+      <Input
+        type="password"
+        mono
+        required={!kept}
+        autoComplete="off"
+        placeholder={kept ? "Stored. Enter one to replace it" : undefined}
+        value={value}
+        onChange={(e) => onChange(e.currentTarget.value)}
+      />
+    </Field>
+  );
+}
+
+function PresetForm({ preset, current, onNavigate }: { preset: Preset; current: Sending } & Go) {
+  const same = current.service === preset.id;
+  const [region, setRegion] = useState(regionOf(preset, same ? current.host : undefined));
+  const [username, setUsername] = useState((same && current.username) || "");
+  const [secret, setSecret] = useState("");
+  const connect = useConnect({ onNavigate }, preset.label);
+  const host = preset.host(region);
+  const kept =
+    same &&
+    preset.username !== "token" &&
+    current.has_password &&
+    current.host === host &&
+    (Boolean(preset.username) || current.username === username.trim());
+  const usernameOf = () => {
+    if (preset.username === "token") return secret.trim();
+    return preset.username?.fixed ?? username.trim();
+  };
+  return (
+    <form
+      className="af-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        connect.mutate({
+          mode: "relay",
+          service: preset.id,
+          host,
+          port: preset.port,
+          security: preset.security,
+          username: usernameOf(),
+          ...(secret ? { password: secret } : {}),
+        });
+      }}
+    >
+      <FormError title={`${preset.label} is not connected.`} error={connect.error} />
+      {preset.regions ? (
+        <Field label="Region">
+          <Select value={region} onChange={(e) => setRegion(e.currentTarget.value)}>
+            {preset.regions.map((r) => (
+              <option key={r.value} value={r.value}>
+                {r.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      ) : null}
+      {preset.username ? null : (
+        <Field label={preset.usernameLabel}>
+          <Input
+            mono
+            required
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={username}
+            onChange={(e) => setUsername(e.currentTarget.value)}
+          />
+        </Field>
+      )}
+      <Password
+        label={preset.secret}
+        help={<Outside href={preset.create.href(region)}>{preset.create.label}</Outside>}
+        kept={kept}
+        value={secret}
+        onChange={setSecret}
+      />
+      {preset.note ? <p className="af-muted text-caption">{preset.note}</p> : null}
+      <div>
+        <Button variant="primary" type="submit" loading={connect.isPending}>
+          Connect
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+const PORTS = { starttls: "587", tls: "465", none: "25" };
+
+function ServerForm({ current, onNavigate }: { current: Sending } & Go) {
+  const same = current.mode === "relay" && !presetOf(current.service);
+  const [draft, setDraft] = useState({
+    host: (same && current.host) || "",
+    port: String((same && current.port) || 587),
+    security: (same && current.security) || ("starttls" as const),
+    username: (same && current.username) || "",
+    password: "",
+  });
+  const set = (next: Partial<typeof draft>) => setDraft({ ...draft, ...next });
+  const connect = useConnect({ onNavigate }, draft.host.trim());
+  const kept =
+    same &&
+    current.has_password &&
+    current.host === draft.host.trim() &&
+    (current.username ?? "") === draft.username.trim();
+  return (
+    <form
+      className="af-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        connect.mutate({
+          mode: "relay",
+          service: "smtp",
+          host: draft.host.trim(),
+          port: Number(draft.port),
+          security: draft.security,
+          username: draft.username.trim(),
+          ...(draft.password || !kept ? { password: draft.password } : {}),
+        });
+      }}
+    >
+      <FormError title="The server is not connected." error={connect.error} />
+      <Field label="Server">
+        <Input
+          mono
+          required
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="smtp.example.com"
+          value={draft.host}
+          onChange={(e) => set({ host: e.currentTarget.value })}
+        />
+      </Field>
+      <Field label="Encryption">
+        <Select
+          value={draft.security}
+          onChange={(e) => {
+            const security = e.currentTarget.value as typeof draft.security;
+            set({
+              security,
+              ...(draft.port === PORTS[draft.security] ? { port: PORTS[security] } : {}),
+            });
+          }}
+        >
+          <option value="starttls">STARTTLS, usual on port 587</option>
+          <option value="tls">TLS from the start, usual on port 465</option>
+          <option value="none">None, for a private network</option>
+        </Select>
+      </Field>
+      <Field label="Port">
+        <Input
+          type="number"
+          mono
+          required
+          min={1}
+          max={65535}
+          value={draft.port}
+          onChange={(e) => set({ port: e.currentTarget.value })}
+        />
+      </Field>
+      <Field label="User name" help="Empty for a server that knows this one by its address">
+        <Input
+          mono
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={draft.username}
+          onChange={(e) => set({ username: e.currentTarget.value })}
+        />
+      </Field>
+      {draft.username.trim() ? (
+        <Password
+          label="Password"
+          kept={kept}
+          value={draft.password}
+          onChange={(password) => set({ password })}
+        />
+      ) : null}
+      <div>
+        <Button variant="primary" type="submit" loading={connect.isPending}>
+          Connect
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function DirectForm({ local, onNavigate }: { local: boolean } & Go) {
+  const connect = useConnect({ onNavigate }, "this server");
+  if (local)
+    return (
+      <Alert title="A server with a name can deliver mail. This one runs on localhost.">
+        Set INBOX_HOSTNAME where the instance runs.
+      </Alert>
+    );
+  return (
+    <form
+      className="af-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        connect.mutate({ mode: "direct" });
+      }}
+    >
+      <FormError title="This server cannot deliver mail." error={connect.error} />
+      <KeyValue
+        wide
+        items={[
+          {
+            label: "Port 25",
+            value:
+              "Open towards other servers. AWS, Google Cloud and Azure block it by default. This is checked now.",
+          },
+          {
+            label: "DNS",
+            value: "SPF, DKIM, DMARC and reverse DNS. Domains shows the values once this is on.",
+          },
+          {
+            label: "Address",
+            value: "One with a clean history. Gmail and Outlook trust a new one slowly.",
+          },
+        ]}
+      />
+      <div>
+        <Button variant="primary" type="submit" loading={connect.isPending}>
+          Check and turn on
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+const icon = {
+  ok: <Check size={16} aria-label="Done" />,
+  warn: <CircleAlert size={16} aria-label="Needs attention" />,
+  wait: (
+    <LoaderCircle
+      size={16}
+      aria-label="Waiting"
+      className="animate-spin motion-reduce:animate-none"
+    />
+  ),
+};
+
+/** What became of the last test: taken, back through the internet, and verified there. */
+function Steps({ test, sender, onNavigate }: { test: SendingTest; sender: string } & Go) {
+  const waited = Date.now() - Date.parse(test.sent_at);
+  const late = !test.arrived_at && waited > TEST_PATIENCE;
+  const domains = (
+    <Button size="sm" onClick={() => onNavigate(domainPath(test.to.split("@")[1] ?? ""))}>
+      Check DNS
+    </Button>
+  );
+  const items = [
+    {
+      id: "taken",
+      lead: icon.ok,
+      title: sender === "This server" ? "The next server took it" : `${sender} took it`,
+      detail: test.reply || undefined,
+    },
+  ] as Parameters<typeof ItemList>[0]["items"];
+  if (!test.returns)
+    items.push({
+      id: "look",
+      lead: icon.ok,
+      title: `Look for it at ${test.to}`,
+      detail: "Also among the spam.",
+    });
+  else if (!test.arrived_at)
+    items.push(
+      late
+        ? {
+            id: "back",
+            lead: icon.warn,
+            title: "It has not come back",
+            detail: "Mail for this domain may go to another server.",
+            end: domains,
+          }
+        : { id: "back", lead: icon.wait, title: "Waiting for it to come back" },
+    );
+  else {
+    const verified = test.authentication?.result === "pass";
+    items.push(
+      {
+        id: "back",
+        lead: icon.ok,
+        title: `It came back in ${lasted(test.sent_at, test.arrived_at)}`,
+      },
+      {
+        id: "verified",
+        lead: verified ? icon.ok : icon.warn,
+        title: verified ? "Receivers can verify the sender" : "Receivers cannot verify the sender",
+        detail: test.authentication ? checksOf(test.authentication) : undefined,
+        end: verified ? undefined : domains,
+      },
+    );
+  }
+  return (
+    <div aria-live="polite">
+      <ItemList items={items} />
+    </div>
+  );
+}
+
+function Test({
+  current,
+  local,
+  email,
+  onNavigate,
+}: {
+  current: Sending;
+  local: boolean;
+  email: string;
+} & Go) {
+  const domains = (useQuery(domainsQuery()).data?.data ?? []).map((d) => d.name);
+  const main = useQuery(instanceQuery()).data?.hostname ?? "";
+  const [to, setTo] = useState(email);
+  const [chosen, setDomain] = useState("");
+  const domain = chosen || main;
+  const send = useAction({
+    run: () =>
+      ask(client.POST("/v1/sending/test", { body: local ? { to: to.trim() } : { domain } })),
+  });
+  const [, tick] = useState(0);
+  const waiting = current.test?.returns && !current.test.arrived_at;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => tick((n) => n + 1), 5000);
+    return () => clearInterval(timer);
+  }, [waiting]);
+  return (
+    <Card title="Test" padded>
+      <form
+        className="af-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          send.mutate();
+        }}
+      >
+        <FormError title="The test was not sent." error={send.error} />
+        {local ? (
+          <Field label="Send to">
+            <Input
+              type="email"
+              mono
+              required
+              value={to}
+              onChange={(e) => setTo(e.currentTarget.value)}
+            />
+          </Field>
+        ) : domains.length > 1 ? (
+          <Field label="From">
+            <Select value={domain} onChange={(e) => setDomain(e.currentTarget.value)}>
+              {domains.map((d) => (
+                <option key={d}>{d}</option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
+        {current.test && !send.isPending && !send.error ? (
+          <Steps test={current.test} sender={senderOf(current)} onNavigate={onNavigate} />
+        ) : null}
+        <div>
+          <Button
+            variant={current.test ? "secondary" : "primary"}
+            type="submit"
+            loading={send.isPending}
+          >
+            {current.test ? "Send another test" : "Send test"}
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+function facts(s: Sending): KeyValueItem[] {
+  if (s.mode === "direct")
+    return [{ label: "Service", value: "None. This server delivers to the recipients' servers." }];
+  const service = senderOf(s);
+  const items: KeyValueItem[] = [
+    ...(service === s.host ? [] : [{ label: "Service", value: service }]),
+    { label: "Server", value: `${s.host}:${s.port}`, mono: true },
+    { label: "Encryption", value: SECURITY[s.security ?? "starttls"] },
+  ];
+  if (s.username) items.push({ label: "User name", value: s.username, mono: true });
+  return items;
+}
+
+export function SendingPage({ service, onNavigate }: { service?: string } & Go) {
+  const query = useQuery(sendingQuery());
+  const instance = useQuery(instanceQuery()).data;
+  const picked = serviceOf(service);
+  const stop = useAction({
+    run: () => ask(client.DELETE("/v1/sending")),
+    done: () => "Turned sending off",
+    failed: "Sending is still on.",
+  });
+  const current = query.data;
+  useTitle(picked && !current?.fixed ? picked.label : "Sending");
+  if (!current || !instance)
+    return (
+      <>
+        <PageHeader title="Sending" />
+        {query.isError ? <LoadFailed what="Sending" error={query.error} /> : null}
+      </>
+    );
+  const { local } = instance;
+  const back = { label: "Sending", href: sendingPath() };
+  if (picked && !current.fixed) {
+    const preset = presetOf(picked.id);
+    return (
+      <>
+        <PageHeader title={picked.label} back={back} />
+        <Card padded className="max-w-[560px]">
+          {preset ? (
+            <PresetForm key={preset.id} preset={preset} current={current} onNavigate={onNavigate} />
+          ) : picked.id === "direct" ? (
+            <DirectForm local={local} onNavigate={onNavigate} />
+          ) : (
+            <ServerForm current={current} onNavigate={onNavigate} />
+          )}
+        </Card>
+      </>
+    );
+  }
+  if (current.mode === "off" || (service === "choose" && !current.fixed))
+    return (
+      <>
+        <PageHeader
+          title="Sending"
+          {...(current.mode === "off" ? { status: <Status status="warn">Off</Status> } : { back })}
+        />
+        {current.problem ? (
+          <Alert
+            tone="fail"
+            title={`${current.problem.charAt(0).toUpperCase()}${current.problem.slice(1)}.`}
+          />
+        ) : null}
+        <Choose current={current} />
+      </>
+    );
+  return (
+    <>
+      <PageHeader
+        title="Sending"
+        status={<Status status="ok">On</Status>}
+        actions={
+          current.fixed ? undefined : (
+            <>
+              <Confirm
+                trigger={{ size: "md", loading: stop.isPending, children: "Turn off" }}
+                title="Turn sending off?"
+                action="Turn off"
+                onConfirm={() => stop.mutate()}
+              >
+                Mail then stays between the inboxes of this instance. The stored password is
+                deleted.
+              </Confirm>
+              <Button onClick={() => onNavigate(sendingPath("choose"))}>Change</Button>
+            </>
+          )
+        }
+      />
+      {current.fixed ? (
+        <Alert title="INBOX_RELAY_URL sets this. Change it where the instance runs." />
+      ) : null}
+      <Card padded>
+        <KeyValue wide items={facts(current)} />
+      </Card>
+      <Test current={current} local={local} email={instance.email} onNavigate={onNavigate} />
+    </>
+  );
+}

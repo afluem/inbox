@@ -3,7 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
-import type { Inbox, Instance, Message, Summary } from "./api.ts";
+import type { Inbox, Instance, Message, Sending, SendingTest, Summary } from "./api.ts";
 import { createQueryClient } from "./queries.ts";
 import { createConsoleRouter } from "./router.tsx";
 
@@ -15,6 +15,7 @@ const instance: Instance = {
   hostname: "inbox.example.com",
   public_url: "https://inbox.example.com",
   local: false,
+  sending: "relay",
   relay: "smtp.example.net:587",
   waiting_approval: 1,
   held: 1,
@@ -182,14 +183,12 @@ test("a rejection carries the note to the agent", async () => {
 
 test("a refused approval says why and keeps the message", async () => {
   replies["POST /v1/messages/msg_2/approve"] = () =>
-    problem(409, "no_relay", "set INBOX_RELAY_URL to send mail to other servers");
+    problem(409, "daily_limit", "this inbox sent its 100 messages of today");
   open("/threads/thr_1");
   await screen.findByText("I sent two new ones.");
   press("Approve and send");
   expect(await screen.findAllByText("The message did not change.")).not.toHaveLength(0);
-  expect(
-    screen.getAllByText("Set INBOX_RELAY_URL to send mail to other servers."),
-  ).not.toHaveLength(0);
+  expect(screen.getAllByText("This inbox sent its 100 messages of today.")).not.toHaveLength(0);
   expect(screen.getByRole("button", { name: "Approve and send" })).toBeTruthy();
 });
 
@@ -430,3 +429,180 @@ test("on a phone a table keeps what a person acts on", async () => {
     window.matchMedia = wide;
   }
 });
+
+const off: Sending = { mode: "off", fixed: false, has_password: false };
+
+const ses: Sending = {
+  mode: "relay",
+  service: "ses",
+  host: "email-smtp.eu-west-1.amazonaws.com",
+  port: 587,
+  security: "starttls",
+  username: "AKIAEXAMPLE",
+  has_password: true,
+  fixed: false,
+};
+
+test("a person connects a service with only what is theirs, then tests it", async () => {
+  replies["GET /v1/instance"] = { ...instance, sending: "off", relay: undefined };
+  replies["GET /v1/sending"] = off;
+  replies["PUT /v1/sending"] = () => {
+    replies["GET /v1/sending"] = ses;
+    return ses;
+  };
+  const router = open("/inboxes");
+  fireEvent.click(await screen.findByRole("link", { name: "Sending is off" }));
+  fireEvent.click(await screen.findByRole("link", { name: /Amazon SES/ }));
+  fireEvent.change(await screen.findByLabelText("Region"), { target: { value: "eu-west-1" } });
+  type("SMTP user name", " AKIAEXAMPLE ");
+  type("SMTP password", "a secret of the test");
+  expect(screen.getByRole("link", { name: /Create SMTP credentials/ }).getAttribute("href")).toBe(
+    "https://eu-west-1.console.aws.amazon.com/ses/home?region=eu-west-1#/smtp",
+  );
+  press("Connect");
+  expect(await screen.findByRole("button", { name: "Send test" })).toBeTruthy();
+  expect(router.state.location.href).toBe("/sending");
+  expect(bodyOf("PUT /v1/sending")).toEqual({
+    mode: "relay",
+    service: "ses",
+    host: "email-smtp.eu-west-1.amazonaws.com",
+    port: 587,
+    security: "starttls",
+    username: "AKIAEXAMPLE",
+    password: "a secret of the test",
+  });
+  const sent: SendingTest = {
+    to: "test+x@inbox.example.com",
+    returns: true,
+    reply: "Ok 0100018f",
+    sent_at: new Date().toISOString(),
+  };
+  replies["POST /v1/sending/test"] = () => {
+    replies["GET /v1/sending"] = { ...ses, test: sent };
+    return sent;
+  };
+  press("Send test");
+  expect(await screen.findByText("Amazon SES took it")).toBeTruthy();
+  expect(screen.getByText("Waiting for it to come back")).toBeTruthy();
+  expect(bodyOf("POST /v1/sending/test")).toEqual({ domain: "inbox.example.com" });
+});
+
+test("a refused login says why and keeps what a person typed", async () => {
+  replies["GET /v1/sending"] = off;
+  replies["PUT /v1/sending"] = () =>
+    problem(422, "relay_refused", "smtp.resend.com: it refused the user name or the password");
+  open("/sending?service=resend");
+  await screen.findByLabelText("API key");
+  type("API key", "wrong");
+  press("Connect");
+  expect(
+    await screen.findByText("smtp.resend.com: it refused the user name or the password."),
+  ).toBeTruthy();
+  expect((screen.getByLabelText("API key") as HTMLInputElement).value).toBe("wrong");
+  expect(bodyOf("PUT /v1/sending")).toMatchObject({ username: "resend", password: "wrong" });
+});
+
+test("a stored password stays with its server and goes to no other", async () => {
+  replies["GET /v1/sending"] = {
+    ...ses,
+    service: "smtp",
+    host: "smtp.example.net",
+    username: "inbox",
+  };
+  replies["PUT /v1/sending"] = ses;
+  open("/sending?service=smtp");
+  const password = (await screen.findByLabelText("Password")) as HTMLInputElement;
+  expect(password.required).toBe(false);
+  type("Server", "smtp.example.org");
+  expect((screen.getByLabelText("Password") as HTMLInputElement).required).toBe(true);
+  type("Server", "smtp.example.net");
+  type("Port", "2587");
+  press("Connect");
+  await waitFor(() => expect(bodyOf("PUT /v1/sending")).toMatchObject({ port: 2587 }));
+  expect(bodyOf("PUT /v1/sending")).not.toHaveProperty("password");
+});
+
+test("what the environment sets does not change in the console", async () => {
+  replies["GET /v1/sending"] = { ...ses, service: undefined, fixed: true };
+  open("/sending?service=ses");
+  expect(await screen.findByText(/INBOX_RELAY_URL sets this/)).toBeTruthy();
+  expect(screen.getByText("Amazon SES")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Turn off" })).toBeNull();
+});
+
+test("a test that came back says what receivers can verify", async () => {
+  const sent_at = new Date().toISOString();
+  replies["GET /v1/sending"] = {
+    ...ses,
+    test: {
+      to: "test+x@inbox.example.com",
+      returns: true,
+      sent_at,
+      arrived_at: new Date(Date.parse(sent_at) + 4000).toISOString(),
+      authentication: { result: "fail", spf: "softfail", dkim: "none", dmarc: "" },
+    },
+  };
+  open("/sending");
+  expect(await screen.findByText("It came back in 4 s")).toBeTruthy();
+  expect(screen.getByText("Receivers cannot verify the sender")).toBeTruthy();
+  expect(screen.getByText(/SPF softfail, DKIM none/)).toBeTruthy();
+});
+
+test("a person writes a new message", async () => {
+  replies["POST /v1/messages"] = { ...waiting, status: "queued" };
+  const router = open("/inboxes/support@inbox.example.com");
+  fireEvent.click(await screen.findByRole("button", { name: "Write message" }));
+  type("To", "tiago@example.org, bia@example.org");
+  type("Subject", "Order 4821");
+  type("Message", "It left today.");
+  press("Send message");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/threads/thr_1"));
+  expect(bodyOf("POST /v1/messages")).toEqual({
+    from: "support@inbox.example.com",
+    to: ["tiago@example.org", "bia@example.org"],
+    subject: "Order 4821",
+    text: "It left today.",
+  });
+});
+
+test("a test message offers no reply, and one that cannot leave says so", async () => {
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [{ ...received, test: true }] };
+  open("/threads/thr_1");
+  await screen.findByText("Two glasses are broken.");
+  expect(screen.queryByRole("button", { name: "Send reply" })).toBeNull();
+});
+
+test("a reply that cannot leave the instance leads to Sending", async () => {
+  replies["GET /v1/instance"] = { ...instance, sending: "off", relay: undefined };
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [received] };
+  open("/threads/thr_1");
+  expect(await screen.findByText(/a reply cannot reach tiago@example.org/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Send reply" })).toBeNull();
+});
+
+test("first steps name what the instance lacks, until a person hides them", async () => {
+  localStorage.clear();
+  replies["GET /v1/instance"] = { ...instance, sending: "off", relay: undefined };
+  open("/inboxes");
+  await screen.findByText("Send mail to other addresses");
+  expect(screen.getAllByLabelText("Done")).toHaveLength(2);
+  press("Hide");
+  expect(screen.queryByText("First steps")).toBeNull();
+  localStorage.clear();
+});
+
+test("the agents page says when one connects", async () => {
+  open("/agents");
+  expect(await screen.findByText("Waits for the agent to sign in")).toBeTruthy();
+  expect(await screen.findByText(/next message in support@inbox.example.com/)).toBeTruthy();
+  replies["GET /v1/agents"] = page({
+    id: "agt_1",
+    name: "Claude Code",
+    access: "read",
+    inboxes: [],
+    created_at: AT,
+  });
+  expect(
+    await screen.findByText("Claude Code is connected", undefined, { timeout: 5000 }),
+  ).toBeTruthy();
+}, 10_000);

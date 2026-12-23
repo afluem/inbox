@@ -294,8 +294,8 @@ func (s *Service) reachable(ctx context.Context, addresses []string) error {
 			return refuse(http.StatusUnprocessableEntity, "unknown_recipient", "%s is not an inbox of this instance, which receives the mail of that domain", r)
 		}
 	}
-	if s.Config.Relay == nil {
-		return refuse(http.StatusConflict, "no_relay", "this instance has no SMTP relay, so it sends only to its own inboxes; set INBOX_RELAY_URL")
+	if s.Relay() == nil {
+		return errNoRelay
 	}
 	return nil
 }

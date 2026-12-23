@@ -86,7 +86,7 @@ func (s *server) headers(next http.Handler) http.Handler {
 		if secure {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, r.WithContext(marked(r.Context(), r.Header)))
 	})
 }
 

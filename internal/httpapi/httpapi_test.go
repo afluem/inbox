@@ -39,9 +39,15 @@ type instance struct {
 
 func start(t *testing.T) instance {
 	t.Helper()
+	return startWith(t, config.Config{Relay: &config.Relay{Addr: "127.0.0.1:1"}})
+}
+
+func startWith(t *testing.T, cfg config.Config) instance {
+	t.Helper()
 	srv := httptest.NewUnstartedServer(nil)
 	at := "http://" + srv.Listener.Addr().String()
-	s := inboxtest.New(t, config.Config{PublicURL: at, Relay: &config.Relay{Addr: "127.0.0.1:1"}}, inboxtest.Zone{"example.com": "v=spf1 ip4:192.0.2.1 -all"})
+	cfg.PublicURL = at
+	s := inboxtest.New(t, cfg, inboxtest.Zone{"example.com": "v=spf1 ip4:192.0.2.1 -all"})
 	h, err := New(s, "test", slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
@@ -158,7 +164,7 @@ func TestEveryOperationNeedsItsAccess(t *testing.T) {
 	allowed := map[string][]string{known: {"read", "send", "manage", "ingest"}, "read": {"read", "send", "manage"}, "send": {"send", "manage"}, "manage": {"manage"}, "ingest": {"ingest"}, "person": {}}
 	count := 0
 	for path, item := range doc.Paths {
-		for _, method := range []string{"GET", "POST", "PATCH", "DELETE"} {
+		for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
 			access := accessOf(item, method)
 			if access == "" || access == anyone {
 				continue
@@ -200,6 +206,57 @@ func TestSessionRequests(t *testing.T) {
 	}
 	if r := i.ask(c, "GET", "/v1/instance", "", ""); r.status != http.StatusUnauthorized {
 		t.Errorf("after logging out: %d", r.status)
+	}
+}
+
+func TestSending(t *testing.T) {
+	const ingest = "0123456789abcdef0123456789abcdef"
+	i := startWith(t, config.Config{IngestKey: ingest})
+	relay, c := inboxtest.NewRelay(t), i.browser()
+	var v Sending
+	if i.ask(c, "GET", "/v1/sending", "", "").into(t, &v); v.Mode != "off" || v.Fixed {
+		t.Errorf("at first: %+v", v)
+	}
+	body := func(password string) string {
+		return fmt.Sprintf(`{"mode":"relay","service":"ses","host":"127.0.0.1","port":%d,"security":"none","username":%q,"password":%q}`, relay.Port, inboxtest.Login, password)
+	}
+	if r := i.ask(c, "PUT", "/v1/sending", "", body("wrong")); r.status != http.StatusUnprocessableEntity || r.code() != "relay_refused" {
+		t.Errorf("a wrong password: %d %s", r.status, r.body)
+	}
+	r := i.ask(c, "PUT", "/v1/sending", "", body(inboxtest.Login))
+	r.into(t, &v)
+	if r.status != http.StatusOK || v.Mode != "relay" || v.Port != relay.Port || v.Service != "ses" || !v.HasPassword || strings.Contains(r.body, `"password"`) {
+		t.Fatalf("a relay that answers: %d %s", r.status, r.body)
+	}
+	if r := i.ask(c, "POST", "/v1/sending/test", "", `{}`); r.status != http.StatusOK || len(relay.Sent()) != 1 {
+		t.Fatalf("the test: %d %s", r.status, r.body)
+	}
+	m := relay.Sent()[0]
+	r = i.ask(http.DefaultClient, "POST", "/v1/ingest", ingest, m.Raw, "Content-Type", "message/rfc822", "Envelope-To", m.To[0])
+	if r.status != http.StatusCreated || !strings.Contains(r.body, `"ids":[]`) {
+		t.Errorf("the test comes back: %d %s", r.status, r.body)
+	}
+	if i.ask(c, "GET", "/v1/sending", "", "").into(t, &v); v.Test == nil || v.Test.ArrivedAt == nil || v.Test.Authentication == nil {
+		t.Errorf("after the test came back: %+v", v.Test)
+	}
+	if r := i.ask(http.DefaultClient, "GET", "/v1/inboxes", ingest, ""); r.status != http.StatusForbidden {
+		t.Errorf("INBOX_INGEST_KEY lists inboxes: %d", r.status)
+	}
+	if r := i.ask(c, "DELETE", "/v1/sending", "", ""); r.status != http.StatusNoContent {
+		t.Errorf("turning it off: %d %s", r.status, r.body)
+	}
+	if r := i.ask(c, "POST", "/v1/sending/test", "", `{}`); r.code() != "no_relay" {
+		t.Errorf("a test without a relay: %d %s", r.status, r.body)
+	}
+}
+
+func TestWaitsEndBeforeCloudflareCutsThem(t *testing.T) {
+	ctx := t.Context()
+	if got := seconds(marked(ctx, http.Header{}), 300); got != 300*time.Second {
+		t.Errorf("a direct request waits %s", got)
+	}
+	if got := seconds(marked(ctx, http.Header{"Cf-Ray": {"8a1b2c3d4e5f"}}), 300); got != longestProxied*time.Second {
+		t.Errorf("a request through Cloudflare waits %s", got)
 	}
 }
 
