@@ -44,7 +44,36 @@ var (
 	holders = []atom.Atom{atom.Table, atom.Ul, atom.Ol, atom.Dl}
 )
 
-var hiding = regexp.MustCompile(`(?i)display\s*:\s*none|visibility\s*:\s*hidden|mso-hide\s*:\s*all|(?:^|[;\s])(?:font-size|max-height|max-width|height|width|opacity)\s*:\s*0*(?:\.0+)?(?:px|pt|em|rem|%)?\s*(?:!important\s*)?(?:;|$)|color\s*:\s*transparent|text-indent\s*:\s*-\d{3,}`)
+var hiding = regexp.MustCompile(`(?i)display\s*:\s*none|visibility\s*:\s*hidden|mso-hide\s*:\s*all|(?:^|[;\s])(?:(?:max-height|max-width|height|width)\s*:\s*0*(?:\.0+)?(?:px|pt|em|rem|%)?|opacity\s*:\s*0*(?:\.0\d*)?%?)\s*(?:!important\s*)?(?:;|$)|color\s*:\s*transparent|text-indent\s*:\s*-\d{3,}|(?:^|[;\s])(?:left|top|margin-left|margin-top)\s*:\s*-\d{4,}`)
+
+var (
+	fontSize = regexp.MustCompile(`(?i)(?:^|[;\s])(?:font-size\s*:\s*([^;!]+)|font\s*:(?:[^;]*?\s)??\s*((?:\d*\.)?\d+(?:px|pt|r?em|%)|0)(?:[/\s]))`)
+	tiny     = regexp.MustCompile(`(?i)^(?:0*(?:\.0+)?(?:r?em|%)?|0*1?(?:\.\d+)?(?:px|pt))$`)
+	relative = regexp.MustCompile(`(?i)(?:\dem|%|inherit|unset|smaller|larger)$`)
+)
+
+// A font size is inherited until an element sets its own, so a page may
+// set none on a table and the real one on the text inside.
+type font int
+
+const (
+	inherited font = iota
+	illegible
+	legible
+)
+
+func fontOf(style string) font {
+	f := inherited
+	for _, m := range fontSize.FindAllStringSubmatch(style, -1) {
+		switch size := strings.TrimSpace(m[1] + m[2]); {
+		case tiny.MatchString(size):
+			f = illegible
+		case !relative.MatchString(size):
+			f = legible
+		}
+	}
+	return f
+}
 
 var (
 	rule     = regexp.MustCompile(`([^{}]*)\{([^{}]*)\}`)
@@ -59,6 +88,8 @@ type open struct {
 	hidden  bool
 	ignored bool
 	quoted  bool
+	font    font
+	id      int
 }
 
 // reader follows the tags of a page in one pass, without a tree, so the
@@ -69,17 +100,21 @@ type reader struct {
 	elements []open
 	styles   []open
 	covers   map[string]bool
+	sizes    map[string]font
+	fonts    []open
+	started  int
 	covered  int
 	ignored  int
 	link     int
 	from     int
+	unseen   bool
 }
 
 // fromHTML answers the text a person would see, its links, and whether
 // the page has text styled so that a person would not see it. That text
 // is left out.
 func fromHTML(source string) page {
-	r := reader{link: -1, covers: map[string]bool{}}
+	r := reader{link: -1, covers: map[string]bool{}, sizes: map[string]font{}}
 	z := html.NewTokenizer(strings.NewReader(source))
 	for !r.cut {
 		switch z.Next() {
@@ -110,6 +145,23 @@ func (r *reader) count(o open, by int) {
 	if o.ignored {
 		r.ignored += by
 	}
+	switch {
+	case o.font == inherited:
+	case by > 0:
+		r.fonts = append(r.fonts, o)
+	default:
+		for i := len(r.fonts) - 1; i >= 0; i-- {
+			if r.fonts[i].id == o.id {
+				r.fonts = slices.Delete(r.fonts, i, i+1)
+				break
+			}
+		}
+	}
+}
+
+func (r *reader) illegible() bool {
+	n := len(r.fonts)
+	return n > 0 && r.fonts[n-1].font == illegible
 }
 
 func (r *reader) write(text string) {
@@ -118,8 +170,10 @@ func (r *reader) write(text string) {
 		if n := len(r.elements); r.elements[n-1].name == atom.Style {
 			r.learn(text)
 		}
-	case r.covered > 0:
-		r.hidden = r.hidden || strings.TrimSpace(text) != ""
+	case r.covered > 0 || r.illegible():
+		if strings.TrimSpace(text) != "" {
+			r.hidden, r.unseen = true, true
+		}
 	default:
 		r.out.WriteString(collapse(text))
 	}
@@ -146,12 +200,17 @@ func (r *reader) learn(sheet string) {
 		}
 	}
 	for _, m := range rule.FindAllStringSubmatch(top.String(), 5000) {
-		if !hiding.MatchString(m[2]) {
+		covers, size := hiding.MatchString(m[2]), fontOf(m[2])
+		if !covers && size == inherited {
 			continue
 		}
 		for s := range strings.SplitSeq(m[1], ",") {
 			if name := selector.FindStringSubmatch(strings.TrimSpace(s)); name != nil {
-				r.covers[name[1]+strings.ToLower(name[2])] = true
+				key := name[1] + strings.ToLower(name[2])
+				r.covers[key] = r.covers[key] || covers
+				if r.sizes[key] != illegible && size != inherited {
+					r.sizes[key] = size
+				}
 			}
 		}
 	}
@@ -168,7 +227,8 @@ func (r *reader) start(t html.Token) {
 	if name == atom.A {
 		r.closeStyle(atom.A)
 	}
-	o := open{name: name, hidden: r.conceals(t) || slices.Contains(unshown, name), ignored: slices.Contains(unread, name)}
+	r.started++
+	o := open{name: name, hidden: r.conceals(t) || slices.Contains(unshown, name), ignored: slices.Contains(unread, name), font: r.fontOf(t), id: r.started}
 	if r.covered == 0 && r.ignored == 0 && !o.hidden && !o.ignored {
 		r.show(t)
 		o.quoted = name == atom.Blockquote
@@ -203,7 +263,7 @@ func (r *reader) show(t html.Token) {
 		r.out.WriteString(collapse(attribute(t, "alt")))
 	case atom.A:
 		r.links = append(r.links, store.Link{URL: attribute(t, "href")})
-		r.link, r.from = len(r.links)-1, r.out.Len()
+		r.link, r.from, r.unseen = len(r.links)-1, r.out.Len(), false
 	}
 }
 
@@ -281,6 +341,9 @@ func (r *reader) closeStyle(name atom.Atom) {
 func (r *reader) endLink() {
 	if r.link >= 0 {
 		r.links[r.link].Text = clip(Line(r.out.String()[r.from:]), 200)
+		if r.links[r.link].Text == "" && r.unseen {
+			r.links = r.links[:r.link]
+		}
 		r.link = -1
 	}
 }
@@ -319,6 +382,25 @@ func (r *reader) conceals(t html.Token) bool {
 		}
 	}
 	return false
+}
+
+// fontOf answers the size an element sets itself. Of what a style sheet
+// says about it, the smallest counts.
+func (r *reader) fontOf(t html.Token) font {
+	if f := fontOf(attribute(t, "style")); f != inherited {
+		return f
+	}
+	f := r.sizes[t.Data]
+	named := func(key string) {
+		if s := r.sizes[key]; s != inherited && f != illegible {
+			f = s
+		}
+	}
+	named("#" + attribute(t, "id"))
+	for c := range strings.FieldsSeq(attribute(t, "class")) {
+		named("." + c)
+	}
+	return f
 }
 
 // collapse makes one space of each run of spaces, line breaks and control

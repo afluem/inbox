@@ -32,10 +32,10 @@ rules: addresses and domains, one per line. In that case mail from others
 is held too, except from a verified person the inbox already wrote to in
 the same thread.
 
-What the agent reads is the text. HTML becomes text, with what an inline
-style or the `hidden` attribute hides left out and `hidden_text` set. Text
-hidden through a class in a style sheet is not detected. One-time codes and
-links are in fields of their own. The text has at most 200 KB and the list
+What the agent reads is the text. HTML becomes text, with what a style or
+the `hidden` attribute hides left out and `hidden_text` set. Text in the
+color of its background is not detected. One-time codes and links are in
+fields of their own. The text has at most 200 KB and the list
 at most 50 links; `truncated` says when something was cut.
 
 ## Sending
