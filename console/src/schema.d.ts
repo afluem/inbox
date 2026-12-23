@@ -1601,6 +1601,14 @@ export interface components {
             /** @description What the agent should do instead; it reads this */
             note?: string;
         };
+        Returned: {
+            /** @description The id of the message */
+            id: string;
+            /** @description Its subject */
+            subject: string;
+            /** @description Whom it was sent to */
+            to: components["schemas"]["Address"][];
+        };
         Sending: {
             /** @description INBOX_RELAY_URL sets this, so it does not change here */
             fixed: boolean;
@@ -1710,6 +1718,8 @@ export interface components {
              * @description How many messages it has
              */
             messages: number;
+            /** @description The last message the inbox sent in it, if it came back */
+            returned?: components["schemas"]["Returned"];
         };
         ThreadList: {
             /** @description The threads */

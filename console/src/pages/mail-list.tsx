@@ -66,7 +66,14 @@ const threadEntry = (thread: Thread, place: Place): Entry => ({
   id: thread.id,
   ...(thread.from ? { party: nameOf(thread.from), own: thread.last.direction === "outbound" } : {}),
   messages: thread.messages,
-  subject: subjectOf(thread.last).replace(/^re: /i, ""),
+  subject: subjectOf(thread.returned ?? thread.last).replace(/^re: /i, ""),
+  ...(thread.returned
+    ? {
+        party: `To ${thread.returned.to.map(nameOf).join(", ")}`,
+        own: false,
+        status: "bounced" as const,
+      }
+    : {}),
   href: threadPath(thread.id, undefined, place),
 });
 

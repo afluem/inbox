@@ -255,6 +255,14 @@ type Thread struct {
 	Last     Message
 	Messages int
 	From     *Address
+	Returned *Returned
+}
+
+// Returned names a sent message that came back.
+type Returned struct {
+	ID      string    `json:"id" doc:"The id of the message"`
+	To      []Address `json:"to" doc:"Whom it was sent to"`
+	Subject string    `json:"subject" doc:"Its subject"`
 }
 
 // ListThreads answers the threads with a message f chooses, the one with
@@ -262,6 +270,7 @@ type Thread struct {
 // takes each that no later one of its thread follows, so a page costs the
 // same in an inbox of any size. Messages counts what f chooses of the
 // thread, apart from its query, and From is of a message f does not hide.
+// Returned is the last sent message of the thread, if it came back.
 func ListThreads(ctx context.Context, q Q, f Filter) ([]Thread, error) {
 	f.Oldest = false
 	same, sameArgs := f.where("n")
@@ -269,10 +278,11 @@ func ListThreads(ctx context.Context, q Q, f Filter) ([]Thread, error) {
 	query := "SELECT " + listedColumns +
 		", (SELECT count(*) FROM messages n WHERE n.thread_id = m.thread_id AND " + same + ")" +
 		", coalesce((SELECT json_object('address', n.from_address, 'name', n.detail ->> 'from_name') FROM messages n WHERE n.thread_id = m.thread_id AND " + from + " ORDER BY n.seq DESC LIMIT 1), 'null')" +
+		", coalesce((SELECT iif(n.status = 'bounced', json_object('id', n.id, 'to', n.detail -> '$.to', 'subject', n.subject), 'null') FROM messages n WHERE n.thread_id = m.thread_id AND n.direction = 'outbound' ORDER BY n.seq DESC LIMIT 1), 'null')" +
 		messageFrom + "WHERE "
 	queryArgs := slices.Concat(sameArgs, fromArgs)
 	scan := func(s scanner) (t Thread, err error) {
-		t.Last, err = scanMessage(more{s, []any{&t.Messages, asJSON[*Address]{&t.From}}})
+		t.Last, err = scanMessage(more{s, []any{&t.Messages, asJSON[*Address]{&t.From}, asJSON[*Returned]{&t.Returned}}})
 		return t, err
 	}
 	if f.Query != "" {
