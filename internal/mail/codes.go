@@ -14,6 +14,8 @@ var (
 	prefixed  = regexp.MustCompile(`^[A-Z]-(\d{4,8})$`)
 	standing  = regexp.MustCompile(`^((?:[A-Z0-9]{1,4}-)?[A-Z0-9]{3,8}|\d{3} \d{3})(?:\W*$|[^\p{L}\p{N}]+\p{Ll})`)
 	year      = regexp.MustCompile(`^(?:19|20)\d\d$`)
+	filed     = regexp.MustCompile(`(?i)^(?:orders?|invoices?|bookings?|reservations?|tickets?|rooms?|pedidos?|encomendas?|faturas?|facturas?|reservas?|bestellung|buchung|rechnung|zimmer|commande|facture)$`)
+	number    = regexp.MustCompile(`(?i)^(?:no|nr|number|número|numero|nummer|numéro)$`)
 )
 
 const maxCodes = 5
@@ -80,6 +82,9 @@ func inPhrase(phrase string) []string {
 	words := strings.Split(phrase, " ")
 	for i := 0; i < len(words); i++ {
 		word := words[i]
+		if named(words[:i]) {
+			continue
+		}
 		if i+1 < len(words) && len(word) == 3 && digits.MatchString(word+" "+words[i+1]) {
 			out = append(out, word+words[i+1])
 			i++
@@ -95,6 +100,15 @@ func inPhrase(phrase string) []string {
 		}
 	}
 	return out
+}
+
+// named reports whether what follows words is the number of an order or
+// the like, which no one asks for as a code.
+func named(words []string) bool {
+	if n := len(words); n > 0 && number.MatchString(words[n-1]) {
+		words = words[:n-1]
+	}
+	return len(words) > 0 && filed.MatchString(words[len(words)-1])
 }
 
 var quoteIntro = regexp.MustCompile(`(?i)^(?:(?:on|em|el|le|am|il|op)\b.{5,200}\b(?:wrote|escreveu|escribió|a écrit|schrieb|ha scritto|schreef)\s*:|-{2,}\s*(?:original message|mensagem original|forwarded message)\s*-{2,})$`)

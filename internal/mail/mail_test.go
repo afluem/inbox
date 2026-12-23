@@ -239,6 +239,9 @@ func TestCodes(t *testing.T) {
 		{"below with words", "", "Your code is\n482913 (expires in 10 minutes)", []string{"482913"}},
 		{"split below", "", "Your code is\n482 913", []string{"482913"}},
 		{"quoted below", "", "> Your code is\n> 482913", []string{"482913"}},
+		{"order confirmed", "Order 4866 is confirmed", "Order number 4866 leaves today. Confirm the address.", nil},
+		{"code of an order", "", "The code for order 4866 is 482913", []string{"482913"}},
+		{"booking in portuguese", "Confirmação da reserva 88213", "", nil},
 		{"address below", "", "Your code is 482913\nExample Inc.\n1600 Market Street\nSpringfield, CA 94043", []string{"482913"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
