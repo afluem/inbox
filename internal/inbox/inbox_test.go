@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -398,6 +399,20 @@ func TestThreadsAndBounces(t *testing.T) {
 	}
 	if got, err := s.Get(t.Context(), person, sent.ID); err != nil || got.Status != store.Bounced || got.Error != "ana@example.com: 550 5.1.1 no such user" {
 		t.Errorf("the message is %s %q, %v", got.Status, got.Error, err)
+	}
+}
+
+func TestAnswersKeepNames(t *testing.T) {
+	s := inboxtest.New(t, relay, zone)
+	i := create(t, s, "a")
+	m := receive(t, s, i.Address, letter{from: "=?utf-8?q?Lena_M=C3=BCller?= <lena@plain.example>"})
+	want := []store.Address{{Name: "Lena Müller", Address: "lena@plain.example"}}
+	for range 2 {
+		sent, err := s.Send(t.Context(), person, inbox.Draft{Inbox: i.ID, ReplyTo: m.ID, Text: "x"})
+		if err != nil || !slices.Equal(sent.To, want) {
+			t.Fatalf("the answer goes to %v, %v, want %v", sent.To, err, want)
+		}
+		m = sent
 	}
 }
 
