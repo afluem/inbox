@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -251,6 +252,35 @@ func TestPagesOfSeveralInboxes(t *testing.T) {
 	}
 	if !slices.Equal(gotConversations, conversations) {
 		t.Errorf("threads: got %v, want %v", gotConversations, conversations)
+	}
+}
+
+func TestThreadReturned(t *testing.T) {
+	db := open(t)
+	fill(t, db, 1, 0)
+	ctx := t.Context()
+	to := []Address{{Name: "Ana", Address: "ana@example.com"}}
+	add := func(id, direction, status string) {
+		m := Message{ID: id, InboxID: "inb_0", HeaderID: id, ThreadID: "thr_a", Direction: direction, Status: status, Subject: "Hello", CreatedAt: time.Now(), Detail: Detail{To: to}}
+		if err := db.Write(ctx, func(q Q) error { return InsertMessage(ctx, q, m) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	returned := func() *Returned {
+		list, err := ListThreads(ctx, db.Read(), Filter{Limit: 1})
+		if err != nil || len(list) != 1 {
+			t.Fatalf("got %d threads, %v", len(list), err)
+		}
+		return list[0].Returned
+	}
+	add("msg_a", Outbound, Bounced)
+	add("msg_b", Inbound, Received)
+	if got, want := returned(), (&Returned{ID: "msg_a", To: to, Subject: "Hello"}); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+	add("msg_c", Outbound, Sent)
+	if got := returned(); got != nil {
+		t.Errorf("after another message was sent, got %+v, want none", got)
 	}
 }
 

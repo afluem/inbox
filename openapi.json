@@ -1632,6 +1632,32 @@
         },
         "type": "object"
       },
+      "Returned": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The id of the message",
+            "type": "string"
+          },
+          "subject": {
+            "description": "Its subject",
+            "type": "string"
+          },
+          "to": {
+            "description": "Whom it was sent to",
+            "items": {
+              "$ref": "#/components/schemas/Address"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "to",
+          "subject"
+        ],
+        "type": "object"
+      },
       "Sending": {
         "additionalProperties": false,
         "properties": {
@@ -1852,6 +1878,10 @@
             "description": "How many messages it has",
             "format": "int64",
             "type": "integer"
+          },
+          "returned": {
+            "$ref": "#/components/schemas/Returned",
+            "description": "The last message the inbox sent in it, if it came back"
           }
         },
         "required": [

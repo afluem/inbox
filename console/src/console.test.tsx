@@ -284,6 +284,31 @@ test("a thread starts at its end and goes back", async () => {
   expect(screen.queryByRole("button", { name: "Show earlier messages" })).toBeNull();
 });
 
+test("a message that came back is listed with whom it was for", async () => {
+  const report: Message = {
+    ...received,
+    from: { address: "mailer-daemon@example.net", name: "Mail Delivery System" },
+    subject: "Undelivered mail returned to sender",
+    text: "550 5.1.1 No such user",
+  };
+  replies["GET /v1/threads"] = page({
+    id: "thr_1",
+    messages: 2,
+    from: report.from,
+    last: summary(report),
+    returned: {
+      id: "msg_2",
+      to: [{ address: "eva@example.org", name: "Eva Lind" }],
+      subject: "Your order",
+    },
+  });
+  open("/inboxes/support@inbox.example.com");
+  const row = (await screen.findByText("To Eva Lind")).closest("a") as HTMLElement;
+  expect(within(row).getByText("Your order")).toBeTruthy();
+  expect(within(row).getByText("550 5.1.1 No such user")).toBeTruthy();
+  expect(within(row).getByText("Bounced")).toBeTruthy();
+});
+
 test("a held message says why, and only a person releases it", async () => {
   const held: Message = {
     ...received,
