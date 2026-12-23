@@ -1,4 +1,22 @@
 import {
+  type InfiniteData,
+  type UseInfiniteQueryResult,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { CloudOff, SearchX } from "lucide-react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { ApiError, errorText } from "./api.ts";
+import { plural } from "./format.ts";
+import {
+  A,
   Alert,
   Button,
   type ButtonProps,
@@ -6,49 +24,57 @@ import {
   Dialog,
   EmptyState,
   Input,
+  LINK,
   RadioGroup,
-  useField,
   useToast,
-} from "@afluem/react";
-import {
-  type InfiniteData,
-  type UseInfiniteQueryResult,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
-import { CloudOff } from "lucide-react";
-import {
-  type ComponentProps,
-  type ReactNode,
-  useEffect,
-  useState,
-  useSyncExternalStore,
-} from "react";
-import { errorText } from "./api.ts";
-import { plural } from "./format.ts";
-import { inboxesQuery, PAGE_SIZE } from "./queries.ts";
+} from "./kit/index.ts";
+import { INBOXES } from "./paths.ts";
+import { inboxesQuery } from "./queries.ts";
 
-export function useTitle(title: string) {
+/** Names the page in the tab of the browser; `undefined` leaves that to another part of it. */
+export function useTitle(title: string | undefined) {
   useEffect(() => {
-    document.title = `${title} - Inbox`;
+    if (title) document.title = `${title} - Inbox`;
   }, [title]);
 }
 
-const phone = () => window.matchMedia("(max-width: 639px)");
+/** Command and Enter, or Control and Enter, send what a person writes. */
+export function submitKeys(event: KeyboardEvent<HTMLTextAreaElement>) {
+  if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+  event.preventDefault();
+  event.currentTarget.form?.requestSubmit();
+}
 
-/** Whether the window is a phone's, where a table keeps the columns a person acts on and says the rest in the quieter line. */
-export const usePhone = () =>
+const useMedia = (media: string) =>
   useSyncExternalStore(
     (changed) => {
-      const query = phone();
+      const query = window.matchMedia(media);
       query.addEventListener("change", changed);
       return () => query.removeEventListener("change", changed);
     },
-    () => phone().matches,
+    () => window.matchMedia(media).matches,
   );
 
+/** Whether the page is too narrow for every column of a table, which then says the rest in the quieter line. */
+export const useNarrow = () => useMedia("(max-width: 1023px)");
+
+/** Whether a list and a thread fit side by side. */
+export const useWide = () => useMedia("(min-width: 1120px)");
+
+/** Says that something did not load, or that it is not there, with the way back. */
 export function LoadFailed({ what, error }: { what: string; error: unknown }) {
+  if (error instanceof ApiError && error.status === 404)
+    return (
+      <EmptyState
+        icon={<SearchX size={16} aria-hidden />}
+        title={`${what} does not exist.`}
+        action={
+          <A href={INBOXES} className={LINK}>
+            All inboxes
+          </A>
+        }
+      />
+    );
   return (
     <EmptyState
       icon={<CloudOff size={16} aria-hidden />}
@@ -98,11 +124,6 @@ export function FormError({ title, error }: { title: string; error: unknown }) {
   );
 }
 
-/** The one line under the title of a row: what does not fit is cut. */
-export function Detail({ children }: { children: ReactNode }) {
-  return <span className="line-clamp-1 [overflow-wrap:anywhere]">{children}</span>;
-}
-
 /** A question before something that cannot be undone. */
 export function Confirm({
   trigger,
@@ -142,26 +163,6 @@ export function Confirm({
   );
 }
 
-/** A text of several lines. Inside a `Field` it takes its label and its message from it. */
-export function Textarea({
-  mono,
-  tall,
-  ...rest
-}: ComponentProps<"textarea"> & { mono?: boolean; tall?: boolean }) {
-  const field = useField();
-  return (
-    <span className="af-input h-auto">
-      <textarea
-        id={field?.id}
-        aria-describedby={field?.describedBy}
-        aria-invalid={field?.invalid || undefined}
-        className={`block ${tall ? "min-h-48" : "min-h-20"} w-full resize-y bg-transparent px-2.5 py-2 text-ink outline-none [field-sizing:content] ${mono ? "af-mono" : "text-body"}`}
-        {...rest}
-      />
-    </span>
-  );
-}
-
 /** The inboxes a key, an agent or a webhook reaches; an empty list is every inbox. */
 export function InboxScope({
   value,
@@ -198,7 +199,10 @@ export function InboxScope({
         />
       ) : null}
       {some ? (
-        <fieldset className="af-stack max-h-48 overflow-y-auto" aria-label="Which inboxes">
+        <fieldset
+          className="scroll-quiet -mt-3 max-h-48 overflow-y-auto px-3.5"
+          aria-label="Which inboxes"
+        >
           {inboxes.map((inbox) => (
             <Checkbox
               key={inbox.id}
@@ -248,11 +252,8 @@ export function rowsOf<Row>(list: UseInfiniteQueryResult<InfiniteData<{ data: Ro
     list.hasNextPage || pages.length > 1
       ? {
           shown: rows.length,
-          total: rows.length,
-          totalCapped: list.hasNextPage,
-          step: PAGE_SIZE,
           loading: list.isFetchingNextPage,
-          onLoadMore: () => void list.fetchNextPage(),
+          onLoadMore: list.hasNextPage ? () => void list.fetchNextPage() : undefined,
         }
       : undefined;
   return { rows, more };

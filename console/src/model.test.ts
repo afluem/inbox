@@ -5,7 +5,7 @@ import { guides } from "./pages/agents-model.ts";
 import { parseRequest } from "./pages/consent.tsx";
 import { snippets } from "./pages/keys.tsx";
 import { PRESETS, regionOf, senderOf } from "./pages/sending-model.ts";
-import { inboxPath, rememberReturn, splitHref, takeReturn, threadPath } from "./paths.ts";
+import { inboxPath, placeOf, rememberReturn, splitHref, takeReturn, threadPath } from "./paths.ts";
 
 test("a list shows the hour today, the day this year and the date before it", () => {
   const now = new Date("2026-12-23T15:44:00Z");
@@ -56,11 +56,22 @@ test("a link survives the router: an address, a query and an anchor", () => {
     to: "/inboxes/a%2Bb%40example.com",
     search: { tab: "rules" },
   });
-  expect(splitHref(threadPath("thr_1", "msg_2", "approve"))).toMatchObject({
+  expect(splitHref(threadPath("thr_1", "msg_2", { review: "approve" }))).toMatchObject({
     to: "/threads/thr_1",
     search: { review: "approve" },
     hash: "msg_2",
   });
+});
+
+test("a URL says which list a thread is read from", () => {
+  expect(placeOf({})).toEqual({ view: "threads", q: "", review: undefined });
+  expect(placeOf({ tab: "held", q: 4821 })).toEqual({ view: "held", q: "4821", review: undefined });
+  expect(placeOf({ review: "approve", q: "x" })).toEqual({
+    view: "approve",
+    q: "",
+    review: "approve",
+  });
+  expect(placeOf({ tab: "nothing", review: "nothing" }).view).toBe("threads");
 });
 
 test("only the consent page is a place to return to after Log in", () => {

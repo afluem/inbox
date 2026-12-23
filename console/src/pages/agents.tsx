@@ -1,5 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
+import { MessageSquareText } from "lucide-react";
+import { useEffect, useRef } from "react";
+import { ask, type ConnectedAgent, client } from "../api.ts";
+import { ACCESS, stamp } from "../format.ts";
 import {
-  Card,
   CodeBlock,
   type Column,
   CopyValue,
@@ -11,14 +15,9 @@ import {
   Status,
   Tabs,
   Timestamp,
-} from "@afluem/react";
-import { useQuery } from "@tanstack/react-query";
-import { MessageSquareText } from "lucide-react";
-import { useEffect, useRef } from "react";
-import { ask, type ConnectedAgent, client } from "../api.ts";
-import { ACCESS, stamp } from "../format.ts";
+} from "../kit/index.ts";
 import { agentsQuery, inboxesQuery, instanceQuery } from "../queries.ts";
-import { Confirm, LoadFailed, useAction, usePhone, useScopeText, useTitle } from "../ui.tsx";
+import { Confirm, LoadFailed, useAction, useNarrow, useScopeText, useTitle } from "../ui.tsx";
 import { type AgentClientId, agentsPath, guides, prompts } from "./agents-model.ts";
 
 function Disconnect({ agent }: { agent: ConnectedAgent }) {
@@ -47,7 +46,7 @@ export function AgentsPage({ current }: { current: AgentClientId }) {
   if (agents.data) before.current ??= new Set(agents.data.data.map((a) => a.id));
   const fresh = agents.data?.data.find((a) => !before.current?.has(a.id));
   const scope = useScopeText();
-  const phone = usePhone();
+  const narrow = useNarrow();
   const url = `${instance?.public_url ?? window.location.origin}/mcp`;
   const all = guides(url);
   const guide = all.find((g) => g.id === current) ?? all[0];
@@ -65,7 +64,7 @@ export function AgentsPage({ current }: { current: AgentClientId }) {
       header: "Agent",
       cell: (a) => a.name,
       detail: (a) =>
-        phone
+        narrow
           ? `${ACCESS[a.access].label}, ${a.inboxes.length ? scope(a.inboxes) : "every inbox"}`
           : undefined,
     },
@@ -75,7 +74,6 @@ export function AgentsPage({ current }: { current: AgentClientId }) {
       id: "used",
       header: "Last used",
       width: 150,
-      mono: true,
       cell: (a) =>
         a.last_used_at ? (
           <Timestamp value={a.last_used_at}>{stamp(a.last_used_at)}</Timestamp>
@@ -94,13 +92,13 @@ export function AgentsPage({ current }: { current: AgentClientId }) {
       {agents.data?.data.length ? (
         <DataTable
           label="Connected agents"
-          columns={columns.filter((c) => !phone || !["access", "inboxes", "used"].includes(c.id))}
+          columns={columns.filter((c) => !narrow || !["access", "inboxes", "used"].includes(c.id))}
           rows={agents.data.data}
           rowKey={(a) => a.id}
         />
       ) : null}
-      <Card title="Connect an agent" padded>
-        <div className="af-stack gap-5">
+      <Section title="Connect an agent">
+        <div className="flex flex-col gap-6 pt-1">
           <KeyValue items={[{ label: "MCP", value: url, mono: true, copy: true }]} />
           <div ref={tabs} className="min-w-0">
             <Tabs
@@ -109,19 +107,22 @@ export function AgentsPage({ current }: { current: AgentClientId }) {
               tabs={all.map((g) => ({ id: g.id, label: g.label, href: agentsPath(g.id) }))}
             />
           </div>
-          <ol className="af-stack gap-5" aria-label={`Connect ${guide?.label}`}>
+          <ol className="flex flex-col gap-6" aria-label={`Connect ${guide?.label}`}>
             {guide?.steps.map((step, i) => (
-              <li key={step.title} className="af-stack">
-                <div className="flex gap-3">
-                  <span className="af-mono af-muted">{i + 1}</span>
-                  <div className="af-stack af-stack--tight">
-                    <strong className="text-body font-semibold text-ink">{step.title}</strong>
-                    <span className="af-muted text-body">{step.detail}</span>
+              <li key={step.title} className="flex min-w-0 gap-3.5">
+                <span
+                  aria-hidden
+                  className="grid size-6 shrink-0 place-items-center rounded-full bg-selected font-medium text-sm tabular-nums"
+                >
+                  {i + 1}
+                </span>
+                <div className="flex min-w-0 flex-1 flex-col gap-3 pt-0.5">
+                  <div>
+                    <strong className="font-medium">{step.title}</strong>
+                    <p className="text-muted">{step.detail}</p>
                   </div>
+                  {step.code ? <CodeBlock title={step.code.title} code={step.code.code} /> : null}
                 </div>
-                {step.code ? (
-                  <CodeBlock title={step.code.title} code={step.code.code} copy />
-                ) : null}
               </li>
             ))}
           </ol>
@@ -133,7 +134,7 @@ export function AgentsPage({ current }: { current: AgentClientId }) {
             )}
           </div>
         </div>
-      </Card>
+      </Section>
       <Section title="Ask it">
         <ItemList
           items={prompts(inboxes?.[0]?.address).map((prompt) => ({

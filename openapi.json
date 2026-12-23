@@ -1836,6 +1836,10 @@
       "Thread": {
         "additionalProperties": false,
         "properties": {
+          "from": {
+            "$ref": "#/components/schemas/Address",
+            "description": "Who wrote its last received message, absent without one"
+          },
           "id": {
             "description": "The id of the thread",
             "type": "string"

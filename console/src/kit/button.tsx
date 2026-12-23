@@ -1,0 +1,114 @@
+import { useRender } from "@base-ui/react/use-render";
+import { Check, Copy, LoaderCircle, type LucideIcon } from "lucide-react";
+import { type ComponentProps, type Ref, useEffect, useState } from "react";
+import { cx } from "./cx.ts";
+import { Tooltip } from "./tooltip.tsx";
+
+const VARIANT = {
+  primary:
+    "bg-primary text-on-primary shadow-control not-disabled:hover:bg-primary-hover disabled:not-aria-busy:bg-selected disabled:not-aria-busy:text-faint disabled:opacity-100",
+  secondary:
+    "border border-line-strong bg-surface text-ink shadow-control hover:bg-sunken data-popup-open:bg-sunken",
+  ghost:
+    "text-muted hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink",
+  danger: "bg-danger text-white shadow-control hover:bg-danger-hover",
+};
+
+export interface ButtonProps extends ComponentProps<"button"> {
+  variant?: keyof typeof VARIANT;
+  size?: "sm" | "md";
+  /** A square with an icon; it needs an `aria-label`. */
+  iconOnly?: boolean;
+  loading?: boolean;
+  /** Another element that looks like the button, such as a link. */
+  render?: useRender.RenderProp;
+}
+
+const width = (size: "sm" | "md", iconOnly?: boolean) => {
+  if (iconOnly) return size === "sm" ? "w-7 pointer-coarse:size-9" : "w-8 pointer-coarse:w-10";
+  return size === "sm" ? "px-2.5" : "px-3";
+};
+
+export function Button({
+  variant = "secondary",
+  size = "md",
+  iconOnly,
+  loading,
+  disabled,
+  render,
+  className,
+  children,
+  ...rest
+}: ButtonProps) {
+  return useRender({
+    defaultTagName: "button",
+    render,
+    props: {
+      ...(render ? {} : { type: "button", disabled: disabled || loading }),
+      "aria-busy": loading || undefined,
+      ...rest,
+      className: cx(
+        "inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors duration-100 disabled:cursor-default disabled:opacity-50",
+        size === "sm" ? "h-7 text-sm" : "h-8 text-base pointer-coarse:h-10",
+        width(size, iconOnly),
+        VARIANT[variant],
+        className,
+      ),
+      children: (
+        <>
+          {loading ? <Spinner /> : null}
+          {loading && iconOnly ? null : children}
+        </>
+      ),
+    },
+  });
+}
+
+export const Spinner = () => (
+  <LoaderCircle size={15} aria-hidden className="animate-spin motion-reduce:animate-none" />
+);
+
+/** Copies a value and says so for two seconds. */
+export function CopyButton({
+  value,
+  label = "Copy",
+  icon: Icon = Copy,
+  ref,
+  onCopied,
+}: {
+  value: string;
+  label?: string;
+  icon?: LucideIcon;
+  ref?: Ref<HTMLButtonElement>;
+  onCopied?: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <Tooltip label={copied ? "Copied" : label}>
+      <Button
+        size="sm"
+        variant="ghost"
+        iconOnly
+        aria-label={copied ? "Copied" : label}
+        ref={ref}
+        onClick={() => {
+          void navigator.clipboard.writeText(value).then(() => {
+            setCopied(true);
+            onCopied?.();
+          });
+        }}
+      >
+        {copied ? (
+          <Check size={14} aria-hidden className="text-ok" />
+        ) : (
+          <Icon size={14} aria-hidden />
+        )}
+      </Button>
+    </Tooltip>
+  );
+}

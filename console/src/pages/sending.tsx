@@ -1,23 +1,26 @@
-import {
-  Alert,
-  Button,
-  Card,
-  Field,
-  Input,
-  ItemList,
-  KeyValue,
-  type KeyValueItem,
-  LinkList,
-  PageHeader,
-  Section,
-  Select,
-  Status,
-} from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Check, CircleAlert, LoaderCircle } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { ask, client, type NewSending, type Sending, type SendingTest } from "../api.ts";
 import { checksOf, lasted } from "../format.ts";
+import {
+  Alert,
+  Button,
+  Card,
+  cx,
+  Field,
+  FORM,
+  Input,
+  ItemList,
+  KeyValue,
+  type KeyValueItem,
+  LINK,
+  LinkList,
+  PageHeader,
+  Section,
+  Select,
+  Status,
+} from "../kit/index.ts";
 import { domainPath } from "../paths.ts";
 import { domainsQuery, instanceQuery, sendingQuery, TEST_PATIENCE } from "../queries.ts";
 import { Confirm, FormError, LoadFailed, useAction, useTitle } from "../ui.tsx";
@@ -72,7 +75,7 @@ function useConnect({ onNavigate }: Go, label: string) {
 function Outside({ href, children }: { href: string; children: ReactNode }) {
   return (
     <a
-      className="af-link inline-flex items-center gap-1"
+      className={cx(LINK, "inline-flex items-center gap-1")}
       href={href}
       target="_blank"
       rel="noreferrer"
@@ -130,7 +133,7 @@ function PresetForm({ preset, current, onNavigate }: { preset: Preset; current: 
   };
   return (
     <form
-      className="af-form"
+      className={FORM}
       onSubmit={(event) => {
         event.preventDefault();
         connect.mutate({
@@ -176,7 +179,7 @@ function PresetForm({ preset, current, onNavigate }: { preset: Preset; current: 
         value={secret}
         onChange={setSecret}
       />
-      {preset.note ? <p className="af-muted text-caption">{preset.note}</p> : null}
+      {preset.note ? <p className="text-muted text-sm">{preset.note}</p> : null}
       <div>
         <Button variant="primary" type="submit" loading={connect.isPending}>
           Connect
@@ -206,7 +209,7 @@ function ServerForm({ current, onNavigate }: { current: Sending } & Go) {
     (current.username ?? "") === draft.username.trim();
   return (
     <form
-      className="af-form"
+      className={FORM}
       onSubmit={(event) => {
         event.preventDefault();
         connect.mutate({
@@ -297,7 +300,7 @@ function DirectForm({ local, onNavigate }: { local: boolean } & Go) {
     );
   return (
     <form
-      className="af-form"
+      className={FORM}
       onSubmit={(event) => {
         event.preventDefault();
         connect.mutate({ mode: "direct" });
@@ -305,7 +308,6 @@ function DirectForm({ local, onNavigate }: { local: boolean } & Go) {
     >
       <FormError title="This server cannot deliver mail." error={connect.error} />
       <KeyValue
-        wide
         items={[
           {
             label: "Port 25",
@@ -430,9 +432,9 @@ function Test({
     return () => clearInterval(timer);
   }, [waiting]);
   return (
-    <Card title="Test" padded>
+    <Section title="Test">
       <form
-        className="af-form"
+        className={FORM}
         onSubmit={(event) => {
           event.preventDefault();
           send.mutate();
@@ -471,7 +473,7 @@ function Test({
           </Button>
         </div>
       </form>
-    </Card>
+    </Section>
   );
 }
 
@@ -513,7 +515,7 @@ export function SendingPage({ service, onNavigate }: { service?: string } & Go) 
     return (
       <>
         <PageHeader title={picked.label} back={back} />
-        <Card padded className="max-w-[560px]">
+        <div className="max-w-[560px]">
           {preset ? (
             <PresetForm key={preset.id} preset={preset} current={current} onNavigate={onNavigate} />
           ) : picked.id === "direct" ? (
@@ -521,7 +523,7 @@ export function SendingPage({ service, onNavigate }: { service?: string } & Go) 
           ) : (
             <ServerForm current={current} onNavigate={onNavigate} />
           )}
-        </Card>
+        </div>
       </>
     );
   }
@@ -566,8 +568,8 @@ export function SendingPage({ service, onNavigate }: { service?: string } & Go) 
       {current.fixed ? (
         <Alert title="INBOX_RELAY_URL sets this. Change it where the instance runs." />
       ) : null}
-      <Card padded>
-        <KeyValue wide items={facts(current)} />
+      <Card>
+        <KeyValue items={facts(current)} />
       </Card>
       <Test current={current} local={local} email={instance.email} onNavigate={onNavigate} />
     </>

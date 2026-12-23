@@ -249,23 +249,30 @@ func NewestBefore(ctx context.Context, q Q, inboxID string, t time.Time) (int64,
 	return one(ctx, q, value[int64], "SELECT coalesce((SELECT seq FROM messages WHERE inbox_id = ? AND created_at < ? ORDER BY seq DESC LIMIT 1), 0)", inboxID, ms(t))
 }
 
-// Thread is a conversation of an inbox, as its last message.
+// Thread is a conversation of an inbox, as its last message. From wrote
+// its last received message, and is nil when it has none.
 type Thread struct {
 	Last     Message
 	Messages int
+	From     *Address
 }
 
 // ListThreads answers the threads with a message f chooses, the one with
 // the latest message first. It walks the messages from the newest and
 // takes each that no later one of its thread follows, so a page costs the
 // same in an inbox of any size. Messages counts what f chooses of the
-// thread, apart from its query.
+// thread, apart from its query, and From is of a message f does not hide.
 func ListThreads(ctx context.Context, q Q, f Filter) ([]Thread, error) {
 	f.Oldest = false
 	same, sameArgs := f.where("n")
-	query := "SELECT " + listedColumns + ", (SELECT count(*) FROM messages n WHERE n.thread_id = m.thread_id AND " + same + ")" + messageFrom + "WHERE "
+	from, fromArgs := Filter{Direction: Inbound, Hide: f.Hide}.where("n")
+	query := "SELECT " + listedColumns +
+		", (SELECT count(*) FROM messages n WHERE n.thread_id = m.thread_id AND " + same + ")" +
+		", coalesce((SELECT json_object('address', n.from_address, 'name', n.detail ->> 'from_name') FROM messages n WHERE n.thread_id = m.thread_id AND " + from + " ORDER BY n.seq DESC LIMIT 1), 'null')" +
+		messageFrom + "WHERE "
+	queryArgs := slices.Concat(sameArgs, fromArgs)
 	scan := func(s scanner) (t Thread, err error) {
-		t.Last, err = scanMessage(counted{s, &t.Messages})
+		t.Last, err = scanMessage(more{s, []any{&t.Messages, asJSON[*Address]{&t.From}}})
 		return t, err
 	}
 	if f.Query != "" {
@@ -273,12 +280,12 @@ func ListThreads(ctx context.Context, q Q, f Filter) ([]Thread, error) {
 		if err != nil {
 			return nil, err
 		}
-		return all(ctx, q, scan, query+"m.seq IN (SELECT value FROM json_each(?)) ORDER BY m.seq DESC", append(sameArgs, toJSON(last))...)
+		return all(ctx, q, scan, query+"m.seq IN (SELECT value FROM json_each(?)) ORDER BY m.seq DESC", append(queryArgs, toJSON(last))...)
 	}
 	where, args := f.page(func(m string) (string, []any) {
 		return "NOT EXISTS (SELECT 1 FROM messages n WHERE n.thread_id = " + m + ".thread_id AND n.seq > " + m + ".seq AND " + same + ")", sameArgs
 	})
-	return all(ctx, q, scan, query+where+f.order("m.seq"), slices.Concat(sameArgs, args, []any{f.Limit})...)
+	return all(ctx, q, scan, query+where+f.order("m.seq"), slices.Concat(queryArgs, args, []any{f.Limit})...)
 }
 
 // foundThreads answers the Seq of the latest message with the words of f
@@ -314,12 +321,13 @@ func foundThreads(ctx context.Context, q Q, f Filter) ([]int64, error) {
 	return last, nil
 }
 
-type counted struct {
+// more scans the columns that follow those of a message.
+type more struct {
 	scanner
-	n *int
+	columns []any
 }
 
-func (c counted) Scan(dest ...any) error { return c.scanner.Scan(append(dest, c.n)...) }
+func (m more) Scan(dest ...any) error { return m.scanner.Scan(append(dest, m.columns...)...) }
 
 // HasDigest reports whether the inbox already holds the same bytes, as
 // when a sending server repeats a message it got no answer for.

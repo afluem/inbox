@@ -42,8 +42,9 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
   the server only through HTTP and MCP.
 - `deploy/`: `install.sh` for any Linux server, a folder for each cloud, and
   `server`, which they share.
-- `internal/web`: the built console, embedded. `console/`: its source, React
-  with `@afluem/react`, built into `internal/web/dist`.
+- `internal/web`: the built console, embedded. `console/`: its source, React,
+  built into `internal/web/dist`. `src/kit/` has every component and
+  `src/kit/theme.css` every color, size and font; pages use only those.
 
 ## Rules
 
@@ -70,8 +71,8 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
   tells everybody everything fail. Its checks ask only for what the instruction
   says.
 - Tests use `inboxtest.New` and `inboxtest.Zone`, never the network.
-- The console follows the Afluem design system: sentence case, one primary
-  action on a page, a status is an icon and a word, and no page explains
-  itself with a paragraph.
+- In the console: sentence case, one primary action on a page, a status is an
+  icon and a word, color only for a status, and no page explains itself with a
+  paragraph. Look at a changed page in light and dark, at 320, 768 and 1440 px.
 - Commit titles are Conventional Commits, at most 80 characters.
 - Doc comments on exported identifiers; no other comments.

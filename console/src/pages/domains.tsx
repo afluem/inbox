@@ -1,23 +1,22 @@
-import {
-  Alert,
-  Button,
-  Card,
-  Dialog,
-  DnsRecord,
-  EmptyState,
-  Field,
-  Input,
-  LinkList,
-  PageHeader,
-  PageIcon,
-  Status,
-  Timestamp,
-} from "@afluem/react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Globe, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ask, client, type DnsCheck, type Domain } from "../api.ts";
 import { plural, stamp } from "../format.ts";
+import {
+  Alert,
+  Button,
+  Dialog,
+  EmptyState,
+  Field,
+  Input,
+  KeyValue,
+  type KeyValueItem,
+  LinkList,
+  PageHeader,
+  Status,
+  Timestamp,
+} from "../kit/index.ts";
 import { DOMAINS, domainPath } from "../paths.ts";
 import { domainsQuery, instanceQuery } from "../queries.ts";
 import { Confirm, FormError, LoadFailed, useAction, useTitle } from "../ui.tsx";
@@ -31,6 +30,28 @@ const WORD: Record<Domain["status"], string> = {
 
 const wordOf = (check: DnsCheck) =>
   check.status === "ok" ? "Verified" : check.found ? "Mismatch" : "Missing";
+
+/** A record to create at the DNS provider, and what is there now. */
+function DnsRecord({ record }: { record: DnsCheck }) {
+  const items: KeyValueItem[] = [
+    { label: "Host", value: record.host, mono: true, copy: !record.hint },
+    { label: "Value", value: record.expected, mono: true, copy: !record.hint },
+  ];
+  if (record.status !== "ok" && record.found)
+    items.push({ label: "Found", value: record.found, mono: true });
+  return (
+    <li className="flex flex-col gap-3 border-line border-b py-5">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="font-medium">{record.name}</h2>
+        <Status status={record.status}>{wordOf(record)}</Status>
+      </div>
+      <KeyValue items={items} />
+      {record.detail && (record.found || record.status !== "fail") ? (
+        <p className="text-muted text-sm">{record.detail}</p>
+      ) : null}
+    </li>
+  );
+}
 
 /** What a domain says about itself; localhost has no DNS to check. */
 function DomainStatus({ domain, local }: { domain: Domain; local: boolean }) {
@@ -75,7 +96,7 @@ function AddDomain({ onNavigate }: { onNavigate: (href: string) => void }) {
             add.mutate();
           }}
         >
-          <Dialog.Body className="af-form">
+          <Dialog.Body>
             <Dialog.Title>Add domain</Dialog.Title>
             <FormError title="The domain was not added." error={add.error} />
             <Field
@@ -128,7 +149,6 @@ export function DomainsPage({ onNavigate }: { onNavigate: (href: string) => void
             id: domain.name,
             href: domainPath(domain.name),
             title: domain.name,
-            mono: true,
             detail: plural(domain.inboxes, "inbox", "inboxes"),
             end: <DomainStatus domain={domain} local={local} />,
           }))}
@@ -169,7 +189,6 @@ export function DomainPage({
     <>
       <PageHeader
         title={name}
-        mono
         back={{ label: "Domains", href: DOMAINS }}
         status={domain ? <DomainStatus domain={domain} local={local} /> : undefined}
         actions={
@@ -196,31 +215,18 @@ export function DomainPage({
       />
       {list.isError && !list.data ? <LoadFailed what="The domain" error={list.error} /> : null}
       {list.data && !domain ? (
-        <EmptyState icon={<PageIcon name="at" />} title="This domain does not exist." />
+        <EmptyState icon={<Globe size={16} />} title="This domain does not exist." />
       ) : null}
       {domain && !reachable ? <LocalOnly /> : null}
       {domain && reachable ? (
-        <div className="af-stack gap-5">
-          <Card className="divide-y divide-line">
+        <div className="flex flex-col gap-4">
+          <ul aria-label="DNS records" className="border-line border-t">
             {domain.records.map((record) => (
-              <div key={`${record.name} ${record.host}`}>
-                <DnsRecord
-                  className={record.hint ? "[&_button]:hidden" : undefined}
-                  name={record.name}
-                  host={record.host}
-                  expected={record.expected}
-                  found={record.status === "ok" ? undefined : record.found}
-                  status={record.status}
-                  word={wordOf(record)}
-                />
-                {record.detail && (record.found || record.status !== "fail") ? (
-                  <p className="af-muted px-4 pb-3 text-caption">{record.detail}</p>
-                ) : null}
-              </div>
+              <DnsRecord key={`${record.name} ${record.host}`} record={record} />
             ))}
-          </Card>
+          </ul>
           {domain.checked_at ? (
-            <p className="af-muted text-caption">
+            <p className="text-muted text-sm">
               Checked <Timestamp value={domain.checked_at}>{stamp(domain.checked_at)}</Timestamp>
             </p>
           ) : null}

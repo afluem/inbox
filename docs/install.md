@@ -99,7 +99,7 @@ itself; they encrypt to it.
 ## No port 25
 
 Anything that receives mail can hand it in over HTTP. Create an API key with
-**Ingest** access, which can do nothing else, or choose one with
+**Hand in mail** access, which can do nothing else, or choose one with
 `INBOX_INGEST_KEY`, and post the raw message:
 
 ```

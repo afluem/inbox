@@ -1,9 +1,9 @@
-import { ShortcutsProvider, ToastProvider } from "@afluem/react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { Inbox, Instance, Message, Sending, SendingTest, Summary } from "./api.ts";
+import { ShortcutsProvider, ToastProvider } from "./kit/index.ts";
 import { createQueryClient } from "./queries.ts";
 import { createConsoleRouter } from "./router.tsx";
 
@@ -159,11 +159,76 @@ test("a person approves a message and Review goes on to the next one", async () 
   };
   const router = open("/review");
   fireEvent.click(await screen.findByRole("link", { name: /Order 4821/ }));
-  expect(await screen.findByText("I sent two new ones.")).toBeTruthy();
-  expect(screen.getByText("Two glasses are broken.")).toBeTruthy();
+  expect(await screen.findByText("Two glasses are broken.")).toBeTruthy();
+  expect(screen.getByText("I sent two new ones.")).toBeTruthy();
   press("Approve and send");
   expect(await screen.findByText("Nothing waits for approval.")).toBeTruthy();
   expect(router.state.location.pathname).toBe("/review");
+});
+
+test("on a wide window the list stays beside the thread, and J and K go through it", async () => {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    matches: media.includes("min-width"),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  const other = { ...received, id: "msg_3", thread_id: "thr_2", subject: "Invoice 2214" };
+  replies["GET /v1/threads"] = page(
+    { id: "thr_1", messages: 2, from: received.from, last: summary(waiting) },
+    { id: "thr_2", messages: 1, from: received.from, last: summary(other) },
+  );
+  replies["GET /v1/threads/thr_2"] = { id: "thr_2", data: [other] };
+  const router = open("/inboxes/support@inbox.example.com");
+  fireEvent.click(await screen.findByRole("link", { name: /Order 4821/ }));
+  await screen.findByRole("heading", { name: "Order 4821" });
+  expect(screen.getByRole("link", { name: /Invoice 2214/ })).toBeTruthy();
+  fireEvent.keyDown(document.body, { key: "j" });
+  await screen.findByRole("heading", { name: "Invoice 2214" });
+  fireEvent.keyDown(document.body, { key: "k" });
+  await screen.findByRole("heading", { name: "Order 4821" });
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/inboxes/support%40inbox.example.com"),
+  );
+});
+
+test("a thread names who it is with after the inbox answered", async () => {
+  replies["GET /v1/threads"] = page({
+    id: "thr_1",
+    messages: 2,
+    from: received.from,
+    last: summary(waiting),
+  });
+  open("/inboxes/support@inbox.example.com");
+  const row = await screen.findByRole("link", { name: /Order 4821/ });
+  expect(row.textContent).toMatch(/^Tiago Ferraz/);
+  expect(within(row).getByLabelText("Answered:")).toBeTruthy();
+});
+
+test("an inbox that does not exist offers the others and nothing to do in it", async () => {
+  open("/inboxes/nobody@inbox.example.com");
+  expect(await screen.findByText("The inbox does not exist.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Compose" })).toBeNull();
+});
+
+test("Command K goes to a page by its name", async () => {
+  const router = open("/inboxes");
+  await screen.findByRole("heading", { name: /Inboxes/ });
+  fireEvent.keyDown(document.body, { key: "k", metaKey: true });
+  const field = await screen.findByRole("combobox");
+  fireEvent.change(field, { target: { value: "domai" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  await waitFor(() => expect(router.state.location.pathname).toBe("/domains"));
+});
+
+test("the look of the console is kept", async () => {
+  open("/inboxes");
+  fireEvent.click(await screen.findByRole("button", { name: /ana@example.com/ }));
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "Dark" }));
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  expect(localStorage.getItem("inbox.theme")).toBe("dark");
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "Same as the device" }));
+  expect(document.documentElement.dataset.theme).toBeUndefined();
 });
 
 test("a rejection carries the note to the agent", async () => {
@@ -399,6 +464,7 @@ test("a new instance asks for its first account, with the code of the URL", asyn
   press("Create account");
   expect(await screen.findByText("The setup code is wrong.")).toBeTruthy();
   expect(bodyOf("POST /v1/setup")).toMatchObject({ code: "code-of-the-log" });
+  expect(screen.getByLabelText(/^Setup code/)).toHaveProperty("value", "code-of-the-log");
 });
 
 test("an instance with an account asks to log in, also at the setup page", async () => {
@@ -551,7 +617,7 @@ test("a test that came back says what receivers can verify", async () => {
 test("a person writes a new message", async () => {
   replies["POST /v1/messages"] = { ...waiting, status: "queued" };
   const router = open("/inboxes/support@inbox.example.com");
-  fireEvent.click(await screen.findByRole("button", { name: "Write message" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Compose" }));
   type("To", "tiago@example.org, bia@example.org");
   type("Subject", "Order 4821");
   type("Message", "It left today.");

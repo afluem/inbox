@@ -1,28 +1,46 @@
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  Ellipsis,
+  Link2,
+  Paperclip,
+  X,
+} from "lucide-react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { ask, client, type Message } from "../api.ts";
+import { checksOf, nameOf, STATUS, senderStatus, size, stamp, subjectOf, when } from "../format.ts";
+import {
+  A,
   Alert,
+  Avatar,
   Button,
-  Card,
+  type ButtonProps,
+  CopyButton,
+  CopyValue,
+  cx,
   Dialog,
   Field,
-  FileAttachment,
   KeyValue,
   type KeyValueItem,
+  LINK,
   Menu,
-  PageHeader,
   Segmented,
   Status,
+  Textarea,
   Timestamp,
-} from "@afluem/react";
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ellipsis } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ask, client, type Message } from "../api.ts";
-import { checksOf, nameOf, STATUS, senderStatus, size, stamp, subjectOf } from "../format.ts";
-import { inboxPath, REVIEW, SENDING, threadPath } from "../paths.ts";
-import { domainsQuery, instanceQuery, messagesQuery, threadQuery } from "../queries.ts";
-import { Confirm, FormError, LoadFailed, Textarea, useAction, useTitle } from "../ui.tsx";
+  Tooltip,
+  useShortcut,
+} from "../kit/index.ts";
+import { SENDING } from "../paths.ts";
+import { domainsQuery, instanceQuery, threadQuery } from "../queries.ts";
+import { Confirm, FormError, LoadFailed, submitKeys, useAction, useTitle } from "../ui.tsx";
 
-export type Review = "approve" | "held";
+/** The messages of a thread, loaded from its end. */
+export const useThread = (id: string | undefined) =>
+  useInfiniteQuery({ ...threadQuery(id ?? ""), enabled: Boolean(id) });
 
 type Decision = "approve" | "release" | "reject";
 
@@ -44,7 +62,7 @@ function Reject({ onReject }: { onReject: (note: string) => void }) {
     <Dialog.Root>
       <Dialog.Trigger render={<Button />}>Reject</Dialog.Trigger>
       <Dialog.Popup>
-        <Dialog.Body className="af-form">
+        <Dialog.Body>
           <Dialog.Title>Reject message?</Dialog.Title>
           <Field label="Note to the agent" help="Optional">
             <Textarea
@@ -66,7 +84,8 @@ function Reject({ onReject }: { onReject: (note: string) => void }) {
   );
 }
 
-function Pending({ message, onDecided }: { message: Message; onDecided: () => void }) {
+/** What only a person does with a message that waits: send it or not, show it to agents or not. */
+function Decide({ message, onDecided }: { message: Message; onDecided: () => void }) {
   const decision = useAction({
     run: ({ kind, note }: { kind: Decision; note?: string }) => decide(message.id, kind, note),
     done: (_, { kind }) =>
@@ -81,22 +100,16 @@ function Pending({ message, onDecided }: { message: Message; onDecided: () => vo
   const pending = decision.isPending ? decision.variables.kind : undefined;
   if (message.status === "held")
     return (
-      <Alert
-        tone="warn"
-        title={message.reason ?? "This message is held."}
-        action={
-          <Button
-            variant="primary"
-            loading={pending === "release"}
-            onClick={() => decision.mutate({ kind: "release" })}
-          >
-            Release to agents
-          </Button>
-        }
-      />
+      <Button
+        variant="primary"
+        loading={pending === "release"}
+        onClick={() => decision.mutate({ kind: "release" })}
+      >
+        Release to agents
+      </Button>
     );
   return (
-    <div className="flex flex-wrap items-center gap-3">
+    <>
       <Button
         variant="primary"
         loading={pending === "approve"}
@@ -105,8 +118,7 @@ function Pending({ message, onDecided }: { message: Message; onDecided: () => vo
         Approve and send
       </Button>
       <Reject onReject={(note) => decision.mutate({ kind: "reject", note })} />
-      {message.reason ? <span className="af-muted">{message.reason}</span> : null}
-    </div>
+    </>
   );
 }
 
@@ -114,17 +126,16 @@ const addresses = (list: { address: string }[] | undefined) =>
   (list ?? []).map((a) => a.address).join(", ");
 
 function facts(m: Message): KeyValueItem[] {
-  const items: KeyValueItem[] = [];
-  if (m.from.name) items.push({ label: "From", value: m.from.address, mono: true });
-  items.push({ label: "To", value: addresses(m.to) || "-", mono: true });
-  if (m.cc?.length) items.push({ label: "Cc", value: addresses(m.cc), mono: true });
-  if (m.bcc?.length) items.push({ label: "Bcc", value: m.bcc.join(", "), mono: true });
-  if (m.reply_to) items.push({ label: "Reply to", value: m.reply_to, mono: true });
+  const items: KeyValueItem[] = [
+    { label: "From", value: m.from.address },
+    { label: "To", value: addresses(m.to) || "-" },
+  ];
+  if (m.cc?.length) items.push({ label: "Cc", value: addresses(m.cc) });
+  if (m.bcc?.length) items.push({ label: "Bcc", value: m.bcc.join(", ") });
+  if (m.reply_to) items.push({ label: "Reply to", value: m.reply_to });
+  items.push({ label: "Date", value: stamp(m.created_at) });
   if (m.created_by) items.push({ label: "Written by", value: m.created_by });
   if (m.decided_by) items.push({ label: "Decided by", value: m.decided_by });
-  if (m.note) items.push({ label: "Note", value: m.note });
-  for (const code of m.codes ?? [])
-    items.push({ label: "Code", value: code, mono: true, copy: true });
   const a = m.direction === "inbound" ? m.authentication : undefined;
   if (a) items.push({ label: "Checks", value: checksOf(a) });
   return items;
@@ -169,6 +180,35 @@ function MessageMenu({ message, onDeleted }: { message: Message; onDeleted: () =
   );
 }
 
+const URLS = /(https?:\/\/[^\s<>"']*[^\s<>"'.,;:!?)\]])/g;
+
+/** A text whose URLs open, each shown whole, so that a link never hides where it goes. */
+function Linked({ text }: { text: string }) {
+  return text.split(URLS).map((part, i) =>
+    i % 2 === 1 ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the parts of a text do not move
+      <a key={i} href={part} target="_blank" rel="noopener noreferrer nofollow" className={LINK}>
+        {part}
+      </a>
+    ) : (
+      part
+    ),
+  );
+}
+
+/** A text in its paragraphs. The links of a held message do not open. */
+function Text({ message }: { message: Message }) {
+  return message.text
+    .trim()
+    .split(/\r?\n(?:[ \t]*\r?\n)+/)
+    .map((paragraph, i) => (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the paragraphs of a message do not move
+      <p key={i} className="whitespace-pre-wrap">
+        {message.status === "held" ? paragraph : <Linked text={paragraph} />}
+      </p>
+    ));
+}
+
 /** The version people read. One to approve opens on the HTML, which is what most recipients see. */
 function Body({ message }: { message: Message }) {
   const waits = message.status === "waiting_approval";
@@ -197,12 +237,12 @@ function Body({ message }: { message: Message }) {
           title={`HTML of ${subjectOf(message)}`}
           src={`/v1/messages/${message.id}/html`}
           sandbox=""
-          className="h-[480px] w-full rounded-md border border-line bg-white"
+          className="h-[420px] w-full rounded-lg border border-line bg-white"
         />
       ) : (
-        <p className="max-w-[72ch] whitespace-pre-wrap text-body text-ink [overflow-wrap:anywhere]">
-          {message.text || <span className="af-muted">No text</span>}
-        </p>
+        <div className="flex flex-col gap-3.5 text-read [overflow-wrap:anywhere]">
+          {message.text ? <Text message={message} /> : <span className="text-muted">No text</span>}
+        </div>
       )}
       {message.truncated ? (
         <Alert title="The text is cut here. The original has all of it." />
@@ -211,7 +251,40 @@ function Body({ message }: { message: Message }) {
   );
 }
 
-function MessageCard({
+function Files({ message: m }: { message: Message }) {
+  if (!m.attachments?.length) return null;
+  return (
+    <ul aria-label="Files" className="flex flex-wrap gap-2">
+      {m.attachments.map((file) => {
+        const name = file.filename || `File ${file.index + 1}`;
+        return (
+          <li key={file.index} className="min-w-0 max-w-full">
+            <a
+              href={`/v1/messages/${m.id}/attachments/${file.index}`}
+              download={file.filename}
+              title={file.content_type}
+              className="flex h-9 items-center gap-2.5 rounded-md border border-line-strong px-3 transition-colors duration-100 hover:bg-hover pointer-coarse:h-11"
+            >
+              <Paperclip size={14} aria-hidden className="text-muted" />
+              <span className="truncate font-medium text-sm">{name}</span>
+              <span className="shrink-0 text-muted text-sm">{size(file.size)}</span>
+              <Download size={14} aria-label="Download" className="text-muted" />
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+const Code = ({ children }: { children: string }) => (
+  <div className="flex w-fit items-center gap-3 rounded-lg border border-line bg-sunken px-3.5 py-2">
+    <span className="text-muted text-sm">Code</span>
+    <CopyValue mono>{children}</CopyValue>
+  </div>
+);
+
+function MessageView({
   message: m,
   onDecided,
   onDeleted,
@@ -220,86 +293,124 @@ function MessageCard({
   onDecided: () => void;
   onDeleted: () => void;
 }) {
-  const status = m.status === "received" ? senderStatus(m) : STATUS[m.status];
+  const [open, setOpen] = useState(false);
+  const details = useId();
+  const own = m.direction === "outbound";
   const undecided = m.status === "held" || m.status === "waiting_approval";
-  return (
-    <Card
-      id={m.id}
-      className="scroll-mt-4"
-      title={nameOf(m.from)}
-      padded
-      aside={
-        <span className="flex items-center gap-3">
-          <Status status={status.kind}>{status.word}</Status>
-          <Timestamp value={m.created_at}>{stamp(m.created_at)}</Timestamp>
+  const state = m.status === "received" || m.status === "held" ? senderStatus(m) : STATUS[m.status];
+  const word = STATUS[m.status];
+  const name = nameOf(m.from);
+  const message = (
+    <>
+      <header className="flex items-start gap-3">
+        <Avatar name={name} own={own} />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-baseline gap-2">
+            <span className="truncate font-medium">{name}</span>
+            {m.from.name ? (
+              <span className="truncate text-muted text-sm max-sm:hidden">{m.from.address}</span>
+            ) : null}
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3">
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={details}
+              onClick={() => setOpen(!open)}
+              className="-mx-1 flex min-w-0 max-w-full items-center gap-1 rounded-sm px-1 text-muted text-sm hover:text-ink pointer-coarse:py-1"
+            >
+              <span className="truncate">{`to ${addresses(m.to) || "-"}`}</span>
+              <ChevronDown
+                size={14}
+                aria-label="Details"
+                className={cx("transition-transform duration-100", open && "rotate-180")}
+              />
+            </button>
+            {own && m.created_by ? (
+              <span className="text-muted text-sm">{`by ${m.created_by}`}</span>
+            ) : null}
+            {own && undecided ? null : <Status status={state.kind}>{state.word}</Status>}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5 text-muted text-sm">
+          <Timestamp value={m.created_at}>{when(m.created_at)}</Timestamp>
           <MessageMenu message={m} onDeleted={onDeleted} />
-        </span>
-      }
-    >
-      <div className="af-stack gap-5">
-        {m.status === "held" ? <Pending message={m} onDecided={onDecided} /> : null}
-        <KeyValue wide items={facts(m)} />
+        </div>
+      </header>
+      <div className="flex min-w-0 flex-col gap-4 sm:pl-11">
+        {open ? (
+          <div id={details} className="rounded-lg border border-line bg-sunken p-4">
+            <KeyValue items={facts(m)} />
+          </div>
+        ) : null}
+        {!undecided && m.reason ? (
+          <Alert tone={state.kind === "fail" ? "fail" : "info"} title={m.reason} />
+        ) : null}
+        {m.note ? <Alert title={m.note}>{`Note from ${m.decided_by ?? "a person"}`}</Alert> : null}
         {m.hidden_text ? (
           <Alert
             tone="warn"
             title="The HTML hides text from people. The text version leaves it out."
           />
         ) : null}
-        {!undecided && m.reason ? (
-          <Alert tone={status.kind === "fail" ? "fail" : "info"} title={m.reason} />
-        ) : null}
-        <Body message={m} />
-        {m.attachments?.map((file) => (
-          <FileAttachment
-            key={file.index}
-            name={file.filename || `File ${file.index + 1}`}
-            detail={`${file.content_type}, ${size(file.size)}`}
-            action={
-              <Button
-                size="sm"
-                render={
-                  <a
-                    href={`/v1/messages/${m.id}/attachments/${file.index}`}
-                    download={file.filename}
-                  />
-                }
-              >
-                Download
-              </Button>
-            }
-          />
+        {(m.codes ?? []).map((code) => (
+          <Code key={code}>{code}</Code>
         ))}
-        {m.status === "waiting_approval" ? <Pending message={m} onDecided={onDecided} /> : null}
+        <Body message={m} />
+        <Files message={m} />
       </div>
-    </Card>
+    </>
+  );
+  if (!undecided)
+    return (
+      <article id={m.id} className="flex scroll-mt-4 flex-col gap-4 py-7">
+        {message}
+      </article>
+    );
+  return (
+    <article
+      id={m.id}
+      className="my-4 scroll-mt-4 overflow-clip rounded-xl border border-warn-line"
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-warn-line border-b bg-warn-wash px-4 py-2.5 sm:px-5">
+        <Status status={word.kind}>
+          <span className="font-medium text-ink">{word.word}</span>
+        </Status>
+        {m.reason ? (
+          <span className="min-w-0 text-muted text-sm [overflow-wrap:anywhere]">{m.reason}</span>
+        ) : null}
+      </div>
+      <div className="flex flex-col gap-4 p-4 sm:p-5">{message}</div>
+      <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-line border-t bg-sunken px-4 py-3 sm:px-5">
+        <Decide message={m} onDecided={onDecided} />
+      </div>
+    </article>
   );
 }
 
 /** A person's own answer. It leaves at once: nobody approves it. */
-function Reply({
-  to,
-  primary,
-  onNavigate,
-}: {
-  to: Message;
-  primary: boolean;
-  onNavigate: (href: string) => void;
-}) {
+function Reply({ to, primary, go }: { to: Message; primary: boolean; go: (href: string) => void }) {
   const [text, setText] = useState("");
   const sendingOff = useQuery(instanceQuery()).data?.sending === "off";
   const domains = useQuery(domainsQuery()).data?.data;
+  const field = useRef<HTMLTextAreaElement>(null);
   const address = to.reply_to || to.from.address;
   const send = useAction({
     run: () => ask(client.POST("/v1/messages", { body: { in_reply_to: to.id, text } })),
-    done: (m) => `Replied to ${addresses(m.to)}`,
     onDone: () => setText(""),
+  });
+  useShortcut({
+    keys: "r",
+    description: "Reply",
+    group: "Mail",
+    run: () => field.current?.focus(),
   });
   if (sendingOff && domains && !domains.some((d) => address.endsWith(`@${d.name}`)))
     return (
       <Alert
         title={`Sending is off, so a reply cannot reach ${address}.`}
         action={
-          <Button size="sm" onClick={() => onNavigate(SENDING)}>
+          <Button size="sm" onClick={() => go(SENDING)}>
             Set up sending
           </Button>
         }
@@ -307,17 +418,28 @@ function Reply({
     );
   return (
     <form
-      className="af-form"
+      className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         send.mutate();
       }}
     >
       <FormError title="The reply was not sent." error={send.error} />
-      <Field label={`Reply to ${address}`}>
-        <Textarea required value={text} onChange={(e) => setText(e.currentTarget.value)} />
-      </Field>
-      <div>
+      <span className="sr-only" role="status">
+        {send.isSuccess && !text ? `Replied to ${address}` : ""}
+      </span>
+      <div className="flex items-end gap-2 rounded-xl border border-line-strong bg-surface p-1.5 pl-3.5 shadow-control focus-within:border-focus focus-within:outline-1 focus-within:outline-focus">
+        <textarea
+          ref={field}
+          required
+          rows={1}
+          aria-label={`Reply to ${address}`}
+          placeholder={`Reply to ${address}`}
+          className="field-sizing-content scroll-quiet block max-h-[40dvh] min-h-8 w-full min-w-0 resize-none bg-transparent py-1.5 outline-none pointer-coarse:min-h-10 pointer-coarse:py-2 pointer-coarse:text-[16px]"
+          value={text}
+          onChange={(e) => setText(e.currentTarget.value)}
+          onKeyDown={submitKeys}
+        />
         <Button
           type="submit"
           variant={primary ? "primary" : "secondary"}
@@ -331,28 +453,54 @@ function Reply({
   );
 }
 
-export function ThreadPage({
+function BarButton({
+  label,
+  keys,
+  children,
+  ...rest
+}: ButtonProps & { label: string; keys?: string }) {
+  return (
+    <Tooltip label={label} keys={keys}>
+      <Button variant="ghost" iconOnly aria-label={label} {...rest}>
+        {children}
+      </Button>
+    </Tooltip>
+  );
+}
+
+/** A thread: its messages in order, what waits for a person among them, and an answer. */
+export function ThreadView({
   id,
   anchor,
-  review,
-  onNavigate,
+  split,
+  back,
+  before,
+  after,
+  onDecided,
+  onEmpty,
+  go,
 }: {
   id: string;
-  /** The message the link points at. */
   anchor: string;
-  review?: Review;
-  onNavigate: (href: string) => void;
+  /** Whether its list is beside it. */
+  split: boolean;
+  back: string;
+  before?: string;
+  after?: string;
+  onDecided: () => void;
+  /** Its last message was deleted. */
+  onEmpty: () => void;
+  go: (href: string) => void;
 }) {
-  const query = useInfiniteQuery(threadQuery(id));
+  const query = useThread(id);
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
-  const queryClient = useQueryClient();
   const messages = useMemo(
     () => query.data?.pages.toReversed().flatMap((page) => page.data),
     [query.data],
   );
   const first = messages?.[0];
-  const title = first ? subjectOf(first) : "Thread";
-  useTitle(title);
+  const title = first ? subjectOf(first).replace(/^re: /i, "") : "Thread";
+  useTitle(first ? title : undefined);
 
   const scrolled = useRef("");
   useEffect(() => {
@@ -362,65 +510,78 @@ export function ThreadPage({
       return;
     }
     scrolled.current = anchor;
-    document.getElementById(anchor)?.scrollIntoView({ block: "start" });
+    if (messages[0]?.id !== anchor)
+      document.getElementById(anchor)?.scrollIntoView({ block: "start" });
   }, [anchor, messages, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
-  const onDecided = async () => {
-    if (!review) return;
-    const status = review === "held" ? "held" : "waiting_approval";
-    const list = await queryClient
-      .fetchInfiniteQuery({ ...messagesQuery({ status }), staleTime: 0 })
-      .catch(() => undefined);
-    const next = list?.pages[0]?.data[0];
-    onNavigate(
-      next
-        ? threadPath(next.thread_id, next.id, review)
-        : `${REVIEW}${review === "held" ? "?tab=held" : ""}`,
-    );
-  };
-
-  const back = review
-    ? { label: "Review", href: `${REVIEW}${review === "held" ? "?tab=held" : ""}` }
-    : first
-      ? { label: first.inbox, href: inboxPath(first.inbox) }
-      : undefined;
-  if (!messages || !first)
-    return (
-      <>
-        <PageHeader title={title} back={back} />
-        {query.isError ? <LoadFailed what="The thread" error={query.error} /> : null}
-      </>
-    );
-  const answered = messages.findLast(
+  const answered = messages?.findLast(
     (m) => m.direction === "inbound" && m.status === "received" && !m.test,
   );
-  const undecided = messages.some((m) => m.status === "held" || m.status === "waiting_approval");
-  return (
-    <>
-      <PageHeader title={title} back={back} />
-      <div className="af-stack gap-5">
+  const undecided = messages?.some((m) => m.status === "held" || m.status === "waiting_approval");
+  let content: ReactNode = null;
+  if (messages && first)
+    content = (
+      <div className="mx-auto flex min-h-full w-full max-w-[760px] flex-col px-4 sm:px-8">
+        <h1 className="pt-6 font-medium text-xl [overflow-wrap:anywhere] sm:pt-8">{title}</h1>
         {hasNextPage ? (
-          <div>
-            <Button loading={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+          <div className="pt-4">
+            <Button size="sm" loading={isFetchingNextPage} onClick={() => void fetchNextPage()}>
               Show earlier messages
             </Button>
           </div>
         ) : null}
-        {messages.map((m) => (
-          <MessageCard
-            key={m.id}
-            message={m}
-            onDecided={onDecided}
-            onDeleted={() => {
-              if (review) void onDecided();
-              else if (messages.length === 1) onNavigate(inboxPath(m.inbox));
-            }}
-          />
-        ))}
+        <div className="flex-1 pb-4 [&>article:not(.rounded-xl)+article:not(.rounded-xl)]:border-line [&>article:not(.rounded-xl)+article:not(.rounded-xl)]:border-t">
+          {messages.map((m) => (
+            <MessageView
+              key={m.id}
+              message={m}
+              onDecided={onDecided}
+              onDeleted={() => {
+                if (messages.length === 1) onEmpty();
+              }}
+            />
+          ))}
+        </div>
         {answered ? (
-          <Reply key={answered.id} to={answered} primary={!undecided} onNavigate={onNavigate} />
+          <div className={cx("bg-surface pb-4 sm:pb-6", !undecided && "sticky bottom-0")}>
+            <Reply key={answered.id} to={answered} primary={!undecided} go={go} />
+          </div>
         ) : null}
       </div>
-    </>
+    );
+  else if (query.isError) content = <LoadFailed what="The thread" error={query.error} />;
+  return (
+    <section aria-label="Thread" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex h-12 shrink-0 items-center gap-0.5 border-line border-b px-2">
+        <Tooltip label={split ? "Close" : "Back to the list"} keys="escape">
+          <Button
+            variant="ghost"
+            iconOnly
+            aria-label={split ? "Close" : "Back to the list"}
+            render={<A href={back} />}
+          >
+            {split ? <X size={17} aria-hidden /> : <ArrowLeft size={17} aria-hidden />}
+          </Button>
+        </Tooltip>
+        <span className="flex-1" />
+        <BarButton
+          label="Previous"
+          keys="k"
+          disabled={!before}
+          onClick={() => before && go(before)}
+        >
+          <ChevronUp size={17} aria-hidden />
+        </BarButton>
+        <BarButton label="Next" keys="j" disabled={!after} onClick={() => after && go(after)}>
+          <ChevronDown size={17} aria-hidden />
+        </BarButton>
+        {first ? (
+          <CopyButton value={first.url.replace(/#.*$/, "")} label="Copy link" icon={Link2} />
+        ) : null}
+      </div>
+      <div data-scroll-restoration-id={id} className="scroll-quiet min-h-0 flex-1 overflow-y-auto">
+        {content}
+      </div>
+    </section>
   );
 }

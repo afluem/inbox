@@ -1699,6 +1699,8 @@ export interface components {
             to: string[];
         };
         Thread: {
+            /** @description Who wrote its last received message, absent without one */
+            from?: components["schemas"]["Address"];
             /** @description The id of the thread */
             id: string;
             /** @description Its last message */

@@ -11,7 +11,7 @@ curl -s -H "Authorization: Bearer $INBOX_API_KEY" https://inbox.example.com/v1/i
 ## Keys
 
 A person creates keys in **API keys**, with the access of an
-[agent](agents.md#access) or **Ingest**, for every inbox or some. The key is
+[agent](agents.md#access) or **Hand in mail**, for every inbox or some. The key is
 shown once. Approving, releasing, rules, keys, domains, agents and activity
 need a person: a key gets `403 person_required`. `GET /v1/me` says what a
 key may do.
