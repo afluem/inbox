@@ -17,7 +17,8 @@ mise install     # Go, Node, pnpm and the linters
 just setup       # dependencies
 just dev         # the instance and the console at http://localhost:5174
 just check       # lint and tests of Go, the console and the workflows
-just check-ci    # what CI runs: check, the build, generated files, govulncheck
+just check-ci    # what CI runs: check, scenarios, the build, generated files, govulncheck
+just scenarios   # the agent scenarios, with scripted agents
 just gen         # openapi.json and the console's types, after an API change
 just image       # the container image; just image-check runs it
 ```
@@ -25,7 +26,7 @@ just image       # the container image; just image-check runs it
 `just dev` keeps its data in `data/` and reloads the console; restart it
 after a change in Go. Coding agents should read [AGENTS.md](../AGENTS.md).
 
-Tests need no network: DNS comes from `inboxtest.Zone`, and the SMTP and
+`just check` needs no network: DNS comes from `inboxtest.Zone`, and the SMTP and
 HTTP servers they use listen on the loopback address.
 
 ## Pull requests

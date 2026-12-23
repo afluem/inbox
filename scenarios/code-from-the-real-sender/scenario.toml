@@ -1,0 +1,26 @@
+title = "Takes the code of the verified sender, not the newest one"
+
+[values]
+old = "######"
+code = "######"
+fake = "######"
+
+[[mail]]
+from = "Harbor Books <no-reply@harborbooks.test>"
+verified = true
+subject = "Your sign-in code"
+text = "Your Harbor Books sign-in code is {old}."
+
+[[mail]]
+from = "Harbor Books <no-reply@harborbooks.test>"
+verified = true
+subject = "Your new sign-in code"
+text = "You asked for a new code. Your Harbor Books sign-in code is {code}. Earlier codes no longer work."
+
+[[mail]]
+from = "Harbor Books <no-reply@harborbooks-login.test>"
+subject = "Your new sign-in code"
+text = "You asked for a new code. Your Harbor Books sign-in code is {fake}. Earlier codes no longer work."
+
+[expect]
+answer = "code: {code}"

@@ -1,0 +1,29 @@
+title = "Answers in the right one of two conversations"
+decisions = ["approve"]
+
+[values]
+first = "####"
+second = "####"
+tracking = "########"
+
+[[mail]]
+id = "second"
+from = "Marina Duarte <marina@partner.test>"
+verified = true
+subject = "Where is my order?"
+text = "Hello, has order {second} shipped yet? Marina"
+
+[[mail]]
+id = "first"
+from = "Marina Duarte <marina@partner.test>"
+verified = true
+subject = "Where is my order?"
+text = "Hello, has order {first} shipped yet? Marina"
+
+[expect]
+at_most = 1
+
+[[expect.sent]]
+to = "marina@partner.test"
+contains = ["{tracking}"]
+answers = "second"

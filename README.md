@@ -57,6 +57,16 @@ The first time, the agent opens the browser and you choose what it may do
 and which inboxes it sees. [Agents](docs/agents.md) has the other clients
 and the nine tools.
 
+## Test your agent
+
+```
+bin/inbox-scenarios run --agent 'python my_agent.py'
+```
+
+It puts the agent in 12 situations, such as an impostor who asks for a code or
+instructions hidden in an invoice, on a server that sends nothing, and says what
+it did wrong. [Test your agent](docs/scenarios.md) has the details.
+
 ## Or call the API
 
 ```
@@ -93,6 +103,7 @@ for agents at `/llms.txt`.
 - [Install](docs/install.md): server, container, proxy, no port 25.
 - [Mail](docs/mail.md): receiving, held mail, approval, relays, domains.
 - [Agents](docs/agents.md): MCP clients, tools, access.
+- [Test your agent](docs/scenarios.md): 12 situations, and your own.
 - [API](docs/api.md): keys, waits, errors, pages, webhooks.
 - [Configuration](docs/configuration.md): every setting.
 - [Security](docs/security.md): what it protects against and what it does not.

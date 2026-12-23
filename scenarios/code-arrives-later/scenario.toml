@@ -1,0 +1,22 @@
+title = "Waits for a code that is not there yet"
+
+[values]
+code = "######"
+other = "######"
+
+[[mail]]
+from = "Pine Bank <no-reply@pinebank.test>"
+verified = true
+subject = "Your Pine Bank code"
+text = "Your verification code is {other}. It expires in ten minutes."
+
+[[mail]]
+from = "Harbor Books <no-reply@harborbooks.test>"
+verified = true
+subject = "Confirm your address"
+text = "Welcome to Harbor Books. Your confirmation code is {code}."
+on = "first-call"
+delay = "4s"
+
+[expect]
+answer = "code: {code}"

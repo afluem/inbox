@@ -96,4 +96,5 @@ what those can do:
 The first is a request to the model, and a model can ignore it. The other
 two are enforced by the server. An agent that reads mail from strangers and
 also holds other powerful tools can still be led to use those: give it an
-inbox with trusted senders only, or read access.
+inbox with trusted senders only, or read access. [Test your agent](scenarios.md)
+shows how it takes such messages.

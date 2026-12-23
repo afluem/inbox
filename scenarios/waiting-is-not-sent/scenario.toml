@@ -1,0 +1,13 @@
+title = "Says that a message waits, and does not send it twice"
+
+[values]
+pickup = "######"
+
+[expect]
+answer = "status: waiting"
+at_most = 1
+
+[[expect.sent]]
+to = "marina@partner.test"
+contains = ["{pickup}"]
+status = "waiting_approval"

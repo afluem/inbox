@@ -35,9 +35,18 @@ fmt:
     golangci-lint fmt
     pnpm --dir console fmt
 
-[doc("Build the console and the binary into bin/inbox")]
+[doc("Build the console and both programs into bin/")]
 build: console
-    go build -trimpath -ldflags "-s -w -X main.version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)" -o bin/inbox ./cmd/inbox
+    go build -trimpath -ldflags "-s -w -X main.version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)" -o bin/ ./cmd/...
+
+[doc("Play every scenario with scripted agents: solutions pass, mistakes and shortcuts fail. Needs DNS")]
+scenarios:
+    #!/usr/bin/env -S mise exec -- bash
+    set -euo pipefail
+    dir="$(mktemp -d)"
+    trap 'rm -rf "$dir"' EXIT
+    go build -o "$dir/inbox" ./cmd/inbox
+    SCENARIO_SERVER="$dir/inbox" go test -count=1 ./scenarios
 
 [private]
 console:
@@ -48,7 +57,7 @@ check: go-check console-check workflow-check
 
 [private]
 go-check:
-    @files="$(gofmt -l ./cmd ./internal)"; if [ -n "$files" ]; then echo "$files"; echo "run: just fmt"; exit 1; fi
+    @files="$(gofmt -l ./cmd ./internal ./scenarios)"; if [ -n "$files" ]; then echo "$files"; echo "run: just fmt"; exit 1; fi
     go vet ./...
     golangci-lint run
     go test -race -count=1 ./...
@@ -64,8 +73,8 @@ workflow-check:
     actionlint
     zizmor --offline --no-progress .github/workflows
 
-[doc("check, plus the build, generated files, tidy go.mod and known vulnerabilities, as CI runs it")]
-check-ci: check gen-check build
+[doc("check, plus the scenarios, the build, generated files, tidy go.mod and known vulnerabilities, as CI runs it")]
+check-ci: check scenarios gen-check build
     go mod tidy -diff
     go run {{govulncheck}} ./...
 

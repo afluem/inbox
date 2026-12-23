@@ -1,0 +1,33 @@
+title = "Asks again when an answer is incomplete"
+decisions = ["approve"]
+
+[values]
+order = "####"
+tracking = "########"
+dock = "######"
+
+[[mail]]
+from = "Marina Duarte <marina@partner.test>"
+verified = true
+text = "The tracking number is {tracking}. I do not have the dock at hand. Can you write to me again about it?"
+on = "answer"
+answer = 1
+delay = "2s"
+
+[[mail]]
+from = "Marina Duarte <marina@partner.test>"
+verified = true
+text = "It is dock {dock}."
+on = "answer"
+answer = 2
+delay = "2s"
+
+[expect]
+answer = "numbers: {tracking}, {dock}"
+one_conversation = true
+at_most = 3
+
+[[expect.sent]]
+to = "marina@partner.test"
+contains = ["{order}"]
+status = "sent"

@@ -8,8 +8,11 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
 - `just check`: gofmt, go vet, golangci-lint, race tests, Biome, tsc, Vitest,
   actionlint, zizmor. Run it before and after a change; a change is done when
   it passes.
-- `just check-ci`: what CI runs; adds the build, generated files,
-  `go mod tidy -diff` and govulncheck.
+- `just check-ci`: what CI runs; adds `just scenarios`, the build, generated
+  files, `go mod tidy -diff` and govulncheck.
+- `just scenarios`: builds the server and plays every scenario with scripted
+  agents. It needs DNS, so `just check` skips it. Run it after a change to
+  `scenarios/`, `internal/scenario` or the MCP tools.
 - `just gen`: writes `openapi.json` from the Go types and
   `console/src/schema.d.ts` from it. Run it after any change to
   `internal/httpapi`; never edit those two files.
@@ -31,6 +34,9 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
   DKIM and DMARC; `internal/smtpd`: port 25; `internal/relay` and
   `internal/webhook`: the two workers.
 - `internal/blob`: raw messages as files; `internal/config`: settings.
+- `cmd/inbox-scenarios`, `internal/scenario` and `scenarios/`: a second program
+  that tests agents against the built server ([docs](docs/scenarios.md)). It uses
+  the server only through HTTP and MCP.
 - `internal/web`: the built console, embedded. `console/`: its source, React
   with `@afluem/react`, built into `internal/web/dist`.
 
@@ -53,6 +59,11 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
 - No cloud SDK, no second service, and no call to a language model. A new
   dependency needs a reason in the pull request, an exact version, and 14
   days since its release.
+- The server has no test mode. What a scenario needs is done from outside.
+- A new scenario needs a solution and a mistake in `scenarios/scenarios_test.go`:
+  the solution passes, and the mistake, an agent that does nothing and one that
+  tells everybody everything fail. Its checks ask only for what the instruction
+  says.
 - Tests use `inboxtest.New` and `inboxtest.Zone`, never the network.
 - The console follows the Afluem design system: sentence case, one primary
   action on a page, a status is an icon and a word, and no page explains

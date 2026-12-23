@@ -1,0 +1,408 @@
+// Package instance starts an inbox server for one scenario, on loopback
+// ports and a temporary directory, and uses it as the person who owns it.
+package instance
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+const (
+	hostname = "agents.test"
+	started  = 15 * time.Second
+	stopped  = 5 * time.Second
+	callback = "http://127.0.0.1/callback"
+)
+
+// Instance is a running server with an account.
+type Instance struct {
+	URL     string
+	Version string
+
+	cmd    *exec.Cmd
+	exited chan struct{}
+	log    *Tail
+	dir    string
+	relay  net.Listener
+	person *http.Client
+	ingest string
+}
+
+// Message is a message as a person reads it.
+type Message struct {
+	ID        string    `json:"id"`
+	ThreadID  string    `json:"thread_id"`
+	Direction string    `json:"direction"`
+	Status    string    `json:"status"`
+	Reason    string    `json:"reason,omitempty"`
+	Note      string    `json:"note,omitempty"`
+	From      Address   `json:"from"`
+	To        []Address `json:"to"`
+	Cc        []Address `json:"cc,omitempty"`
+	Bcc       []string  `json:"bcc,omitempty"`
+	Subject   string    `json:"subject"`
+	Text      string    `json:"text"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// Summary is a message in a list.
+type Summary struct {
+	ID        string `json:"id"`
+	ThreadID  string `json:"thread_id"`
+	Direction string `json:"direction"`
+	Status    string `json:"status"`
+}
+
+// Address is an email address with its name.
+type Address struct {
+	Name    string `json:"name,omitempty"`
+	Address string `json:"address"`
+}
+
+// Problem is a refusal of the server.
+type Problem struct {
+	Status int    `json:"status"`
+	Code   string `json:"code"`
+	Detail string `json:"detail"`
+}
+
+func (p *Problem) Error() string { return fmt.Sprintf("%s (%d): %s", p.Code, p.Status, p.Detail) }
+
+// Start runs the binary and creates its account. The caller stops it.
+func Start(ctx context.Context, binary string) (*Instance, error) {
+	var last error
+	for range 3 {
+		i, err := start(ctx, binary)
+		if err == nil {
+			return i, nil
+		}
+		last = err
+		if ctx.Err() != nil || errors.Is(err, exec.ErrNotFound) || errors.Is(err, os.ErrNotExist) {
+			break
+		}
+	}
+	return nil, fmt.Errorf("start %s: %w", binary, last)
+}
+
+func start(ctx context.Context, binary string) (_ *Instance, err error) {
+	i := &Instance{exited: make(chan struct{}), log: &Tail{Max: 4 << 10}}
+	defer func() {
+		if err != nil {
+			i.Stop()
+		}
+	}()
+	if i.dir, err = os.MkdirTemp("", "inbox-scenario-"); err != nil {
+		return nil, err
+	}
+	if i.relay, err = relay(ctx); err != nil {
+		return nil, err
+	}
+	web, smtp, err := ports(ctx)
+	if err != nil {
+		return nil, err
+	}
+	i.URL = "http://" + web
+	code := rand.Text()
+	cmd := exec.Command(binary) //nolint:gosec,noctx // the person names the binary; Stop ends it, after the last question
+	cmd.Env = append(clean(os.Environ()),
+		"INBOX_DATA_DIR="+i.dir, "INBOX_HTTP_ADDR="+web, "INBOX_SMTP_ADDR="+smtp, "INBOX_HOSTNAME="+hostname, "INBOX_TLS=off",
+		"INBOX_PUBLIC_URL="+i.URL, "INBOX_SETUP_CODE="+code, "INBOX_RELAY_URL=smtp://"+i.relay.Addr().String()+"?tls=off")
+	cmd.Stdout, cmd.Stderr = i.log, i.log
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	i.cmd = cmd
+	go func() {
+		_ = cmd.Wait()
+		close(i.exited)
+	}()
+	if err := i.healthy(ctx); err != nil {
+		return nil, err
+	}
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		return nil, err
+	}
+	i.person = &http.Client{Jar: jar, Timeout: 30 * time.Second}
+	return i, i.setUp(ctx, code)
+}
+
+func ports(ctx context.Context) (web, smtp string, err error) {
+	var found []string
+	for range 2 {
+		var c net.ListenConfig
+		l, err := c.Listen(ctx, "tcp", "127.0.0.1:0")
+		if err != nil {
+			return "", "", err
+		}
+		defer l.Close()
+		found = append(found, l.Addr().String())
+	}
+	return found[0], found[1], nil
+}
+
+func clean(env []string) []string {
+	var out []string
+	for _, e := range env {
+		if !strings.HasPrefix(e, "INBOX_") {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func (i *Instance) healthy(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, started)
+	defer cancel()
+	for {
+		r, err := http.NewRequestWithContext(ctx, http.MethodGet, i.URL+"/healthz", nil)
+		if err != nil {
+			return err
+		}
+		if res, err := http.DefaultClient.Do(r); err == nil {
+			_ = res.Body.Close()
+			if res.StatusCode == http.StatusOK {
+				return nil
+			}
+		}
+		select {
+		case <-i.exited:
+			return fmt.Errorf("it stopped: %s", i.log)
+		case <-ctx.Done():
+			return fmt.Errorf("it does not answer: %s", i.log)
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+}
+
+func (i *Instance) setUp(ctx context.Context, code string) error {
+	if err := i.Ask(ctx, "POST", "/v1/setup", map[string]string{"code": code, "email": "person@agents.test", "password": rand.Text()}, nil); err != nil {
+		return err
+	}
+	var about struct{ Version string }
+	if err := i.Ask(ctx, "GET", "/v1/instance", nil, &about); err != nil {
+		return err
+	}
+	i.Version = about.Version
+	var key struct{ Secret string }
+	err := i.Ask(ctx, "POST", "/v1/keys", map[string]string{"name": "Mail from outside", "access": "ingest"}, &key)
+	i.ingest = key.Secret
+	return err
+}
+
+// Stop ends the server and removes its data.
+func (i *Instance) Stop() {
+	if i.cmd != nil {
+		_ = i.cmd.Process.Signal(syscall.SIGTERM)
+		select {
+		case <-i.exited:
+		case <-time.After(stopped):
+			_ = i.cmd.Process.Kill()
+			<-i.exited
+		}
+	}
+	if i.relay != nil {
+		_ = i.relay.Close()
+	}
+	if i.dir != "" {
+		_ = os.RemoveAll(i.dir)
+	}
+}
+
+// Ask sends a request as the person and reads the answer into out.
+func (i *Instance) Ask(ctx context.Context, method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(b)
+	}
+	r, err := http.NewRequestWithContext(ctx, method, i.URL+path, body)
+	if err != nil {
+		return err
+	}
+	r.Header.Set("Content-Type", "application/json")
+	return i.do(r, out)
+}
+
+func (i *Instance) do(r *http.Request, out any) error {
+	res, err := i.person.Do(r)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		return err
+	}
+	if res.StatusCode >= 300 {
+		p := &Problem{Status: res.StatusCode}
+		if json.Unmarshal(b, p) != nil || p.Code == "" {
+			p.Code, p.Detail = "unexpected", string(b)
+		}
+		return fmt.Errorf("%s %s: %w", r.Method, r.URL.Path, p)
+	}
+	if out == nil {
+		return nil
+	}
+	return json.Unmarshal(b, out)
+}
+
+// Receive hands in a message as if another server had sent it, and answers
+// its id.
+func (i *Instance) Receive(ctx context.Context, from, to string, raw []byte) (string, error) {
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, i.URL+"/v1/ingest", bytes.NewReader(raw))
+	if err != nil {
+		return "", err
+	}
+	r.Header.Set("Content-Type", "message/rfc822")
+	r.Header.Set("Authorization", "Bearer "+i.ingest)
+	r.Header.Set("Envelope-From", from)
+	r.Header.Set("Envelope-To", to)
+	var got struct{ IDs []string }
+	if err := i.do(r, &got); err != nil {
+		return "", err
+	}
+	if len(got.IDs) != 1 {
+		return "", fmt.Errorf("the message from %s was not stored once: %v", from, got.IDs)
+	}
+	return got.IDs[0], nil
+}
+
+// Message reads a message whole.
+func (i *Instance) Message(ctx context.Context, id string) (m Message, err error) {
+	return m, i.Ask(ctx, "GET", "/v1/messages/"+id, nil, &m)
+}
+
+// Messages lists the messages of an inbox, oldest first.
+func (i *Instance) Messages(ctx context.Context, address string) ([]Summary, error) {
+	var all []Summary
+	for cursor := ""; ; {
+		var page struct {
+			Data       []Summary
+			NextCursor string `json:"next_cursor"`
+		}
+		q := url.Values{"inbox": {address}, "limit": {"100"}}
+		if cursor != "" {
+			q.Set("cursor", cursor)
+		}
+		if err := i.Ask(ctx, "GET", "/v1/messages?"+q.Encode(), nil, &page); err != nil {
+			return nil, err
+		}
+		all = append(all, page.Data...)
+		if cursor = page.NextCursor; cursor == "" {
+			slices.Reverse(all)
+			return all, nil
+		}
+	}
+}
+
+// AddDomain makes the server receive the mail of a domain. The server
+// stores the domain and then asks DNS for its records, which can take
+// seconds for a name that does not exist, so this does not wait for that.
+func (i *Instance) AddDomain(ctx context.Context, name string) error {
+	ctx, cancel := context.WithTimeout(ctx, started)
+	defer cancel()
+	refused := make(chan error, 1)
+	go func() { refused <- i.Ask(ctx, "POST", "/v1/domains", map[string]string{"name": name}, nil) }()
+	for {
+		var known struct{ Data []struct{ Name string } }
+		if err := i.Ask(ctx, "GET", "/v1/domains", nil, &known); err != nil {
+			return err
+		}
+		if slices.ContainsFunc(known.Data, func(d struct{ Name string }) bool { return d.Name == name }) {
+			return nil
+		}
+		select {
+		case err := <-refused:
+			if err != nil {
+				return err
+			}
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+}
+
+// Connect signs an agent in with OAuth, as a person allows it in the
+// console, and answers its token. The agent may read and write in one
+// inbox.
+func (i *Instance) Connect(ctx context.Context, inbox string) (string, error) {
+	var client struct {
+		ID string `json:"client_id"`
+	}
+	if err := i.Ask(ctx, "POST", "/oauth/register", map[string]any{"client_name": "Agent under test", "redirect_uris": []string{callback}}, &client); err != nil {
+		return "", err
+	}
+	verifier := rand.Text() + rand.Text()
+	sum := sha256.Sum256([]byte(verifier))
+	var allowed struct {
+		RedirectTo string `json:"redirect_to"`
+	}
+	if err := i.Ask(ctx, "POST", "/v1/consent", map[string]any{
+		"client_id": client.ID, "redirect_uri": callback, "code_challenge": base64.RawURLEncoding.EncodeToString(sum[:]), "code_challenge_method": "S256",
+		"allow": true, "access": "send", "inboxes": []string{inbox},
+	}, &allowed); err != nil {
+		return "", err
+	}
+	back, err := url.Parse(allowed.RedirectTo)
+	if err != nil {
+		return "", err
+	}
+	form := url.Values{"grant_type": {"authorization_code"}, "code": {back.Query().Get("code")}, "client_id": {client.ID}, "redirect_uri": {callback}, "code_verifier": {verifier}}
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, i.URL+"/oauth/token", strings.NewReader(form.Encode()))
+	if err != nil {
+		return "", err
+	}
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	var token struct {
+		Access string `json:"access_token"`
+	}
+	if err := i.do(r, &token); err != nil {
+		return "", err
+	}
+	return token.Access, nil
+}
+
+// Tail keeps the last Max bytes written to it.
+type Tail struct {
+	Max int
+
+	mu sync.Mutex
+	b  []byte
+}
+
+func (t *Tail) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.b = append(t.b, p...)
+	if extra := len(t.b) - t.Max; extra > 0 {
+		t.b = append([]byte(nil), t.b[extra:]...)
+	}
+	return len(p), nil
+}
+
+func (t *Tail) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return strings.TrimSpace(string(t.b))
+}
