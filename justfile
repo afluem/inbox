@@ -1,0 +1,109 @@
+set shell := ["mise", "exec", "--", "bash", "-euo", "pipefail", "-c"]
+
+govulncheck := "golang.org/x/vuln/cmd/govulncheck@v1.10.0"
+
+[private]
+default:
+    @just --list
+
+[doc("Install the dependencies (run `mise install` first)")]
+setup:
+    pnpm --dir console install --frozen-lockfile
+    go mod download
+
+[doc("Run the instance and the console with reload at http://localhost:5174; Ctrl-C stops both")]
+dev:
+    #!/usr/bin/env -S mise exec -- bash
+    set -euo pipefail
+    trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
+    INBOX_PUBLIC_URL="http://localhost:5174" go run ./cmd/inbox &
+    instance=$!
+    pnpm --dir console dev &
+    console=$!
+    while kill -0 "$instance" 2>/dev/null && kill -0 "$console" 2>/dev/null; do sleep 1; done
+    echo "just dev: one of the two stopped; see its output above" >&2
+    exit 1
+
+[doc("Regenerate openapi.json from the Go types and the console's types from it")]
+gen:
+    go run ./cmd/inbox openapi > openapi.json.new
+    mv openapi.json.new openapi.json
+    pnpm --dir console types
+
+[doc("Format Go and the console in place")]
+fmt:
+    golangci-lint fmt
+    pnpm --dir console fmt
+
+[doc("Build the console and the binary into bin/inbox")]
+build: console
+    go build -trimpath -ldflags "-s -w -X main.version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)" -o bin/inbox ./cmd/inbox
+
+[private]
+console:
+    pnpm --dir console build
+
+[doc("Lint and test Go, the console and the workflows")]
+check: go-check console-check workflow-check
+
+[private]
+go-check:
+    @files="$(gofmt -l ./cmd ./internal)"; if [ -n "$files" ]; then echo "$files"; echo "run: just fmt"; exit 1; fi
+    go vet ./...
+    golangci-lint run
+    go test -race -count=1 ./...
+
+[private]
+console-check:
+    pnpm --dir console check
+    pnpm --dir console typecheck
+    pnpm --dir console test
+
+[private]
+workflow-check:
+    actionlint
+    zizmor --offline --no-progress .github/workflows
+
+[doc("check, plus the build, generated files, tidy go.mod and known vulnerabilities, as CI runs it")]
+check-ci: check gen-check build
+    go mod tidy -diff
+    go run {{govulncheck}} ./...
+
+[doc("Fail if generated files differ from their sources")]
+gen-check:
+    #!/usr/bin/env -S mise exec -- bash
+    set -euo pipefail
+    before="$(mktemp -d)"
+    trap 'rm -rf "$before"' EXIT
+    cp openapi.json console/src/schema.d.ts "$before"
+    just gen > /dev/null
+    diff -q "$before/openapi.json" openapi.json && diff -q "$before/schema.d.ts" console/src/schema.d.ts || { echo "commit the result of: just gen" >&2; exit 1; }
+
+[doc("Build the container image as inbox:dev")]
+image:
+    docker build -t inbox:dev .
+
+[doc("Run an image (default inbox:dev) as compose.yaml does and wait until it is healthy")]
+image-check image="inbox:dev":
+    #!/usr/bin/env -S mise exec -- bash
+    set -euo pipefail
+    id="$(docker run -d --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true -v /data --health-interval 1s {{quote(image)}})"
+    trap 'docker rm -fv "$id" > /dev/null' EXIT
+    for _ in $(seq 1 30); do
+      if [ "$(docker inspect -f '{{{{.State.Health.Status}}' "$id")" = healthy ]; then echo "image-check: healthy"; exit 0; fi
+      sleep 1
+    done
+    docker logs "$id" >&2
+    exit 1
+
+[doc("Check that a pull request title is a Conventional Commit; squash merge makes it the commit on main")]
+title-check title:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    title={{quote(title)}}
+    pattern='^(feat|fix|perf|revert|docs|build|ci|chore|refactor|test)(\([a-z0-9-]+\))?!?: [^A-Z].*$'
+    if [[ ! "$title" =~ $pattern ]]; then
+      echo "\"$title\" is not <type>(<scope>): <summary> with a lowercase summary" >&2; exit 1
+    elif (( ${#title} > 80 )); then
+      echo "\"$title\" is longer than 80 characters" >&2; exit 1
+    fi

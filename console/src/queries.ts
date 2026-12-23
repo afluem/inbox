@@ -1,0 +1,129 @@
+import {
+  infiniteQueryOptions,
+  keepPreviousData,
+  MutationCache,
+  QueryCache,
+  QueryClient,
+  queryOptions,
+} from "@tanstack/react-query";
+import { ApiError, ask, client, isSignedOut, type MessageStatus } from "./api.ts";
+
+export const PAGE_SIZE = 25;
+
+const LIVE = 10_000;
+
+/** One client for the app and its tests. A 401 while a person is signed in shows Log in. */
+export function createQueryClient() {
+  const signOut = (error: Error) => {
+    const { queryKey } = instanceQuery();
+    if (isSignedOut(error) && queryClient.getQueryData(queryKey))
+      void queryClient.resetQueries({ queryKey, exact: true });
+  };
+  const queryClient: QueryClient = new QueryClient({
+    queryCache: new QueryCache({ onError: signOut }),
+    mutationCache: new MutationCache({ onError: signOut }),
+    defaultOptions: {
+      queries: {
+        retry: (failures, error) => failures < 1 && !(error instanceof ApiError),
+        retryDelay: 500,
+      },
+    },
+  });
+  return queryClient;
+}
+
+export const stateQuery = () =>
+  queryOptions({ queryKey: ["state"], queryFn: () => ask(client.GET("/v1/state")) });
+
+/** The instance as the signed-in person sees it; a 401 means nobody is signed in. */
+export const instanceQuery = () =>
+  queryOptions({
+    queryKey: ["instance"],
+    queryFn: () => ask(client.GET("/v1/instance")),
+    refetchInterval: LIVE,
+  });
+
+/** Inboxes to choose from or to name, up to the most one answer holds. */
+export const inboxesQuery = (q = "") =>
+  queryOptions({
+    queryKey: ["inboxes", "choices", q],
+    queryFn: () =>
+      ask(client.GET("/v1/inboxes", { params: { query: { ...(q ? { q } : {}), limit: 500 } } })),
+    placeholderData: keepPreviousData,
+  });
+
+export const inboxQuery = (inbox: string) =>
+  queryOptions({
+    queryKey: ["inboxes", "one", inbox],
+    queryFn: () => ask(client.GET("/v1/inboxes/{inbox}", { params: { path: { inbox } } })),
+    refetchInterval: LIVE,
+  });
+
+export interface MailFilter {
+  inbox?: string;
+  q?: string;
+  status?: MessageStatus;
+}
+
+const pages = <P extends { next_cursor?: string }>(
+  queryKey: unknown[],
+  fetch: (cursor: string | undefined) => Promise<P>,
+) =>
+  infiniteQueryOptions({
+    queryKey,
+    queryFn: ({ pageParam }) => fetch(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next_cursor,
+    placeholderData: keepPreviousData,
+    refetchInterval: LIVE,
+  });
+
+export const inboxPagesQuery = (q: string) =>
+  pages(["inboxes", "pages", q], (cursor) =>
+    ask(
+      client.GET("/v1/inboxes", {
+        params: { query: { ...(q ? { q } : {}), cursor, limit: PAGE_SIZE } },
+      }),
+    ),
+  );
+
+/** A thread from its end: each next page holds the messages before. */
+export const threadQuery = (id: string) =>
+  pages(["threads", "one", id], (cursor) =>
+    ask(client.GET("/v1/threads/{id}", { params: { path: { id }, query: { cursor } } })),
+  );
+
+export const threadsQuery = (filter: MailFilter) =>
+  pages(["threads", filter], (cursor) =>
+    ask(client.GET("/v1/threads", { params: { query: { ...filter, cursor, limit: PAGE_SIZE } } })),
+  );
+
+export const messagesQuery = (filter: MailFilter) =>
+  pages(["messages", filter], (cursor) =>
+    ask(client.GET("/v1/messages", { params: { query: { ...filter, cursor, limit: PAGE_SIZE } } })),
+  );
+
+export const activityQuery = () =>
+  pages(["activity"], (cursor) =>
+    ask(client.GET("/v1/activity", { params: { query: { cursor, limit: PAGE_SIZE } } })),
+  );
+
+export const domainsQuery = () =>
+  queryOptions({ queryKey: ["domains"], queryFn: () => ask(client.GET("/v1/domains")) });
+
+export const keysQuery = () =>
+  queryOptions({ queryKey: ["keys"], queryFn: () => ask(client.GET("/v1/keys")) });
+
+export const agentsQuery = () =>
+  queryOptions({
+    queryKey: ["agents"],
+    queryFn: () => ask(client.GET("/v1/agents")),
+    refetchInterval: LIVE,
+  });
+
+export const webhooksQuery = () =>
+  queryOptions({
+    queryKey: ["webhooks"],
+    queryFn: () => ask(client.GET("/v1/webhooks")),
+    refetchInterval: LIVE,
+  });

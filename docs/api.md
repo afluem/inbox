@@ -1,0 +1,134 @@
+# API
+
+The reference is `/openapi.json` on your instance (OpenAPI 3.1), and
+[openapi.json](../openapi.json) here; it has the webhooks too, so a client
+generator covers both directions. The console uses the same API.
+
+```
+curl -s -H "Authorization: Bearer $INBOX_API_KEY" https://inbox.example.com/v1/inboxes
+```
+
+## Keys
+
+A person creates keys in **API keys**, with the access of an
+[agent](agents.md#access) or **Ingest**, for every inbox or some. The key is
+shown once. Approving, releasing, rules, keys, domains, agents and activity
+need a person: a key gets `403 person_required`. `GET /v1/me` says what a
+key may do.
+
+## Wait for a message
+
+`GET /v1/inboxes/{inbox}/wait` answers when a message arrives, or after
+`timeout` seconds (60, at most 300) with `"timed_out": true`. Filter with
+`from`, `to` and `subject`, each a part of the value. Without `after` or
+`since` it also looks at the last five minutes.
+
+Both answers have a `cursor`. Pass it as `after` to read messages one after
+the other: the next wait sees only what came later, and misses nothing that
+came between the two calls. The id of a message works as `after` too.
+
+```python
+import os, requests
+
+api = requests.Session()
+api.headers["Authorization"] = "Bearer " + os.environ["INBOX_API_KEY"]
+url = "https://inbox.example.com/v1/inboxes/signup@inbox.example.com/wait"
+
+after = {}
+while True:
+    response = api.get(url, params={"from": "example.org", **after}, timeout=70)
+    response.raise_for_status()
+    answer = response.json()
+    after = {"after": answer["cursor"]}
+    if not answer["timed_out"]:
+        print(answer["message"]["codes"])
+```
+
+## Send
+
+`POST /v1/messages` with `from`, `to`, `subject` and `text`, or with
+`in_reply_to` and `text` to answer a message in its thread. The answer has
+the message with its `status`, and a `url` where a person reads it and
+approves it:
+
+| Status | Means |
+| --- | --- |
+| `waiting_approval` | a person decides; `reason` says why |
+| `queued`, `sending` | it goes out now, or is tried again after the `reason` |
+| `sent` | the relay took it, or it was delivered here; `reason` names the recipients the relay refused, if any |
+| `rejected` | a person refused it; `note` says what to do instead |
+| `failed` | the relay refused it, or did not take it in 46 hours; `reason` has its answer |
+| `bounced` | it came back |
+
+Received messages are `received`, or `held`, which only a person sees.
+
+`GET /v1/messages/{id}?wait=300` answers when a message no longer waits for
+a person or the relay, or after that many seconds with its status then.
+
+Send an `Idempotency-Key` to repeat a request safely: for 24 hours the same
+key with the same body answers the first message, and with another body gets
+`422 idempotency_key_reused`. If the first message was deleted since, the
+answer is `409 message_deleted` and nothing is sent.
+
+A message has at most 50 recipients, 500 KB of text, 1 MB of HTML and 10 MB
+of attachments.
+
+## Lists
+
+Lists answer `data` and, when there are more, `next_cursor`: pass it as
+`cursor`. Messages, threads and activity come newest first, 25 at a time or
+up to 100 with `limit`; inboxes come by address, 100 at a time or up to 500.
+`GET /v1/threads/{id}` answers the last 50 messages of a thread, oldest
+first, and its `next_cursor` leads to the ones before.
+
+`q` searches the subject, the addresses and the text by the start of words:
+`q=inv 118` finds "Invoice 2026-118". Every word has to match. For inboxes it
+is a part of the address or the name.
+
+## Errors
+
+Every error is JSON (RFC 9457) with a `code` for the program and a
+`detail` that says what to do:
+
+```json
+{ "title": "Not Found", "status": 404, "code": "not_found", "detail": "inbox not found" }
+```
+
+The document lists every `code`. A `429` has `Retry-After` in seconds, also
+for the daily limit of an inbox. The API sets no other rate limit on a key.
+
+## Webhooks
+
+`POST /v1/webhooks` with a `url`, and `events` and `inboxes` when you do not
+want all of them. The answer has the `secret`, which is shown once. `PATCH
+/v1/webhooks/{id}` changes them, and turns the webhook on or off with
+`enabled`. A key needs manage access to every inbox.
+
+| Event | When |
+| --- | --- |
+| `message.received` | a message arrived, or a person released one |
+| `message.held` | a message is held for a person |
+| `message.waiting_approval` | an agent wrote a message that needs approval |
+| `message.rejected` | a person rejected it |
+| `message.sent` | the relay took it, or an inbox of the instance did |
+| `message.failed` | it could not be sent |
+| `message.bounced` | it came back |
+
+```json
+{ "type": "message.received", "timestamp": "2026-12-23T16:08:55.177Z", "data": { "id": "msg_06ha7adah4eapsnqsme7qbts6m", "status": "received" } }
+```
+
+`data` is the message as `GET /v1/messages/{id}` answers it. For
+`message.held` it says only which message, and nothing its sender wrote: `id`, `thread_id`, `inbox_id`, `inbox`, `status`, `url` and
+`created_at`.
+
+Verify the
+signature with any [Standard Webhooks](https://www.standardwebhooks.com/)
+library, from the headers `webhook-id`, `webhook-timestamp` and
+`webhook-signature`. An event can come more than once, and events can come
+out of order: use `webhook-id` to ignore one you already have.
+
+Answer 2xx within 15 seconds. Otherwise the event comes again after 30
+seconds, 5 and 30 minutes, and 2, 8 and 24 hours; then, or at once after a
+`410`, the webhook is disabled. `POST /v1/webhooks/{id}/test` sends a test
+event, `webhook.test`, and enables it again. An endpoint gets at most 4 events at once.

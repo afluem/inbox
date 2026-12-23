@@ -1,0 +1,343 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+type explained struct {
+	Q
+	t     *testing.T
+	plans []string
+	count int
+}
+
+func (e *explained) explain(ctx context.Context, query string, args []any) {
+	e.count++
+	rows, err := e.Q.QueryContext(ctx, "EXPLAIN QUERY PLAN "+query, args...)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			e.t.Fatal(err)
+		}
+		e.plans = append(e.plans, detail)
+	}
+	if err := rows.Err(); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *explained) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	e.explain(ctx, query, args)
+	return e.Q.QueryContext(ctx, query, args...)
+}
+
+func (e *explained) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	e.explain(ctx, query, args)
+	return e.Q.QueryRowContext(ctx, query, args...)
+}
+
+func (e *explained) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	e.explain(ctx, query, args)
+	return e.Q.ExecContext(ctx, query, args...)
+}
+
+func open(t testing.TB) *DB {
+	t.Helper()
+	db, err := Open(t.Context(), filepath.Join(t.TempDir(), "inbox.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return db
+}
+
+func fill(t testing.TB, db *DB, inboxes, each int) {
+	t.Helper()
+	ctx, now := t.Context(), time.Now()
+	err := db.Write(ctx, func(q Q) error {
+		if err := AddDomain(ctx, q, "inbox.example", now); err != nil {
+			return err
+		}
+		for i := range inboxes {
+			id := fmt.Sprintf("inb_%d", i)
+			if err := InsertInbox(ctx, q, Inbox{ID: id, Address: id + "@inbox.example", Domain: "inbox.example", ReceivePolicy: ReceiveAnyone, SendPolicy: SendApproval, Trusted: []string{}, DailyLimit: 1, CreatedAt: now}); err != nil {
+				return err
+			}
+			if err := InsertWebhook(ctx, q, Webhook{ID: "whk_" + id, URL: "https://example.com", Events: []string{"message.received"}, Inboxes: []string{}, CreatedAt: now}); err != nil {
+				return err
+			}
+			for n := range each {
+				m := Message{ID: fmt.Sprintf("msg_%d_%d", i, n), InboxID: id, ThreadID: fmt.Sprintf("thr_%d_%d", i, n/2), Direction: Inbound, Status: Received, From: "ana@example.com", Subject: "Hello", Text: "hi", HeaderID: fmt.Sprintf("%d.%d@x", i, n), CreatedAt: now}
+				if err := InsertMessage(ctx, q, m); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPlans(t *testing.T) {
+	db := open(t)
+	fill(t, db, 3, 10)
+	ctx, now := t.Context(), time.Now()
+	one := []string{"inb_0"}
+	two := []string{"inb_0", "inb_1"}
+	list := func(f Filter) func(Q) error {
+		f.Limit = 5
+		return func(q Q) error { _, err := ListMessages(ctx, q, f); return err }
+	}
+	threads := func(f Filter) func(Q) error {
+		f.Limit = 5
+		return func(q Q) error { _, err := ListThreads(ctx, q, f); return err }
+	}
+	expected := map[string][]string{
+		"messages":     {"SCAN m"},
+		"threads":      {"SCAN m"},
+		"activity":     {"SCAN activity"},
+		"oldest since": {"SCAN messages"},
+		"pending":      {"SCAN messages USING COVERING INDEX messages_waiting", "SCAN messages USING COVERING INDEX messages_held"},
+		"domains":      {"SCAN d USING INDEX sqlite_autoindex_domains_1"},
+		"webhooks":     {"SCAN webhooks", "SCAN w USING COVERING INDEX sqlite_autoindex_webhooks_1", "USE TEMP B-TREE FOR ORDER BY", "USE TEMP B-TREE FOR LAST TERM OF ORDER BY"},
+		"due":          {"SCAN w", "USE TEMP B-TREE FOR ORDER BY"},
+	}
+	for name, run := range map[string]func(Q) error{
+		"messages":               list(Filter{}),
+		"messages of an inbox":   list(Filter{Inboxes: one, Hide: Held}),
+		"messages of two":        list(Filter{Inboxes: two, Hide: Held}),
+		"messages held":          list(Filter{Status: Held}),
+		"messages held of one":   list(Filter{Inboxes: one, Status: Held}),
+		"messages found":         list(Filter{Query: "hello"}),
+		"messages of a thread":   list(Filter{Thread: "thr_0_0"}),
+		"next message":           list(Filter{Inboxes: one, After: 3, Oldest: true, Text: true}),
+		"threads":                threads(Filter{}),
+		"threads of an inbox":    threads(Filter{Inboxes: one, Hide: Held}),
+		"threads of two":         threads(Filter{Inboxes: two, Hide: Held}),
+		"threads found":          threads(Filter{Query: "hello"}),
+		"newest":                 func(q Q) error { _, err := Newest(ctx, q, "inb_0"); return err },
+		"newest before":          func(q Q) error { _, err := NewestBefore(ctx, q, "inb_0", now); return err },
+		"digest":                 func(q Q) error { _, err := HasDigest(ctx, q, "inb_0", []byte("x")); return err },
+		"header ids":             func(q Q) error { _, err := ByHeaderIDs(ctx, q, "inb_0", []string{"0.1@x", "0.2@x"}); return err },
+		"wrote to":               func(q Q) error { _, err := WroteTo(ctx, q, "thr_0_0", "x"); return err },
+		"sends":                  func(q Q) error { _, _, err := CountSends(ctx, q, "x", now); return err },
+		"claim":                  func(q Q) error { _, err := ClaimQueued(ctx, q, now, 4); return err },
+		"settled":                func(q Q) error { _, err := SettledMessages(ctx, q, 4, 4); return err },
+		"oldest since":           func(q Q) error { _, err := OldestSince(ctx, q, now); return err },
+		"messages failed":        list(Filter{Status: Failed}),
+		"messages failed of one": list(Filter{Inboxes: one, Status: Failed}),
+		"messages held of two":   list(Filter{Inboxes: two, Status: Held}),
+		"found in one":           list(Filter{Inboxes: one, Query: "hello"}),
+		"found in two":           list(Filter{Inboxes: two, Query: "hello"}),
+		"requeue":                func(q Q) error { _, err := RequeueSending(ctx, q); return err },
+		"delete inbox":           func(q Q) error { return DeleteInbox(ctx, q, "inb_2") },
+		"next to delete":         list(Filter{Inboxes: one, Oldest: true}),
+		"deliver":                func(q Q) error { return SaveDelivery(ctx, q, WebhookDelivery{ID: "x"}) },
+		"spent":                  func(q Q) error { _, err := GrantBySpentRefresh(ctx, q, []byte("x")); return err },
+		"domains":                func(q Q) error { _, err := ListDomains(ctx, q); return err },
+		"pending":                func(q Q) error { _, _, err := Pending(ctx, q); return err },
+		"inboxes":                func(q Q) error { _, err := ListInboxes(ctx, q, nil, "", "", 5); return err },
+		"inbox":                  func(q Q) error { _, err := GetInbox(ctx, q, "inb_0"); return err },
+		"webhooks":               func(q Q) error { _, err := ListWebhooks(ctx, q); return err },
+		"due":                    func(q Q) error { _, err := DueDeliveries(ctx, q, now, 4); return err },
+		"activity":               func(q Q) error { _, err := ListActivity(ctx, q, 0, 5); return err },
+		"key":                    func(q Q) error { _, err := KeyByHash(ctx, q, []byte("x")); return err },
+		"access":                 func(q Q) error { _, err := GrantByAccess(ctx, q, []byte("x")); return err },
+	} {
+		e := &explained{t: t}
+		if err := db.Write(ctx, func(q Q) error { e.Q = q; return run(e) }); err != nil && !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: %v", name, err)
+		}
+		for _, step := range e.plans {
+			slow := strings.HasPrefix(step, "SCAN ") && !strings.Contains(step, "VIRTUAL TABLE") && step != "SCAN CONSTANT ROW" || strings.Contains(step, "TEMP B-TREE")
+			if slow && !slices.Contains(expected[name], step) {
+				t.Errorf("%s: %s, in\n%s", name, step, strings.Join(e.plans, "\n"))
+			}
+		}
+		if e.count > 2 && name != "delete inbox" {
+			t.Errorf("%s takes %d queries", name, e.count)
+		}
+	}
+}
+
+func TestPagesOfSeveralInboxes(t *testing.T) {
+	db := open(t)
+	fill(t, db, 3, 0)
+	ctx, now := t.Context(), time.Now()
+	err := db.Write(ctx, func(q Q) error {
+		for n := range 40 {
+			inbox := (n * 7) % 3
+			m := Message{ID: fmt.Sprintf("msg_%d", n), InboxID: fmt.Sprintf("inb_%d", inbox), ThreadID: fmt.Sprintf("thr_%d_%d", inbox, n%5), Direction: Inbound, Status: Received, HeaderID: fmt.Sprint(n), CreatedAt: now}
+			if n%4 == 0 {
+				m.Status = Held
+			}
+			if err := InsertMessage(ctx, q, m); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	two := []string{"inb_0", "inb_1"}
+	everything, err := ListMessages(ctx, db.Read(), Filter{Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var messages, conversations []string
+	seen := map[string]bool{}
+	for _, m := range everything {
+		if m.Status == Held || !slices.Contains(two, m.InboxID) {
+			continue
+		}
+		messages = append(messages, m.ID)
+		if !seen[m.ThreadID] {
+			conversations = append(conversations, m.ID)
+		}
+		seen[m.ThreadID] = true
+	}
+	var gotMessages, gotConversations []string
+	for f := (Filter{Inboxes: two, Hide: Held, Limit: 3}); ; {
+		list, err := ListMessages(ctx, db.Read(), f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(list) == 0 {
+			break
+		}
+		for _, m := range list {
+			gotMessages = append(gotMessages, m.ID)
+		}
+		f.Before = list[len(list)-1].Seq
+	}
+	for f := (Filter{Inboxes: two, Hide: Held, Limit: 3}); ; {
+		list, err := ListThreads(ctx, db.Read(), f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(list) == 0 {
+			break
+		}
+		for _, c := range list {
+			gotConversations = append(gotConversations, c.Last.ID)
+		}
+		f.Before = list[len(list)-1].Last.Seq
+	}
+	if !slices.Equal(gotMessages, messages) {
+		t.Errorf("messages: got %v, want %v", gotMessages, messages)
+	}
+	if !slices.Equal(gotConversations, conversations) {
+		t.Errorf("threads: got %v, want %v", gotConversations, conversations)
+	}
+}
+
+func TestSearchPages(t *testing.T) {
+	db := open(t)
+	fill(t, db, 3, 0)
+	ctx, now := t.Context(), time.Now()
+	texts := []string{"your order shipped", "your invoice", "order 0042", "nothing here"}
+	err := db.Write(ctx, func(q Q) error {
+		for n := range 60 {
+			inbox := (n * 7) % 3
+			m := Message{ID: fmt.Sprintf("msg_%d", n), InboxID: fmt.Sprintf("inb_%d", inbox), ThreadID: fmt.Sprintf("thr_%d_%d", inbox, n%7), Direction: Inbound, Status: Received, HeaderID: fmt.Sprint(n), Text: texts[n%4], CreatedAt: now}
+			if n%5 == 0 {
+				m.Status = Held
+			}
+			if err := InsertMessage(ctx, q, m); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	everything, err := ListMessages(ctx, db.Read(), Filter{Limit: 100, Text: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for query, holds := range map[string]func(string) bool{
+		"your":    func(s string) bool { return strings.Contains(s, "your") },
+		"o":       func(s string) bool { return strings.Contains(s, "order") },
+		"ord YOU": func(s string) bool { return s == texts[0] },
+		"0042":    func(s string) bool { return strings.Contains(s, "0042") },
+		"inb0":    func(string) bool { return false },
+		"-- *":    func(string) bool { return false },
+	} {
+		for _, inboxes := range [][]string{nil, {"inb_1"}, {"inb_0", "inb_2"}} {
+			var messages, threads []string
+			sizes, seen := map[string]int{}, map[string]bool{}
+			for _, m := range everything {
+				if m.Status == Held || (inboxes != nil && !slices.Contains(inboxes, m.InboxID)) {
+					continue
+				}
+				sizes[m.ThreadID]++
+				if !holds(m.Text) {
+					continue
+				}
+				messages = append(messages, m.ID)
+				if !seen[m.ThreadID] {
+					threads = append(threads, m.ID)
+				}
+				seen[m.ThreadID] = true
+			}
+			var gotMessages, gotThreads []string
+			f := Filter{Inboxes: inboxes, Hide: Held, Query: query, Limit: 3}
+			for page := f; ; {
+				list, err := ListMessages(ctx, db.Read(), page)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(list) == 0 {
+					break
+				}
+				for _, m := range list {
+					gotMessages = append(gotMessages, m.ID)
+				}
+				page.Before = list[len(list)-1].Seq
+			}
+			for page := f; ; {
+				list, err := ListThreads(ctx, db.Read(), page)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(list) == 0 {
+					break
+				}
+				for _, c := range list {
+					gotThreads = append(gotThreads, c.Last.ID)
+					if c.Messages != sizes[c.Last.ThreadID] {
+						t.Errorf("%q in %v: %s has %d messages, want %d", query, inboxes, c.Last.ThreadID, c.Messages, sizes[c.Last.ThreadID])
+					}
+				}
+				page.Before = list[len(list)-1].Last.Seq
+			}
+			if !slices.Equal(gotMessages, messages) {
+				t.Errorf("%q in %v: got messages %v, want %v", query, inboxes, gotMessages, messages)
+			}
+			if !slices.Equal(gotThreads, threads) {
+				t.Errorf("%q in %v: got threads %v, want %v", query, inboxes, gotThreads, threads)
+			}
+		}
+	}
+}

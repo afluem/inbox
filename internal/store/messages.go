@@ -1,0 +1,421 @@
+package store
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+)
+
+const (
+	briefColumns   = `m.seq, m.id, m.inbox_id, i.address, m.thread_id, m.direction, m.status, m.from_address, m.subject, m.preview, m.header_id, m.digest, m.attempts, m.next_attempt_at, m.created_at, m.sent_at, m.detail, `
+	messageColumns = briefColumns + "m.text"
+	listedColumns  = briefColumns + "''"
+)
+
+const messageFrom = ` FROM messages m JOIN inboxes i ON i.id = m.inbox_id `
+
+func scanMessage(s scanner) (Message, error) {
+	var m Message
+	err := s.Scan(&m.Seq, &m.ID, &m.InboxID, &m.Inbox, &m.ThreadID, &m.Direction, &m.Status, &m.From, &m.Subject, &m.Preview,
+		&m.HeaderID, &m.Digest, &m.Attempts, millis{&m.Next}, millis{&m.CreatedAt}, millis{&m.SentAt}, asJSON[Detail]{&m.Detail}, &m.Text)
+	return m, err
+}
+
+// InsertMessage adds a message and indexes it for search.
+func InsertMessage(ctx context.Context, q Q, m Message) error {
+	var digest any
+	if m.Digest != nil {
+		digest = m.Digest
+	}
+	seq, err := one(ctx, q, value[int64], `INSERT INTO messages
+		(id, inbox_id, thread_id, direction, status, from_address, subject, preview, header_id, digest, next_attempt_at, created_at, detail, text)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq`,
+		m.ID, m.InboxID, m.ThreadID, m.Direction, m.Status, m.From, m.Subject, m.Preview, m.HeaderID, digest, ms(m.Next), ms(m.CreatedAt), toJSON(m.Detail), m.Text)
+	if err != nil {
+		return err
+	}
+	sender := []string{m.FromName, m.From}
+	for _, a := range m.To {
+		sender = append(sender, a.Name, a.Address)
+	}
+	_, err = exec(ctx, q, `INSERT INTO messages_fts (rowid, subject, sender, text, inbox) VALUES (?, ?, ?, ?, ?)`, seq, m.Subject, strings.Join(sender, " "), m.Text, word(m.InboxID))
+	return err
+}
+
+// GetMessage answers one message.
+func GetMessage(ctx context.Context, q Q, id string) (Message, error) {
+	return one(ctx, q, scanMessage, "SELECT "+messageColumns+messageFrom+"WHERE m.id = ?", id)
+}
+
+// SaveMessage stores what a decision or an attempt changed: the status,
+// the detail, the attempts and the times.
+func SaveMessage(ctx context.Context, q Q, m Message) error {
+	return must(ctx, q, `UPDATE messages SET status = ?, detail = ?, attempts = ?, next_attempt_at = ?, sent_at = ? WHERE id = ?`,
+		m.Status, toJSON(m.Detail), m.Attempts, ms(m.Next), ms(m.SentAt), m.ID)
+}
+
+// DeleteMessage removes a message and its search index.
+func DeleteMessage(ctx context.Context, q Q, m Message) error {
+	if _, err := exec(ctx, q, "DELETE FROM messages_fts WHERE rowid = ?", m.Seq); err != nil {
+		return err
+	}
+	return must(ctx, q, "DELETE FROM messages WHERE id = ?", m.ID)
+}
+
+// Filter chooses messages; an empty field filters nothing. Before and
+// After are the Seq of messages, and Text asks for the whole text.
+type Filter struct {
+	Inboxes   []string
+	Thread    string
+	Direction string
+	Status    string
+	Hide      string
+	From      string
+	To        string
+	Subject   string
+	Query     string
+	After     int64
+	Before    int64
+	Oldest    bool
+	Text      bool
+	Limit     int
+}
+
+func in(column string, values []string, args *[]any) string {
+	for _, v := range values {
+		*args = append(*args, v)
+	}
+	return column + " IN (" + strings.TrimSuffix(strings.Repeat("?, ", len(values)), ", ") + ")"
+}
+
+func like(s string) string {
+	return "%" + strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(s) + "%"
+}
+
+// word answers the id of an inbox as the search index holds it, in one
+// piece.
+func word(inboxID string) string { return strings.ReplaceAll(inboxID, "_", "") }
+
+// match answers what the search index is asked for, or "" when the query
+// has no word. The inboxes are part of it, so a word that is common
+// elsewhere costs a small inbox nothing.
+func (f Filter) match() string {
+	words := strings.FieldsFunc(f.Query, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
+	if len(words) == 0 {
+		return ""
+	}
+	q := "{subject sender text} : (\"" + strings.Join(words, "\"* AND \"") + "\"*)"
+	if len(f.Inboxes) == 0 {
+		return q
+	}
+	inboxes := make([]string, len(f.Inboxes))
+	for i, id := range f.Inboxes {
+		inboxes[i] = "\"" + word(id) + "\""
+	}
+	return q + " AND inbox : (" + strings.Join(inboxes, " OR ") + ")"
+}
+
+var statuses = []string{Received, Held, WaitingApproval, Queued, Sending, Sent, Failed, Rejected, Bounced}
+
+// status answers a comparison with the status written out, since SQLite
+// uses a partial index only when it can read the value in the query.
+func status(column, operator, name string) string {
+	if !slices.Contains(statuses, name) {
+		return "1 = 0"
+	}
+	return column + ".status " + operator + " '" + name + "'"
+}
+
+// where answers the condition of a filter over the messages called m, or
+// another name, without its query and its Before.
+func (f Filter) where(m string) (string, []any) {
+	var args []any
+	terms := []string{"1 = 1"}
+	add := func(term string, values ...any) {
+		terms = append(terms, strings.ReplaceAll(term, "@", m))
+		args = append(args, values...)
+	}
+	if f.Inboxes != nil {
+		terms = append(terms, in(m+".inbox_id", f.Inboxes, &args))
+	}
+	if f.Thread != "" {
+		add("@.thread_id = ?", f.Thread)
+	}
+	if f.Direction != "" {
+		add("@.direction = ?", f.Direction)
+	}
+	if f.Status != "" {
+		terms = append(terms, status(m, "=", f.Status))
+	}
+	if f.Hide != "" {
+		terms = append(terms, status(m, "<>", f.Hide))
+	}
+	if f.From != "" {
+		add(`@.from_address LIKE ? ESCAPE '\'`, like(f.From))
+	}
+	if f.To != "" {
+		add(`EXISTS (SELECT 1 FROM json_each(@.detail, '$.to') t WHERE t.value ->> 'address' LIKE ? ESCAPE '\')`, like(f.To))
+	}
+	if f.Subject != "" {
+		add(`@.subject LIKE ? ESCAPE '\'`, like(f.Subject))
+	}
+	if f.After != 0 {
+		add("@.seq > ?", f.After)
+	}
+	return strings.Join(terms, " AND "), args
+}
+
+// page answers the condition of a page of messages called m, which more
+// may narrow. Over several inboxes it takes a page of each and leaves the
+// caller to take one of those, since no index has them all in order.
+func (f Filter) page(more func(m string) (string, []any)) (string, []any) {
+	whole := func(f Filter, m string) (string, []any) {
+		where, args := f.where(m)
+		if f.Before != 0 {
+			where += " AND " + m + ".seq < ?"
+			args = append(args, f.Before)
+		}
+		if more == nil {
+			return where, args
+		}
+		term, values := more(m)
+		return where + " AND " + term, append(args, values...)
+	}
+	if len(f.Inboxes) < 2 || f.Thread != "" {
+		return whole(f, "m")
+	}
+	each := f
+	each.Inboxes = nil
+	where, args := whole(each, "p")
+	return "m.seq IN (SELECT o.seq FROM json_each(?) b, messages o WHERE o.seq IN (SELECT p.seq FROM messages p WHERE p.inbox_id = b.value AND " + where + f.order("p.seq") + "))",
+		slices.Concat([]any{toJSON(f.Inboxes)}, args, []any{f.Limit})
+}
+
+func (f Filter) order(column string) string {
+	if f.Oldest {
+		return " ORDER BY " + column + " LIMIT ?"
+	}
+	return " ORDER BY " + column + " DESC LIMIT ?"
+}
+
+// matchFrom walks the messages that hold the words of a query in the order
+// of the index, so a page of them ends the walk.
+const matchFrom = " FROM messages_fts f CROSS JOIN messages m ON m.seq = f.rowid CROSS JOIN inboxes i ON i.id = m.inbox_id WHERE messages_fts MATCH ? AND "
+
+// ListMessages answers the messages f chooses, newest first unless
+// f.Oldest.
+func ListMessages(ctx context.Context, q Q, f Filter) ([]Message, error) {
+	columns := listedColumns
+	if f.Text {
+		columns = messageColumns
+	}
+	if f.Query != "" {
+		return found(ctx, q, columns, f)
+	}
+	where, args := f.page(nil)
+	return all(ctx, q, scanMessage, "SELECT "+columns+messageFrom+"WHERE "+where+f.order("m.seq"), append(args, f.Limit)...) //nolint:gosec // G202: where holds only placeholders
+}
+
+func found(ctx context.Context, q Q, columns string, f Filter) ([]Message, error) {
+	words := f.match()
+	if words == "" {
+		return []Message{}, nil
+	}
+	where, args := f.where("m")
+	if f.Before != 0 {
+		where += " AND f.rowid < ?"
+		args = append(args, f.Before)
+	}
+	return all(ctx, q, scanMessage, "SELECT "+columns+matchFrom+where+f.order("f.rowid"), slices.Concat([]any{words}, args, []any{f.Limit})...) //nolint:gosec // G202: where holds only placeholders
+}
+
+// Newest answers the Seq of the last message of an inbox, or 0.
+func Newest(ctx context.Context, q Q, inboxID string) (int64, error) {
+	return one(ctx, q, value[int64], "SELECT coalesce(max(seq), 0) FROM messages WHERE inbox_id = ?", inboxID)
+}
+
+// NewestBefore answers the Seq of the last message an inbox had at t, or
+// 0. It reads back from the newest, which for a recent t is a short way.
+func NewestBefore(ctx context.Context, q Q, inboxID string, t time.Time) (int64, error) {
+	return one(ctx, q, value[int64], "SELECT coalesce((SELECT seq FROM messages WHERE inbox_id = ? AND created_at < ? ORDER BY seq DESC LIMIT 1), 0)", inboxID, ms(t))
+}
+
+// Thread is a conversation of an inbox, as its last message.
+type Thread struct {
+	Last     Message
+	Messages int
+}
+
+// ListThreads answers the threads with a message f chooses, the one with
+// the latest message first. It walks the messages from the newest and
+// takes each that no later one of its thread follows, so a page costs the
+// same in an inbox of any size. Messages counts what f chooses of the
+// thread, apart from its query.
+func ListThreads(ctx context.Context, q Q, f Filter) ([]Thread, error) {
+	f.Oldest = false
+	same, sameArgs := f.where("n")
+	query := "SELECT " + listedColumns + ", (SELECT count(*) FROM messages n WHERE n.thread_id = m.thread_id AND " + same + ")" + messageFrom + "WHERE "
+	scan := func(s scanner) (t Thread, err error) {
+		t.Last, err = scanMessage(counted{s, &t.Messages})
+		return t, err
+	}
+	if f.Query != "" {
+		last, err := foundThreads(ctx, q, f)
+		if err != nil {
+			return nil, err
+		}
+		return all(ctx, q, scan, query+"m.seq IN (SELECT value FROM json_each(?)) ORDER BY m.seq DESC", append(sameArgs, toJSON(last))...)
+	}
+	where, args := f.page(func(m string) (string, []any) {
+		return "NOT EXISTS (SELECT 1 FROM messages n WHERE n.thread_id = " + m + ".thread_id AND n.seq > " + m + ".seq AND " + same + ")", sameArgs
+	})
+	return all(ctx, q, scan, query+where+f.order("m.seq"), slices.Concat(sameArgs, args, []any{f.Limit})...)
+}
+
+// foundThreads answers the Seq of the latest message with the words of f
+// of each thread of a page. It walks from the newest, also for a later
+// page, to know which threads were on the ones before.
+func foundThreads(ctx context.Context, q Q, f Filter) ([]int64, error) {
+	last := []int64{}
+	words := f.match()
+	if words == "" {
+		return last, nil
+	}
+	where, args := f.where("m")
+	rows, err := q.QueryContext(ctx, "SELECT m.seq, m.thread_id"+matchFrom+where+" ORDER BY f.rowid DESC", append([]any{words}, args...)...) //nolint:gosec // G202: where holds only placeholders
+	if err != nil {
+		return nil, fmt.Errorf("store: %w", err)
+	}
+	defer rows.Close()
+	seen := map[string]bool{}
+	for len(last) < f.Limit && rows.Next() {
+		var seq int64
+		var thread string
+		if err := rows.Scan(&seq, &thread); err != nil {
+			return nil, fmt.Errorf("store: %w", err)
+		}
+		if !seen[thread] && (f.Before == 0 || seq < f.Before) {
+			last = append(last, seq)
+		}
+		seen[thread] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: %w", err)
+	}
+	return last, nil
+}
+
+type counted struct {
+	scanner
+	n *int
+}
+
+func (c counted) Scan(dest ...any) error { return c.scanner.Scan(append(dest, c.n)...) }
+
+// HasDigest reports whether the inbox already holds the same bytes, as
+// when a sending server repeats a message it got no answer for.
+func HasDigest(ctx context.Context, q Q, inboxID string, digest []byte) (bool, error) {
+	n, err := one(ctx, q, value[int], "SELECT count(*) FROM messages WHERE inbox_id = ? AND digest = ?", inboxID, digest)
+	return n > 0, err
+}
+
+// ByHeaderIDs answers the latest message of an inbox whose Message-ID is
+// one of ids.
+func ByHeaderIDs(ctx context.Context, q Q, inboxID string, ids []string) (Message, error) {
+	if len(ids) == 0 {
+		return Message{}, ErrNotFound
+	}
+	args := []any{inboxID}
+	where := in("header_id", ids, &args)
+	return one(ctx, q, scanMessage, "SELECT "+messageColumns+messageFrom+"WHERE m.seq = (SELECT max(seq) FROM messages INDEXED BY messages_header WHERE inbox_id = ? AND "+where+")", args...) //nolint:gosec // G202: where holds only placeholders
+}
+
+// WroteTo reports whether the inbox sent address a message in the thread.
+func WroteTo(ctx context.Context, q Q, thread, address string) (bool, error) {
+	n, err := one(ctx, q, value[int], `SELECT count(*) FROM messages m, json_each(m.detail, '$.to') t
+		WHERE m.thread_id = ? AND m.direction = 'outbound' AND m.status IN ('sent', 'sending') AND lower(t.value ->> 'address') = lower(?)`, thread, address)
+	return n > 0, err
+}
+
+// CountSends counts the messages an address was asked to send since t.
+// It does not count those a person rejected, and does count those deleted
+// since.
+func CountSends(ctx context.Context, q Q, address string, t time.Time) (n int, oldest time.Time, err error) {
+	type row struct {
+		n  int
+		at time.Time
+	}
+	r, err := one(ctx, q, func(s scanner) (r row, err error) { err = s.Scan(&r.n, millis{&r.at}); return },
+		"SELECT count(*), coalesce(min(at), 0) FROM sends WHERE address = ? AND at >= ?", address, ms(t))
+	return r.n, r.at, err
+}
+
+// CountSend counts a message against the daily limit of its address.
+func CountSend(ctx context.Context, q Q, m Message) error {
+	_, err := exec(ctx, q, "INSERT INTO sends (message_id, address, at) VALUES (?, ?, ?)", m.ID, m.From, ms(m.CreatedAt))
+	return err
+}
+
+// UncountSend takes a message off the daily limit.
+func UncountSend(ctx context.Context, q Q, id string) error {
+	_, err := exec(ctx, q, "DELETE FROM sends WHERE message_id = ?", id)
+	return err
+}
+
+// ClaimQueued marks up to n due messages as sending and answers them.
+func ClaimQueued(ctx context.Context, q Q, now time.Time, n int) ([]Message, error) {
+	ids, err := all(ctx, q, value[string], `UPDATE messages SET status = 'sending' WHERE seq IN
+		(SELECT seq FROM messages INDEXED BY messages_queued WHERE status = 'queued' AND next_attempt_at <= ? ORDER BY next_attempt_at LIMIT ?) RETURNING id`, ms(now), n)
+	if err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	var args []any
+	return all(ctx, q, scanMessage, "SELECT "+listedColumns+messageFrom+"WHERE "+in("m.id", ids, &args), args...)
+}
+
+// RequeueSending puts back the messages a stopped process was sending.
+func RequeueSending(ctx context.Context, q Q) (int64, error) {
+	return exec(ctx, q, "UPDATE messages SET status = 'queued' WHERE status = 'sending'")
+}
+
+// OldestSince answers the Seq of the first message created at t or later,
+// or one above every message.
+func OldestSince(ctx context.Context, q Q, t time.Time) (int64, error) {
+	return one(ctx, q, value[int64], "SELECT coalesce((SELECT seq FROM messages WHERE created_at >= ? ORDER BY seq LIMIT 1), 1 << 62)", ms(t))
+}
+
+// SettledMessages answers up to n messages before seq that wait for
+// nothing.
+func SettledMessages(ctx context.Context, q Q, before int64, n int) ([]Message, error) {
+	return all(ctx, q, scanMessage, "SELECT "+listedColumns+messageFrom+"WHERE m.seq < ? AND m.status NOT IN ('queued', 'sending', 'waiting_approval') ORDER BY m.seq LIMIT ?", before, n)
+}
+
+// Pending counts what waits for a person.
+func Pending(ctx context.Context, q Q) (waiting, held int, err error) {
+	if waiting, err = one(ctx, q, value[int], "SELECT count(*) FROM messages WHERE status = 'waiting_approval'"); err != nil {
+		return 0, 0, err
+	}
+	held, err = one(ctx, q, value[int], "SELECT count(*) FROM messages WHERE status = 'held'")
+	return waiting, held, err
+}
+
+// Idempotent answers the message an earlier request with key created, and
+// the hash of that request.
+func Idempotent(ctx context.Context, q Q, actor, key string) (messageID string, hash []byte, err error) {
+	type row struct {
+		id   string
+		hash []byte
+	}
+	r, err := one(ctx, q, func(s scanner) (r row, err error) { err = s.Scan(&r.id, &r.hash); return },
+		"SELECT message_id, request_hash FROM idempotency WHERE actor = ? AND key = ?", actor, key)
+	return r.id, r.hash, err
+}
+
+// SaveIdempotent keeps the message a request with key created.
+func SaveIdempotent(ctx context.Context, q Q, actor, key string, hash []byte, messageID string, now time.Time) error {
+	_, err := exec(ctx, q, "INSERT INTO idempotency (actor, key, request_hash, message_id, created_at) VALUES (?, ?, ?, ?, ?)", actor, key, hash, messageID, ms(now))
+	return err
+}

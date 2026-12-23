@@ -1,0 +1,432 @@
+import { ShortcutsProvider, ToastProvider } from "@afluem/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, test, vi } from "vitest";
+import type { Inbox, Instance, Message, Summary } from "./api.ts";
+import { createQueryClient } from "./queries.ts";
+import { createConsoleRouter } from "./router.tsx";
+
+const AT = "2026-12-23T15:44:00Z";
+
+const instance: Instance = {
+  email: "ana@example.com",
+  version: "test",
+  hostname: "inbox.example.com",
+  public_url: "https://inbox.example.com",
+  local: false,
+  relay: "smtp.example.net:587",
+  waiting_approval: 1,
+  held: 1,
+  default_send_policy: "approval",
+};
+
+const inbox: Inbox = {
+  id: "inb_1",
+  address: "support@inbox.example.com",
+  domain: "inbox.example.com",
+  name: "Support",
+  created_at: AT,
+  created_by: "ana@example.com",
+  send_policy: "approval",
+  receive_policy: "anyone",
+  trusted: [],
+  daily_limit: 100,
+  held: 1,
+  waiting_approval: 1,
+  last_message_at: AT,
+};
+
+const received: Message = {
+  id: "msg_1",
+  thread_id: "thr_1",
+  inbox: inbox.address,
+  inbox_id: inbox.id,
+  direction: "inbound",
+  status: "received",
+  from: { address: "tiago@example.org", name: "Tiago Ferraz" },
+  to: [{ address: inbox.address }],
+  subject: "Order 4821",
+  text: "Two glasses are broken.",
+  codes: ["771234"],
+  created_at: AT,
+  url: "https://inbox.example.com/threads/thr_1#msg_1",
+  size: 900,
+  authentication: { result: "pass", spf: "pass", dkim: "none", dmarc: "reject" },
+};
+
+const waiting: Message = {
+  ...received,
+  id: "msg_2",
+  direction: "outbound",
+  status: "waiting_approval",
+  from: { address: inbox.address, name: "Support" },
+  to: [{ address: "tiago@example.org" }],
+  text: "I sent two new ones.",
+  codes: [],
+  created_by: "Claude Code",
+  reason: "This inbox sends after approval",
+  authentication: undefined,
+};
+
+const summary = (m: Message): Summary => ({
+  id: m.id,
+  thread_id: m.thread_id,
+  inbox: m.inbox,
+  direction: m.direction,
+  status: m.status,
+  from: m.from,
+  to: m.to.map((a) => a.address),
+  subject: m.subject,
+  preview: m.text,
+  attachments: 0,
+  created_at: m.created_at,
+});
+
+const page = <T,>(...data: T[]) => ({ data });
+
+type Reply = unknown | ((request: Request) => unknown);
+
+let replies: Record<string, Reply>;
+let calls: { route: string; url: URL; body: unknown }[];
+
+/** What the instance refuses with. */
+const problem = (status: number, code: string, detail: string) =>
+  new Response(JSON.stringify({ title: code, status, code, detail }), {
+    status,
+    headers: { "Content-Type": "application/problem+json" },
+  });
+
+beforeEach(() => {
+  calls = [];
+  sessionStorage.clear();
+  replies = {
+    "GET /v1/instance": instance,
+    "GET /v1/state": { setup_required: false },
+    "GET /v1/inboxes": page(inbox),
+    "GET /v1/inboxes/support%40inbox.example.com": inbox,
+    "GET /v1/agents": page(),
+    "GET /v1/keys": page(),
+    "GET /v1/domains": page({
+      name: instance.hostname,
+      inboxes: 1,
+      main: true,
+      status: "ok",
+      records: [],
+    }),
+    "GET /v1/messages": page(summary(waiting)),
+    "GET /v1/threads": page({ id: "thr_1", messages: 2, last: summary(waiting) }),
+    "GET /v1/threads/thr_1": { id: "thr_1", data: [received, waiting] },
+  };
+  vi.stubGlobal("fetch", async (request: Request) => {
+    const url = new URL(request.url);
+    const route = `${request.method} ${url.pathname}`;
+    const text = await request.clone().text();
+    calls.push({ route, url, body: text ? JSON.parse(text) : undefined });
+    const known = replies[route];
+    if (known === undefined) return problem(404, "not_found", `no reply for ${route}`);
+    const reply = typeof known === "function" ? known(request) : known;
+    return reply instanceof Response
+      ? reply
+      : new Response(JSON.stringify(reply), { headers: { "Content-Type": "application/json" } });
+  });
+});
+
+function open(path: string) {
+  const router = createConsoleRouter(createMemoryHistory({ initialEntries: [path] }));
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <ShortcutsProvider>
+        <ToastProvider>
+          <RouterProvider router={router} />
+        </ToastProvider>
+      </ShortcutsProvider>
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+const bodyOf = (route: string) => calls.find((c) => c.route === route)?.body;
+const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+const type = (label: string | RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+test("a person approves a message and Review goes on to the next one", async () => {
+  replies["POST /v1/messages/msg_2/approve"] = () => {
+    replies["GET /v1/messages"] = page();
+    return { ...waiting, status: "queued" };
+  };
+  const router = open("/review");
+  fireEvent.click(await screen.findByRole("link", { name: /Order 4821/ }));
+  expect(await screen.findByText("I sent two new ones.")).toBeTruthy();
+  expect(screen.getByText("Two glasses are broken.")).toBeTruthy();
+  press("Approve and send");
+  expect(await screen.findByText("Nothing waits for approval.")).toBeTruthy();
+  expect(router.state.location.pathname).toBe("/review");
+});
+
+test("a rejection carries the note to the agent", async () => {
+  replies["POST /v1/messages/msg_2/reject"] = { ...waiting, status: "rejected" };
+  open("/threads/thr_1");
+  await screen.findByText("I sent two new ones.");
+  press("Reject");
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText(/Note to the agent/), {
+    target: { value: " Ask for a photo. " },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Reject message" }));
+  await waitFor(() =>
+    expect(bodyOf("POST /v1/messages/msg_2/reject")).toEqual({ note: "Ask for a photo." }),
+  );
+});
+
+test("a refused approval says why and keeps the message", async () => {
+  replies["POST /v1/messages/msg_2/approve"] = () =>
+    problem(409, "no_relay", "set INBOX_RELAY_URL to send mail to other servers");
+  open("/threads/thr_1");
+  await screen.findByText("I sent two new ones.");
+  press("Approve and send");
+  expect(await screen.findAllByText("The message did not change.")).not.toHaveLength(0);
+  expect(
+    screen.getAllByText("Set INBOX_RELAY_URL to send mail to other servers."),
+  ).not.toHaveLength(0);
+  expect(screen.getByRole("button", { name: "Approve and send" })).toBeTruthy();
+});
+
+test("a message to approve opens on the HTML, and says when the text differs", async () => {
+  replies["GET /v1/threads/thr_1"] = {
+    id: "thr_1",
+    data: [{ ...waiting, has_html: true, text_differs: true }],
+  };
+  open("/threads/thr_1");
+  expect(await screen.findByTitle("HTML of Order 4821")).toBeTruthy();
+  expect(screen.getByText(/say different things/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Text"));
+  expect(await screen.findByText("I sent two new ones.")).toBeTruthy();
+});
+
+test("a thread starts at its end and goes back", async () => {
+  replies["GET /v1/threads/thr_1"] = (request: Request) =>
+    new URL(request.url).searchParams.get("cursor")
+      ? { id: "thr_1", data: [received] }
+      : { id: "thr_1", data: [waiting], next_cursor: "2" };
+  open("/threads/thr_1");
+  await screen.findByText("I sent two new ones.");
+  expect(screen.queryByText("Two glasses are broken.")).toBeNull();
+  press("Show earlier messages");
+  const earlier = await screen.findByText("Two glasses are broken.");
+  const later = screen.getByText("I sent two new ones.");
+  expect(earlier.compareDocumentPosition(later)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(screen.queryByRole("button", { name: "Show earlier messages" })).toBeNull();
+});
+
+test("a held message says why, and only a person releases it", async () => {
+  const held: Message = {
+    ...received,
+    status: "held",
+    reason: "example.org did not send this message, and asks receivers not to trust such mail",
+  };
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [held] };
+  replies["POST /v1/messages/msg_1/release"] = { ...held, status: "received" };
+  open("/threads/thr_1");
+  expect(await screen.findByText(/example.org did not send this message/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Send reply" })).toBeNull();
+  press("Release to agents");
+  await waitFor(() => expect(bodyOf("POST /v1/messages/msg_1/release")).toBeUndefined());
+  await waitFor(() =>
+    expect(calls.some((c) => c.route === "POST /v1/messages/msg_1/release")).toBe(true),
+  );
+});
+
+test("the HTML of a message stays in a frame without scripts or the session", async () => {
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [{ ...received, has_html: true }] };
+  open("/threads/thr_1");
+  fireEvent.click(await screen.findByText("HTML"));
+  const frame = await screen.findByTitle("HTML of Order 4821");
+  expect(frame.getAttribute("sandbox")).toBe("");
+  expect(frame.getAttribute("src")).toBe("/v1/messages/msg_1/html");
+});
+
+test("a new inbox opens at its page", async () => {
+  replies["POST /v1/inboxes"] = inbox;
+  const router = open("/inboxes");
+  await screen.findByRole("link", { name: /support@inbox.example.com/ });
+  press("Create inbox");
+  type(/^Address/, "support");
+  fireEvent.click(
+    within(await screen.findByRole("dialog")).getByRole("button", { name: "Create inbox" }),
+  );
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/inboxes/support%40inbox.example.com"),
+  );
+  expect(bodyOf("POST /v1/inboxes")).toEqual({ address: "support@inbox.example.com" });
+});
+
+test("the instance searches inboxes and gives them in pages", async () => {
+  replies["GET /v1/inboxes"] = (request: Request) => {
+    const { searchParams } = new URL(request.url);
+    if (searchParams.get("q")) return page();
+    return searchParams.get("cursor")
+      ? page({ ...inbox, id: "inb_2", address: "z@inbox.example.com" })
+      : { ...page(inbox), next_cursor: inbox.address };
+  };
+  open("/inboxes");
+  await screen.findByRole("link", { name: /support@inbox.example.com/ });
+  press(/Load more|Load 25 more/);
+  expect(await screen.findByRole("link", { name: /z@inbox.example.com/ })).toBeTruthy();
+  type("Search address or name", "nobody");
+  expect(await screen.findByText('No inbox matches "nobody".')).toBeTruthy();
+});
+
+test("a webhook is changed without a new secret", async () => {
+  const webhook = {
+    id: "whk_1",
+    url: "https://example.com/a",
+    events: ["message.received"],
+    inboxes: [],
+    created_at: AT,
+  };
+  replies["GET /v1/webhooks"] = page(webhook);
+  replies["PATCH /v1/webhooks/whk_1"] = webhook;
+  open("/webhooks");
+  const actions = await screen.findByRole("button", { name: /^Actions for/ });
+  fireEvent.click(actions);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+  await screen.findByRole("dialog");
+  type("URL", "https://example.com/b");
+  press("Save webhook");
+  await waitFor(() =>
+    expect(bodyOf("PATCH /v1/webhooks/whk_1")).toEqual({
+      url: "https://example.com/b",
+      events: ["message.received"],
+      inboxes: [],
+    }),
+  );
+});
+
+test("the rules of an inbox are saved as the API takes them", async () => {
+  replies["PATCH /v1/inboxes/inb_1"] = { ...inbox, trusted: ["example.org"] };
+  open("/inboxes/support@inbox.example.com?tab=rules");
+  fireEvent.click(await screen.findByLabelText(/Answers and trusted recipients/));
+  type(/^Trusted/, "example.org\n\n tiago@example.org, ");
+  press("Save rules");
+  await waitFor(() =>
+    expect(bodyOf("PATCH /v1/inboxes/inb_1")).toEqual({
+      name: "Support",
+      send_policy: "replies",
+      receive_policy: "anyone",
+      trusted: ["example.org", "tiago@example.org"],
+      daily_limit: 100,
+    }),
+  );
+});
+
+test("a new key is shown once, with a call to make", async () => {
+  replies["POST /v1/keys"] = {
+    id: "key_1",
+    name: "CI",
+    access: "send",
+    hint: "abcd",
+    inboxes: [],
+    created_at: AT,
+    secret: "ibx_example",
+  };
+  open("/keys");
+  await screen.findByText("No API keys yet.");
+  press("Create key");
+  type(/^Name/, "CI");
+  fireEvent.click(
+    within(await screen.findByRole("dialog")).getByRole("button", { name: "Create key" }),
+  );
+  expect(await screen.findByText("ibx_example")).toBeTruthy();
+  expect(screen.getByText(/wait\?timeout=60/)).toBeTruthy();
+  expect(bodyOf("POST /v1/keys")).toEqual({ name: "CI", access: "send", inboxes: [] });
+});
+
+const CONSENT =
+  "/authorize?client_id=cli_1&redirect_uri=http%3A%2F%2F127.0.0.1%3A9%2Fcb&code_challenge=x&code_challenge_method=S256&state=s";
+
+test("an agent gets the access a person chose", async () => {
+  const assign = vi.fn();
+  vi.stubGlobal("location", { ...window.location, origin: window.location.origin, assign });
+  replies["GET /v1/consent"] = { name: "Claude Code", host: "127.0.0.1:9" };
+  replies["POST /v1/consent"] = { redirect_to: "http://127.0.0.1:9/cb?code=c&state=s" };
+  open(CONSENT);
+  fireEvent.click(await screen.findByLabelText(/^Read\s*Reads/));
+  press("Connect");
+  await waitFor(() => expect(assign).toHaveBeenCalledWith("http://127.0.0.1:9/cb?code=c&state=s"));
+  expect(bodyOf("POST /v1/consent")).toEqual({
+    client_id: "cli_1",
+    redirect_uri: "http://127.0.0.1:9/cb",
+    code_challenge: "x",
+    code_challenge_method: "S256",
+    state: "s",
+    allow: true,
+    access: "read",
+    inboxes: [],
+  });
+});
+
+test("a request that is wrong stays on this instance and says why", async () => {
+  open("/authorize?error=invalid_request");
+  expect(await screen.findByText(/without PKCE/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Connect" })).toBeNull();
+});
+
+test("a person logs in first and comes back to the consent page", async () => {
+  replies["GET /v1/instance"] = () => problem(401, "unauthorized", "log in");
+  replies["GET /v1/consent"] = { name: "Claude Code", host: "127.0.0.1:9" };
+  replies["POST /v1/login"] = () => {
+    replies["GET /v1/instance"] = instance;
+    return new Response(null, { status: 204 });
+  };
+  const router = open(CONSENT);
+  await screen.findByRole("heading", { name: "Log in" });
+  type("Email", "ana@example.com");
+  type("Password", "a password of the test");
+  press("Log in");
+  expect(await screen.findByRole("heading", { name: "Connect Claude Code?" })).toBeTruthy();
+  expect(router.state.location.search).toMatchObject({ client_id: "cli_1", state: "s" });
+});
+
+test("a new instance asks for its first account, with the code of the URL", async () => {
+  replies["GET /v1/state"] = { setup_required: true };
+  replies["GET /v1/instance"] = () => problem(401, "unauthorized", "log in");
+  replies["POST /v1/setup"] = () => problem(403, "wrong_code", "the setup code is wrong");
+  open("/setup#code-of-the-log");
+  await screen.findByRole("heading", { name: "Create your account" });
+  type("Email", "ana@example.com");
+  type(/^Password/, "a password of the test");
+  press("Create account");
+  expect(await screen.findByText("The setup code is wrong.")).toBeTruthy();
+  expect(bodyOf("POST /v1/setup")).toMatchObject({ code: "code-of-the-log" });
+});
+
+test("an instance with an account asks to log in, also at the setup page", async () => {
+  replies["GET /v1/instance"] = () => problem(401, "unauthorized", "log in");
+  const router = open("/setup#code-of-the-log");
+  expect(await screen.findByRole("heading", { name: "Log in" })).toBeTruthy();
+  expect(router.state.location.pathname).toBe("/login");
+});
+
+test("on a phone a table keeps what a person acts on", async () => {
+  const wide = window.matchMedia;
+  window.matchMedia = (media) =>
+    ({ media, matches: true, addEventListener() {}, removeEventListener() {} }) as never;
+  try {
+    replies["GET /v1/webhooks"] = page({
+      id: "whk_1",
+      url: "https://example.com/hooks",
+      events: ["message.sent"],
+      inboxes: [],
+      created_at: AT,
+      last_delivery: { state: "failed", attempts: 7, created_at: AT, error: "gone" },
+    });
+    open("/webhooks");
+    await screen.findByText("https://example.com/hooks");
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["URL", ""]);
+    expect(screen.getByRole("table").textContent).toContain("Failed");
+  } finally {
+    window.matchMedia = wide;
+  }
+});

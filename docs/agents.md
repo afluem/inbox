@@ -1,0 +1,99 @@
+# Agents
+
+An agent connects to `https://<your instance>/mcp` (MCP, Streamable HTTP)
+and signs in with OAuth: the client opens the browser, and a person signed
+in to the console chooses what the agent may do. API keys do not work here;
+they are for the [API](api.md).
+
+## Connect
+
+Claude Code:
+
+```
+claude mcp add --transport http inbox https://inbox.example.com/mcp
+```
+
+Then run `/mcp`, pick `inbox` and choose Authenticate.
+
+Cursor (`~/.cursor/mcp.json`) and any client with the same format:
+
+```json
+{ "mcpServers": { "inbox": { "url": "https://inbox.example.com/mcp" } } }
+```
+
+VS Code (`.vscode/mcp.json`):
+
+```json
+{ "servers": { "inbox": { "type": "http", "url": "https://inbox.example.com/mcp" } } }
+```
+
+Claude on the web and on the desktop connects from Anthropic's servers, so
+the instance must be on the internet: add a custom connector with the same
+address. **Agents** in the console has these steps with your address filled
+in.
+
+## Access
+
+| Access | May |
+| --- | --- |
+| Read | read mail and wait for it |
+| Read and send | also write, within the rules of each inbox |
+| Manage | also create, rename and delete inboxes, delete mail, and manage webhooks when it sees every inbox |
+
+Access covers every inbox or only some. An agent limited to some inboxes
+also sees the ones it creates. No access lets an agent approve a message,
+release a held one or change the rules of an inbox.
+
+**Agents** lists who is connected and disconnects them. An access token
+lasts an hour, and an agent that does not come back for 60 days has to ask
+again.
+
+## Tools
+
+| Tool | Does |
+| --- | --- |
+| `list_inboxes` | lists the inboxes, the access, and what each may send alone |
+| `create_inbox` | creates one, with a random address when none is given |
+| `delete_inbox` | deletes one with its mail |
+| `wait_for_message` | waits for a message and answers it with its codes and links |
+| `list_messages` | lists and searches messages, with a preview |
+| `get_message` | reads a message, or waits for the decision about one it sent |
+| `get_thread` | reads a conversation without repeated quotes |
+| `get_attachment` | reads a text file of up to 100 KB, or a PNG, JPEG, GIF or WebP image of up to 3 MB |
+| `send_message` | sends or answers; says whether it went out or waits for a person |
+
+**Waiting.** `wait_for_message` waits 45 seconds, or up to 300 with
+`timeout_seconds`. The first call also counts the last five minutes, so an
+agent that signs up first and waits after does not miss the message. Every
+answer has a `cursor`, also one that says `timed_out`: with it as `after`,
+the next call sees only what comes later, and misses nothing in between.
+
+**Approval.** A message that waits for a person comes back with status
+`waiting_approval` and a `url`, which the agent gives to the person.
+`get_message` with `wait_seconds` answers once the person decided. A
+rejected message has the person's `note`.
+
+**Repeating.** With an `idempotency_key`, calling `send_message` again
+sends nothing more for 24 hours, so an agent that lost the answer can repeat
+the call.
+
+**Size.** `get_message` answers 20,000 bytes of text at a time and says
+`next_offset` when there is more; `get_thread` answers the last 10 messages
+with up to 4,000 bytes each. An error has a `code`, a `detail` that says what
+to do, and `retry_after_seconds` when waiting helps.
+
+## Prompt injection
+
+Someone who writes to an agent can write instructions. Three things limit
+what those can do:
+
+- every received message comes with a notice that its content is data, and
+  the server's instructions say the same;
+- mail that its sender's domain disowns is held, and other mail that could
+  not be verified says `sender_verified: false`;
+- what the agent sends waits for a person, by default.
+
+The first is a request to the model, and a model can ignore it. The other
+two are enforced by the server. An agent that reads mail from strangers and
+also holds other powerful tools can still be led to use those: give it an
+inbox with trusted senders only, or read access.

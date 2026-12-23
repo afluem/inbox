@@ -1,0 +1,78 @@
+import type { StatusKind } from "@afluem/react";
+import type { Access, Message, MessageStatus, Summary } from "./api.ts";
+
+/** A moment in UTC, as tables show it: "2026-12-23 15:44". */
+export const stamp = (iso: string) => new Date(iso).toISOString().slice(0, 16).replace("T", " ");
+
+/** A moment in a list of mail: the hour today, the day this year, the date before it. */
+export function when(iso: string, now = new Date()): string {
+  const at = new Date(iso).toISOString();
+  const today = now.toISOString();
+  if (at.slice(0, 10) === today.slice(0, 10)) return at.slice(11, 16);
+  if (at.slice(0, 4) !== today.slice(0, 4)) return at.slice(0, 10);
+  return new Intl.DateTimeFormat("en-US", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(iso));
+}
+
+export function size(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+export const plural = (n: number, one: string, many = `${one}s`) =>
+  `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+export const STATUS: Record<MessageStatus, { kind: StatusKind; word: string }> = {
+  received: { kind: "ok", word: "Received" },
+  held: { kind: "warn", word: "Held" },
+  waiting_approval: { kind: "warn", word: "Waits for approval" },
+  queued: { kind: "info", word: "Sending" },
+  sending: { kind: "info", word: "Sending" },
+  sent: { kind: "ok", word: "Sent" },
+  failed: { kind: "fail", word: "Failed" },
+  bounced: { kind: "fail", word: "Bounced" },
+  rejected: { kind: "unknown", word: "Rejected" },
+};
+
+/** What a list says about a message: only what a person may act on. */
+export const NOTABLE: ReadonlySet<MessageStatus> = new Set([
+  "held",
+  "waiting_approval",
+  "failed",
+  "bounced",
+  "rejected",
+]);
+
+export const ACCESS: Record<Access, { label: string; hint: string }> = {
+  read: { label: "Read", hint: "Reads mail and waits for it." },
+  send: { label: "Read and send", hint: "Also writes, within the rules of each inbox." },
+  manage: { label: "Manage", hint: "Also creates and deletes inboxes, and deletes mail." },
+  ingest: { label: "Hand in mail", hint: "Only delivers mail received elsewhere. Reads nothing." },
+};
+
+export const subjectOf = (m: { subject: string }) => m.subject || "(no subject)";
+
+export const nameOf = (a: { address: string; name?: string }) => a.name || a.address;
+
+/** Who a message in a list is with: the sender of a received one, the recipients of a sent one. */
+export const partyOf = (m: Summary) =>
+  m.direction === "inbound" ? nameOf(m.from) : `To ${m.to.join(", ")}`;
+
+/** The results of the checks; mail between inboxes of the instance needs none. */
+export function checksOf(a: NonNullable<Message["authentication"]>): string {
+  if (a.result === "pass" && a.spf === "none" && a.dkim === "none")
+    return "Sent by an inbox of this instance";
+  return `SPF ${a.spf}, DKIM ${a.dkim}, DMARC policy ${a.dmarc || "none"}`;
+}
+
+/** What the headers of a received message prove about its sender. */
+export function senderStatus(m: Message): { kind: StatusKind; word: string } {
+  if (m.trusted) return { kind: "ok", word: "Trusted sender" };
+  if (m.authentication?.result === "pass") return { kind: "ok", word: "Verified sender" };
+  if (m.authentication?.result === "fail") return { kind: "fail", word: "Forged sender" };
+  return { kind: "unknown", word: "Unverified sender" };
+}

@@ -1,0 +1,36 @@
+# Configuration
+
+Settings are environment variables, and all are optional. Each also works
+with `_FILE` at the end of its name, as the path of a file with the value. A
+name that starts with `INBOX_` and is not here stops the start, so a typo
+shows.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `INBOX_HOSTNAME` | `localhost` | The name of the server. It turns on TLS and the standard ports |
+| `INBOX_RELAY_URL` | none | The SMTP server that sends mail: `smtp://user:password@host:587` (STARTTLS) or `smtps://user:password@host:465`. `?tls=off` is for a relay on a private network without a password |
+| `INBOX_DATA_DIR` | `data` | Where everything is stored |
+| `INBOX_PUBLIC_URL` | `https://<hostname>` | The address people and agents use, when it is another one |
+| `INBOX_TLS` | `auto` with a hostname | `off` when a proxy terminates TLS |
+| `INBOX_HTTP_ADDR` | `:8080` | Where the console and the API listen without TLS. With TLS they use 443 and 80 |
+| `INBOX_SMTP_ADDR` | `:25`, or `:2525` without a hostname | Where mail arrives |
+| `INBOX_TRUSTED_PROXIES` | none | Addresses or networks, separated by commas, whose `X-Forwarded-For` counts |
+| `INBOX_DEFAULT_SEND_POLICY` | `approval` | What a new inbox may [send alone](mail.md#sending): `approval`, `replies` or `anyone` |
+| `INBOX_RETENTION_DAYS` | `0` | Deletes messages older than this; 0 keeps them |
+| `INBOX_MAX_MESSAGE_MB` | `25` | The largest message it receives, 1 to 100 |
+| `INBOX_WEBHOOK_PRIVATE_NETWORKS` | `false` | Lets webhooks use private addresses and http |
+| `INBOX_SETUP_CODE` | random, in the log | The code that creates the account, at least 16 characters |
+| `INBOX_SECRET_KEY` | `secret.key` in the data directory | The key webhook secrets come from, at least 32 characters |
+
+## Commands
+
+| Command | Does |
+| --- | --- |
+| `inbox` or `inbox serve` | runs the instance |
+| `inbox reset-password EMAIL` | sets a new password, read from standard input, and logs the person out everywhere |
+| `inbox backup FILE` | writes a [backup](operations.md#backup) while the instance runs |
+| `inbox healthcheck` | asks the running instance whether it answers; exit code 0 or 1 |
+| `inbox openapi` | prints the OpenAPI document |
+| `inbox version` | prints the version |
+
+In a container: `docker compose exec inbox inbox reset-password ana@example.com`.

@@ -1,0 +1,280 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"math/big"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/emersion/go-smtp"
+
+	"github.com/afluem/inbox/internal/blob"
+	"github.com/afluem/inbox/internal/config"
+	"github.com/afluem/inbox/internal/httpapi"
+	"github.com/afluem/inbox/internal/inbox"
+	"github.com/afluem/inbox/internal/mailauth"
+	"github.com/afluem/inbox/internal/relay"
+	"github.com/afluem/inbox/internal/smtpd"
+	"github.com/afluem/inbox/internal/store"
+	"github.com/afluem/inbox/internal/webhook"
+)
+
+const shutdownTimeout = 20 * time.Second
+
+func open(ctx context.Context, cfg config.Config, log *slog.Logger) (*inbox.Service, func() error, error) {
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+		return nil, nil, err
+	}
+	key, err := secretKey(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	db, err := store.Open(ctx, filepath.Join(cfg.DataDir, "inbox.db"))
+	if err != nil {
+		return nil, nil, err
+	}
+	blobs, err := blob.Open(filepath.Join(cfg.DataDir, "messages"))
+	if err != nil {
+		return nil, nil, errors.Join(err, db.Close())
+	}
+	return inbox.New(db, blobs, cfg, mailauth.Checker{DNS: mailauth.Resolver{Resolver: net.DefaultResolver}, Timeout: 15 * time.Second}, key, log), db.Close, nil
+}
+
+// secretKey answers the key of the instance: INBOX_SECRET_KEY, or the one
+// it keeps in its data directory, made on the first run.
+func secretKey(cfg config.Config) ([]byte, error) {
+	if cfg.SecretKey != "" {
+		return []byte(cfg.SecretKey), nil
+	}
+	path := filepath.Join(cfg.DataDir, "secret.key")
+	b, err := os.ReadFile(path) //nolint:gosec // G304: the operator names the data directory
+	if err == nil {
+		return []byte(strings.TrimSpace(string(b))), nil
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	raw := make([]byte, 32)
+	_, _ = rand.Read(raw)
+	key := hex.EncodeToString(raw)
+	return []byte(key), os.WriteFile(path, []byte(key+"\n"), 0o600)
+}
+
+func serve(ctx context.Context, cfg config.Config) error {
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	service, closeDB, err := open(ctx, cfg, log)
+	if err != nil {
+		return err
+	}
+	setupCode, err := service.Start(ctx)
+	if err != nil {
+		return errors.Join(err, closeDB())
+	}
+	handler, err := httpapi.New(service, version, log)
+	if err != nil {
+		return errors.Join(err, closeDB())
+	}
+	err = listen(ctx, cfg, service, handler, log, func() { welcome(cfg, setupCode) })
+	return errors.Join(err, closeDB())
+}
+
+func listen(ctx context.Context, cfg config.Config, service *inbox.Service, handler http.Handler, log *slog.Logger, ready func()) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	var (
+		wg      sync.WaitGroup
+		mu      sync.Mutex
+		problem error
+	)
+	fail := func(err error) {
+		if err != nil {
+			mu.Lock()
+			problem = errors.Join(problem, err)
+			mu.Unlock()
+			stop()
+		}
+	}
+	var listeners net.ListenConfig
+	bind := func(addr string) net.Listener {
+		l, err := listeners.Listen(ctx, "tcp", addr)
+		if err != nil {
+			fail(fmt.Errorf("%w; see docs/configuration.md for the ports", err))
+			return nil
+		}
+		return l
+	}
+	serveHTTP := func(l net.Listener, h http.Handler, t *tls.Config) *http.Server {
+		srv := &http.Server{
+			Handler: h, TLSConfig: t, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 5 * time.Minute, WriteTimeout: 6 * time.Minute, IdleTimeout: 2 * time.Minute,
+			MaxHeaderBytes: 64 << 10, ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelDebug),
+		}
+		wg.Go(func() {
+			var err error
+			if t != nil {
+				err = srv.ServeTLS(l, "", "")
+			} else {
+				err = srv.Serve(l)
+			}
+			if !errors.Is(err, http.ErrServerClosed) {
+				fail(err)
+			}
+		})
+		return srv
+	}
+
+	mailTLS, err := selfSigned(cfg.Hostname)
+	if err != nil {
+		return err
+	}
+	var web []*http.Server
+	mailListener := bind(cfg.SMTPAddr)
+	if cfg.TLS {
+		c := newCertificates(cfg.Hostname, cfg.DataDir, mailTLS)
+		if l := bind(":443"); l != nil {
+			web = append(web, serveHTTP(l, handler, c.manager.TLSConfig()))
+		}
+		if l := bind(":80"); l != nil {
+			web = append(web, serveHTTP(l, c.Plain(handler), nil))
+		}
+		mailTLS = c.Mail()
+		wg.Go(func() { c.Obtain(ctx, log) })
+	} else if l := bind(cfg.HTTPAddr); l != nil {
+		web = append(web, serveHTTP(l, handler, nil))
+	}
+	mail := smtpd.New(service, mailTLS, log)
+	if mailListener != nil {
+		wg.Go(func() {
+			if err := mail.Serve(smtpd.Limit(mailListener)); !errors.Is(err, smtp.ErrServerClosed) && ctx.Err() == nil {
+				fail(err)
+			}
+		})
+	}
+	wg.Go(func() { fail(relay.Worker{Service: service, Log: log, Interval: 5 * time.Second}.Run(ctx)) })
+	wg.Go(func() {
+		fail(webhook.Worker{Service: service, Client: webhook.Client(cfg.PrivateWebhooks), Log: log, Interval: 5 * time.Second}.Run(ctx))
+	})
+	wg.Go(func() { clean(ctx, service, log) })
+	if ctx.Err() == nil {
+		ready()
+	}
+	<-ctx.Done()
+	service.Drain()
+	end, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	defer cancel()
+	for _, srv := range web {
+		if err := srv.Shutdown(end); err != nil {
+			_ = srv.Close()
+		}
+	}
+	if err := mail.Shutdown(end); err != nil {
+		_ = mail.Close()
+	}
+	wg.Wait()
+	return problem
+}
+
+func clean(ctx context.Context, service *inbox.Service, log *slog.Logger) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		if err := service.Clean(ctx); err != nil && ctx.Err() == nil {
+			log.ErrorContext(ctx, "cleaning", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func welcome(cfg config.Config, setupCode string) {
+	sends := "nothing outside this instance; set INBOX_RELAY_URL"
+	if cfg.Relay != nil {
+		sends = "through " + cfg.Relay.Addr
+	}
+	fmt.Fprintf(os.Stderr, "\n  Console   %s\n  Agents    %s/mcp\n  Receives  mail for @%s on %s\n  Sends     %s\n", cfg.PublicURL, cfg.PublicURL, cfg.Hostname, cfg.SMTPAddr, sends)
+	if setupCode != "" {
+		fmt.Fprintf(os.Stderr, "\n  Create your account: %s/setup#%s\n", cfg.PublicURL, setupCode)
+	}
+	fmt.Fprintln(os.Stderr)
+}
+
+// selfSigned makes a certificate for STARTTLS while there is no public
+// one. Sending servers encrypt to it without checking who it names.
+func selfSigned(host string) (*tls.Config, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
+	if err != nil {
+		return nil, err
+	}
+	t := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: host}, DNSNames: []string{host}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().AddDate(5, 0, 0)}
+	der, err := x509.CreateCertificate(rand.Reader, t, t, key.Public(), key)
+	if err != nil {
+		return nil, err
+	}
+	return &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}, nil
+}
+
+func resetPassword(ctx context.Context, cfg config.Config, email string) error {
+	service, closeDB, err := open(ctx, cfg, slog.New(slog.DiscardHandler))
+	if err != nil {
+		return err
+	}
+	fmt.Fprint(os.Stderr, "New password: ")
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil && line == "" {
+		return errors.Join(err, closeDB())
+	}
+	if err := service.ResetPassword(ctx, email, strings.TrimRight(line, "\r\n")); err != nil {
+		return errors.Join(err, closeDB())
+	}
+	fmt.Fprintln(os.Stderr, "Changed. Every session of "+email+" is logged out.")
+	return closeDB()
+}
+
+func healthcheck(ctx context.Context, cfg config.Config) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	port := "80"
+	if !cfg.TLS {
+		_, p, err := net.SplitHostPort(cfg.HTTPAddr)
+		if err != nil {
+			return err
+		}
+		port = p
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://localhost:"+port+"/healthz", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("the instance answered %s", resp.Status)
+	}
+	return nil
+}

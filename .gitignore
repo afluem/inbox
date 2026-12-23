@@ -1,0 +1,9 @@
+/bin/
+/dist/
+/data/
+node_modules/
+/console/dist/
+/internal/web/dist/*
+!/internal/web/dist/.gitkeep
+.env
+*.local

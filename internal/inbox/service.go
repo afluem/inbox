@@ -1,0 +1,253 @@
+// Package inbox is what the instance does: it receives mail into inboxes,
+// decides what an agent may send, and tells who is waiting.
+package inbox
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/afluem/inbox/internal/blob"
+	"github.com/afluem/inbox/internal/config"
+	"github.com/afluem/inbox/internal/mailauth"
+	"github.com/afluem/inbox/internal/store"
+)
+
+// Service holds the instance.
+type Service struct {
+	DB     *store.DB
+	Blobs  blob.Dir
+	Config config.Config
+	Mail   mailauth.Checker
+	Log    *slog.Logger
+	Key    []byte
+	Now    func() time.Time
+
+	// Outbox and Hooks each get a value when there is something to send.
+	Outbox chan struct{}
+	Hooks  chan struct{}
+
+	setup string
+
+	mu      sync.Mutex
+	changed map[string]chan struct{}
+	hashing chan struct{}
+	parsing chan struct{}
+	ending  chan struct{}
+	end     sync.Once
+}
+
+// New answers a service over an open database.
+func New(db *store.DB, blobs blob.Dir, cfg config.Config, mail mailauth.Checker, key []byte, log *slog.Logger) *Service {
+	return &Service{
+		DB: db, Blobs: blobs, Config: cfg, Mail: mail, Key: key, Log: log, Now: func() time.Time { return time.Now().UTC().Truncate(time.Millisecond) },
+		Outbox: make(chan struct{}, 1), Hooks: make(chan struct{}, 1), changed: map[string]chan struct{}{}, hashing: make(chan struct{}, 2), parsing: make(chan struct{}, 4),
+		ending: make(chan struct{}),
+	}
+}
+
+// Error is a refusal a caller can act on, after a time when After is set.
+type Error struct {
+	Status int
+	Code   string
+	Detail string
+	After  time.Duration
+}
+
+func (e *Error) Error() string { return e.Detail }
+
+func refuse(status int, code, format string, args ...any) error {
+	return &Error{Status: status, Code: code, Detail: fmt.Sprintf(format, args...)}
+}
+
+func invalid(format string, args ...any) error {
+	return refuse(http.StatusUnprocessableEntity, "invalid", format, args...)
+}
+
+func missing(what string) error {
+	return refuse(http.StatusNotFound, "not_found", "%s not found", what)
+}
+
+func found[T any](v T, err error, what string) (T, error) {
+	if errors.Is(err, store.ErrNotFound) {
+		return v, missing(what)
+	}
+	return v, err
+}
+
+func foundMessage(m store.Message, err error) (store.Message, error) { return found(m, err, "message") }
+
+func foundInbox(i store.Inbox, err error) (store.Inbox, error) { return found(i, err, "inbox") }
+
+func foundDomain(d store.Domain, err error) (store.Domain, error) { return found(d, err, "domain") }
+
+// Kinds of actor.
+const (
+	Person = "person"
+	APIKey = "api_key"
+	Agent  = "agent"
+	System = "system"
+)
+
+// Actor is who asks for something: a person in the console, an API key
+// or a connected agent.
+type Actor struct {
+	Kind    string
+	ID      string
+	Name    string
+	Access  string
+	Inboxes []string
+}
+
+func (a Actor) can(access string) bool {
+	if a.Kind == Person {
+		return true
+	}
+	levels := []string{store.AccessRead, store.AccessSend, store.AccessManage}
+	has, needs := slices.Index(levels, a.Access), slices.Index(levels, access)
+	return needs >= 0 && has >= needs
+}
+
+func (a Actor) sees(inboxID string) bool {
+	return a.Inboxes == nil || slices.Contains(a.Inboxes, inboxID)
+}
+
+// Require answers an error unless the actor has the access.
+func (a Actor) Require(access string) error {
+	if !a.can(access) {
+		return refuse(http.StatusForbidden, "forbidden", "this needs %s access and %s has %s access", access, a.Name, a.Access)
+	}
+	return nil
+}
+
+// RequirePerson answers an error unless a person asks from the console.
+func (a Actor) RequirePerson() error {
+	if a.Kind != Person {
+		return refuse(http.StatusForbidden, "person_required", "only a person signed in to the console can do this")
+	}
+	return nil
+}
+
+func (a Actor) everything() error {
+	if err := a.Require(store.AccessManage); err != nil {
+		return err
+	}
+	if a.Inboxes != nil {
+		return refuse(http.StatusForbidden, "forbidden", "this needs access to every inbox")
+	}
+	return nil
+}
+
+func (s *Service) log(ctx context.Context, q store.Q, a Actor, action, subject, detail string) error {
+	return store.LogActivity(ctx, q, store.Activity{At: s.Now(), ActorKind: a.Kind, ActorName: a.Name, Action: action, Subject: subject, Detail: detail})
+}
+
+func wake(c chan struct{}) {
+	select {
+	case c <- struct{}{}:
+	default:
+	}
+}
+
+// announce wakes who watches one of the ids: of an inbox, for its next
+// message, or of a message, for its next status.
+func (s *Service) announce(ids ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range ids {
+		if c := s.changed[id]; c != nil {
+			close(c)
+			delete(s.changed, id)
+		}
+	}
+}
+
+// watch answers a channel that closes at the next change of an id.
+func (s *Service) watch(id string) <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.changed[id] == nil {
+		s.changed[id] = make(chan struct{})
+	}
+	return s.changed[id]
+}
+
+// Drain ends every Wait and Settled, now and later, as if its time were
+// up, so that who waits does not hold up the end of the process.
+func (s *Service) Drain() { s.end.Do(func() { close(s.ending) }) }
+
+// take holds one of the places of c until the answer is called.
+func take(ctx context.Context, c chan struct{}) (func(), error) {
+	select {
+	case c <- struct{}{}:
+		return func() { <-c }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// Clean deletes what is past its use, and messages older than the
+// retention.
+func (s *Service) Clean(ctx context.Context) error {
+	now := s.Now()
+	if err := s.DB.Write(ctx, func(q store.Q) error { return store.Expire(ctx, q, now) }); err != nil {
+		return err
+	}
+	if s.Config.Retention == 0 {
+		return nil
+	}
+	keep, err := store.OldestSince(ctx, s.DB.Read(), now.Add(-s.Config.Retention))
+	if err != nil {
+		return err
+	}
+	return s.purge(ctx, func(q store.Q) ([]store.Message, error) {
+		return store.SettledMessages(ctx, q, keep, purged)
+	}, func(store.Q) error { return nil })
+}
+
+// purged is how many messages purge deletes at a time.
+const purged = 500
+
+// purge deletes what next answers until that is fewer than purged, and
+// runs last with those. Other writes come in between.
+func (s *Service) purge(ctx context.Context, next func(store.Q) ([]store.Message, error), last func(store.Q) error) error {
+	for {
+		var old []store.Message
+		err := s.DB.Write(ctx, func(q store.Q) (err error) {
+			if old, err = next(q); err != nil {
+				return err
+			}
+			for _, m := range old {
+				if err := store.DeleteMessage(ctx, q, m); err != nil {
+					return err
+				}
+			}
+			if len(old) < purged {
+				return last(q)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+		for _, m := range old {
+			if err := s.Blobs.Remove(m.ID); err != nil {
+				return err
+			}
+		}
+		if len(old) < purged {
+			return nil
+		}
+	}
+}
+
+// Health answers whether the database answers.
+func (s *Service) Health(ctx context.Context) error {
+	_, err := store.CountAccounts(ctx, s.DB.Read())
+	return err
+}

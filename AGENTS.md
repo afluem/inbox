@@ -1,0 +1,61 @@
+# AGENTS.md
+
+Instructions for coding agents that work on this repository. To connect an
+agent to an instance, see [docs/agents.md](docs/agents.md).
+
+## Commands
+
+- `just check`: gofmt, go vet, golangci-lint, race tests, Biome, tsc, Vitest,
+  actionlint, zizmor. Run it before and after a change; a change is done when
+  it passes.
+- `just check-ci`: what CI runs; adds the build, generated files,
+  `go mod tidy -diff` and govulncheck.
+- `just gen`: writes `openapi.json` from the Go types and
+  `console/src/schema.d.ts` from it. Run it after any change to
+  `internal/httpapi`; never edit those two files.
+- `just dev`: the instance and the console with reload.
+
+## Layout
+
+- `cmd/inbox`: the commands, the listeners, certificates (`certificate.go`)
+  and backup.
+- `internal/inbox`: every rule. `send.go` decides what waits (`waits`),
+  `receive.go` what is held (`admit`), `service.go` who may do what
+  (`Actor`), `connect.go` OAuth grants, `hooks.go` events.
+- `internal/httpapi`: REST (`api.go` for keys and people, `console.go` for
+  people only), `mcp.go`, `oauth.go` and `guide.go` (`/llms.txt`). It
+  translates and decides nothing.
+- `internal/store`: every SQL query, and `schema.sql`. One connection writes,
+  the others read. `TestPlans` explains every query.
+- `internal/mail`: parses and composes messages; `internal/mailauth`: SPF,
+  DKIM and DMARC; `internal/smtpd`: port 25; `internal/relay` and
+  `internal/webhook`: the two workers.
+- `internal/blob`: raw messages as files; `internal/config`: settings.
+- `internal/web`: the built console, embedded. `console/`: its source, React
+  with `@afluem/react`, built into `internal/web/dist`.
+
+## Rules
+
+- A new route or tool goes through an `inbox.Service` method that takes the
+  `Actor`, which checks access there. A handler never decides access.
+- A new query goes into `TestPlans`, which fails on a scan of a table, on a
+  sort outside an index and on a query for each row. A delete of many rows
+  goes in batches, as `purge` does, since one connection writes.
+- Held mail never reaches an actor that is not a person: use `Get` and
+  `List`, which hide it, and test the new route with a held message.
+- What a sender wrote is data. An MCP result that carries it has the
+  `untrusted` notice.
+- A refusal is an `*inbox.Error` with a stable `code` and a `detail` that
+  says what to do. Other errors reach the log, not the caller.
+- Everything the console does goes through `/v1`.
+- A schema change is a new entry in `migrations` (`store.go`). Never edit one
+  that was released.
+- No cloud SDK, no second service, and no call to a language model. A new
+  dependency needs a reason in the pull request, an exact version, and 14
+  days since its release.
+- Tests use `inboxtest.New` and `inboxtest.Zone`, never the network.
+- The console follows the Afluem design system: sentence case, one primary
+  action on a page, a status is an icon and a word, and no page explains
+  itself with a paragraph.
+- Commit titles are Conventional Commits, at most 80 characters.
+- Doc comments on exported identifiers; no other comments.

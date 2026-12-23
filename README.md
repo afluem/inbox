@@ -1,0 +1,110 @@
+# Inbox
+
+Email inboxes for AI agents, on your own server.
+
+An agent gets an address, waits for a message, reads the code or the link
+in it, and answers. A person approves what goes out, and that rule is
+enforced by the server, not by the prompt.
+
+- **One binary, one directory.** No database server, no queue, no cloud
+  account. It runs on any Linux or macOS machine, or as a container.
+- **Any agent.** MCP over OAuth for Claude, Cursor, VS Code and others; a
+  REST API for everything else.
+- **Any mail provider.** It receives mail itself on port 25, or takes it
+  from another server over HTTP, and sends through the SMTP relay you
+  choose.
+- **Mail is untrusted input.** Mail that its sender's domain disowns is
+  held before an agent reads it, and text hidden in HTML is left out.
+
+## Try it on your machine
+
+Requirements: [mise](https://mise.jdx.dev/) and [just](https://github.com/casey/just).
+
+```
+mise install
+just setup
+just build
+bin/inbox
+```
+
+Open the link it prints, create your account, create an inbox and choose
+**Send test message**. Nothing leaves your machine, and all of it is in
+`data/`.
+
+## Run it on a server
+
+Point a DNS name at the server, open ports 25, 80 and 443, and:
+
+```
+export INBOX_HOSTNAME=inbox.example.com
+docker compose up -d
+docker compose logs inbox
+```
+
+The log has the link that creates your account. The one A record is enough
+to receive mail at `anything@inbox.example.com`: without an MX record,
+senders use the address of the name. The certificate comes from Let's
+Encrypt. [Install](docs/install.md) has the binary, a reverse proxy, and
+servers whose provider blocks port 25.
+
+## Connect an agent
+
+```
+claude mcp add --transport http inbox https://inbox.example.com/mcp
+```
+
+The first time, the agent opens the browser and you choose what it may do
+and which inboxes it sees. [Agents](docs/agents.md) has the other clients
+and the nine tools.
+
+## Or call the API
+
+```
+curl -s -H "Authorization: Bearer $INBOX_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"address":"signup"}' https://inbox.example.com/v1/inboxes
+
+curl -s -H "Authorization: Bearer $INBOX_API_KEY" \
+  'https://inbox.example.com/v1/inboxes/signup@inbox.example.com/wait?from=example.org&timeout=60'
+```
+
+The second call answers as soon as the message arrives, here in part:
+
+```json
+{
+  "message": {
+    "id": "msg_06ha7adah4eapsnqsme7qbts6m",
+    "from": { "name": "Example", "address": "no-reply@example.org" },
+    "subject": "Your sign-up code",
+    "text": "Your verification code is 862783.",
+    "codes": ["862783"],
+    "links": [{ "url": "https://example.org/verify", "text": "Verify" }],
+    "authentication": { "result": "pass", "domain": "example.org", "spf": "pass", "dkim": "pass", "dmarc": "reject" }
+  },
+  "timed_out": false,
+  "cursor": "2a"
+}
+```
+
+Every instance serves its own reference at `/openapi.json` and a short guide
+for agents at `/llms.txt`.
+
+## Documentation
+
+- [Install](docs/install.md): server, container, proxy, no port 25.
+- [Mail](docs/mail.md): receiving, held mail, approval, relays, domains.
+- [Agents](docs/agents.md): MCP clients, tools, access.
+- [API](docs/api.md): keys, waits, errors, pages, webhooks.
+- [Configuration](docs/configuration.md): every setting.
+- [Security](docs/security.md): what it protects against and what it does not.
+- [Operations](docs/operations.md): backup, upgrade, size, limits, logs.
+- [Contributing](.github/CONTRIBUTING.md)
+
+## What it does not do
+
+It is not a mail client server: there is no IMAP. It does not filter spam
+beyond checking who sent a message, does not deliver straight to other
+servers, and is not for newsletters.
+
+## License
+
+Apache-2.0.

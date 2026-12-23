@@ -1,0 +1,462 @@
+package inbox
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/afluem/bounce"
+
+	"github.com/afluem/inbox/internal/id"
+	"github.com/afluem/inbox/internal/mail"
+	"github.com/afluem/inbox/internal/mailauth"
+	"github.com/afluem/inbox/internal/store"
+)
+
+// Envelope is how a message arrived. Local marks one that an inbox of the
+// instance sent, whose sender needs no check, and Test one that the
+// instance itself wrote, which every inbox takes.
+type Envelope struct {
+	mailauth.Envelope
+	To    []string
+	Local bool
+	Test  bool
+}
+
+// Resolve answers the inbox that takes mail for an address: agent+x@d is
+// agent@d.
+func (s *Service) Resolve(ctx context.Context, address string) (store.Inbox, error) {
+	i, err := store.GetInbox(ctx, s.DB.Read(), inboxAddress(address))
+	return found(i, err, "inbox")
+}
+
+func inboxAddress(address string) string {
+	local, domain, _ := strings.Cut(strings.ToLower(strings.TrimSpace(address)), "@")
+	local, _, _ = strings.Cut(local, "+")
+	return local + "@" + domain
+}
+
+// Takes answers the inbox that takes mail for an address when the actor
+// may use it.
+func (s *Service) Takes(ctx context.Context, a Actor, address string) (store.Inbox, error) {
+	i, err := s.Resolve(ctx, address)
+	if err == nil && !a.sees(i.ID) {
+		return store.Inbox{}, missing("inbox")
+	}
+	return i, err
+}
+
+// Receive puts a message in the inbox of every recipient and answers the
+// ids of the new messages. The same bytes sent again to an inbox are
+// received once.
+func (s *Service) Receive(ctx context.Context, env Envelope, raw io.ReadSeeker) ([]string, error) {
+	a, err := s.read(ctx, raw)
+	if err != nil {
+		return nil, err
+	}
+	auth := store.Authentication{Result: "pass", SPF: "none", DKIM: "none"}
+	_, auth.Domain, _ = strings.Cut(a.From.Address, "@")
+	if !env.Local && !env.Test {
+		auth = s.Mail.Check(ctx, env.Envelope, a.From.Address, raw)
+	}
+	var ids, done []string
+	for _, to := range env.To {
+		inbox, err := s.Resolve(ctx, to)
+		if err != nil {
+			return ids, err
+		}
+		if slices.Contains(done, inbox.ID) {
+			continue
+		}
+		done = append(done, inbox.ID)
+		if _, err := raw.Seek(0, io.SeekStart); err != nil {
+			return ids, err
+		}
+		m := store.Message{
+			ID: id.New("msg"), InboxID: inbox.ID, Inbox: inbox.Address, Direction: store.Inbound, From: a.From.Address, Subject: a.Subject, Preview: preview(a.Text, 160),
+			Text: a.Text, HeaderID: a.MessageID, Digest: a.digest, CreatedAt: s.Now(),
+			Detail: store.Detail{
+				FromName: a.From.Name, To: a.To, Cc: a.Cc, ReplyTo: a.ReplyTo, References: a.References, InReplyTo: a.InReplyTo, Links: a.Links, Codes: a.Codes,
+				Attachments: a.Attachments, Authentication: auth, Automatic: a.Automatic, HiddenText: a.HiddenText, Truncated: a.Truncated, HTML: a.HTML, Local: env.Local, Size: a.size,
+			},
+		}
+		added, err := s.put(ctx, inbox, m, env.Test, a.dsn, raw)
+		if err != nil {
+			return ids, err
+		}
+		if added {
+			ids = append(ids, m.ID)
+			s.announce(inbox.ID)
+		}
+	}
+	wake(s.Hooks)
+	return ids, nil
+}
+
+type arrived struct {
+	mail.Message
+	digest []byte
+	size   int
+	dsn    *bounce.DSN
+}
+
+// read parses a message, a few at a time, since each may take as much
+// memory as it is long. It leaves raw at its start.
+func (s *Service) read(ctx context.Context, raw io.ReadSeeker) (a arrived, err error) {
+	done, err := take(ctx, s.parsing)
+	if err != nil {
+		return a, err
+	}
+	defer done()
+	if a.Message, err = mail.Parse(raw); err != nil {
+		return a, err
+	}
+	if _, err = raw.Seek(0, io.SeekStart); err != nil {
+		return a, err
+	}
+	a.dsn, _ = bounce.ParseDSN(raw)
+	if _, err = raw.Seek(0, io.SeekStart); err != nil {
+		return a, err
+	}
+	hash := sha256.New()
+	size, err := io.Copy(hash, raw)
+	if err != nil {
+		return a, err
+	}
+	a.digest, a.size = hash.Sum(nil), int(size)
+	_, err = raw.Seek(0, io.SeekStart)
+	return a, err
+}
+
+func (s *Service) put(ctx context.Context, inbox store.Inbox, m store.Message, test bool, dsn *bounce.DSN, raw io.Reader) (bool, error) {
+	if dup, err := store.HasDigest(ctx, s.DB.Read(), inbox.ID, m.Digest); err != nil || dup {
+		return false, err
+	}
+	if err := s.Blobs.Put(m.ID, raw); err != nil {
+		return false, err
+	}
+	added := false
+	var returned *store.Message
+	err := s.DB.Write(ctx, func(q store.Q) error {
+		if dup, err := store.HasDigest(ctx, q, inbox.ID, m.Digest); err != nil || dup {
+			return err
+		}
+		parent, err := store.ByHeaderIDs(ctx, q, inbox.ID, append(slices.Clone(m.References), m.InReplyTo))
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		if !m.Authentication.Enforce {
+			if returned, err = s.bounced(ctx, q, inbox, dsn); err != nil {
+				return err
+			}
+		}
+		switch {
+		case returned != nil:
+			m.ThreadID = returned.ThreadID
+		case parent.ID != "":
+			m.ThreadID = parent.ThreadID
+		default:
+			m.ThreadID = id.New("thr")
+		}
+		if m.Status, m.HeldReason, err = s.admit(ctx, q, inbox, &m, test, returned != nil); err != nil {
+			return err
+		}
+		if err := store.InsertMessage(ctx, q, m); err != nil {
+			return err
+		}
+		added = true
+		event := EventReceived
+		if m.Status == store.Held {
+			event = EventHeld
+		}
+		return s.emit(ctx, q, event, m)
+	})
+	if err != nil || !added {
+		return false, errors.Join(err, s.Blobs.Remove(m.ID))
+	}
+	if returned != nil {
+		s.announce(returned.ID)
+	}
+	return true, nil
+}
+
+// admit decides whether an agent may read a message at once. A report
+// that a sent message came back needs no trusted sender, but one that its
+// domain disowns is held like any other.
+func (s *Service) admit(ctx context.Context, q store.Q, inbox store.Inbox, m *store.Message, test, returned bool) (status, reason string, err error) {
+	if test {
+		return store.Received, "", nil
+	}
+	if m.Authentication.Enforce {
+		if m.Authentication.Result == "fail" {
+			return store.Held, m.Authentication.Domain + " did not send this message, and asks receivers not to trust such mail", nil
+		}
+		return store.Held, "It was not possible to check whether " + m.Authentication.Domain + " sent this message", nil
+	}
+	verified := m.Authentication.Result == "pass"
+	m.Trusted = verified && inbox.Trusts(m.From)
+	if inbox.ReceivePolicy == store.ReceiveAnyone || m.Trusted || returned {
+		return store.Received, "", nil
+	}
+	if verified {
+		wrote, err := store.WroteTo(ctx, q, m.ThreadID, m.From)
+		if err != nil || wrote {
+			return store.Received, "", err
+		}
+		return store.Held, m.From + " is not on the trusted list of this inbox", nil
+	}
+	return store.Held, m.From + " could not be verified, and this inbox takes mail from trusted senders only", nil
+}
+
+// bounced marks the sent message a delivery status notification is about
+// and answers it, or nil when it is about none: the notification has to
+// name the message and one of its recipients.
+func (s *Service) bounced(ctx context.Context, q store.Q, inbox store.Inbox, dsn *bounce.DSN) (*store.Message, error) {
+	if dsn == nil || len(dsn.OriginalHeader["Message-Id"]) == 0 {
+		return nil, nil
+	}
+	m, err := store.ByHeaderIDs(ctx, q, inbox.ID, []string{strings.Trim(dsn.OriginalHeader["Message-Id"][0], "<>\t ")})
+	if errors.Is(err, store.ErrNotFound) || (err == nil && m.Direction != store.Outbound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	about := false
+	for _, r := range dsn.Recipients {
+		if !slices.ContainsFunc(m.Recipients(), func(to string) bool {
+			return strings.EqualFold(to, r.FinalRecipient.Address) || strings.EqualFold(to, r.OriginalRecipient.Address)
+		}) {
+			continue
+		}
+		about = true
+		if r.Action != bounce.ActionFailed || m.Status != store.Sent {
+			continue
+		}
+		m.Status = store.Bounced
+		m.Error = clean(fmt.Sprintf("%s: %s", r.FinalRecipient.Address, r.Diagnostic.Text))
+		if err := store.SaveMessage(ctx, q, m); err != nil {
+			return nil, err
+		}
+		if err := s.emit(ctx, q, EventBounced, m); err != nil {
+			return nil, err
+		}
+	}
+	if !about {
+		return nil, nil
+	}
+	return &m, nil
+}
+
+func clean(s string) string {
+	s = mail.Line(s)
+	if r := []rune(s); len(r) > 500 {
+		return string(r[:500])
+	}
+	return s
+}
+
+// Release lets agents read a held message. For them it arrives now, so an
+// agent that waits for mail gets it.
+func (s *Service) Release(ctx context.Context, a Actor, ref string) (store.Message, error) {
+	if err := a.RequirePerson(); err != nil {
+		return store.Message{}, err
+	}
+	var m store.Message
+	err := s.DB.Write(ctx, func(q store.Q) error {
+		var err error
+		if m, err = foundMessage(store.GetMessage(ctx, q, ref)); err != nil {
+			return err
+		}
+		if m.Status != store.Held {
+			return refuse(http.StatusConflict, "not_held", "this message is %s, not held", m.Status)
+		}
+		if err := store.DeleteMessage(ctx, q, m); err != nil {
+			return err
+		}
+		m.Status, m.DecidedBy, m.HeldReason, m.CreatedAt = store.Received, a.Name, "", s.Now()
+		if err := store.InsertMessage(ctx, q, m); err != nil {
+			return err
+		}
+		if err := s.log(ctx, q, a, "message.released", m.ID, "from "+m.From+" in "+m.Inbox); err != nil {
+			return err
+		}
+		return s.emit(ctx, q, EventReceived, m)
+	})
+	if err != nil {
+		return m, err
+	}
+	s.announce(m.InboxID)
+	wake(s.Hooks)
+	return s.Get(ctx, a, m.ID)
+}
+
+// SendTest puts a message in an inbox as if someone had written to it.
+func (s *Service) SendTest(ctx context.Context, a Actor, ref string) (store.Message, error) {
+	if err := a.Require(store.AccessManage); err != nil {
+		return store.Message{}, err
+	}
+	inbox, err := s.Inbox(ctx, a, ref)
+	if err != nil {
+		return store.Message{}, err
+	}
+	var n [3]byte
+	_, _ = rand.Read(n[:])
+	code := 100000 + (int(n[0])<<16|int(n[1])<<8|int(n[2]))%900000
+	raw, err := mail.Compose(mail.Outgoing{
+		From: store.Address{Name: "Inbox", Address: "test@" + s.Config.Hostname}, To: []store.Address{{Address: inbox.Address}},
+		Subject: "Your test message", MessageID: id.New("test") + "@" + s.Config.Hostname, Date: s.Now(),
+		Text: fmt.Sprintf("This inbox receives mail.\n\nYour verification code is %d.\n\nAn agent reads this text, the code and this link:\n%s/openapi.json\n\nThe instance wrote this message, so nobody reads an answer to it.\n", code, s.Config.PublicURL),
+	})
+	if err != nil {
+		return store.Message{}, err
+	}
+	ids, err := s.Receive(ctx, Envelope{To: []string{inbox.Address}, Test: true}, strings.NewReader(string(raw)))
+	if err != nil {
+		return store.Message{}, err
+	}
+	return s.Get(ctx, a, ids[0])
+}
+
+// Cursor names a place among the messages of the instance.
+func Cursor(seq int64) string { return strconv.FormatInt(seq, 36) }
+
+// ParseCursor answers the place a cursor names.
+func ParseCursor(cursor string) (int64, error) {
+	seq, err := strconv.ParseInt(cursor, 36, 64)
+	if err != nil || seq < 0 {
+		return 0, invalid("%q is not a cursor this instance gave", clean(cursor))
+	}
+	return seq, nil
+}
+
+// Waited is what Wait looks for; an empty field accepts every message.
+// After is a cursor or the id of a message.
+type Waited struct {
+	Inbox   string
+	From    string
+	To      string
+	Subject string
+	After   string
+	Since   time.Time
+	Timeout time.Duration
+}
+
+// Wait answers the first received message that matches, waiting for one
+// until the timeout, and then nil. Without After or Since it also looks at
+// the last five minutes, for mail that came before the call. The cursor
+// is the After of the next call, which sees neither this message nor one
+// that Wait passed over.
+func (s *Service) Wait(ctx context.Context, a Actor, w Waited) (m *store.Message, cursor string, err error) {
+	inbox, err := s.Inbox(ctx, a, w.Inbox)
+	if err != nil {
+		return nil, "", err
+	}
+	f := store.Filter{
+		Inboxes: []string{inbox.ID}, Direction: store.Inbound, Status: store.Received, From: w.From, To: w.To, Subject: w.Subject, Oldest: true, Text: true, Limit: 1,
+	}
+	if f.After, err = s.start(ctx, a, inbox.ID, w); err != nil {
+		return nil, "", err
+	}
+	timeout := time.NewTimer(w.Timeout)
+	defer timeout.Stop()
+	for {
+		changed := s.watch(inbox.ID)
+		newest, err := store.Newest(ctx, s.DB.Read(), inbox.ID)
+		if err != nil {
+			return nil, "", err
+		}
+		list, err := store.ListMessages(ctx, s.DB.Read(), f)
+		if err != nil {
+			return nil, "", err
+		}
+		if len(list) > 0 {
+			return &list[0], Cursor(list[0].Seq), nil
+		}
+		f.After = max(f.After, newest)
+		select {
+		case <-changed:
+		case <-timeout.C:
+			return nil, Cursor(f.After), nil
+		case <-s.ending:
+			return nil, Cursor(f.After), nil
+		case <-ctx.Done():
+			return nil, "", ctx.Err()
+		}
+		if a, err = s.Current(ctx, a); err != nil {
+			return nil, "", err
+		}
+		if _, err := s.Inbox(ctx, a, inbox.ID); err != nil {
+			return nil, "", err
+		}
+	}
+}
+
+func (s *Service) start(ctx context.Context, a Actor, inboxID string, w Waited) (int64, error) {
+	if strings.HasPrefix(w.After, "msg_") {
+		m, err := s.Get(ctx, a, w.After)
+		return m.Seq, err
+	}
+	if w.After != "" {
+		return ParseCursor(w.After)
+	}
+	if w.Since.IsZero() {
+		w.Since = s.Now().Add(-5 * time.Minute)
+	}
+	return store.NewestBefore(ctx, s.DB.Read(), inboxID, w.Since)
+}
+
+// Settled answers a message once neither a person nor the relay has
+// anything left to do about it, or as it is after the timeout.
+func (s *Service) Settled(ctx context.Context, a Actor, ref string, timeout time.Duration) (store.Message, error) {
+	moving := []string{store.WaitingApproval, store.Queued, store.Sending}
+	m, err := s.Get(ctx, a, ref)
+	if err != nil || timeout <= 0 || !slices.Contains(moving, m.Status) {
+		return m, err
+	}
+	end := time.NewTimer(timeout)
+	defer end.Stop()
+	for {
+		changed := s.watch(m.ID)
+		if m, err = s.Get(ctx, a, ref); err != nil || !slices.Contains(moving, m.Status) {
+			return m, err
+		}
+		select {
+		case <-changed:
+		case <-end.C:
+			return m, nil
+		case <-s.ending:
+			return m, nil
+		case <-ctx.Done():
+			return m, ctx.Err()
+		}
+		if a, err = s.Current(ctx, a); err != nil {
+			return m, err
+		}
+	}
+}
+
+// Record stores what an attempt to send changed in a message and tells
+// who waits for it.
+func (s *Service) Record(ctx context.Context, m store.Message, event string) error {
+	err := s.DB.Write(ctx, func(q store.Q) error {
+		if err := store.SaveMessage(ctx, q, m); err != nil {
+			return err
+		}
+		if event == "" {
+			return nil
+		}
+		return s.emit(ctx, q, event, m)
+	})
+	s.announce(m.ID)
+	wake(s.Hooks)
+	return err
+}

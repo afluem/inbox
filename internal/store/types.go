@@ -1,0 +1,257 @@
+package store
+
+import (
+	"slices"
+	"strings"
+	"time"
+)
+
+// Policies of an inbox.
+const (
+	ReceiveAnyone  = "anyone"
+	ReceiveTrusted = "trusted"
+
+	SendApproval = "approval"
+	SendReplies  = "replies"
+	SendAnyone   = "anyone"
+)
+
+// Directions and statuses of a message.
+const (
+	Inbound  = "inbound"
+	Outbound = "outbound"
+
+	Received        = "received"
+	Held            = "held"
+	WaitingApproval = "waiting_approval"
+	Queued          = "queued"
+	Sending         = "sending"
+	Sent            = "sent"
+	Failed          = "failed"
+	Rejected        = "rejected"
+	Bounced         = "bounced"
+)
+
+// Access levels of API keys and connected agents, each with the ones
+// before it, except ingest, which only hands in mail.
+const (
+	AccessRead   = "read"
+	AccessSend   = "send"
+	AccessManage = "manage"
+	AccessIngest = "ingest"
+)
+
+// Address is an email address with the name written beside it.
+type Address struct {
+	Name    string `json:"name,omitempty" doc:"The name written beside the address"`
+	Address string `json:"address" doc:"The email address"`
+}
+
+// Link is a link of a message.
+type Link struct {
+	URL  string `json:"url" doc:"Where the link goes"`
+	Text string `json:"text,omitempty" doc:"The text of the link"`
+}
+
+// Attachment is a file of a message; its bytes stay in the raw message.
+type Attachment struct {
+	Index       int    `json:"index" doc:"The number of the attachment in its message, from 0"`
+	Filename    string `json:"filename" doc:"The file name the sender gave"`
+	ContentType string `json:"content_type" doc:"The type the sender gave"`
+	Size        int    `json:"size" doc:"Bytes"`
+}
+
+// Authentication is what the receiving server could verify about the
+// sender of an inbound message.
+type Authentication struct {
+	Result  string `json:"result" enum:"pass,fail,none" doc:"pass: SPF or DKIM passed for the domain of From. fail: neither did, and that domain publishes DMARC. none: neither did, and the domain publishes no DMARC"`
+	Domain  string `json:"domain,omitempty" doc:"The domain of From"`
+	SPF     string `json:"spf" doc:"The SPF result (RFC 7208)"`
+	DKIM    string `json:"dkim" doc:"pass when a signature verified, fail when none did, none without a signature"`
+	DMARC   string `json:"dmarc" doc:"The policy the domain publishes: none, quarantine, reject, or empty without one"`
+	Enforce bool   `json:"-"`
+}
+
+// Detail is the part of a message no query filters on.
+type Detail struct {
+	FromName       string         `json:"from_name,omitempty"`
+	To             []Address      `json:"to"`
+	Cc             []Address      `json:"cc,omitempty"`
+	Bcc            []string       `json:"bcc,omitempty"`
+	ReplyTo        string         `json:"reply_to,omitempty"`
+	References     []string       `json:"references,omitempty"`
+	InReplyTo      string         `json:"in_reply_to,omitempty"`
+	Links          []Link         `json:"links,omitempty"`
+	Codes          []string       `json:"codes,omitempty"`
+	Attachments    []Attachment   `json:"attachments,omitempty"`
+	Authentication Authentication `json:"authentication,omitzero"`
+	Trusted        bool           `json:"trusted,omitempty"`
+	Automatic      bool           `json:"automatic,omitempty"`
+	HiddenText     bool           `json:"hidden_text,omitempty"`
+	Truncated      bool           `json:"truncated,omitempty"`
+	HTML           bool           `json:"html,omitempty"`
+	Differs        bool           `json:"differs,omitempty"`
+	Local          bool           `json:"local,omitempty"`
+	HeldReason     string         `json:"held_reason,omitempty"`
+	WaitingReason  string         `json:"waiting_reason,omitempty"`
+	CreatedBy      string         `json:"created_by,omitempty"`
+	DecidedBy      string         `json:"decided_by,omitempty"`
+	Note           string         `json:"note,omitempty"`
+	Error          string         `json:"error,omitempty"`
+	Size           int            `json:"size"`
+}
+
+// Message is one message of an inbox, received or sent. In a list, Text is
+// empty unless the filter asks for it.
+type Message struct {
+	Seq       int64
+	ID        string
+	InboxID   string
+	Inbox     string
+	ThreadID  string
+	Direction string
+	Status    string
+	From      string
+	Subject   string
+	Preview   string
+	Text      string
+	HeaderID  string
+	Digest    []byte
+	Attempts  int
+	Next      time.Time
+	CreatedAt time.Time
+	SentAt    time.Time
+	Detail
+}
+
+// Inbox is one address and the rules of its mail.
+type Inbox struct {
+	ID            string
+	Address       string
+	Domain        string
+	Name          string
+	ReceivePolicy string
+	SendPolicy    string
+	Trusted       []string
+	DailyLimit    int
+	CreatedBy     string
+	CreatedAt     time.Time
+	Waiting       int
+	Held          int
+	LastAt        time.Time
+}
+
+// Trusts reports whether address, or its domain, is on the trusted list.
+func (i Inbox) Trusts(address string) bool {
+	address = strings.ToLower(address)
+	_, domain, _ := strings.Cut(address, "@")
+	return slices.ContainsFunc(i.Trusted, func(t string) bool { return t == address || (domain != "" && t == domain) })
+}
+
+// Check is one DNS record of a domain and what DNS answers.
+type Check struct {
+	Name     string `json:"name" doc:"What the record is for"`
+	Host     string `json:"host" doc:"The type and host of the record"`
+	Expected string `json:"expected" doc:"The value to publish"`
+	Found    string `json:"found,omitempty" doc:"What DNS answers"`
+	Status   string `json:"status" enum:"ok,warn,fail" doc:"ok, warn when mail still arrives without it, fail when mail does not arrive"`
+	Detail   string `json:"detail,omitempty" doc:"What is wrong"`
+}
+
+// Domain is a domain the instance receives mail for.
+type Domain struct {
+	Name      string
+	Checks    []Check
+	CheckedAt time.Time
+	CreatedAt time.Time
+	Inboxes   int
+}
+
+// Key is an API key; the key itself is not stored.
+type Key struct {
+	ID         string
+	Name       string
+	Hint       string
+	Access     string
+	Inboxes    []string
+	CreatedAt  time.Time
+	LastUsedAt time.Time
+}
+
+// Webhook is an endpoint that receives events.
+type Webhook struct {
+	ID             string
+	URL            string
+	Events         []string
+	Inboxes        []string
+	DisabledReason string
+	CreatedAt      time.Time
+	Last           *WebhookDelivery
+}
+
+// WebhookDelivery is one event sent to one endpoint.
+type WebhookDelivery struct {
+	ID           string
+	WebhookID    string
+	Event        string
+	Payload      string
+	State        string
+	Attempts     int
+	Next         time.Time
+	ResponseCode int
+	Error        string
+	CreatedAt    time.Time
+}
+
+// Client is an OAuth client: an agent that asked to connect.
+type Client struct {
+	ID           string
+	Name         string
+	RedirectURIs []string
+}
+
+// Grant is what a person allowed one client.
+type Grant struct {
+	ID               string
+	ClientID         string
+	ClientName       string
+	Access           string
+	Inboxes          []string
+	RedirectURI      string
+	Challenge        string
+	CodeExpiresAt    time.Time
+	AccessExpiresAt  time.Time
+	RefreshExpiresAt time.Time
+	CreatedAt        time.Time
+	LastUsedAt       time.Time
+}
+
+// Activity is one line of the audit log.
+type Activity struct {
+	Seq       int64
+	At        time.Time
+	ActorKind string
+	ActorName string
+	Action    string
+	Subject   string
+	Detail    string
+}
+
+func ms(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixMilli()
+}
+
+type millis struct{ t *time.Time }
+
+func (m millis) Scan(src any) error {
+	n, _ := src.(int64)
+	if n == 0 {
+		*m.t = time.Time{}
+		return nil
+	}
+	*m.t = time.UnixMilli(n).UTC()
+	return nil
+}

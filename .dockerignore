@@ -1,0 +1,9 @@
+*
+!cmd
+!internal
+!console
+!go.mod
+!go.sum
+console/node_modules
+internal/web/dist/*
+!internal/web/dist/.gitkeep

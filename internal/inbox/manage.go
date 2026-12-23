@@ -1,0 +1,472 @@
+package inbox
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"net"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/afluem/inbox/internal/config"
+	"github.com/afluem/inbox/internal/id"
+	"github.com/afluem/inbox/internal/mail"
+	"github.com/afluem/inbox/internal/store"
+)
+
+// DefaultDailyLimit is how many messages a new inbox may send in 24
+// hours.
+const DefaultDailyLimit = 100
+
+var localPart = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$`)
+
+// Inboxes answers the inboxes the actor sees whose address or name has
+// text in it, by address, from the first after an address.
+func (s *Service) Inboxes(ctx context.Context, a Actor, text, after string, limit int) ([]store.Inbox, error) {
+	if err := a.Require(store.AccessRead); err != nil {
+		return nil, err
+	}
+	return store.ListInboxes(ctx, s.DB.Read(), a.Inboxes, text, after, limit)
+}
+
+// Inbox answers the inbox with an id or an address.
+func (s *Service) Inbox(ctx context.Context, a Actor, ref string) (store.Inbox, error) {
+	if err := a.Require(store.AccessRead); err != nil {
+		return store.Inbox{}, err
+	}
+	i, err := store.GetInbox(ctx, s.DB.Read(), ref)
+	if err == nil && !a.sees(i.ID) {
+		return store.Inbox{}, missing("inbox")
+	}
+	return found(i, err, "inbox")
+}
+
+// CreateInbox adds an inbox. The address may leave out the domain, for
+// the one of the instance, or be empty, for a random one. The rules of
+// the new inbox are the defaults of the instance, or those a deleted one
+// had under the same address unless a person creates it: only a person
+// changes rules.
+func (s *Service) CreateInbox(ctx context.Context, a Actor, address, name string) (store.Inbox, error) {
+	if err := a.Require(store.AccessManage); err != nil {
+		return store.Inbox{}, err
+	}
+	local, domain, ok := strings.Cut(strings.ToLower(strings.TrimSpace(address)), "@")
+	if !ok {
+		domain = s.Config.Hostname
+	}
+	if local == "" {
+		local = "agent-" + word(6)
+	}
+	if !localPart.MatchString(local) || strings.Contains(local, "..") {
+		return store.Inbox{}, invalid("address: %q may have letters, digits, dots, hyphens and underscores", local)
+	}
+	name = mail.Line(name)
+	if utf8.RuneCountInString(name) > 100 {
+		return store.Inbox{}, invalid("name has at most 100 characters")
+	}
+	i := store.Inbox{
+		ID: id.New("inb"), Address: local + "@" + domain, Domain: domain, Name: name, ReceivePolicy: store.ReceiveAnyone, SendPolicy: s.Config.DefaultSendPolicy,
+		Trusted: []string{}, DailyLimit: DefaultDailyLimit, CreatedBy: a.Name, CreatedAt: s.Now(),
+	}
+	err := s.DB.Write(ctx, func(q store.Q) error {
+		if _, err := store.GetDomain(ctx, q, domain); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				return invalid("address: %s is not a domain of this instance", domain)
+			}
+			return err
+		}
+		if _, err := store.GetInbox(ctx, q, i.Address); !errors.Is(err, store.ErrNotFound) {
+			if err != nil {
+				return err
+			}
+			return refuse(http.StatusConflict, "address_taken", "%s already exists", i.Address)
+		}
+		detail := ""
+		if a.Kind != Person {
+			past, err := store.PastRules(ctx, q, &i)
+			if err != nil {
+				return err
+			}
+			if past {
+				detail = "with the rules it had before"
+			}
+		}
+		if err := store.InsertInbox(ctx, q, i); err != nil {
+			return err
+		}
+		if a.Inboxes != nil {
+			if err := store.Widen(ctx, q, a.ID, i.ID); err != nil {
+				return err
+			}
+		}
+		return s.log(ctx, q, a, "inbox.created", i.Address, detail)
+	})
+	if err != nil {
+		return store.Inbox{}, err
+	}
+	return store.GetInbox(ctx, s.DB.Read(), i.ID)
+}
+
+func word(n int) string {
+	const letters = "abcdefghjkmnpqrstuvwxyz23456789"
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	for i := range b {
+		b[i] = letters[int(b[i])%len(letters)]
+	}
+	return string(b)
+}
+
+// Rules are the changes to an inbox; a nil field keeps its value.
+type Rules struct {
+	Name          *string
+	ReceivePolicy *string
+	SendPolicy    *string
+	Trusted       *[]string
+	DailyLimit    *int
+}
+
+// UpdateInbox changes an inbox. An API key with manage access may change
+// its name; the rules are for a person, so no agent widens its own.
+func (s *Service) UpdateInbox(ctx context.Context, a Actor, ref string, r Rules) (store.Inbox, error) {
+	if err := a.Require(store.AccessManage); err != nil {
+		return store.Inbox{}, err
+	}
+	if r.ReceivePolicy != nil || r.SendPolicy != nil || r.Trusted != nil || r.DailyLimit != nil {
+		if err := a.RequirePerson(); err != nil {
+			return store.Inbox{}, err
+		}
+	}
+	i, err := s.Inbox(ctx, a, ref)
+	if err != nil {
+		return i, err
+	}
+	err = s.DB.Write(ctx, func(q store.Q) error {
+		var err error
+		if i, err = foundInbox(store.GetInbox(ctx, q, i.ID)); err != nil {
+			return err
+		}
+		changed, err := r.apply(&i)
+		if err != nil || len(changed) == 0 {
+			return err
+		}
+		if err := store.SaveInbox(ctx, q, i); err != nil {
+			return err
+		}
+		return s.log(ctx, q, a, "inbox.changed", i.Address, strings.Join(changed, "; "))
+	})
+	return i, err
+}
+
+func (r Rules) apply(i *store.Inbox) (changed []string, err error) {
+	if r.Name != nil {
+		if i.Name = mail.Line(*r.Name); utf8.RuneCountInString(i.Name) > 100 {
+			return nil, invalid("name has at most 100 characters")
+		}
+		changed = append(changed, "name: "+i.Name)
+	}
+	if r.ReceivePolicy != nil {
+		if i.ReceivePolicy = *r.ReceivePolicy; !slices.Contains([]string{store.ReceiveAnyone, store.ReceiveTrusted}, i.ReceivePolicy) {
+			return nil, invalid("receive_policy is anyone or trusted")
+		}
+		changed = append(changed, "receives from: "+i.ReceivePolicy)
+	}
+	if r.SendPolicy != nil {
+		if i.SendPolicy = *r.SendPolicy; !slices.Contains([]string{store.SendApproval, store.SendReplies, store.SendAnyone}, i.SendPolicy) {
+			return nil, invalid("send_policy is approval, replies or anyone")
+		}
+		changed = append(changed, "sends without approval: "+map[string]string{store.SendApproval: "never", store.SendReplies: "answers", store.SendAnyone: "to anyone"}[i.SendPolicy])
+	}
+	if r.Trusted != nil {
+		i.Trusted = []string{}
+		for _, t := range *r.Trusted {
+			t = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(t)), "@")
+			if t == "" || slices.Contains(i.Trusted, t) {
+				continue
+			}
+			if !config.ValidDomain(t) && (!strings.Contains(t, "@") || !deliverable(t)) {
+				return nil, invalid("trusted: %q is not an address or a domain", t)
+			}
+			i.Trusted = append(i.Trusted, t)
+		}
+		if len(i.Trusted) > 500 {
+			return nil, invalid("trusted has at most 500 entries")
+		}
+		changed = append(changed, "trusted: "+strings.Join(i.Trusted, ", "))
+	}
+	if r.DailyLimit != nil {
+		if i.DailyLimit = *r.DailyLimit; i.DailyLimit < 0 || i.DailyLimit > 100000 {
+			return nil, invalid("daily_limit is from 0 to 100000")
+		}
+		changed = append(changed, "daily limit")
+	}
+	return changed, nil
+}
+
+// DeleteInbox removes an inbox with its mail, also when the caller does
+// not wait for the end.
+func (s *Service) DeleteInbox(ctx context.Context, a Actor, ref string) error {
+	if err := a.Require(store.AccessManage); err != nil {
+		return err
+	}
+	i, err := s.Inbox(ctx, a, ref)
+	if err != nil {
+		return err
+	}
+	ctx = context.WithoutCancel(ctx)
+	err = s.purge(ctx, func(q store.Q) ([]store.Message, error) {
+		return store.ListMessages(ctx, q, store.Filter{Inboxes: []string{i.ID}, Oldest: true, Limit: purged})
+	}, func(q store.Q) error {
+		if err := store.DeleteInbox(ctx, q, i.ID); err != nil {
+			return err
+		}
+		return s.log(ctx, q, a, "inbox.deleted", i.Address, "")
+	})
+	s.announce(i.ID)
+	_, err = found(i, err, "inbox")
+	return err
+}
+
+// scope narrows a filter to what the actor may read: an agent and an API
+// key see no held message and only their inboxes.
+func (s *Service) scope(ctx context.Context, a Actor, inbox string, f *store.Filter) error {
+	if err := a.Require(store.AccessRead); err != nil {
+		return err
+	}
+	f.Inboxes = a.Inboxes
+	if inbox != "" {
+		i, err := s.Inbox(ctx, a, inbox)
+		if err != nil {
+			return err
+		}
+		f.Inboxes = []string{i.ID}
+	}
+	if a.Kind != Person {
+		if f.Status == store.Held {
+			return errHeld
+		}
+		f.Hide = store.Held
+	}
+	return nil
+}
+
+var errHeld = &Error{Status: http.StatusForbidden, Code: "held", Detail: "held messages are for a person, who releases or deletes them in the console; an inbox says how many it has"}
+
+// List answers the messages a filter chooses among those the actor sees.
+func (s *Service) List(ctx context.Context, a Actor, inbox string, f store.Filter) ([]store.Message, error) {
+	if err := s.scope(ctx, a, inbox, &f); err != nil {
+		return nil, err
+	}
+	return store.ListMessages(ctx, s.DB.Read(), f)
+}
+
+// Threads answers the conversations with a message the filter chooses.
+func (s *Service) Threads(ctx context.Context, a Actor, inbox string, f store.Filter) ([]store.Thread, error) {
+	if err := s.scope(ctx, a, inbox, &f); err != nil {
+		return nil, err
+	}
+	return store.ListThreads(ctx, s.DB.Read(), f)
+}
+
+// Get answers one message.
+func (s *Service) Get(ctx context.Context, a Actor, ref string) (store.Message, error) {
+	if err := a.Require(store.AccessRead); err != nil {
+		return store.Message{}, err
+	}
+	m, err := store.GetMessage(ctx, s.DB.Read(), ref)
+	if err == nil && !a.sees(m.InboxID) {
+		return store.Message{}, missing("message")
+	}
+	if err == nil && m.Status == store.Held && a.Kind != Person {
+		return store.Message{}, refuse(http.StatusForbidden, "held", "this message is held until a person releases it in the console")
+	}
+	return found(m, err, "message")
+}
+
+// Thread answers the last messages of a conversation before one of them,
+// newest first; before 0 is the end.
+func (s *Service) Thread(ctx context.Context, a Actor, ref string, before int64, limit int) ([]store.Message, error) {
+	list, err := s.List(ctx, a, "", store.Filter{Thread: ref, Before: before, Text: true, Limit: limit})
+	if err != nil {
+		return nil, err
+	}
+	if len(list) == 0 {
+		return nil, missing("thread")
+	}
+	return list, nil
+}
+
+// DeleteMessage removes a message for good.
+func (s *Service) DeleteMessage(ctx context.Context, a Actor, ref string) error {
+	if err := a.Require(store.AccessManage); err != nil {
+		return err
+	}
+	m, err := s.Get(ctx, a, ref)
+	if err != nil {
+		return err
+	}
+	if m.Status == store.Sending || m.Status == store.Queued {
+		return refuse(http.StatusConflict, "being_sent", "this message is being sent")
+	}
+	err = s.DB.Write(ctx, func(q store.Q) error {
+		if err := store.DeleteMessage(ctx, q, m); err != nil {
+			return err
+		}
+		return s.log(ctx, q, a, "message.deleted", m.ID, "in "+m.Inbox)
+	})
+	if err != nil {
+		return err
+	}
+	s.announce(m.ID)
+	return s.Blobs.Remove(m.ID)
+}
+
+// Pending answers how many messages wait for a person.
+func (s *Service) Pending(ctx context.Context, a Actor) (waiting, held int, err error) {
+	if err := a.RequirePerson(); err != nil {
+		return 0, 0, err
+	}
+	return store.Pending(ctx, s.DB.Read())
+}
+
+// Domains answers the domains of the instance, or those of its inboxes for
+// an actor that is limited to some.
+func (s *Service) Domains(ctx context.Context, a Actor) ([]store.Domain, error) {
+	list, err := store.ListDomains(ctx, s.DB.Read())
+	if err != nil || a.Inboxes == nil {
+		return list, err
+	}
+	mine, err := s.Inboxes(ctx, a, "", "", len(a.Inboxes))
+	if err != nil {
+		return nil, err
+	}
+	own := map[string]int{}
+	for _, i := range mine {
+		own[i.Domain]++
+	}
+	for i := range list {
+		list[i].Inboxes = own[list[i].Name]
+	}
+	return slices.DeleteFunc(list, func(d store.Domain) bool { return own[d.Name] == 0 }), nil
+}
+
+// AddDomain lets the instance receive mail for a domain and checks it.
+func (s *Service) AddDomain(ctx context.Context, a Actor, name string) (store.Domain, error) {
+	if err := a.RequirePerson(); err != nil {
+		return store.Domain{}, err
+	}
+	name = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(name), "."))
+	if !config.ValidDomain(name) {
+		return store.Domain{}, invalid("%q is not a domain such as agents.example.com", name)
+	}
+	if s.Config.Hostname == config.Local {
+		return store.Domain{}, refuse(http.StatusConflict, "no_hostname", "set INBOX_HOSTNAME to the name of this server before adding a domain")
+	}
+	err := s.DB.Write(ctx, func(q store.Q) error {
+		if _, err := store.GetDomain(ctx, q, name); !errors.Is(err, store.ErrNotFound) {
+			if err != nil {
+				return err
+			}
+			return refuse(http.StatusConflict, "domain_exists", "%s is already here", name)
+		}
+		if err := store.AddDomain(ctx, q, name, s.Now()); err != nil {
+			return err
+		}
+		return s.log(ctx, q, a, "domain.added", name, "")
+	})
+	if err != nil {
+		return store.Domain{}, err
+	}
+	return s.CheckDomain(ctx, a, name)
+}
+
+// DeleteDomain removes a domain without inboxes.
+func (s *Service) DeleteDomain(ctx context.Context, a Actor, name string) error {
+	if err := a.RequirePerson(); err != nil {
+		return err
+	}
+	return s.DB.Write(ctx, func(q store.Q) error {
+		d, err := foundDomain(store.GetDomain(ctx, q, name))
+		if err != nil {
+			return err
+		}
+		if name == s.Config.Hostname {
+			return refuse(http.StatusConflict, "domain_in_use", "%s is the hostname of the instance", name)
+		}
+		if d.Inboxes > 0 {
+			return refuse(http.StatusConflict, "domain_in_use", "%s has inboxes; delete them first", name)
+		}
+		if err := store.DeleteDomain(ctx, q, name); err != nil {
+			return err
+		}
+		return s.log(ctx, q, a, "domain.deleted", name, "")
+	})
+}
+
+// CheckDomain asks DNS for the records of a domain and stores the answer.
+func (s *Service) CheckDomain(ctx context.Context, a Actor, name string) (store.Domain, error) {
+	if err := a.RequirePerson(); err != nil {
+		return store.Domain{}, err
+	}
+	d, err := store.GetDomain(ctx, s.DB.Read(), name)
+	if _, err := found(d, err, "domain"); err != nil {
+		return d, err
+	}
+	if name != config.Local {
+		checks := s.records(ctx, name)
+		if err := s.DB.Write(ctx, func(q store.Q) error { return store.SaveChecks(ctx, q, name, checks, s.Now()) }); err != nil {
+			return d, err
+		}
+	}
+	return store.GetDomain(ctx, s.DB.Read(), name)
+}
+
+func (s *Service) records(ctx context.Context, name string) []store.Check {
+	ctx, cancel := context.WithTimeout(ctx, s.Mail.Timeout)
+	defer cancel()
+	host := s.Config.Hostname
+	mx := store.Check{Name: "Receiving", Host: "MX " + name, Expected: "10 " + host, Status: "fail", Detail: "No MX record"}
+	records, _ := s.Mail.DNS.LookupMX(ctx, name)
+	for _, r := range records {
+		got := strings.ToLower(strings.TrimSuffix(r.Host, "."))
+		mx.Found, mx.Detail = got, "The MX record names another server"
+		if got == host {
+			mx.Status, mx.Detail = "ok", ""
+			break
+		}
+	}
+	server := store.Check{Name: "Server", Host: "A " + host, Expected: "The address of this server", Status: "fail", Detail: "No A or AAAA record"}
+	if ips, _ := s.Mail.DNS.LookupIPAddr(ctx, host); len(ips) > 0 {
+		server.Found, server.Status, server.Detail = ips[0].String(), "ok", ""
+		if private(ips[0].IP) {
+			server.Status, server.Detail = "fail", "This address is not reachable from the internet"
+		}
+	}
+	checks := []store.Check{mx, server}
+	if s.Config.Relay == nil {
+		return checks
+	}
+	txt := func(name, prefix string) string {
+		list, _ := s.Mail.DNS.LookupTXT(ctx, name)
+		for _, v := range list {
+			if strings.HasPrefix(strings.ToLower(v), prefix) {
+				return v
+			}
+		}
+		return ""
+	}
+	spf := store.Check{Name: "SPF", Host: "TXT " + name, Expected: "v=spf1 with the include your relay gives you", Found: txt(name, "v=spf1"), Status: "ok"}
+	if spf.Found == "" {
+		spf.Status, spf.Detail = "warn", "Sent mail may be marked as spam"
+	}
+	dmarc := store.Check{Name: "DMARC", Host: "TXT _dmarc." + name, Expected: "v=DMARC1; p=quarantine", Found: txt("_dmarc."+name, "v=dmarc1"), Status: "ok"}
+	if dmarc.Found == "" {
+		dmarc.Status, dmarc.Detail = "warn", "Others can send mail that looks like yours"
+	}
+	return append(checks, spf, dmarc)
+}
+
+func private(ip net.IP) bool { return ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() }

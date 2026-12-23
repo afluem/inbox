@@ -1,0 +1,223 @@
+import {
+  Alert,
+  Button,
+  Dialog,
+  DnsRecord,
+  EmptyState,
+  Field,
+  Input,
+  LinkList,
+  PageHeader,
+  PageIcon,
+  Status,
+  Timestamp,
+} from "@afluem/react";
+import { useQuery } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ask, client, type DnsCheck, type Domain } from "../api.ts";
+import { plural, stamp } from "../format.ts";
+import { DOMAINS, domainPath } from "../paths.ts";
+import { domainsQuery, instanceQuery } from "../queries.ts";
+import { Confirm, FormError, LoadFailed, useAction, useTitle } from "../ui.tsx";
+
+const WORD: Record<Domain["status"], string> = {
+  ok: "Verified",
+  warn: "Incomplete",
+  fail: "Not receiving",
+  unknown: "Not checked",
+};
+
+const wordOf = (check: DnsCheck) =>
+  check.status === "ok" ? "Verified" : check.found ? "Mismatch" : "Missing";
+
+/** What a domain says about itself; localhost has no DNS to check. */
+function DomainStatus({ domain, local }: { domain: Domain; local: boolean }) {
+  if (local && domain.main) return <Status status="unknown">This computer only</Status>;
+  return <Status status={domain.status}>{WORD[domain.status]}</Status>;
+}
+
+function AddDomain({ onNavigate }: { onNavigate: (href: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const first = useRef<HTMLInputElement>(null);
+  const add = useAction({
+    run: () => ask(client.POST("/v1/domains", { body: { name: name.trim() } })),
+    onDone: (domain) => {
+      setOpen(false);
+      onNavigate(domainPath(domain.name));
+    },
+  });
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) add.reset();
+      }}
+    >
+      <Dialog.Trigger render={<Button variant="primary" />}>
+        <Plus size={16} aria-hidden />
+        Add domain
+      </Dialog.Trigger>
+      <Dialog.Popup initialFocus={first}>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            add.mutate();
+          }}
+        >
+          <Dialog.Body className="af-form">
+            <Dialog.Title>Add domain</Dialog.Title>
+            <FormError title="The domain was not added." error={add.error} />
+            <Field
+              label="Domain"
+              help="Its mail moves here. Use a subdomain when the domain has mail elsewhere."
+            >
+              <Input
+                ref={first}
+                mono
+                required
+                autoCapitalize="none"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="agents.example.com"
+                value={name}
+                onChange={(e) => setName(e.currentTarget.value)}
+              />
+            </Field>
+          </Dialog.Body>
+          <Dialog.Footer>
+            <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+            <Button variant="primary" type="submit" loading={add.isPending}>
+              Add domain
+            </Button>
+          </Dialog.Footer>
+        </form>
+      </Dialog.Popup>
+    </Dialog.Root>
+  );
+}
+
+export function DomainsPage({ onNavigate }: { onNavigate: (href: string) => void }) {
+  const list = useQuery(domainsQuery());
+  const local = useQuery(instanceQuery()).data?.local === true;
+  useTitle("Domains");
+  return (
+    <>
+      <PageHeader
+        title="Domains"
+        count={list.data?.data.length}
+        actions={<AddDomain onNavigate={onNavigate} />}
+      />
+      {list.isError && !list.data ? <LoadFailed what="The domains" error={list.error} /> : null}
+      {list.data ? (
+        <LinkList
+          label="Domains"
+          navigation
+          rows={list.data.data.map((domain) => ({
+            id: domain.name,
+            href: domainPath(domain.name),
+            title: domain.name,
+            mono: true,
+            detail: plural(domain.inboxes, "inbox", "inboxes"),
+            end: <DomainStatus domain={domain} local={local} />,
+          }))}
+        />
+      ) : null}
+    </>
+  );
+}
+
+export function DomainPage({
+  name,
+  onNavigate,
+}: {
+  name: string;
+  onNavigate: (href: string) => void;
+}) {
+  const list = useQuery(domainsQuery());
+  const local = useQuery(instanceQuery()).data?.local === true;
+  const domain = list.data?.data.find((d) => d.name === name);
+  const params = { path: { name } };
+  const { mutate: check, ...checking } = useAction({
+    run: () => ask(client.POST("/v1/domains/{name}/check", { params })),
+    failed: "DNS was not checked.",
+  });
+  const remove = useAction({
+    run: () => ask(client.DELETE("/v1/domains/{name}", { params })),
+    done: () => `Deleted ${name}`,
+    failed: "The domain was not deleted.",
+    onDone: () => onNavigate(DOMAINS),
+  });
+  const reachable = Boolean(domain) && !(local && domain?.main);
+  const fresh = reachable && !domain?.checked_at;
+  useEffect(() => {
+    if (fresh) check();
+  }, [fresh, check]);
+  useTitle(name);
+  return (
+    <>
+      <PageHeader
+        title={name}
+        mono
+        back={{ label: "Domains", href: DOMAINS }}
+        status={domain ? <DomainStatus domain={domain} local={local} /> : undefined}
+        actions={
+          domain ? (
+            <>
+              {domain.main ? null : (
+                <Confirm
+                  trigger={{ size: "md", loading: remove.isPending, children: "Delete" }}
+                  title={`Delete ${name}?`}
+                  action="Delete domain"
+                  onConfirm={() => remove.mutate()}
+                >
+                  The instance refuses mail to it from now on.
+                </Confirm>
+              )}
+              {reachable ? (
+                <Button loading={checking.isPending} onClick={() => check()}>
+                  Check DNS
+                </Button>
+              ) : null}
+            </>
+          ) : undefined
+        }
+      />
+      {list.isError && !list.data ? <LoadFailed what="The domain" error={list.error} /> : null}
+      {list.data && !domain ? (
+        <EmptyState icon={<PageIcon name="at" />} title="This domain does not exist." />
+      ) : null}
+      {domain && !reachable ? (
+        <Alert title="Only this computer can write to localhost.">
+          Set INBOX_HOSTNAME to receive mail from the internet.
+        </Alert>
+      ) : null}
+      {domain && reachable ? (
+        <div className="af-stack gap-5">
+          {domain.records.map((record) => (
+            <div key={`${record.name} ${record.host}`} className="af-stack">
+              <DnsRecord
+                name={record.name}
+                host={record.host}
+                expected={record.expected}
+                found={record.status === "ok" ? undefined : record.found}
+                status={record.status}
+                word={wordOf(record)}
+              />
+              {record.detail && (record.found || record.status === "warn") ? (
+                <p className="af-muted text-caption">{record.detail}</p>
+              ) : null}
+            </div>
+          ))}
+          {domain.checked_at ? (
+            <p className="af-muted text-caption">
+              Checked <Timestamp value={domain.checked_at}>{stamp(domain.checked_at)}</Timestamp>
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
+}

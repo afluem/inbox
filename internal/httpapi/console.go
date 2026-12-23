@@ -1,0 +1,405 @@
+package httpapi
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
+
+	"github.com/afluem/inbox/internal/inbox"
+	"github.com/afluem/inbox/internal/store"
+)
+
+// Webhook is an endpoint that receives events.
+type Webhook struct {
+	ID             string           `json:"id" doc:"The id of the webhook"`
+	URL            string           `json:"url" doc:"Where events go"`
+	Events         []string         `json:"events" doc:"The events it receives"`
+	Inboxes        []string         `json:"inboxes" doc:"The ids of its inboxes; empty is every inbox"`
+	DisabledReason string           `json:"disabled_reason,omitempty" doc:"Why it receives nothing now. Enabling it or a test event starts it again"`
+	LastDelivery   *WebhookDelivery `json:"last_delivery,omitempty" doc:"The last event sent to it"`
+	CreatedAt      time.Time        `json:"created_at" doc:"When it was created"`
+}
+
+// WebhookDelivery is the result of sending an event.
+type WebhookDelivery struct {
+	Event        string    `json:"event" doc:"The event"`
+	State        string    `json:"state" enum:"queued,delivered,failed" doc:"queued tries again on a schedule"`
+	Attempts     int       `json:"attempts" doc:"How many times it was tried"`
+	ResponseCode int       `json:"response_code,omitempty" doc:"What the endpoint answered"`
+	Error        string    `json:"error,omitempty" doc:"Why the last try failed"`
+	CreatedAt    time.Time `json:"created_at" doc:"When the event happened"`
+}
+
+func webhookView(w store.Webhook) Webhook {
+	v := Webhook{ID: w.ID, URL: w.URL, Events: w.Events, Inboxes: w.Inboxes, DisabledReason: w.DisabledReason, CreatedAt: w.CreatedAt}
+	if d := w.Last; d != nil {
+		v.LastDelivery = &WebhookDelivery{Event: d.Event, State: d.State, Attempts: d.Attempts, ResponseCode: d.ResponseCode, Error: d.Error, CreatedAt: d.CreatedAt}
+	}
+	return v
+}
+
+// WebhookList is every webhook.
+type WebhookList struct {
+	Data []Webhook `json:"data" doc:"The webhooks, oldest first"`
+}
+
+// NewWebhook is a webhook to create.
+type NewWebhook struct {
+	URL     string   `json:"url" example:"https://app.example.com/hooks/inbox" doc:"An https address"`
+	Events  []string `json:"events,omitempty" enum:"message.received,message.held,message.waiting_approval,message.rejected,message.sent,message.failed,message.bounced" doc:"The events to receive; without it, all"`
+	Inboxes []string `json:"inboxes,omitempty" doc:"The ids or addresses of the inboxes; without it, all"`
+}
+
+// WebhookChanges are the fields of a webhook to change.
+type WebhookChanges struct {
+	URL     *string   `json:"url,omitempty" doc:"An https address"`
+	Events  *[]string `json:"events,omitempty" enum:"message.received,message.held,message.waiting_approval,message.rejected,message.sent,message.failed,message.bounced" doc:"The events to receive, replacing the list"`
+	Inboxes *[]string `json:"inboxes,omitempty" doc:"The ids or addresses of the inboxes, replacing the list; empty is every inbox"`
+	Enabled *bool     `json:"enabled,omitempty" doc:"Whether it receives events"`
+}
+
+// CreatedWebhook is a new webhook with its signing secret.
+type CreatedWebhook struct {
+	Webhook
+	Secret string `json:"secret" doc:"The Standard Webhooks signing secret, shown once"`
+}
+
+func (s *server) webhooks(api huma.API) {
+	add(s, api, route{"GET", "/v1/webhooks", "listWebhooks", store.AccessManage, tagWebhooks, "List webhooks", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[WebhookList], error) {
+		list, err := s.Webhooks(ctx, a)
+		return answer(WebhookList{views(list, webhookView)}, err)
+	})
+	add(s, api, route{"POST", "/v1/webhooks", "createWebhook", store.AccessManage, tagWebhooks, "Create a webhook", 201, 0, nil}, func(ctx context.Context, a inbox.Actor, r *in[NewWebhook]) (*out[CreatedWebhook], error) {
+		w, err := s.CreateWebhook(ctx, a, r.Body.URL, r.Body.Events, r.Body.Inboxes)
+		if err != nil {
+			return nil, err
+		}
+		return answer(CreatedWebhook{webhookView(w), s.WebhookSecret(w.ID)}, nil)
+	})
+	add(s, api, route{"GET", "/v1/webhooks/{id}", "getWebhook", store.AccessManage, tagWebhooks, "Get a webhook", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*out[Webhook], error) {
+		w, err := s.Webhook(ctx, a, r.ID)
+		return answer(webhookView(w), err)
+	})
+	add(s, api, route{"PATCH", "/v1/webhooks/{id}", "updateWebhook", store.AccessManage, tagWebhooks, "Change a webhook, which keeps its signing secret", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *struct {
+		ByID
+		Body WebhookChanges
+	}) (*out[Webhook], error) {
+		w, err := s.UpdateWebhook(ctx, a, r.ID, inbox.WebhookChanges(r.Body))
+		return answer(webhookView(w), err)
+	})
+	add(s, api, route{"POST", "/v1/webhooks/{id}/test", "testWebhook", store.AccessManage, tagWebhooks, "Send a test event and enable a webhook again", 202, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*nothing, error) {
+		return nil, s.TestWebhook(ctx, a, r.ID)
+	})
+	add(s, api, route{"DELETE", "/v1/webhooks/{id}", "deleteWebhook", store.AccessManage, tagWebhooks, "Delete a webhook", 204, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*nothing, error) {
+		return nil, s.DeleteWebhook(ctx, a, r.ID)
+	})
+}
+
+// State is what the console needs before anyone logs in.
+type State struct {
+	SetupRequired bool `json:"setup_required" doc:"Nobody has an account yet"`
+}
+
+// Credentials log a person in.
+type Credentials struct {
+	Email    string `json:"email" doc:"The email address of the account"`
+	Password string `json:"password" doc:"Its password"`
+}
+
+// FirstAccount creates the account of the instance.
+type FirstAccount struct {
+	Code     string `json:"code" doc:"The setup code in the log of the instance"`
+	Email    string `json:"email" doc:"The email address to log in with"`
+	Password string `json:"password" doc:"At least 12 characters"`
+}
+
+// Instance is the instance as its console shows it.
+type Instance struct {
+	Email             string `json:"email" doc:"The account that is logged in"`
+	Version           string `json:"version" doc:"The version that runs"`
+	Hostname          string `json:"hostname" doc:"The domain of new inboxes"`
+	PublicURL         string `json:"public_url" doc:"Where the instance is reached"`
+	Local             bool   `json:"local" doc:"The instance has no hostname, so the internet cannot send to it"`
+	Relay             string `json:"relay,omitempty" doc:"The SMTP server that sends its mail"`
+	WaitingApproval   int    `json:"waiting_approval" doc:"How many messages wait for approval"`
+	Held              int    `json:"held" doc:"How many messages are held"`
+	DefaultSendPolicy string `json:"default_send_policy" enum:"approval,replies,anyone" doc:"The send policy of new inboxes"`
+}
+
+// Domain is a domain the instance receives mail for.
+type Domain struct {
+	Name      string        `json:"name" doc:"The domain"`
+	Inboxes   int           `json:"inboxes" doc:"How many inboxes it has"`
+	Main      bool          `json:"main" doc:"It is the hostname of the instance"`
+	Status    string        `json:"status" enum:"ok,warn,fail,unknown" doc:"The worst status of its records"`
+	Records   []store.Check `json:"records" doc:"Its DNS records"`
+	CheckedAt *time.Time    `json:"checked_at,omitempty" doc:"When DNS was asked"`
+}
+
+func (s *server) domainView(d store.Domain) Domain {
+	v := Domain{Name: d.Name, Inboxes: d.Inboxes, Main: d.Name == s.Config.Hostname, Status: "unknown", Records: d.Checks}
+	if d.CheckedAt.IsZero() {
+		return v
+	}
+	v.CheckedAt, v.Status = &d.CheckedAt, "ok"
+	for _, c := range d.Checks {
+		if c.Status == "fail" || (c.Status == "warn" && v.Status == "ok") {
+			v.Status = c.Status
+		}
+	}
+	return v
+}
+
+// DomainList is every domain.
+type DomainList struct {
+	Data []Domain `json:"data" doc:"The domains, by name"`
+}
+
+// NewDomain is a domain to add.
+type NewDomain struct {
+	Name string `json:"name" example:"agents.example.com" doc:"The domain, best a subdomain that receives no other mail"`
+}
+
+// Key is an API key without its secret.
+type Key struct {
+	ID         string     `json:"id" doc:"The id of the key"`
+	Name       string     `json:"name" doc:"What it is for"`
+	Hint       string     `json:"hint" doc:"Its last four characters"`
+	Access     string     `json:"access" enum:"read,send,manage,ingest" doc:"What it may do. send includes read, and manage includes both"`
+	Inboxes    []string   `json:"inboxes" doc:"The ids of its inboxes; empty is every inbox"`
+	CreatedAt  time.Time  `json:"created_at" doc:"When it was created"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty" doc:"When it was last used"`
+}
+
+func used(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
+}
+
+func keyView(k store.Key) Key {
+	return Key{k.ID, k.Name, k.Hint, k.Access, k.Inboxes, k.CreatedAt, used(k.LastUsedAt)}
+}
+
+// KeyList is every API key.
+type KeyList struct {
+	Data []Key `json:"data" doc:"The keys, newest first"`
+}
+
+// NewKey is an API key to create.
+type NewKey struct {
+	Name    string   `json:"name" minLength:"1" maxLength:"100" example:"Production" doc:"What it is for"`
+	Access  string   `json:"access" enum:"read,send,manage,ingest" doc:"What it may do"`
+	Inboxes []string `json:"inboxes,omitempty" doc:"The ids or addresses of its inboxes; without it, all"`
+}
+
+// CreatedKey is a new API key with its secret.
+type CreatedKey struct {
+	Key
+	Secret string `json:"secret" doc:"The key, shown once"`
+}
+
+// ConnectedAgent is an MCP client a person connected.
+type ConnectedAgent struct {
+	ID         string     `json:"id" doc:"The id of the connection"`
+	Name       string     `json:"name" doc:"The name the client gave"`
+	Access     string     `json:"access" enum:"read,send,manage" doc:"What it may do"`
+	Inboxes    []string   `json:"inboxes" doc:"The ids of its inboxes; empty is every inbox"`
+	CreatedAt  time.Time  `json:"created_at" doc:"When it was connected"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty" doc:"When it last asked for something"`
+}
+
+// AgentList is every connected agent.
+type AgentList struct {
+	Data []ConnectedAgent `json:"data" doc:"The agents, newest first"`
+}
+
+// ActivityEntry is a line of the audit log.
+type ActivityEntry struct {
+	At        time.Time `json:"at" doc:"When it happened"`
+	ActorKind string    `json:"actor_kind" enum:"person,api_key,agent,system" doc:"What kind of actor did it"`
+	Actor     string    `json:"actor" doc:"Who did it"`
+	Action    string    `json:"action" example:"message.approved" doc:"What was done"`
+	Subject   string    `json:"subject" doc:"What it was done to"`
+	Detail    string    `json:"detail,omitempty" doc:"More about it"`
+}
+
+// ActivityList is a page of the audit log, newest first.
+type ActivityList struct {
+	Data       []ActivityEntry `json:"data" doc:"The entries"`
+	NextCursor string          `json:"next_cursor,omitempty" doc:"The cursor of the next page, absent on the last"`
+}
+
+// Rejection says why a message was rejected.
+type Rejection struct {
+	Note string `json:"note,omitempty" maxLength:"1000" doc:"What the agent should do instead; it reads this"`
+}
+
+// Visitor is the request of a person who is not logged in yet.
+type Visitor struct{ request *http.Request }
+
+// Resolve keeps the request for its address and cookie.
+func (v *Visitor) Resolve(ctx huma.Context) []error {
+	v.request, _ = humago.Unwrap(ctx)
+	return nil
+}
+
+type cookied struct {
+	Cookie http.Cookie `header:"Set-Cookie"`
+}
+
+func (s *server) cookie(token string) *cookied {
+	c := http.Cookie{ //nolint:gosec // G124: Secure is off only without https, as on localhost
+		Name: s.cookieName(), Value: token, Path: "/", HttpOnly: true, Secure: s.secure(), SameSite: http.SameSiteLaxMode, MaxAge: int(inbox.SessionLifetime.Seconds()),
+	}
+	if token == "" {
+		c.MaxAge = -1
+	}
+	return &cookied{c}
+}
+
+func (s *server) hurry(v Visitor) error {
+	if s.logins.allow(s.client(v.request)) {
+		return nil
+	}
+	return &inbox.Error{Status: http.StatusTooManyRequests, Code: "too_many_attempts", Detail: "too many attempts; wait a minute", After: 12 * time.Second}
+}
+
+func (s *server) console(api huma.API) {
+	add(s, api, route{"GET", "/v1/state", "getState", anyone, tagConsole, "Get whether the instance is set up", 200, 0, nil}, func(ctx context.Context, _ inbox.Actor, _ *nothing) (*out[State], error) {
+		needs, err := s.NeedsSetup(ctx)
+		return answer(State{needs}, err)
+	})
+	add(s, api, route{"POST", "/v1/setup", "setUp", anyone, tagConsole, "Create the first account", 204, 0, []int{403, 409, 429}}, func(ctx context.Context, _ inbox.Actor, r *struct {
+		Visitor
+		Body FirstAccount
+	}) (*cookied, error) {
+		if err := s.hurry(r.Visitor); err != nil {
+			return nil, err
+		}
+		token, err := s.Setup(ctx, r.Body.Code, r.Body.Email, r.Body.Password)
+		return s.cookie(token), err
+	})
+	add(s, api, route{"POST", "/v1/login", "logIn", anyone, tagConsole, "Log in", 204, 0, []int{401, 429}}, func(ctx context.Context, _ inbox.Actor, r *struct {
+		Visitor
+		Body Credentials
+	}) (*cookied, error) {
+		if err := s.hurry(r.Visitor); err != nil {
+			return nil, err
+		}
+		token, err := s.Login(ctx, r.Body.Email, r.Body.Password)
+		return s.cookie(token), err
+	})
+	add(s, api, route{"POST", "/v1/logout", "logOut", anyone, tagConsole, "Log out", 204, 0, nil}, func(ctx context.Context, _ inbox.Actor, r *Visitor) (*cookied, error) {
+		c, err := r.request.Cookie(s.cookieName())
+		if err != nil {
+			return s.cookie(""), nil
+		}
+		return s.cookie(""), s.Logout(ctx, c.Value)
+	})
+	add(s, api, route{"GET", "/v1/instance", "getInstance", person, tagConsole, "Get the instance", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[Instance], error) {
+		waiting, held, err := s.Pending(ctx, a)
+		v := Instance{
+			Email: a.Name, Version: s.version, Hostname: s.Config.Hostname, PublicURL: s.Config.PublicURL, Local: s.Config.Hostname == "localhost",
+			WaitingApproval: waiting, Held: held, DefaultSendPolicy: s.Config.DefaultSendPolicy,
+		}
+		if s.Config.Relay != nil {
+			v.Relay = s.Config.Relay.Addr
+		}
+		return answer(v, err)
+	})
+	s.decisions(api)
+	s.domains(api)
+	s.access(api)
+	add(s, api, route{"GET", "/v1/activity", "listActivity", person, tagConsole, "List what people, keys and agents did", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *Paging) (*out[ActivityList], error) {
+		b, err := before(r.Cursor)
+		if err != nil {
+			return nil, err
+		}
+		list, err := s.Activity(ctx, a, b, r.Limit+1)
+		list, next := cut(list, r.Limit, func(e store.Activity) int64 { return e.Seq })
+		return answer(ActivityList{views(list, func(e store.Activity) ActivityEntry {
+			return ActivityEntry{e.At, e.ActorKind, e.ActorName, e.Action, e.Subject, e.Detail}
+		}), next}, err)
+	})
+}
+
+func (s *server) decisions(api huma.API) {
+	add(s, api, route{"POST", "/v1/messages/{id}/approve", "approveMessage", person, tagConsole, "Approve a message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *ByID) (*out[inbox.Message], error) {
+		m, err := s.Approve(ctx, a, r.ID)
+		return answer(s.View(m), err)
+	})
+	add(s, api, route{"POST", "/v1/messages/{id}/reject", "rejectMessage", person, tagConsole, "Reject a message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *struct {
+		ByID
+		Body Rejection
+	}) (*out[inbox.Message], error) {
+		m, err := s.Reject(ctx, a, r.ID, r.Body.Note)
+		return answer(s.View(m), err)
+	})
+	add(s, api, route{"POST", "/v1/messages/{id}/release", "releaseMessage", person, tagConsole, "Let agents read a held message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *ByID) (*out[inbox.Message], error) {
+		m, err := s.Release(ctx, a, r.ID)
+		return answer(s.View(m), err)
+	})
+}
+
+// NamePath names a domain.
+type NamePath struct {
+	Name string `path:"name" doc:"The domain"`
+}
+
+func (s *server) domains(api huma.API) {
+	add(s, api, route{"GET", "/v1/domains", "listDomains", store.AccessRead, tagInboxes, "List domains", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[DomainList], error) {
+		list, err := s.Domains(ctx, a)
+		return answer(DomainList{views(list, s.domainView)}, err)
+	})
+	add(s, api, route{"POST", "/v1/domains", "addDomain", person, tagConsole, "Add a domain", 201, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *in[NewDomain]) (*out[Domain], error) {
+		d, err := s.AddDomain(ctx, a, r.Body.Name)
+		return answer(s.domainView(d), err)
+	})
+	add(s, api, route{"POST", "/v1/domains/{name}/check", "checkDomain", person, tagConsole, "Ask DNS for the records of a domain", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *NamePath) (*out[Domain], error) {
+		d, err := s.CheckDomain(ctx, a, r.Name)
+		return answer(s.domainView(d), err)
+	})
+	add(s, api, route{"DELETE", "/v1/domains/{name}", "deleteDomain", person, tagConsole, "Delete a domain without inboxes", 204, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *NamePath) (*nothing, error) {
+		return nil, s.DeleteDomain(ctx, a, r.Name)
+	})
+}
+
+// Me is who a request comes from.
+type Me struct {
+	Kind    string   `json:"kind" enum:"person,api_key" doc:"What kind of credentials it has"`
+	Name    string   `json:"name" doc:"The name of the key, or the email address of the person"`
+	Access  string   `json:"access,omitempty" enum:"read,send,manage,ingest" doc:"What the key may do; a person may do everything"`
+	Inboxes []string `json:"inboxes" doc:"The ids of the only inboxes it may use; empty is every inbox"`
+}
+
+func (s *server) access(api huma.API) {
+	add(s, api, route{"GET", "/v1/me", "getMe", known, tagConsole, "Get what the caller may do", 200, 0, nil}, func(_ context.Context, a inbox.Actor, _ *nothing) (*out[Me], error) {
+		return answer(Me{a.Kind, a.Name, a.Access, append([]string{}, a.Inboxes...)}, nil)
+	})
+	add(s, api, route{"GET", "/v1/keys", "listKeys", person, tagConsole, "List API keys", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[KeyList], error) {
+		list, err := s.Keys(ctx, a)
+		return answer(KeyList{views(list, keyView)}, err)
+	})
+	add(s, api, route{"POST", "/v1/keys", "createKey", person, tagConsole, "Create an API key", 201, 0, nil}, func(ctx context.Context, a inbox.Actor, r *in[NewKey]) (*out[CreatedKey], error) {
+		k, secret, err := s.CreateKey(ctx, a, r.Body.Name, r.Body.Access, r.Body.Inboxes)
+		return answer(CreatedKey{keyView(k), secret}, err)
+	})
+	add(s, api, route{"DELETE", "/v1/keys/{id}", "deleteKey", person, tagConsole, "Revoke an API key", 204, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*nothing, error) {
+		return nil, s.DeleteKey(ctx, a, r.ID)
+	})
+	add(s, api, route{"GET", "/v1/agents", "listAgents", person, tagConsole, "List connected agents", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[AgentList], error) {
+		list, err := s.Agents(ctx, a)
+		return answer(AgentList{views(list, func(g store.Grant) ConnectedAgent {
+			return ConnectedAgent{g.ID, g.ClientName, g.Access, g.Inboxes, g.CreatedAt, used(g.LastUsedAt)}
+		})}, err)
+	})
+	add(s, api, route{"DELETE", "/v1/agents/{id}", "disconnectAgent", person, tagConsole, "Disconnect an agent", 204, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*nothing, error) {
+		return nil, s.Disconnect(ctx, a, r.ID)
+	})
+	s.consent(api)
+}

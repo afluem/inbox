@@ -1,0 +1,395 @@
+package inbox
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"net/http"
+	netmail "net/mail"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/afluem/inbox/internal/config"
+	"github.com/afluem/inbox/internal/id"
+	"github.com/afluem/inbox/internal/mail"
+	"github.com/afluem/inbox/internal/store"
+)
+
+const (
+	maxRecipients  = 50
+	maxTextBytes   = 500 << 10
+	maxHTMLBytes   = 1 << 20
+	maxAttachments = 10 << 20
+
+	day = 24 * time.Hour
+)
+
+// Draft is a message to send. ReplyTo is the id of the message it
+// answers.
+type Draft struct {
+	Inbox       string
+	To, Cc, Bcc []string
+	Subject     string
+	Text        string
+	HTML        string
+	ReplyTo     string
+	Attachments []mail.File
+	Key         string `json:"-"`
+}
+
+// Send writes a message from an inbox. The rules of the inbox decide
+// whether it goes out or waits for a person. A request with a Key already
+// used by the actor answers the message of the first one.
+func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, error) {
+	var m store.Message
+	if err := a.Require(store.AccessSend); err != nil {
+		return m, err
+	}
+	inbox, err := s.Inbox(ctx, a, d.Inbox)
+	if err != nil {
+		return m, err
+	}
+	body, err := json.Marshal(d)
+	if err != nil {
+		return m, err
+	}
+	hash := sha256.Sum256(body)
+	if m, err := s.repeated(ctx, s.DB.Read(), a, d.Key, hash[:]); err != nil || m.ID != "" {
+		return m, err
+	}
+	d.Text, d.HTML = mail.Shown(d.Text), mail.Shown(d.HTML)
+	var replied *store.Message
+	if d.ReplyTo != "" {
+		r, err := s.Get(ctx, a, d.ReplyTo)
+		if err != nil {
+			return m, err
+		}
+		if r.InboxID != inbox.ID {
+			return m, invalid("in_reply_to names a message of another inbox")
+		}
+		replied = &r
+		complete(&d, r)
+	}
+	to, cc, bcc, err := s.check(ctx, &d)
+	if err != nil {
+		return m, err
+	}
+	now := s.Now()
+	m = store.Message{
+		ID: id.New("msg"), InboxID: inbox.ID, Inbox: inbox.Address, ThreadID: id.New("thr"), Direction: store.Outbound, Status: store.Queued,
+		From: inbox.Address, Subject: mail.Line(d.Subject), Preview: preview(d.Text, 160), Text: d.Text, CreatedAt: now, Next: now,
+		Detail: store.Detail{FromName: inbox.Name, To: to, Cc: cc, HTML: d.HTML != "", Differs: d.HTML != "" && mail.Differ(d.Text, d.HTML), CreatedBy: a.Name},
+	}
+	m.HeaderID = m.ID + "@" + inbox.Domain
+	for _, b := range bcc {
+		m.Bcc = append(m.Bcc, b.Address)
+	}
+	for i, f := range d.Attachments {
+		m.Attachments = append(m.Attachments, store.Attachment{Index: i, Filename: f.Filename, ContentType: f.ContentType, Size: len(f.Content)})
+	}
+	if replied != nil {
+		m.ThreadID, m.InReplyTo = replied.ThreadID, replied.HeaderID
+		if m.InReplyTo != "" {
+			m.References = append(slices.Clone(replied.References), replied.HeaderID)
+		}
+	}
+	raw, err := mail.Compose(mail.Outgoing{
+		From: store.Address{Name: inbox.Name, Address: inbox.Address}, To: to, Cc: cc, Subject: m.Subject, Text: d.Text, HTML: d.HTML, MessageID: m.HeaderID,
+		InReplyTo: m.InReplyTo, References: m.References, Date: now, Attachments: d.Attachments,
+	})
+	if err != nil {
+		return m, err
+	}
+	m.Size = len(raw)
+	if err := s.Blobs.Put(m.ID, bytes.NewReader(raw)); err != nil {
+		return m, err
+	}
+	var first store.Message
+	err = s.DB.Write(ctx, func(q store.Q) error {
+		var err error
+		if first, err = s.repeated(ctx, q, a, d.Key, hash[:]); err != nil || first.ID != "" {
+			return err
+		}
+		if inbox, err = foundInbox(store.GetInbox(ctx, q, inbox.ID)); err != nil {
+			return err
+		}
+		sent, oldest, err := store.CountSends(ctx, q, inbox.Address, now.Add(-day))
+		if err != nil {
+			return err
+		}
+		if sent >= inbox.DailyLimit {
+			full := &Error{Status: http.StatusTooManyRequests, Code: "daily_limit", After: day}
+			full.Detail = fmt.Sprintf("%s sent %d messages in 24 hours and its limit is %d; a person can raise it in the console", inbox.Address, sent, inbox.DailyLimit)
+			if sent == inbox.DailyLimit && sent > 0 {
+				full.After = oldest.Add(day).Sub(now)
+			}
+			return full
+		}
+		if err := store.CountSend(ctx, q, m); err != nil {
+			return err
+		}
+		if m.WaitingReason = waits(a, inbox, replied, m.Recipients()); m.WaitingReason != "" {
+			m.Status = store.WaitingApproval
+		}
+		if err := store.InsertMessage(ctx, q, m); err != nil {
+			return err
+		}
+		if d.Key != "" {
+			if err := store.SaveIdempotent(ctx, q, a.ID, d.Key, hash[:], m.ID, now); err != nil {
+				return err
+			}
+		}
+		if err := s.log(ctx, q, a, "message.written", m.ID, "to "+strings.Join(m.Recipients(), ", ")+" from "+inbox.Address); err != nil {
+			return err
+		}
+		if m.Status == store.WaitingApproval {
+			return s.emit(ctx, q, EventWaiting, m)
+		}
+		return nil
+	})
+	if err != nil || first.ID != "" {
+		return first, errors.Join(err, s.Blobs.Remove(m.ID))
+	}
+	wake(s.Outbox)
+	wake(s.Hooks)
+	return s.Get(ctx, a, m.ID)
+}
+
+func (s *Service) repeated(ctx context.Context, q store.Q, a Actor, key string, hash []byte) (store.Message, error) {
+	if key == "" {
+		return store.Message{}, nil
+	}
+	if len(key) > 255 {
+		return store.Message{}, invalid("Idempotency-Key has more than 255 characters")
+	}
+	ref, before, err := store.Idempotent(ctx, q, a.ID, key)
+	if errors.Is(err, store.ErrNotFound) {
+		return store.Message{}, nil
+	}
+	if err != nil {
+		return store.Message{}, err
+	}
+	if !bytes.Equal(before, hash) {
+		return store.Message{}, refuse(http.StatusUnprocessableEntity, "idempotency_key_reused", "this Idempotency-Key was used for a different message")
+	}
+	m, err := store.GetMessage(ctx, q, ref)
+	if errors.Is(err, store.ErrNotFound) {
+		return m, refuse(http.StatusConflict, "message_deleted", "a request with this Idempotency-Key wrote %s, which was deleted since; this one sent nothing", ref)
+	}
+	return m, err
+}
+
+func complete(d *Draft, r store.Message) {
+	if len(d.To) == 0 {
+		switch {
+		case r.Direction == store.Outbound:
+			for _, t := range r.To {
+				d.To = append(d.To, t.Address)
+			}
+		case r.ReplyTo != "":
+			d.To = []string{r.ReplyTo}
+		default:
+			d.To = []string{r.From}
+		}
+	}
+	if d.Subject == "" {
+		d.Subject = r.Subject
+		if !strings.HasPrefix(strings.ToLower(r.Subject), "re:") {
+			d.Subject = "Re: " + r.Subject
+		}
+	}
+}
+
+func (s *Service) check(ctx context.Context, d *Draft) (to, cc, bcc []store.Address, err error) {
+	seen := map[string]bool{}
+	parse := func(field string, in []string) []store.Address {
+		out := []store.Address{}
+		for _, raw := range in {
+			p, perr := netmail.ParseAddress(raw)
+			if perr != nil || !deliverable(p.Address) {
+				err = errors.Join(err, invalid("%s: %q is not an email address", field, raw))
+				continue
+			}
+			address := strings.ToLower(p.Address)
+			if seen[address] {
+				continue
+			}
+			seen[address] = true
+			out = append(out, store.Address{Name: mail.Line(p.Name), Address: address})
+		}
+		return out
+	}
+	to, cc, bcc = parse("to", d.To), parse("cc", d.Cc), parse("bcc", d.Bcc)
+	total := 0
+	for _, f := range d.Attachments {
+		total += len(f.Content)
+		if f.Filename == "" {
+			err = errors.Join(err, invalid("attachments: every file needs a filename"))
+		}
+	}
+	switch {
+	case err != nil:
+		return nil, nil, nil, invalid("%s", strings.ReplaceAll(err.Error(), "\n", "; "))
+	case len(to) == 0:
+		return nil, nil, nil, invalid("to: name at least one address, or answer a message with in_reply_to")
+	case len(seen) > maxRecipients:
+		return nil, nil, nil, invalid("a message has at most %d recipients", maxRecipients)
+	case len(d.Text) > maxTextBytes || len(d.HTML) > maxHTMLBytes:
+		return nil, nil, nil, invalid("text has at most 500 KB and html 1 MB")
+	case total > maxAttachments:
+		return nil, nil, nil, invalid("attachments have at most 10 MB together")
+	case !utf8.ValidString(d.Text) || !utf8.ValidString(d.HTML):
+		return nil, nil, nil, invalid("text and html are UTF-8")
+	case utf8.RuneCountInString(d.Subject) > 500:
+		return nil, nil, nil, invalid("subject has at most 500 characters")
+	}
+	if err := s.reachable(ctx, slices.Collect(maps.Keys(seen))); err != nil {
+		return nil, nil, nil, err
+	}
+	if strings.TrimSpace(d.Text) == "" {
+		if d.Text = mail.TextOf(d.HTML); d.Text == "" {
+			return nil, nil, nil, invalid("text: write the message")
+		}
+	}
+	return to, cc, bcc, nil
+}
+
+// Local splits addresses into those that are inboxes of the instance and
+// the rest.
+func (s *Service) Local(ctx context.Context, addresses []string) (local, remote []string, err error) {
+	asked := make([]string, len(addresses))
+	for i, a := range addresses {
+		asked[i] = inboxAddress(a)
+	}
+	known, err := store.FindInboxes(ctx, s.DB.Read(), asked)
+	for i, a := range addresses {
+		if _, ok := known[asked[i]]; ok {
+			local = append(local, a)
+		} else {
+			remote = append(remote, a)
+		}
+	}
+	return local, remote, err
+}
+
+func (s *Service) reachable(ctx context.Context, addresses []string) error {
+	_, remote, err := s.Local(ctx, addresses)
+	if err != nil || len(remote) == 0 {
+		return err
+	}
+	own, err := store.DomainNames(ctx, s.DB.Read())
+	if err != nil {
+		return err
+	}
+	slices.Sort(remote)
+	for _, r := range remote {
+		if _, domain, _ := strings.Cut(r, "@"); slices.Contains(own, domain) {
+			return refuse(http.StatusUnprocessableEntity, "unknown_recipient", "%s is not an inbox of this instance, which receives the mail of that domain", r)
+		}
+	}
+	if s.Config.Relay == nil {
+		return refuse(http.StatusConflict, "no_relay", "this instance has no SMTP relay, so it sends only to its own inboxes; set INBOX_RELAY_URL")
+	}
+	return nil
+}
+
+// recipientLocal leaves out what a relay could read as another
+// destination: quotes, brackets and the old routes with % and !.
+var recipientLocal = regexp.MustCompile(`^[a-z0-9#$&'*+/=?^_{}~-]+(?:\.[a-z0-9#$&'*+/=?^_{}~-]+)*$`)
+
+func deliverable(address string) bool {
+	local, domain, _ := strings.Cut(strings.ToLower(address), "@")
+	return len(address) <= 254 && len(local) <= 64 && recipientLocal.MatchString(local) && (domain == config.Local || config.ValidDomain(domain))
+}
+
+// waits answers why a message needs a person before it goes out, or "".
+func waits(a Actor, inbox store.Inbox, replied *store.Message, recipients []string) string {
+	if a.Kind == Person {
+		return ""
+	}
+	if inbox.SendPolicy == store.SendApproval {
+		return "This inbox sends after approval"
+	}
+	if replied != nil && replied.Automatic && !replied.Local {
+		return "It answers a message that a program sent"
+	}
+	if inbox.SendPolicy == store.SendAnyone {
+		return ""
+	}
+	for _, r := range recipients {
+		answers := replied != nil && replied.Direction == store.Inbound && replied.Authentication.Result == "pass" && r == replied.From
+		if !answers && !inbox.Trusts(r) {
+			return r + " is not trusted, and this does not answer a verified message from them"
+		}
+	}
+	return ""
+}
+
+// Approve lets a waiting message go out.
+func (s *Service) Approve(ctx context.Context, a Actor, ref string) (store.Message, error) {
+	return s.decide(ctx, a, ref, "message.approved", func(m *store.Message) (string, error) {
+		m.Status, m.Next = store.Queued, s.Now()
+		return "", nil
+	})
+}
+
+// Reject refuses a waiting message. The agent that wrote it reads note.
+func (s *Service) Reject(ctx context.Context, a Actor, ref, note string) (store.Message, error) {
+	return s.decide(ctx, a, ref, "message.rejected", func(m *store.Message) (string, error) {
+		if utf8.RuneCountInString(note) > 1000 {
+			return "", invalid("note has at most 1000 characters")
+		}
+		m.Status, m.Note = store.Rejected, strings.TrimSpace(note)
+		return EventRejected, nil
+	})
+}
+
+func (s *Service) decide(ctx context.Context, a Actor, ref, action string, change func(*store.Message) (string, error)) (store.Message, error) {
+	var m store.Message
+	if err := a.RequirePerson(); err != nil {
+		return m, err
+	}
+	err := s.DB.Write(ctx, func(q store.Q) error {
+		var err error
+		if m, err = foundMessage(store.GetMessage(ctx, q, ref)); err != nil {
+			return err
+		}
+		if m.Status != store.WaitingApproval {
+			return refuse(http.StatusConflict, "not_waiting", "this message is %s, not waiting for approval", strings.ReplaceAll(m.Status, "_", " "))
+		}
+		event, err := change(&m)
+		if err != nil {
+			return err
+		}
+		m.DecidedBy = a.Name
+		if err := store.SaveMessage(ctx, q, m); err != nil {
+			return err
+		}
+		if m.Status == store.Rejected {
+			if err := store.UncountSend(ctx, q, m.ID); err != nil {
+				return err
+			}
+		}
+		if err := s.log(ctx, q, a, action, m.ID, "to "+strings.Join(m.Recipients(), ", ")+" from "+m.Inbox); err != nil {
+			return err
+		}
+		if event == "" {
+			return nil
+		}
+		return s.emit(ctx, q, event, m)
+	})
+	if err != nil {
+		return m, err
+	}
+	s.announce(m.ID)
+	wake(s.Outbox)
+	wake(s.Hooks)
+	return s.Get(ctx, a, m.ID)
+}

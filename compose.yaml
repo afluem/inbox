@@ -1,0 +1,29 @@
+name: inbox
+
+services:
+  inbox:
+    image: ghcr.io/afluem/inbox:v0.1.0 # x-release-please-version
+    build: .
+    restart: unless-stopped
+    ports:
+      - "25:25"
+      - "80:80"
+      - "443:443"
+    environment:
+      INBOX_HOSTNAME: ${INBOX_HOSTNAME:?set INBOX_HOSTNAME in .env, such as inbox.example.com}
+      INBOX_RELAY_URL: ${INBOX_RELAY_URL:-}
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
+    stop_grace_period: 30s
+    logging:
+      driver: local
+
+volumes:
+  data:

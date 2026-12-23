@@ -1,0 +1,97 @@
+// Package inboxtest starts a service on temporary files for tests.
+package inboxtest
+
+import (
+	"context"
+	"log/slog"
+	"net"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/afluem/inbox/internal/blob"
+	"github.com/afluem/inbox/internal/config"
+	"github.com/afluem/inbox/internal/inbox"
+	"github.com/afluem/inbox/internal/mailauth"
+	"github.com/afluem/inbox/internal/store"
+)
+
+// Zone answers DNS from a map: TXT records by name, and MX records under
+// "MX name".
+type Zone map[string]string
+
+func (z Zone) lookup(name string) (string, error) {
+	v, ok := z[strings.TrimSuffix(name, ".")]
+	if !ok {
+		return "", &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
+	}
+	return v, nil
+}
+
+// LookupTXT answers the record under name.
+func (z Zone) LookupTXT(_ context.Context, name string) ([]string, error) {
+	v, err := z.lookup(name)
+	return []string{v}, err
+}
+
+// LookupMX answers the record under "MX name".
+func (z Zone) LookupMX(_ context.Context, name string) ([]*net.MX, error) {
+	v, err := z.lookup("MX " + name)
+	return []*net.MX{{Host: v, Pref: 10}}, err
+}
+
+// LookupIPAddr answers the record under "A name".
+func (z Zone) LookupIPAddr(_ context.Context, name string) ([]net.IPAddr, error) {
+	v, err := z.lookup("A " + name)
+	return []net.IPAddr{{IP: net.ParseIP(v)}}, err
+}
+
+// LookupAddr answers nothing.
+func (Zone) LookupAddr(context.Context, string) ([]string, error) { return nil, nil }
+
+// Password is the password of the account New creates.
+const Password = "correct horse battery"
+
+// Person is the account New creates.
+var Person = inbox.Actor{Kind: inbox.Person, ID: "acc_test", Name: "ana@example.com"}
+
+// New answers a started service with an account.
+func New(t testing.TB, cfg config.Config, zone Zone) *inbox.Service {
+	t.Helper()
+	dir := t.TempDir()
+	db, err := store.Open(t.Context(), filepath.Join(dir, "inbox.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	blobs, err := blob.Open(filepath.Join(dir, "messages"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Hostname == "" {
+		cfg.Hostname = "inbox.example"
+	}
+	if cfg.PublicURL == "" {
+		cfg.PublicURL = "http://localhost:8080"
+	}
+	if cfg.DefaultSendPolicy == "" {
+		cfg.DefaultSendPolicy = store.SendApproval
+	}
+	if cfg.MaxMessageBytes == 0 {
+		cfg.MaxMessageBytes = 1 << 20
+	}
+	s := inbox.New(db, blobs, cfg, mailauth.Checker{DNS: zone, Timeout: time.Second}, []byte(strings.Repeat("k", 32)), slog.New(slog.DiscardHandler))
+	code, err := s.Start(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Setup(t.Context(), code, Person.Name, Password); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
