@@ -178,7 +178,7 @@ function HistoryItem({ event, last }: { event: HistoryEvent; last: boolean }) {
           <span className="font-medium">{word}</span>
           <span className="min-w-0 text-muted [overflow-wrap:anywhere]">{who}</span>
           <span className="ml-auto text-muted">
-            <Timestamp value={event.at}>{stamp(event.at)}</Timestamp>
+            <Timestamp value={event.at}>{when(event.at)}</Timestamp>
           </span>
         </div>
         {evidence ? (
