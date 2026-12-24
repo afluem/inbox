@@ -143,7 +143,7 @@ func (m *Message) body(e *message.Entity) error {
 	}
 	text := strings.TrimSpace(plain.String())
 	if m.HTML {
-		page := fromHTML(rich.String())
+		page := fromHTML(rich.String(), m.Subject)
 		m.Links, m.HiddenText, m.Truncated = page.links, page.hidden, m.Truncated || page.cut
 		if page.text != "" {
 			text = page.text

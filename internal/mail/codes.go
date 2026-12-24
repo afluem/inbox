@@ -31,6 +31,15 @@ const (
 	codeNouns         = `codes?|c[o\x{f3}]digos?|pin|otp|passcode|token|senha|clave|einmalcode|kode|\x{631}\x{645}\x{632}|\x{643}\x{648}\x{62f}|\x{30b3}\x{30fc}\x{30c9}`
 )
 
+// Words for a code in Japanese and Arabic, which stand in a line without
+// a space or with a prefix, so no word boundary finds them.
+var codeUnspaced = []string{"\u30b3\u30fc\u30c9", "\u8a8d\u8a3c", "\u6697\u8a3c", "\u30ef\u30f3\u30bf\u30a4\u30e0", "\u0631\u0645\u0632", "\u0643\u0648\u062f", "\u062a\u062d\u0642\u0642", "\u0644\u0645\u0631\u0629 \u0648\u0627\u062d\u062f\u0629", "\u0627\u0644\u0631\u0642\u0645 \u0627\u0644\u0633\u0631\u064a"}
+
+// names reports whether a line has a word for a code.
+func names(line string) bool {
+	return codeWord.MatchString(line) || slices.ContainsFunc(codeUnspaced, func(word string) bool { return strings.Contains(line, word) })
+}
+
 func labeled(labels string) string {
 	return `(?:[\s:#]*(?:` + labels + `)\.?)*(?:\s*(?:is|are|was|\x{e9}|es|est|ist|lautet|\x{306f}|\x{647}\x{648}))?[\s:#\x{ff1a}=-]*$`
 }
@@ -48,7 +57,7 @@ func Codes(subject, text string) []string {
 			}
 		}
 	}
-	if codeWord.MatchString(subject) {
+	if names(subject) {
 		add(subject, "", false)
 	}
 	near, above := 0, ""
@@ -57,7 +66,7 @@ func Codes(subject, text string) []string {
 		if line == "" {
 			continue
 		}
-		named := codeWord.MatchString(line)
+		named := names(line)
 		if named {
 			near = 3
 		}
