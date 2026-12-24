@@ -216,6 +216,9 @@ func (f *filler) plan(c Case, now time.Time) {
 	for _, who := range c.People {
 		if who.Invited > 0 {
 			add(now.Add(-time.Duration(who.Invited)), who.Email, func(ctx context.Context) error {
+				if err := f.service.Prove(ctx, f.person, f.password); err != nil {
+					return err
+				}
 				_, err := f.service.Invite(ctx, f.person, who.Email, who.Role, addresses(who.Inboxes))
 				return err
 			})
@@ -232,6 +235,9 @@ func earlier(a, b time.Time) time.Time {
 }
 
 func (p *playing) setUp(ctx context.Context) error {
+	if err := p.service.Prove(ctx, p.person, p.password); err != nil {
+		return err
+	}
 	for _, d := range p.Domains {
 		p.dns.add(d)
 		if _, err := p.service.AddDomain(ctx, p.person, d.Name); err != nil {

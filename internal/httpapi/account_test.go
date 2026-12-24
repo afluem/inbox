@@ -51,7 +51,7 @@ func TestPasskeyOverREST(t *testing.T) {
 		t.Errorf("nobody has a passkey, and the answer is %+v", c)
 	}
 	var o PasskeyOptions
-	if i.ask(mine, "POST", "/v1/account/passkeys/challenge", "", body(PasskeyProof{inboxtest.Password})).into(t, &o); o.Host != "inbox.example" || o.UserID != inboxtest.Person.ID || len(o.Algorithms) != 3 {
+	if i.ask(mine, "POST", "/v1/account/passkeys/challenge", "", body(PasswordProof{inboxtest.Password})).into(t, &o); o.Host != "inbox.example" || o.UserID != inboxtest.Person.ID || len(o.Algorithms) != 3 {
 		t.Fatalf("the options are %+v", o)
 	}
 	d := passkeytest.New(t, i.s.Passkeys.Host, i.s.Passkeys.Origin, -7)

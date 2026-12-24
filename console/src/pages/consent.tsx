@@ -6,7 +6,7 @@ import { ACCESS } from "../format.ts";
 import { Alert, Button, FORM, KeyValue, RadioGroup } from "../kit/index.ts";
 import { LOGIN, rememberReturn } from "../paths.ts";
 import { inboxesQuery, instanceQuery } from "../queries.ts";
-import { FormError, InboxScope, useAction, useTitle } from "../ui.tsx";
+import { FormError, InboxScope, Proof, useAction, useTitle } from "../ui.tsx";
 import { Frame } from "./auth.tsx";
 import { LimitChoice, type LimitDraft, limitsOf } from "./limits.tsx";
 
@@ -171,6 +171,7 @@ export function ConsentPage({
           Refuse
         </Button>
       </form>
+      <Proof before={answer} />
     </Frame>
   );
 }

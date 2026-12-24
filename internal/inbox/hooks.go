@@ -156,7 +156,7 @@ func (s *Service) CreateWebhook(ctx context.Context, a Actor, n NewWebhook) (sto
 	if w.Inboxes, err = s.inboxIDs(ctx, a, n.Inboxes); err != nil {
 		return w, err
 	}
-	err = s.write(ctx, a, func(q store.Q) error {
+	err = s.open(ctx, a, func(q store.Q) error {
 		if err := store.InsertWebhook(ctx, q, w); err != nil {
 			return err
 		}
@@ -209,6 +209,7 @@ func (s *Service) UpdateWebhook(ctx context.Context, a Actor, ref string, c Webh
 			return w, err
 		}
 	}
+	before := w
 	if c.Originals != nil {
 		w.Originals = *c.Originals
 	}
@@ -233,7 +234,11 @@ func (s *Service) UpdateWebhook(ctx context.Context, a Actor, ref string, c Webh
 			w.DisabledReason, w.DisabledAt = "Turned off", s.Now()
 		}
 	}
-	err = s.write(ctx, a, func(q store.Q) error {
+	write := s.write
+	if w.URL != before.URL || !slices.Equal(w.Inboxes, before.Inboxes) || (w.Originals && !before.Originals) {
+		write = s.open
+	}
+	err = write(ctx, a, func(q store.Q) error {
 		if err := store.SaveWebhook(ctx, q, w); err != nil {
 			_, err := found(0, err, "webhook")
 			return err

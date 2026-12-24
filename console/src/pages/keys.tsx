@@ -25,6 +25,7 @@ import {
   FormError,
   InboxScope,
   LoadFailed,
+  Proof,
   Scope,
   useAction,
   useScopeText,
@@ -176,6 +177,7 @@ function CreateKey() {
               </Button>
             </Dialog.Footer>
           </form>
+          <Proof before={create} />
         </Dialog.Popup>
       </Dialog.Root>
       <SecretDialog

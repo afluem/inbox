@@ -29,7 +29,16 @@ import {
   Timestamp,
 } from "../kit/index.ts";
 import { webhooksQuery } from "../queries.ts";
-import { Confirm, FormError, InboxScope, LoadFailed, Scope, useAction, useTitle } from "../ui.tsx";
+import {
+  Confirm,
+  FormError,
+  InboxScope,
+  LoadFailed,
+  Proof,
+  Scope,
+  useAction,
+  useTitle,
+} from "../ui.tsx";
 
 const EVENTS: { value: WebhookEvent; label: string }[] = [
   { value: "message.received", label: "A message arrived" },
@@ -129,6 +138,7 @@ function WebhookDialog({
             </Button>
           </Dialog.Footer>
         </form>
+        <Proof before={save} />
       </Dialog.Popup>
     </Dialog.Root>
   );

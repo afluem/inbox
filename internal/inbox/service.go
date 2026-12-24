@@ -236,6 +236,35 @@ func (s *Service) write(ctx context.Context, a Actor, change func(store.Q) error
 	})
 }
 
+// open is write for a change that lets somebody in, or sends mail to
+// another place, for longer than the session of who makes it. Somebody
+// who finds a browser logged in cannot make one: a person proves who they
+// are first, with a login or their password.
+func (s *Service) open(ctx context.Context, a Actor, change func(store.Q) error) error {
+	return s.write(ctx, a, func(q store.Q) error {
+		if err := s.proved(ctx, q, a); err != nil {
+			return err
+		}
+		return change(q)
+	})
+}
+
+// proved answers an error when the person of a session proved who they are
+// more than ProofLasts ago.
+func (s *Service) proved(ctx context.Context, q store.Q, a Actor) error {
+	if a.Kind != Person || a.session == nil {
+		return nil
+	}
+	at, err := store.SessionProved(ctx, q, a.session)
+	if errors.Is(err, store.ErrNotFound) {
+		return errUnauthorized
+	}
+	if err == nil && s.Now().Sub(at) > ProofLasts {
+		return errProof
+	}
+	return err
+}
+
 func (s *Service) log(ctx context.Context, q store.Q, a Actor, action, subject, detail string) error {
 	return store.LogActivity(ctx, q, store.Activity{At: s.Now(), ActorKind: a.Kind, ActorName: a.Name, Action: action, Subject: subject, Detail: detail})
 }

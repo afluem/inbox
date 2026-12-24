@@ -110,7 +110,7 @@ func person(a store.Account) Actor {
 
 func (s *Service) session(ctx context.Context, q store.Q, a store.Account) (string, error) {
 	token := id.Secret("")
-	return token, store.InsertSession(ctx, q, id.Hash(token), a.ID, s.Now().Add(SessionLifetime))
+	return token, store.InsertSession(ctx, q, id.Hash(token), a.ID, s.Now(), s.Now().Add(SessionLifetime))
 }
 
 func (s *Service) derive(ctx context.Context, password string, salt []byte) ([]byte, error) {
@@ -334,7 +334,7 @@ func (s *Service) CreateKey(ctx context.Context, a Actor, name, access string, i
 	}
 	secret := id.Secret(keyPrefix)
 	k.Hint = secret[len(secret)-4:]
-	err = s.write(ctx, a, func(q store.Q) error {
+	err = s.open(ctx, a, func(q store.Q) error {
 		if err := store.InsertKey(ctx, q, k, id.Hash(secret)); err != nil {
 			return err
 		}

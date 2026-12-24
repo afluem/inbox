@@ -1,6 +1,7 @@
 import {
   type InfiniteData,
   type UseInfiniteQueryResult,
+  type UseMutationResult,
   useMutation,
   useQuery,
   useQueryClient,
@@ -13,7 +14,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { ApiError, errorText, fieldError, type Role, reaches } from "./api.ts";
+import { ApiError, ask, client, errorText, fieldError, type Role, reaches } from "./api.ts";
 import { plural } from "./format.ts";
 import {
   A,
@@ -23,6 +24,7 @@ import {
   Checkbox,
   Dialog,
   EmptyState,
+  Field,
   Input,
   LINK,
   RadioGroup,
@@ -88,10 +90,13 @@ export function LoadFailed({ what, error }: { what: string; error: unknown }) {
   );
 }
 
+/** Whether the instance wants the password before a change that lets somebody in. */
+const needsProof = (error: unknown) => error instanceof ApiError && error.code === "proof_required";
+
 /**
  * A change to the instance. Everything on screen is read again after it.
  * `failed` names a failure in a toast; a form leaves it out and shows the
- * error itself.
+ * error itself. One that lets somebody in also needs a `Proof`.
  */
 export function useAction<Input = void, Output = unknown>({
   run,
@@ -115,7 +120,8 @@ export function useAction<Input = void, Output = unknown>({
     },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 409) void queryClient.invalidateQueries();
-      if (failed) toast.add({ kind: "fail", title: failed, description: errorText(error) });
+      if (failed && !needsProof(error))
+        toast.add({ kind: "fail", title: failed, description: errorText(error) });
     },
   });
 }
@@ -130,11 +136,78 @@ export function FormError({
   error: unknown;
   fields?: string[];
 }) {
-  if (!error || fields.some((field) => fieldError(error, field))) return null;
+  if (!error || needsProof(error) || fields.some((field) => fieldError(error, field))) return null;
   return (
     <Alert tone="fail" title={title}>
       {errorText(error)}
     </Alert>
+  );
+}
+
+function ProofForm({ onDone }: { onDone: () => void }) {
+  const [password, setPassword] = useState("");
+  const email = useQuery({ ...instanceQuery(), enabled: false }).data?.email;
+  const prove = useAction({
+    run: () => ask(client.POST("/v1/account/proof", { body: { password } })),
+    onDone,
+  });
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        prove.mutate();
+      }}
+    >
+      <Dialog.Header>
+        <Dialog.Title>Confirm it is you</Dialog.Title>
+        <Dialog.Description>
+          You logged in more than 15 minutes ago. Give your password, or log in again.
+        </Dialog.Description>
+      </Dialog.Header>
+      <Dialog.Body>
+        <FormError title="That did not work." error={prove.error} fields={["password"]} />
+        <input type="email" autoComplete="username" value={email ?? ""} readOnly hidden />
+        <Field label="Password" error={fieldError(prove.error, "password")}>
+          <Input
+            required
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.currentTarget.value)}
+          />
+        </Field>
+      </Dialog.Body>
+      <Dialog.Footer>
+        <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+        <Button variant="primary" type="submit" loading={prove.isPending}>
+          Continue
+        </Button>
+      </Dialog.Footer>
+    </form>
+  );
+}
+
+/**
+ * Asks for the password when the instance wants it before a change, and then
+ * makes the change. It stands inside the dialog the change is made in.
+ */
+export function Proof<Output, Input>({
+  before: change,
+}: {
+  before: UseMutationResult<Output, Error, Input>;
+}) {
+  return (
+    <Dialog.Root
+      open={needsProof(change.error)}
+      onOpenChange={(open) => {
+        if (!open) change.reset();
+      }}
+    >
+      <Dialog.Popup>
+        <ProofForm onDone={() => change.mutate(change.variables as Input)} />
+      </Dialog.Popup>
+    </Dialog.Root>
   );
 }
 

@@ -262,6 +262,163 @@ func TestPasskeysOfAnotherAddress(t *testing.T) {
 	}
 }
 
+func TestAccessNeedsProof(t *testing.T) {
+	ctx := t.Context()
+	r := inboxtest.NewRelay(t)
+	s := inboxtest.New(t, config.Config{PublicURL: "https://inbox.example"}, zone)
+	now := time.Now().Truncate(time.Millisecond)
+	s.Now = func() time.Time { return now }
+	i := create(t, s, "a")
+	ana, _ := inboxtest.Join(t, s, "ana.admin@example.com", store.RoleAdmin)
+	reader, _ := inboxtest.Join(t, s, "reader@example.com", store.RoleReader, i.ID)
+	approver, _ := inboxtest.Join(t, s, "approver@example.com", store.RoleApprover)
+	_, p := addPasskey(t, s, ana, "Phone")
+	client, err := s.RegisterClient(ctx, "Claude", []string{"https://example.com/callback"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := s.CreateWebhook(ctx, ana, inbox.NewWebhook{URL: "https://example.com/hook", Inboxes: []string{i.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hook := func(c inbox.WebhookChanges) error { return errOf(s.UpdateWebhook(ctx, ana, w.ID, c)) }
+	access := func(role string, inboxes []string) error {
+		return errOf(s.ChangePerson(ctx, ana, reader.ID, &role, &inboxes))
+	}
+	needs := []struct {
+		name string
+		do   func() error
+	}{
+		{"invite", func() error { return errOf(s.Invite(ctx, ana, "new@example.com", store.RoleReader, nil)) }},
+		{"a password link", func() error { _, _, err := s.PasswordLink(ctx, ana, reader.ID); return err }},
+		{"another role", func() error { return access(store.RoleApprover, []string{i.ID}) }},
+		{"every inbox", func() error { return access(store.RoleApprover, []string{}) }},
+		{"a key", func() error {
+			_, _, err := s.CreateKey(ctx, ana, "x", store.AccessRead, nil, store.Limits{})
+			return err
+		}},
+		{"an agent", func() error {
+			return errOf(s.Allow(ctx, ana, client, "https://example.com/callback", "x", store.AccessRead, nil, store.Limits{}))
+		}},
+		{"a webhook", func() error {
+			return errOf(s.CreateWebhook(ctx, ana, inbox.NewWebhook{URL: "https://example.com/other"}))
+		}},
+		{"another address of a webhook", func() error { return hook(inbox.WebhookChanges{URL: new("https://example.com/moved")}) }},
+		{"more inboxes of a webhook", func() error { return hook(inbox.WebhookChanges{Inboxes: &[]string{}}) }},
+		{"the originals", func() error { return hook(inbox.WebhookChanges{Originals: new(true)}) }},
+		{"sending", func() error { return errOf(s.SetSending(ctx, ana, chosen(r, new(inboxtest.Login)))) }},
+		{"no passkey", func() error { return s.RemovePasskey(ctx, ana, p.ID) }},
+	}
+	now = now.Add(inbox.ProofLasts + time.Second)
+	for _, tc := range needs {
+		if err := tc.do(); code(err) != "proof_required" {
+			t.Errorf("%s a while after the login: %v", tc.name, err)
+		}
+	}
+	for name, err := range map[string]error{
+		"less access":            errOf(s.ChangePerson(ctx, ana, approver.ID, new(store.RoleReader), &[]string{i.ID})),
+		"events of a webhook":    hook(inbox.WebhookChanges{Events: &[]string{"message.received"}}),
+		"turn a webhook off":     hook(inbox.WebhookChanges{Enabled: new(false)}),
+		"an inbox":               errOf(s.CreateInbox(ctx, ana, "b", "")),
+		"a webhook of an agent":  errOf(s.CreateWebhook(ctx, agent(store.AccessManage), inbox.NewWebhook{URL: "https://example.com/agent"})),
+		"somebody without proof": errOf(s.People(ctx, ana)),
+	} {
+		if err != nil {
+			t.Errorf("%s needs no proof: %v", name, err)
+		}
+	}
+	if err := s.Prove(ctx, ana, newPassword); code(err) != "invalid" || !strings.HasPrefix(err.Error(), "password: ") {
+		t.Errorf("another password proves it: %v", err)
+	}
+	if err := needs[0].do(); code(err) != "proof_required" {
+		t.Errorf("after a wrong password: %v", err)
+	}
+	if err := s.Prove(ctx, ana, inboxtest.Password); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(inbox.ProofLasts)
+	for _, tc := range needs {
+		if err := tc.do(); err != nil {
+			t.Errorf("%s with proof: %v", tc.name, err)
+		}
+	}
+	if _, _, err := s.PasswordLink(ctx, ana, ana.ID); code(err) != "own_account" {
+		t.Errorf("a password link for oneself: %v", err)
+	}
+}
+
+func TestNewPasswordEndsWhatTheOldOneMade(t *testing.T) {
+	ctx := t.Context()
+	s := inboxtest.New(t, config.Config{}, zone)
+	ana, _ := inboxtest.Join(t, s, "ana.admin@example.com", store.RoleAdmin)
+	reader, _ := inboxtest.Join(t, s, "reader@example.com", store.RoleReader)
+	invited, err := s.Invite(ctx, ana, "thief@example.net", store.RoleAdmin, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, _, err := s.PasswordLink(ctx, ana, reader.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := s.Invite(ctx, person, "bia@example.net", store.RoleReader, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ChangePassword(ctx, ana, inboxtest.Password, newPassword); err != nil {
+		t.Fatal(err)
+	}
+	for url, want := range map[string]string{invited.URL: "link_ended", link: "link_ended", other.URL: ""} {
+		_, token, _ := strings.Cut(url, "#")
+		if _, err := s.Link(ctx, token); code(err) != want {
+			t.Errorf("a link after the new password: %v, want %q", err, want)
+		}
+	}
+}
+
+func TestFirstPasskeyEndsPasswordSessions(t *testing.T) {
+	ctx := t.Context()
+	s := inboxtest.New(t, config.Config{PublicURL: "https://inbox.example"}, zone)
+	marina, here := inboxtest.Join(t, s, "marina@example.com", store.RoleReader)
+	elsewhere := login(t, s, marina.Name, inboxtest.Password)
+	phone, _ := addPasskey(t, s, marina, "Phone")
+	if _, err := s.BySession(ctx, here); err != nil {
+		t.Errorf("the session that added it: %v", err)
+	}
+	if _, err := s.BySession(ctx, elsewhere); code(err) != "unauthorized" {
+		t.Errorf("a session of the password alone: %v", err)
+	}
+	session, err := s.LoginWithPasskey(ctx, "", phone.Prove(challenge(t, s)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	addPasskey(t, s, marina, "Laptop")
+	if _, err := s.BySession(ctx, session); err != nil {
+		t.Errorf("a session of the first passkey after the second one: %v", err)
+	}
+}
+
+func TestMostPasskeys(t *testing.T) {
+	ctx := t.Context()
+	s := inboxtest.New(t, config.Config{PublicURL: "https://inbox.example"}, zone)
+	var asked []string
+	for range 21 {
+		n, err := s.StartPasskey(ctx, person, inboxtest.Password)
+		if err != nil {
+			t.Fatal(err)
+		}
+		asked = append(asked, n.Challenge)
+	}
+	for n, c := range asked {
+		_, err := s.AddPasskey(ctx, person, "x", passkeytest.New(t, s.Passkeys.Host, s.Passkeys.Origin, -7).Add(c))
+		if (n < 20) != (err == nil) || (n == 20 && code(err) != "invalid") {
+			t.Errorf("passkey %d: %v", n+1, err)
+		}
+	}
+	if _, err := s.StartPasskey(ctx, person, inboxtest.Password); code(err) != "invalid" {
+		t.Errorf("a passkey more: %v", err)
+	}
+}
+
 func TestAccountIsOfAPerson(t *testing.T) {
 	ctx := t.Context()
 	s := inboxtest.New(t, config.Config{PublicURL: "https://inbox.example"}, zone)
@@ -270,6 +427,7 @@ func TestAccountIsOfAPerson(t *testing.T) {
 		"read":        errOf(s.Account(ctx, a)),
 		"password":    s.ChangePassword(ctx, a, inboxtest.Password, newPassword),
 		"log out":     errOf(s.LogoutElsewhere(ctx, a)),
+		"prove":       s.Prove(ctx, a, inboxtest.Password),
 		"start":       errOf(s.StartPasskey(ctx, a, inboxtest.Password)),
 		"add passkey": errOf(s.AddPasskey(ctx, a, "x", passkey.Answer{})),
 		"remove":      s.RemovePasskey(ctx, a, "pky_x"),

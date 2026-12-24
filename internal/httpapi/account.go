@@ -41,8 +41,9 @@ type LoggedOut struct {
 	Sessions int64 `json:"sessions" doc:"In how many other browsers the person was logged out"`
 }
 
-// PasskeyProof asks for what a browser needs to make a passkey.
-type PasskeyProof struct {
+// PasswordProof shows that who asks is the person, and not somebody who
+// found their browser logged in.
+type PasswordProof struct {
 	Password string `json:"password" doc:"The password of the person who asks"`
 }
 
@@ -115,13 +116,22 @@ func (s *server) account(api huma.API) {
 		}
 		return nil, s.ChangePassword(ctx, a, r.Body.Current, r.Body.Password)
 	})
+	add(s, api, route{"POST", "/v1/account/proof", "proveIdentity", person, tagConsole, "Give your password before a change that lets somebody in", 204, 0, []int{429}}, func(ctx context.Context, a inbox.Actor, r *struct {
+		Visitor
+		Body PasswordProof
+	}) (*nothing, error) {
+		if err := s.hurry(r.Visitor); err != nil {
+			return nil, err
+		}
+		return nil, s.Prove(ctx, a, r.Body.Password)
+	})
 	add(s, api, route{"POST", "/v1/account/logout-elsewhere", "logOutElsewhere", person, tagConsole, "Log out in every other browser", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[LoggedOut], error) {
 		n, err := s.LogoutElsewhere(ctx, a)
 		return answer(LoggedOut{n}, err)
 	})
 	add(s, api, route{"POST", "/v1/account/passkeys/challenge", "startPasskey", person, tagConsole, "Get what a browser needs to make a passkey", 200, 0, []int{409, 429}}, func(ctx context.Context, a inbox.Actor, r *struct {
 		Visitor
-		Body PasskeyProof
+		Body PasswordProof
 	}) (*out[PasskeyOptions], error) {
 		if err := s.hurry(r.Visitor); err != nil {
 			return nil, err

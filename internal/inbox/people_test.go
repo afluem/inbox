@@ -101,7 +101,10 @@ func TestRoles(t *testing.T) {
 			_, err := s.ChangePerson(ctx, a, a.ID, new(store.RoleAdmin), nil)
 			return err
 		}},
-		{"make a password link", store.RoleAdmin, func(a inbox.Actor) error { _, _, err := s.PasswordLink(ctx, a, person.ID); return err }},
+		{"make a password link", store.RoleAdmin, func(a inbox.Actor) error {
+			_, _, err := s.PasswordLink(ctx, a, people[store.RoleReader].ID)
+			return err
+		}},
 	} {
 		for role, a := range people {
 			err := tc.do(a)

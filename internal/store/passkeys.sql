@@ -11,3 +11,4 @@ CREATE TABLE passkeys (
   UNIQUE (site, credential_id)
 ) STRICT;
 CREATE INDEX passkeys_account ON passkeys (account_id, site, created_at);
+ALTER TABLE sessions ADD COLUMN proved_at INTEGER NOT NULL DEFAULT 0;

@@ -10,7 +10,10 @@ import (
 	"github.com/afluem/inbox/internal/passkey/passkeytest"
 )
 
-const origin = "https://inbox.example.com"
+const (
+	origin   = "https://inbox.example.com"
+	alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+)
 
 var now = time.Date(2026, 5, 4, 12, 0, 0, 0, time.UTC)
 
@@ -101,6 +104,21 @@ func TestRefused(t *testing.T) {
 	}
 	if _, err := s.Prove("login", now, k, passkey.Answer{}); err == nil {
 		t.Error("an empty answer was taken")
+	}
+}
+
+func TestChallengeWrittenAnotherWay(t *testing.T) {
+	s := passkey.New(origin)
+	d := passkeytest.New(t, s.Host, s.Origin, -7)
+	c := s.Challenge("add", now)
+	last := strings.IndexByte(alphabet, c[len(c)-1])
+	for _, other := range []string{c + "\n", c[:10] + "\r\n" + c[10:], c[:len(c)-1] + alphabet[last^1:][:1]} {
+		if _, err := s.Add("add", now, d.Add(other)); !errors.Is(err, passkey.ErrEnded) {
+			t.Errorf("%q for %q: %v", other, c, err)
+		}
+	}
+	if _, err := s.Add("add", now, d.Add(c)); err != nil {
+		t.Error(err)
 	}
 }
 

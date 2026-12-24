@@ -48,16 +48,25 @@ still not get in: a browser offers a passkey only at the address it was made
 for.
 
 Adding one asks for the password, so that somebody who finds a browser logged
-in cannot. **People** shows who has one. Without any left, the password alone
-logs the person in again.
+in cannot, and the first one logs the person out everywhere else. **People**
+shows who has one. Without any left, the password alone logs the person in
+again.
 
 Browsers have passkeys at an address with `https` and a name, and at
 `localhost`. They belong to the host of `INBOX_PUBLIC_URL`: when that changes,
-the earlier ones do not count any more, passwords log in, and people add new
-ones.
+the earlier ones do not count, passwords log in, and people add new ones. They
+count again when the host changes back.
 
 **Settings** also changes the password, which asks for the current one, and
 logs out the other browsers.
+
+## Confirm it is you
+
+A change that lets somebody in, or sends mail another way, asks for the
+password when the login was more than 15 minutes ago: inviting, a password
+link, more access for a person, an API key, an agent, a webhook, sending, and
+removing a passkey. Who has a passkey and does not know the password logs out
+and in again instead.
 
 ## Lost password or passkey
 

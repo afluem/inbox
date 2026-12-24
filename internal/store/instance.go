@@ -80,10 +80,22 @@ func DeleteSessions(ctx context.Context, q Q, account string, but []byte) (int64
 	return exec(ctx, q, "DELETE FROM sessions WHERE account_id = ? AND token_hash <> ?", account, but)
 }
 
-// InsertSession signs an account in.
-func InsertSession(ctx context.Context, q Q, hash []byte, account string, expires time.Time) error {
-	_, err := exec(ctx, q, "INSERT INTO sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)", hash, account, ms(expires))
+// InsertSession signs an account in, which proves now who it is.
+func InsertSession(ctx context.Context, q Q, hash []byte, account string, now, expires time.Time) error {
+	_, err := exec(ctx, q, "INSERT INTO sessions (token_hash, account_id, expires_at, proved_at) VALUES (?, ?, ?, ?)", hash, account, ms(expires), ms(now))
 	return err
+}
+
+// ProveSession stores when the person of a session last proved who they
+// are.
+func ProveSession(ctx context.Context, q Q, hash []byte, now time.Time) error {
+	return must(ctx, q, "UPDATE sessions SET proved_at = ? WHERE token_hash = ?", ms(now), hash)
+}
+
+// SessionProved answers when the person of a session last proved who they
+// are.
+func SessionProved(ctx context.Context, q Q, hash []byte) (time.Time, error) {
+	return one(ctx, q, func(s scanner) (at time.Time, err error) { return at, s.Scan(millis{&at}) }, "SELECT proved_at FROM sessions WHERE token_hash = ?", hash)
 }
 
 // SessionAccount answers the account of a session that has not expired.

@@ -107,7 +107,7 @@ func (s *Site) sign(purpose string, b []byte) []byte {
 
 func (s *Site) made(challenge, purpose string, now time.Time) error {
 	b, err := base64.RawURLEncoding.DecodeString(challenge)
-	if err != nil || len(b) != stamp+unique+digest || !hmac.Equal(b[stamp+unique:], s.sign(purpose, b[:stamp+unique])) || now.UnixMilli() > ends(b) {
+	if err != nil || base64.RawURLEncoding.EncodeToString(b) != challenge || len(b) != stamp+unique+digest || !hmac.Equal(b[stamp+unique:], s.sign(purpose, b[:stamp+unique])) || now.UnixMilli() > ends(b) {
 		return ErrEnded
 	}
 	return nil

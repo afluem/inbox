@@ -14,7 +14,7 @@ import (
 var codes = []any{
 	"address_taken", "already_set_up", "bad_request", "being_sent", "cross_origin", "daily_limit", "domain_exists", "domain_in_use", "file_withheld", "forbidden", "held",
 	"idempotency_key_reused", "internal", "invalid", "invalid_client", "last_admin", "link_ended", "message_deleted", "method_not_allowed", "no_hostname", "no_passkeys", "no_relay", "not_acceptable", "not_found",
-	"not_held", "not_waiting", "passkey_refused", "passkey_required", "person_exists", "person_required", "redacted", "relay_refused", "request_timeout", "role_required", "set_by_environment", "too_large", "too_many_attempts", "unauthorized", "unknown_recipient", "unsupported_media_type",
+	"not_held", "not_waiting", "own_account", "passkey_refused", "passkey_required", "person_exists", "person_required", "proof_required", "redacted", "relay_refused", "request_timeout", "role_required", "set_by_environment", "too_large", "too_many_attempts", "unauthorized", "unknown_recipient", "unsupported_media_type",
 	"wrong_code", "wrong_credentials",
 }
 

@@ -40,7 +40,7 @@ export async function makePasskey(options: PasskeyOptions, email: string) {
     .catch((error: unknown) => {
       if (named(error) === "InvalidStateError")
         throw refused("This device has a passkey of yours already.");
-      if (named(error) === "SecurityError") throw refused(`Passkeys work only at ${options.host}.`);
+      if (named(error) === "SecurityError") throw elsewhere(options.host);
       throw refused("The browser made no passkey.");
     });
   const { rawId, response } = made as PublicKeyCredential;
@@ -53,6 +53,8 @@ export async function makePasskey(options: PasskeyOptions, email: string) {
     public_key: pack(getPublicKey.call(response)),
   };
 }
+
+const elsewhere = (host: string) => refused(`Passkeys work only at ${host}.`);
 
 /**
  * Asks for a passkey of this instance, and answers nothing when the person
@@ -70,7 +72,10 @@ export async function askPasskey(
       publicKey: { challenge: unpack(challenge), rpId: host, userVerification: "required" },
       ...(signal ? { mediation: "conditional", signal } : {}),
     })
-    .catch(() => null);
+    .catch((error: unknown) => {
+      if (!signal && named(error) === "SecurityError") throw elsewhere(host ?? "");
+      return null;
+    });
   if (!found) return undefined;
   const { rawId, response } = found as PublicKeyCredential;
   const { clientDataJSON, authenticatorData, signature, userHandle } =

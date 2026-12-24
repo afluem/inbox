@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 	"unicode/utf8"
 
 	"github.com/afluem/inbox/internal/id"
@@ -13,8 +14,17 @@ import (
 )
 
 const (
+	// ProofLasts is how long after a login, or after they gave their
+	// password, a person changes who gets in without giving it again.
+	ProofLasts = 15 * time.Minute
+
 	passkeyLogin = "log in"
 	mostPasskeys = 20
+)
+
+var (
+	errProof        = refuse(http.StatusForbidden, "proof_required", "this needs your password, since you logged in more than 15 minutes ago; give it with POST /v1/account/proof, or log in again")
+	errManyPasskeys = invalid("an account has at most %d passkeys; remove one first", mostPasskeys)
 )
 
 // Account is what a person sees of their own account.
@@ -79,7 +89,16 @@ func (s *Service) proves(ctx context.Context, a Actor, field, password string) e
 	if !ok {
 		return invalid("%s: this is not your password", field)
 	}
-	return nil
+	if a.session == nil {
+		return nil
+	}
+	return s.write(ctx, a, func(q store.Q) error { return store.ProveSession(ctx, q, a.session, s.Now()) })
+}
+
+// Prove takes the password of a person who logged in a while ago, before a
+// change that needs it.
+func (s *Service) Prove(ctx context.Context, a Actor, password string) error {
+	return s.proves(ctx, a, "password", password)
 }
 
 // ChangePassword replaces the password of a person who knows it, and logs
@@ -100,16 +119,24 @@ func (s *Service) ChangePassword(ctx context.Context, a Actor, current, next str
 	})
 }
 
-// replace sets a password, which ends the links to choose one and every
-// session but the one with a hash.
+// replace sets a password, which ends the links to choose one, the links
+// the person made and every session but the one with a hash. Somebody who
+// knew the earlier password may have made them.
 func (s *Service) replace(ctx context.Context, q store.Q, account, password string, but []byte) error {
+	p, err := foundPerson(store.GetAccount(ctx, q, account))
+	if err != nil {
+		return err
+	}
 	if err := store.SetPassword(ctx, q, account, password); err != nil {
+		return err
+	}
+	if err := store.DeleteLinksBy(ctx, q, p.Email); err != nil {
 		return err
 	}
 	if err := store.DeletePasswordLinks(ctx, q, account); err != nil {
 		return err
 	}
-	_, err := store.DeleteSessions(ctx, q, account, but)
+	_, err = store.DeleteSessions(ctx, q, account, but)
 	return err
 }
 
@@ -151,7 +178,7 @@ func (s *Service) StartPasskey(ctx context.Context, a Actor, password string) (N
 		return NewPasskey{}, err
 	}
 	if len(has) >= mostPasskeys {
-		return NewPasskey{}, invalid("an account has at most %d passkeys; remove one first", mostPasskeys)
+		return NewPasskey{}, errManyPasskeys
 	}
 	return NewPasskey{s.Passkeys.Challenge(newPasskey(a), s.Now()), a, has}, nil
 }
@@ -164,7 +191,7 @@ func refusedPasskey(detail string) error {
 
 // AddPasskey keeps the passkey a browser made with the challenge of
 // StartPasskey. From then on the password alone does not log the person
-// in.
+// in, and the first one ends the sessions that it opened elsewhere.
 func (s *Service) AddPasskey(ctx context.Context, a Actor, name string, answer passkey.Answer) (store.Passkey, error) {
 	var p store.Passkey
 	if err := a.RequirePerson(); err != nil {
@@ -189,6 +216,17 @@ func (s *Service) AddPasskey(ctx context.Context, a Actor, name string, answer p
 			}
 			return refusedPasskey("this passkey is here already")
 		}
+		n, err := store.CountPasskeys(ctx, q, a.ID, p.Site)
+		switch {
+		case err != nil:
+			return err
+		case n >= mostPasskeys:
+			return errManyPasskeys
+		case n == 0:
+			if _, err := store.DeleteSessions(ctx, q, a.ID, a.here()); err != nil {
+				return err
+			}
+		}
 		if err := store.InsertPasskey(ctx, q, p); err != nil {
 			return err
 		}
@@ -203,7 +241,7 @@ func (s *Service) RemovePasskey(ctx context.Context, a Actor, ref string) error 
 	if err := a.RequirePerson(); err != nil {
 		return err
 	}
-	return s.write(ctx, a, func(q store.Q) error {
+	return s.open(ctx, a, func(q store.Q) error {
 		name, err := store.DeletePasskey(ctx, q, a.ID, ref)
 		if err != nil {
 			_, err := found(0, err, "passkey")

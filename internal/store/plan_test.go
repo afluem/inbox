@@ -191,6 +191,8 @@ func TestPlans(t *testing.T) {
 		"links to a password": func(q Q) error { return DeletePasswordLinks(ctx, q, "acc_x") },
 		"set a password":      func(q Q) error { return SetPassword(ctx, q, "acc_x", "x") },
 		"sessions":            func(q Q) error { _, err := CountSessions(ctx, q, "acc_x", []byte("x"), now); return err },
+		"prove a session":     func(q Q) error { return ProveSession(ctx, q, []byte("x"), now) },
+		"session proved":      func(q Q) error { _, err := SessionProved(ctx, q, []byte("x")); return err },
 		"end sessions":        func(q Q) error { _, err := DeleteSessions(ctx, q, "acc_x", []byte("x")); return err },
 		"passkeys":            func(q Q) error { _, err := ListPasskeys(ctx, q, "acc_x", "x"); return err },
 		"count passkeys":      func(q Q) error { _, err := CountPasskeys(ctx, q, "acc_x", "x"); return err },

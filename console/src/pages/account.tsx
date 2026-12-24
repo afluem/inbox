@@ -16,7 +16,7 @@ import {
 } from "../kit/index.ts";
 import { hasPasskeys, makePasskey, thisBrowser } from "../passkey.ts";
 import { accountQuery } from "../queries.ts";
-import { Confirm, FormError, useAction } from "../ui.tsx";
+import { Confirm, FormError, Proof, useAction } from "../ui.tsx";
 
 /** A button and the dialog it opens, whose form starts empty each time. */
 function Ask({
@@ -35,7 +35,7 @@ function Ask({
   );
 }
 
-function PasswordForm({ email, onDone }: { email: string; onDone: () => void }) {
+function PasswordForm({ account, onDone }: { account: Account; onDone: () => void }) {
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
   const save = useAction({
@@ -52,7 +52,13 @@ function PasswordForm({ email, onDone }: { email: string; onDone: () => void }) 
     >
       <Dialog.Header>
         <Dialog.Title>Change password</Dialog.Title>
-        <Dialog.Description>You are logged out in every other browser.</Dialog.Description>
+        <Dialog.Description>
+          You are logged out in every other browser.
+          {account.role === "admin" ? " Invitations and password links you made end." : null}
+          {account.passkeys.length > 0
+            ? " Your passkeys stay: remove any you do not recognize."
+            : null}
+        </Dialog.Description>
       </Dialog.Header>
       <Dialog.Body>
         <FormError
@@ -60,7 +66,7 @@ function PasswordForm({ email, onDone }: { email: string; onDone: () => void }) 
           error={save.error}
           fields={["current", "password"]}
         />
-        <input type="email" autoComplete="username" value={email} readOnly hidden />
+        <input type="email" autoComplete="username" value={account.email} readOnly hidden />
         <Field label="Current password" error={fieldError(save.error, "current")}>
           <Input
             required
@@ -129,8 +135,9 @@ function PasskeyForm({
         <Dialog.Title>Add a passkey</Dialog.Title>
         {first ? (
           <Dialog.Description>
-            After this, your password alone does not log you in. If you lose the passkey, you need a
-            password link from an administrator, or access to the server.
+            After this, your password alone does not log you in, and you are logged out in every
+            other browser. If you lose the passkey, you need a password link from an administrator,
+            or access to the server.
           </Dialog.Description>
         ) : null}
       </Dialog.Header>
@@ -203,6 +210,7 @@ function PasskeyLine({ passkey, last }: { passkey: Passkey; last: boolean }) {
           ? "It is your last passkey, so your password alone logs you in again."
           : "It no longer logs you in."}
       </Confirm>
+      <Proof before={remove} />
     </li>
   );
 }
@@ -210,7 +218,11 @@ function PasskeyLine({ passkey, last }: { passkey: Passkey; last: boolean }) {
 function Passkeys({ account }: { account: Account }) {
   const none = account.passkeys.length === 0;
   if (none && !hasPasskeys())
-    return <span className="text-muted">This browser has them only over https</span>;
+    return (
+      <span className="text-muted">
+        {window.isSecureContext ? "This browser has none" : "Browsers have them only over https"}
+      </span>
+    );
   return (
     <div className="flex flex-col items-start gap-3">
       {none ? null : (
@@ -259,11 +271,11 @@ export function AccountCard({ instance }: { instance: Instance }) {
           { label: "Role", value: ROLE[instance.role].label },
           {
             label: "Password",
-            value: (
+            value: account ? (
               <Ask button="Change password">
-                {(close) => <PasswordForm email={instance.email} onDone={close} />}
+                {(close) => <PasswordForm account={account} onDone={close} />}
               </Ask>
-            ),
+            ) : null,
           },
           { label: "Passkeys", value: account ? <Passkeys account={account} /> : null },
           {
