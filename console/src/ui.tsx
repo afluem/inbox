@@ -13,7 +13,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { ApiError, errorText } from "./api.ts";
+import { ApiError, errorText, fieldError } from "./api.ts";
 import { plural } from "./format.ts";
 import {
   A,
@@ -54,6 +54,9 @@ const useMedia = (media: string) =>
     },
     () => window.matchMedia(media).matches,
   );
+
+/** Whether the window is as narrow as a phone, where a bar keeps its room for the title. */
+export const usePhone = () => useMedia("(max-width: 639px)");
 
 /** Whether a list and a thread fit side by side. */
 export const useWide = () => useMedia("(min-width: 1120px)");
@@ -112,8 +115,17 @@ export function useAction<Input = void, Output = unknown>({
   });
 }
 
-export function FormError({ title, error }: { title: string; error: unknown }) {
-  if (!error) return null;
+/** Why a form was not taken. What is about one of `fields` shows under that field instead. */
+export function FormError({
+  title,
+  error,
+  fields = [],
+}: {
+  title: string;
+  error: unknown;
+  fields?: string[];
+}) {
+  if (!error || fields.some((field) => fieldError(error, field))) return null;
   return (
     <Alert tone="fail" title={title}>
       {errorText(error)}

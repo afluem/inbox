@@ -377,9 +377,10 @@ type NewAttachment struct {
 type NewMessage struct {
 	From        string          `json:"from,omitempty" example:"agent@inbox.example.com" doc:"The address or the id of the inbox that sends. Not needed with in_reply_to"`
 	To          []string        `json:"to,omitempty" example:"[\"ana@example.com\"]" doc:"Who receives it. With in_reply_to and without this, the reply_to of that message, or its sender"`
+	ReplyAll    bool            `json:"reply_all,omitempty" doc:"With in_reply_to, also copies everyone else that message names in to and cc, except the inbox itself. Each of them counts for the send policy"`
 	Cc          []string        `json:"cc,omitempty" doc:"Who receives a copy"`
 	Bcc         []string        `json:"bcc,omitempty" doc:"Who receives a copy the others do not see"`
-	Subject     string          `json:"subject,omitempty" doc:"The subject. With in_reply_to, Re: and the subject of that message unless you say otherwise"`
+	Subject     string          `json:"subject,omitempty" doc:"The subject. With in_reply_to, Re: and the subject of that message, without the marks of earlier answers, unless you say otherwise"`
 	Text        string          `json:"text,omitempty" doc:"The message as text"`
 	HTML        string          `json:"html,omitempty" doc:"The message as HTML. Without text, its text is taken from here"`
 	InReplyTo   string          `json:"in_reply_to,omitempty" example:"msg_06f0k3m8x1" doc:"The id of the message this one answers, which keeps the thread"`
@@ -387,7 +388,7 @@ type NewMessage struct {
 }
 
 func (s *server) draft(ctx context.Context, a inbox.Actor, m NewMessage, key string) (inbox.Draft, error) {
-	d := inbox.Draft{Inbox: m.From, To: m.To, Cc: m.Cc, Bcc: m.Bcc, Subject: m.Subject, Text: m.Text, HTML: m.HTML, ReplyTo: m.InReplyTo, Key: key}
+	d := inbox.Draft{Inbox: m.From, To: m.To, Cc: m.Cc, Bcc: m.Bcc, Subject: m.Subject, Text: m.Text, HTML: m.HTML, ReplyTo: m.InReplyTo, ReplyAll: m.ReplyAll, Key: key}
 	for _, f := range m.Attachments {
 		if f.ContentType == "" {
 			f.ContentType = "application/octet-stream"

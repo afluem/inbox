@@ -271,7 +271,7 @@ func (s *Service) CreateKey(ctx context.Context, a Actor, name, access string, i
 		return k, "", err
 	}
 	if n := utf8.RuneCountInString(k.Name); n == 0 || n > 100 {
-		return k, "", invalid("name has 1 to 100 characters")
+		return k, "", invalid("name: use 1 to 100 characters")
 	}
 	if !slices.Contains([]string{store.AccessRead, store.AccessSend, store.AccessManage, store.AccessIngest}, access) {
 		return k, "", invalid("access is read, send, manage or ingest")

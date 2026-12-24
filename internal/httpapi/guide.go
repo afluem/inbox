@@ -25,7 +25,7 @@ The answer has message.codes, message.links and message.text, or timed_out: true
 
     curl -sH "Authorization: Bearer $INBOX_API_KEY" -d '{"in_reply_to":"msg_...","text":"Thank you."}' -H 'Content-Type: application/json' URL/v1/messages
 
-The status says what happened: queued goes out now, waiting_approval waits for a person at its url, rejected has a note. GET URL/v1/messages/{id}?wait=300 waits for the decision. An Idempotency-Key header makes a request safe to repeat.
+It goes to the sender alone; "reply_all": true also copies the others in to and cc. The status says what happened: queued goes out now, waiting_approval waits for a person at its url, rejected has a note. GET URL/v1/messages/{id}?wait=300 waits for the decision. An Idempotency-Key header makes a request safe to repeat.
 
 ## Rules
 

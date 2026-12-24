@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Check, Circle, Plus, Search } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
-import { ask, client, type Inbox } from "../api.ts";
+import { ask, client, fieldError, type Inbox } from "../api.ts";
 import { when } from "../format.ts";
 import {
   Button,
@@ -83,8 +83,16 @@ function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
             <Dialog.Title>Create inbox</Dialog.Title>
           </Dialog.Header>
           <Dialog.Body>
-            <FormError title="The inbox was not created." error={create.error} />
-            <Field label="Address" help="Empty picks a random one">
+            <FormError
+              title="The inbox was not created."
+              error={create.error}
+              fields={["address", "name"]}
+            />
+            <Field
+              label="Address"
+              help="Empty picks a random one"
+              error={fieldError(create.error, "address")}
+            >
               <div
                 className={
                   domains.length > 1
@@ -118,7 +126,12 @@ function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
                 ) : null}
               </div>
             </Field>
-            <Field label="Name" help="Recipients see it as the sender" optional>
+            <Field
+              label="Name"
+              help="Recipients see it as the sender"
+              optional
+              error={fieldError(create.error, "name")}
+            >
               <Input
                 autoComplete="off"
                 maxLength={100}

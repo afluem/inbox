@@ -268,9 +268,10 @@ func (s *server) tools(m *mcp.Server) {
 			Subject   string   `json:"subject,omitempty" jsonschema:"the subject; without it, in_reply_to uses Re: and the subject of that message"`
 			Text      string   `json:"text" jsonschema:"the message as plain text"`
 			InReplyTo string   `json:"in_reply_to,omitempty" jsonschema:"the id of the message this one answers"`
+			ReplyAll  bool     `json:"reply_all,omitempty" jsonschema:"with in_reply_to, also copies everyone else in the to and cc of that message; those who did not write it can make the answer wait for a person"`
 			Key       string   `json:"idempotency_key,omitempty" jsonschema:"a value of yours; calling again with it within a day sends nothing more, so a call whose result was lost is safe to repeat"`
 		}) (any, error) {
-			d, err := s.draft(ctx, a, NewMessage{From: in.From, To: in.To, Cc: in.Cc, Subject: in.Subject, Text: in.Text, InReplyTo: in.InReplyTo}, in.Key)
+			d, err := s.draft(ctx, a, NewMessage{From: in.From, To: in.To, Cc: in.Cc, Subject: in.Subject, Text: in.Text, InReplyTo: in.InReplyTo, ReplyAll: in.ReplyAll}, in.Key)
 			if err != nil {
 				return nil, err
 			}
@@ -280,10 +281,11 @@ func (s *server) tools(m *mcp.Server) {
 				ID       string   `json:"id"`
 				ThreadID string   `json:"thread_id"`
 				To       []string `json:"to"`
+				Cc       []string `json:"cc,omitempty"`
 				Status   string   `json:"status"`
 				Reason   string   `json:"reason,omitempty"`
 				URL      string   `json:"url,omitempty"`
-			}{v.ID, v.ThreadID, v.To, v.Status, v.Reason, v.URL}, err
+			}{v.ID, v.ThreadID, v.To, v.Cc, v.Status, v.Reason, v.URL}, err
 		})
 }
 

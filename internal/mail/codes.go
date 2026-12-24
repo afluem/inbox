@@ -159,35 +159,3 @@ func named(before string) bool {
 	}
 	return false
 }
-
-var quoteIntro = regexp.MustCompile(`(?i)^(?:(?:on|em|el|le|am|il|op)\b.{5,200}\b(?:wrote|escreveu|escribió|a écrit|schrieb|ha scritto|schreef)\s*:|-{2,}\s*(?:original message|mensagem original|forwarded message)\s*-{2,})$`)
-
-// WithoutQuote answers text up to the earlier messages quoted below it.
-func WithoutQuote(text string) string {
-	lines := strings.Split(text, "\n")
-	for i, line := range lines {
-		line = strings.TrimSpace(line)
-		two := line
-		if i+1 < len(lines) {
-			two += " " + strings.TrimSpace(lines[i+1])
-		}
-		if quoteIntro.MatchString(line) || quoteIntro.MatchString(two) {
-			if kept := strings.TrimSpace(strings.Join(lines[:i], "\n")); kept != "" {
-				return kept
-			}
-			return text
-		}
-	}
-	end := len(lines)
-	for end > 0 {
-		line := strings.TrimSpace(lines[end-1])
-		if line != "" && !strings.HasPrefix(line, ">") {
-			break
-		}
-		end--
-	}
-	if end == 0 {
-		return text
-	}
-	return strings.TrimSpace(strings.Join(lines[:end], "\n"))
-}

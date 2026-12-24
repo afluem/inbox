@@ -69,7 +69,7 @@ func (s *Service) CreateInbox(ctx context.Context, a Actor, address, name string
 	}
 	name = mail.Line(name)
 	if utf8.RuneCountInString(name) > 100 {
-		return store.Inbox{}, invalid("name has at most 100 characters")
+		return store.Inbox{}, invalid("name: use at most 100 characters")
 	}
 	i := store.Inbox{
 		ID: id.New("inb"), Address: local + "@" + domain, Domain: domain, Name: name, ReceivePolicy: store.ReceiveAnyone, SendPolicy: s.Config.DefaultSendPolicy,
@@ -168,7 +168,7 @@ func (s *Service) UpdateInbox(ctx context.Context, a Actor, ref string, r Rules)
 func (r Rules) apply(i *store.Inbox) (changed []string, err error) {
 	if r.Name != nil {
 		if i.Name = mail.Line(*r.Name); utf8.RuneCountInString(i.Name) > 100 {
-			return nil, invalid("name has at most 100 characters")
+			return nil, invalid("name: use at most 100 characters")
 		}
 		changed = append(changed, "name: "+i.Name)
 	}
@@ -364,7 +364,7 @@ func (s *Service) AddDomain(ctx context.Context, a Actor, name string) (store.Do
 	}
 	name = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(name), "."))
 	if !config.ValidDomain(name) {
-		return store.Domain{}, invalid("%q is not a domain such as agents.example.com", name)
+		return store.Domain{}, invalid("name: %q is not a domain such as agents.example.com", name)
 	}
 	if s.Config.Hostname == config.Local {
 		return store.Domain{}, refuse(http.StatusConflict, "no_hostname", "set INBOX_HOSTNAME to the name of this server before adding a domain")

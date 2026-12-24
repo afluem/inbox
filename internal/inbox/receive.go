@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -221,16 +220,14 @@ func answered(ctx context.Context, q store.Q, inbox store.Inbox, m store.Message
 	return parent, err
 }
 
-var answerPrefix = regexp.MustCompile(`(?i)^\s*(?:(?:re|aw|sv|res|antw|odp|vs|r)\s*(?:\[\d+\])?\s*:\s*)+`)
-
 // answerTo answers a subject without the prefixes of an answer, or "" for
 // one that has none.
 func answerTo(subject string) string {
-	prefix := answerPrefix.FindString(subject)
-	if prefix == "" {
+	rest, marked := mail.Answered(subject)
+	if !marked {
 		return ""
 	}
-	return strings.TrimSpace(subject[len(prefix):])
+	return rest
 }
 
 // admit decides whether an agent may read a message at once. A report

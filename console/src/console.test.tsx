@@ -783,6 +783,142 @@ test("a reply that cannot leave the instance leads to Sending", async () => {
   expect(screen.queryByRole("button", { name: "Send reply" })).toBeNull();
 });
 
+test("a reply goes to the sender alone, and to everyone when a person asks", async () => {
+  const copied = {
+    ...received,
+    to: [{ address: "Support+orders@inbox.example.com" }, { address: "bia@example.org" }],
+    cc: [{ address: "caio@example.org" }, { address: "tiago@example.org" }],
+  };
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [copied] };
+  replies["POST /v1/messages"] = waiting;
+  open("/threads/thr_1");
+  await screen.findByLabelText("Reply to tiago@example.org");
+  type("Reply to tiago@example.org", "They are on the way.");
+  expect(screen.getByText("Also to bia@example.org, caio@example.org")).toBeTruthy();
+  press("Send reply");
+  await waitFor(() =>
+    expect(bodyOf("POST /v1/messages")).toEqual({
+      in_reply_to: "msg_1",
+      text: "They are on the way.",
+    }),
+  );
+  calls = [];
+  type("Reply to tiago@example.org", "And the invoice is attached.");
+  fireEvent.click(screen.getByRole("checkbox", { name: /Reply to everyone/ }));
+  press("Send reply");
+  await waitFor(() =>
+    expect(bodyOf("POST /v1/messages")).toEqual({
+      in_reply_to: "msg_1",
+      text: "And the invoice is attached.",
+      reply_all: true,
+    }),
+  );
+});
+
+test("a message with nobody else offers no reply to everyone", async () => {
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [received] };
+  open("/threads/thr_1");
+  await screen.findByLabelText("Reply to tiago@example.org");
+  expect(screen.queryByRole("checkbox", { name: /Reply to everyone/ })).toBeNull();
+});
+
+test("on a phone the address of an inbox is copied from its menu, which leaves the title its room", async () => {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    matches: media.includes("max-width"),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  const copied: string[] = [];
+  vi.stubGlobal("navigator", {
+    ...navigator,
+    clipboard: { writeText: async (text: string) => void copied.push(text) },
+  });
+  open("/inboxes/support@inbox.example.com");
+  fireEvent.click(await screen.findByRole("button", { name: "More actions" }));
+  expect(screen.queryByRole("button", { name: "Copy address" })).toBeNull();
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Copy address" }));
+  expect(await screen.findByText("Copied the address")).toBeTruthy();
+  expect(copied).toEqual(["support@inbox.example.com"]);
+});
+
+test("the recipients of a message open from a target of 24 px", async () => {
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [received] };
+  open("/threads/thr_1");
+  const toggle = await screen.findByRole("button", { name: /^to support@inbox.example.com/ });
+  expect(toggle.className).toMatch(/(^| )min-h-6( |$)/);
+});
+
+test.each([
+  {
+    page: "/inboxes",
+    wait: () => screen.findByRole("link", { name: /support@inbox.example.com/ }),
+    opens: "Create inbox",
+    label: /^Address/,
+    typed: "billing",
+    route: "POST /v1/inboxes",
+    detail: "billing@inbox.example.com already exists",
+    code: "address_taken",
+    under: "billing@inbox.example.com already exists.",
+    title: "The inbox was not created.",
+  },
+  {
+    page: "/keys",
+    wait: () => screen.findByText("No API keys yet."),
+    opens: "Create key",
+    label: /^Name/,
+    typed: "CI",
+    route: "POST /v1/keys",
+    detail: "name: use 1 to 100 characters",
+    under: "Use 1 to 100 characters.",
+    title: "The key was not created.",
+  },
+  {
+    page: "/webhooks",
+    wait: () => screen.findByRole("button", { name: "Create webhook" }),
+    opens: "Create webhook",
+    label: "URL",
+    typed: "https://10.0.0.8/hooks",
+    route: "POST /v1/webhooks",
+    detail: "url: 10.0.0.8 is a private address; INBOX_WEBHOOK_PRIVATE_NETWORKS=true allows those",
+    under: "10.0.0.8 is a private address; INBOX_WEBHOOK_PRIVATE_NETWORKS=true allows those.",
+    title: "The webhook was not saved.",
+  },
+  {
+    page: "/domains",
+    wait: () => screen.findByRole("button", { name: "Add domain" }),
+    opens: "Add domain",
+    label: /^Domain/,
+    typed: "agents",
+    route: "POST /v1/domains",
+    detail: 'name: "agents" is not a domain such as agents.example.com',
+    under: '"agents" is not a domain such as agents.example.com.',
+    title: "The domain was not added.",
+  },
+])(
+  "what the instance refuses in $opens shows under its field, which takes the focus",
+  async (c) => {
+    replies["GET /v1/webhooks"] = page();
+    replies[c.route] = () => problem(c.code ? 409 : 422, c.code ?? "invalid", c.detail);
+    open(c.page);
+    await c.wait();
+    press(c.opens);
+    const dialog = within(await screen.findByRole("dialog"));
+    const field = dialog.getByLabelText(c.label);
+    fireEvent.change(field, { target: { value: c.typed } });
+    dialog.getByRole("button", { name: "Cancel" }).focus();
+    fireEvent.click(dialog.getByRole("button", { name: c.opens }));
+    expect((await dialog.findByRole("alert")).textContent).toBe(c.under);
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(field.getAttribute("aria-describedby")).toBe(dialog.getByRole("alert").id);
+    expect(document.activeElement).toBe(field);
+    expect(dialog.queryByText(c.title)).toBeNull();
+    replies[c.route] = () => problem(503, "unavailable", "the instance is busy");
+    fireEvent.click(dialog.getByRole("button", { name: c.opens }));
+    expect(await dialog.findByText(c.title)).toBeTruthy();
+    expect(field.getAttribute("aria-invalid")).toBeNull();
+  },
+);
+
 test("first steps name what the instance lacks, until a person hides them", async () => {
   localStorage.clear();
   replies["GET /v1/instance"] = { ...instance, sending: "off", relay: undefined };

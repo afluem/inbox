@@ -14,11 +14,12 @@ import {
   Tooltip,
   useShortcut,
   useShortcutsHelp,
+  useToast,
 } from "../kit/index.ts";
 import { INBOXES, inboxPath, type Place, reviewPath, threadPath, type View } from "../paths.ts";
 import { inboxesQuery, inboxQuery, messagesQuery } from "../queries.ts";
 import { AccountMenu, Mark, PANEL } from "../shell.tsx";
-import { Confirm, LoadFailed, useAction, useTitle, useWide } from "../ui.tsx";
+import { Confirm, LoadFailed, useAction, usePhone, useTitle, useWide } from "../ui.tsx";
 import { MailList, useEntries, waitingFilter } from "./mail-list.tsx";
 import { Rules } from "./rules.tsx";
 import { ThreadView, useThread } from "./thread.tsx";
@@ -115,7 +116,7 @@ function Switcher({ address, go }: { address: string; go: Go }) {
   const inboxes = useQuery(inboxesQuery()).data?.data ?? [];
   return (
     <Menu.Root>
-      <Menu.Trigger className="flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2 font-medium transition-colors duration-100 hover:bg-hover data-popup-open:bg-hover pointer-coarse:h-10">
+      <Menu.Trigger className="flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2 font-medium max-sm:gap-1 max-sm:px-1 transition-colors duration-100 hover:bg-hover data-popup-open:bg-hover pointer-coarse:h-10">
         <span className="truncate">{address}</span>
         <ChevronsUpDown size={14} aria-hidden className="text-muted" />
       </Menu.Trigger>
@@ -134,8 +135,20 @@ function Switcher({ address, go }: { address: string; go: Go }) {
   );
 }
 
-function InboxMenu({ address, onTest, go }: { address: string; onTest: () => void; go: Go }) {
+function InboxMenu({
+  address,
+  copies,
+  onTest,
+  go,
+}: {
+  address: string;
+  /** Whether it also copies the address, which a phone has no room to do beside the title. */
+  copies: boolean;
+  onTest: () => void;
+  go: Go;
+}) {
   const [deleting, setDeleting] = useState(false);
+  const toast = useToast();
   const remove = useAction({
     run: () => ask(client.DELETE("/v1/inboxes/{inbox}", { params: { path: { inbox: address } } })),
     done: () => `Deleted ${address}`,
@@ -159,6 +172,17 @@ function InboxMenu({ address, onTest, go }: { address: string; onTest: () => voi
           <Ellipsis size={16} aria-hidden />
         </Menu.Trigger>
         <Menu.Popup>
+          {copies ? (
+            <Menu.Item
+              onClick={() =>
+                void navigator.clipboard
+                  .writeText(address)
+                  .then(() => toast.add({ kind: "ok", title: "Copied the address" }))
+              }
+            >
+              Copy address
+            </Menu.Item>
+          ) : null}
           <Menu.Item onClick={onTest}>Send test message</Menu.Item>
           <Menu.Separator />
           <Menu.Item variant="danger" onClick={() => setDeleting(true)}>
@@ -200,12 +224,13 @@ function InboxFrame({
   go: Go;
   children: ReactNode;
 }) {
+  const phone = usePhone();
   return (
     <div className="grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] md:grid-cols-[56px_minmax(0,1fr)] md:grid-rows-[52px_minmax(0,1fr)]">
       <Rail address={address} inbox={inbox} view={view} email={instance.email} hidden={reading} />
       <header
         className={cx(
-          "row-start-1 flex h-13 min-w-0 items-center gap-2 px-2 md:col-start-2 md:grid md:grid-cols-[1fr_auto_1fr] md:pr-2 md:pl-0",
+          "row-start-1 flex h-13 min-w-0 items-center gap-2 px-2 max-sm:gap-1 md:col-start-2 md:grid md:grid-cols-[1fr_auto_1fr] md:pr-2 md:pl-0",
           reading && "max-md:hidden",
         )}
       >
@@ -227,8 +252,8 @@ function InboxFrame({
           ) : null}
           {inbox ? (
             <>
-              <CopyButton value={address} label="Copy address" />
-              <InboxMenu address={address} onTest={onTest} go={go} />
+              {phone ? null : <CopyButton value={address} label="Copy address" />}
+              <InboxMenu address={address} copies={phone} onTest={onTest} go={go} />
             </>
           ) : null}
         </div>

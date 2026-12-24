@@ -574,6 +574,44 @@ func TestMCP(t *testing.T) {
 	}
 }
 
+func TestAnswerEveryone(t *testing.T) {
+	i := start(t)
+	mine, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "agent", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := i.receive("agent@inbox.example", "ana@example.com", "Cc: bo@example.org, AGENT+x@inbox.example\r\nSubject: AW: Hi\r\n\r\nhello")
+	key := i.key("send")
+	var sent inbox.Message
+	r := i.ask(http.DefaultClient, "POST", "/v1/messages", key, `{"in_reply_to":"`+id+`","text":"Thanks"}`)
+	if r.into(t, &sent); r.status != http.StatusCreated || len(sent.To) != 1 || len(sent.Cc) != 0 || sent.Subject != "Re: Hi" {
+		t.Fatalf("an answer: %d %s", r.status, r.body)
+	}
+	r = i.ask(http.DefaultClient, "POST", "/v1/messages", key, `{"in_reply_to":"`+id+`","reply_all":true,"text":"Thanks"}`)
+	if r.into(t, &sent); r.status != http.StatusCreated || sent.To[0].Address != "ana@example.com" || len(sent.Cc) != 1 || sent.Cc[0].Address != "bo@example.org" {
+		t.Fatalf("an answer to everyone: %d %s", r.status, r.body)
+	}
+	if r = i.ask(http.DefaultClient, "POST", "/v1/messages", key, `{"from":"agent@inbox.example","to":["ana@example.com"],"reply_all":true,"subject":"x","text":"x"}`); r.code() != "invalid" || !strings.Contains(r.body, "reply_all: ") {
+		t.Errorf("everyone of no message: %d %s", r.status, r.body)
+	}
+	if _, err := i.s.UpdateInbox(t.Context(), inboxtest.Person, mine.ID, inbox.Rules{SendPolicy: new(store.SendReplies)}); err != nil {
+		t.Fatal(err)
+	}
+	access, _ := i.connect(i.browser(), "send", mine.ID)["access_token"].(string)
+	c, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(t.Context(), &mcp.StreamableClientTransport{Endpoint: i.url + "/mcp", HTTPClient: &http.Client{Transport: bearer(access)}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if v, _ := call(t, c, "send_message", map[string]any{"in_reply_to": id, "text": "Thanks"}); v["status"] != "queued" || fmt.Sprint(v["to"]) != "[ana@example.com]" || v["cc"] != nil {
+		t.Errorf("an answer: %v", v)
+	}
+	v, _ := call(t, c, "send_message", map[string]any{"in_reply_to": id, "reply_all": true, "text": "Thanks"})
+	if v["status"] != "waiting_approval" || fmt.Sprint(v["to"]) != "[ana@example.com]" || fmt.Sprint(v["cc"]) != "[bo@example.org]" || !strings.HasPrefix(fmt.Sprint(v["reason"]), "bo@example.org did not write") {
+		t.Errorf("an answer to everyone: %v", v)
+	}
+}
+
 func TestOAuthRefusals(t *testing.T) {
 	i := start(t)
 	c := i.browser()
