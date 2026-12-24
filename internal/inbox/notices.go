@@ -54,7 +54,7 @@ func (s *Service) SetNoticeAddress(ctx context.Context, a Actor, address string)
 		}
 	}
 	defer wake(s.Notices)
-	return address, s.DB.Write(ctx, func(q store.Q) error {
+	return address, s.write(ctx, a, func(q store.Q) error {
 		if err := store.SetSetting(ctx, q, noticeSetting, address); err != nil {
 			return err
 		}

@@ -56,7 +56,11 @@ const Password = "correct horse battery"
 // Person is the account New creates, of an administrator.
 var Person = inbox.Actor{Kind: inbox.Person, ID: "acc_test", Name: "ana@example.com", Role: store.RoleAdmin}
 
-// New answers a started service with an account.
+// Agent is the id of the agent New connects, with access to everything. A
+// test takes what it needs of that.
+const Agent = "agt_test"
+
+// New answers a started service with an account and a connected agent.
 func New(t testing.TB, cfg config.Config, zone Zone) *inbox.Service {
 	t.Helper()
 	dir := t.TempDir()
@@ -97,8 +101,14 @@ func New(t testing.TB, cfg config.Config, zone Zone) *inbox.Service {
 		if _, err := q.ExecContext(t.Context(), "DELETE FROM sessions"); err != nil {
 			return err
 		}
-		_, err := q.ExecContext(t.Context(), "UPDATE accounts SET id = ?", Person.ID)
-		return err
+		if _, err := q.ExecContext(t.Context(), "UPDATE accounts SET id = ?", Person.ID); err != nil {
+			return err
+		}
+		c := store.Client{ID: "cli_test", Name: "Claude", RedirectURIs: []string{"http://127.0.0.1/cb"}}
+		if err := store.InsertClient(t.Context(), q, c, s.Now()); err != nil {
+			return err
+		}
+		return store.InsertGrant(t.Context(), q, store.Grant{ID: Agent, ClientID: c.ID, Access: store.AccessManage, Inboxes: []string{}, CreatedAt: s.Now()}, nil)
 	})
 	if err != nil {
 		t.Fatal(err)

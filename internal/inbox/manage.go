@@ -80,7 +80,10 @@ func (s *Service) CreateInbox(ctx context.Context, a Actor, address, name string
 		ID: id.New("inb"), Address: local + "@" + domain, Domain: domain, Name: name, ReceivePolicy: store.ReceiveAnyone, SendPolicy: s.Config.DefaultSendPolicy,
 		Trusted: []string{}, DailyLimit: DefaultDailyLimit, CreatedBy: a.Name, CreatedAt: s.Now(),
 	}
-	err := s.DB.Write(ctx, func(q store.Q) error {
+	if i.Address == s.noticeFrom() {
+		return store.Inbox{}, invalid("address: the instance writes from %s, and agents would read what comes back to it; use another one", i.Address)
+	}
+	err := s.write(ctx, a, func(q store.Q) error {
 		if _, err := store.GetDomain(ctx, q, domain); err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				return invalid("address: %s is not a domain of this instance", domain)
@@ -158,7 +161,7 @@ func (s *Service) UpdateInbox(ctx context.Context, a Actor, ref string, r Rules)
 		return i, err
 	}
 	masks := false
-	err = s.DB.Write(ctx, func(q store.Q) error {
+	err = s.write(ctx, a, func(q store.Q) error {
 		var err error
 		if i, err = foundInbox(store.GetInbox(ctx, q, i.ID)); err != nil {
 			return err
@@ -346,18 +349,18 @@ func (s *Service) maskThread(ctx context.Context, a Actor, t *store.Thread) (err
 // Get answers one message, with what the inbox masks for the actor left
 // out.
 func (s *Service) Get(ctx context.Context, a Actor, ref string) (store.Message, error) {
-	m, err := s.get(ctx, a, ref)
+	m, err := s.get(ctx, s.DB.Read(), a, ref)
 	if err != nil {
 		return m, err
 	}
 	return m, s.mask(ctx, a, true, &m)
 }
 
-func (s *Service) get(ctx context.Context, a Actor, ref string) (store.Message, error) {
+func (s *Service) get(ctx context.Context, q store.Q, a Actor, ref string) (store.Message, error) {
 	if err := a.Require(store.AccessRead); err != nil {
 		return store.Message{}, err
 	}
-	m, err := a.message(store.GetMessage(ctx, s.DB.Read(), ref))
+	m, err := a.message(store.GetMessage(ctx, q, ref))
 	if err == nil && m.Status == store.Held && a.Kind != Person {
 		return store.Message{}, refuse(http.StatusForbidden, "held", "this message is held until a person releases it in the console")
 	}
@@ -380,22 +383,26 @@ func (s *Service) Thread(ctx context.Context, a Actor, ref string, before int64,
 // DeleteMessage removes a message for good. Who decides about held mail
 // may delete a message that is held.
 func (s *Service) DeleteMessage(ctx context.Context, a Actor, ref string) error {
-	m, err := s.Get(ctx, a, ref)
-	if err != nil {
+	var m store.Message
+	if err := a.Require(store.AccessRead); err != nil {
 		return err
 	}
-	if a.Kind == Person && m.Status == store.Held {
-		err = a.RequireRole(store.RoleApprover)
-	} else {
-		err = a.Require(store.AccessManage)
-	}
-	if err != nil {
-		return err
-	}
-	if m.Status == store.Sending || m.Status == store.Queued {
-		return refuse(http.StatusConflict, "being_sent", "this message is being sent")
-	}
-	err = s.DB.Write(ctx, func(q store.Q) error {
+	err := s.write(ctx, a, func(q store.Q) error {
+		var err error
+		if m, err = s.get(ctx, q, a, ref); err != nil {
+			return err
+		}
+		if a.Kind == Person && m.Status == store.Held {
+			err = a.RequireRole(store.RoleApprover)
+		} else {
+			err = a.Require(store.AccessManage)
+		}
+		if err != nil {
+			return err
+		}
+		if m.Status == store.Sending || m.Status == store.Queued {
+			return refuse(http.StatusConflict, "being_sent", "this message is being sent")
+		}
 		if err := store.DeleteMessage(ctx, q, m); err != nil {
 			return err
 		}
@@ -453,7 +460,7 @@ func (s *Service) AddDomain(ctx context.Context, a Actor, name string) (store.Do
 	if s.Config.Hostname == config.Local {
 		return store.Domain{}, refuse(http.StatusConflict, "no_hostname", "set INBOX_HOSTNAME to the name of this server before adding a domain")
 	}
-	err := s.DB.Write(ctx, func(q store.Q) error {
+	err := s.write(ctx, a, func(q store.Q) error {
 		if _, err := store.GetDomain(ctx, q, name); !errors.Is(err, store.ErrNotFound) {
 			if err != nil {
 				return err
@@ -476,7 +483,7 @@ func (s *Service) DeleteDomain(ctx context.Context, a Actor, name string) error 
 	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return err
 	}
-	return s.DB.Write(ctx, func(q store.Q) error {
+	return s.write(ctx, a, func(q store.Q) error {
 		d, err := foundDomain(store.GetDomain(ctx, q, name))
 		if err != nil {
 			return err

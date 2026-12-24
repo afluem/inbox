@@ -37,7 +37,7 @@ func TestSecretsWaitUnderEveryPolicy(t *testing.T) {
 		{store.SendReplies, "code in an answer", agent("send"), inbox.Draft{ReplyTo: asked.ID, Text: "It is 482913."}, code + ", so a person decides"},
 		{store.SendApproval, "code", agent("send"), inbox.Draft{To: []string{"x@friends.example"}, Text: "The code is 482913."}, "This inbox sends only after a person approves. " + code},
 		{store.SendAnyone, "password", agent("send"), inbox.Draft{To: []string{"x@new.example"}, Text: "The password is hunter42x."}, secret + ", so a person decides"},
-		{store.SendAnyone, "key by an API key", inbox.Actor{Kind: inbox.APIKey, ID: "key_test", Name: "CI", Access: store.AccessSend}, inbox.Draft{To: []string{"x@new.example"}, Text: "-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----"}, "This message has a private key, so a person decides"},
+		{store.SendAnyone, "key by an API key", key(t, s, "send"), inbox.Draft{To: []string{"x@new.example"}, Text: "-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----"}, "This message has a private key, so a person decides"},
 		{store.SendAnyone, "code of another inbox", agent("send"), inbox.Draft{To: []string{"x@new.example"}, Text: "Use 771204 to sign in."}, ""},
 		{store.SendAnyone, "a number that holds the code", agent("send"), inbox.Draft{To: []string{"x@new.example"}, Text: "Order 14829135 left today."}, ""},
 		{store.SendAnyone, "a color in the HTML", agent("send"), inbox.Draft{To: []string{"x@new.example"}, Text: "Hello", HTML: "<p style=\"color:#482913\">Hello</p>"}, ""},

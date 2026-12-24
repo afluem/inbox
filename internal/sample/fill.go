@@ -78,7 +78,8 @@ func Fill(ctx context.Context, dir string, key []byte, account Account, cases []
 	if err != nil {
 		return err
 	}
-	if f.person, err = f.service.BySession(ctx, session); err != nil {
+	owner := f.staysIn(account.Email, session)
+	if f.person, err = owner(ctx); err != nil {
 		return err
 	}
 	if _, err := f.service.CheckDomain(ctx, f.person, Hostname); err != nil {
@@ -98,6 +99,9 @@ func Fill(ctx context.Context, dir string, key []byte, account Account, cases []
 	defer stop()
 	for _, s := range f.steps {
 		f.set(s.at)
+		if f.person, err = owner(ctx); err != nil {
+			return err
+		}
 		if err := s.do(ctx); err != nil {
 			return fmt.Errorf("%s: %w", s.name, err)
 		}
@@ -312,17 +316,23 @@ func (p *playing) join(ctx context.Context, who Person) error {
 	if err != nil {
 		return err
 	}
-	p.actors[who.Email] = func(ctx context.Context) (inbox.Actor, error) {
-		a, err := p.service.BySession(ctx, session)
+	p.actors[who.Email] = p.staysIn(who.Email, session)
+	return nil
+}
+
+// staysIn answers a person as they are now, who logs in again when their
+// session ended.
+func (f *filler) staysIn(email, session string) func(context.Context) (inbox.Actor, error) {
+	return func(ctx context.Context) (inbox.Actor, error) {
+		a, err := f.service.BySession(ctx, session)
 		if err == nil {
 			return a, nil
 		}
-		if session, err = p.service.Login(ctx, who.Email, p.password); err != nil {
+		if session, err = f.service.Login(ctx, email, f.password); err != nil {
 			return a, err
 		}
-		return p.service.BySession(ctx, session)
+		return f.service.BySession(ctx, session)
 	}
-	return nil
 }
 
 // connect signs an agent in with OAuth, as a person allows it.

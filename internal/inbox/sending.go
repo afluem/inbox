@@ -216,7 +216,7 @@ func (s *Service) SetSending(ctx context.Context, a Actor, n NewSending) (Sendin
 	if err != nil {
 		return now, err
 	}
-	err = s.DB.Write(ctx, func(q store.Q) error {
+	err = s.write(ctx, a, func(q store.Q) error {
 		if err := store.SetSetting(ctx, q, sendingSetting, string(text)); err != nil {
 			return err
 		}
@@ -239,7 +239,7 @@ func (s *Service) StopSending(ctx context.Context, a Actor) error {
 	if now.Fixed {
 		return errFixed
 	}
-	err := s.DB.Write(ctx, func(q store.Q) error {
+	err := s.write(ctx, a, func(q store.Q) error {
 		if err := store.SetSetting(ctx, q, sendingSetting, ""); err != nil {
 			return err
 		}

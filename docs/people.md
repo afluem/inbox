@@ -20,7 +20,7 @@ chooses: for any other, the console and the API answer as if it did not
 exist. An administrator sees every inbox, since one who changes what people
 may do could lift a limit of their own.
 
-A change takes effect on the next request. The instance always keeps an
+A change takes effect at once, also for a request that is on its way. The instance always keeps an
 administrator: the last one cannot be removed or get another role.
 
 ## Invite
@@ -33,7 +33,10 @@ makes a new link and ends the earlier one.
 
 The link is the proof: who has it joins, so send it to that person alone. An
 address on a domain of the instance is refused, because agents may read the
-mail that arrives there, and one could join with it.
+mail that arrives there, and one could join with it. For the same reason
+nobody gets an inbox at `notices@` the hostname of the instance, which
+invitations come from and return to. An instance that has one from an earlier
+version does not mail invitations.
 
 ## Forgotten password
 
@@ -49,9 +52,9 @@ inbox reset-password ana@example.com
 ## Remove
 
 Removing a person logs them out at once and ends the links they made that
-nobody used, and so does giving an administrator another role. What they
-approved, wrote and changed keeps their address, in the history of each
-message and in **Activity**.
+nobody used. An administrator who gets another role stays logged in with that
+role, and their links end too. What a person approved, wrote and changed keeps
+their address, in the history of each message and in **Activity**.
 
 The agents they connected and the API keys they created keep working, since
 others may depend on them. Whoever saw the secret of a key can still use it:

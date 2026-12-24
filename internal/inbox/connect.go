@@ -91,7 +91,7 @@ func (s *Service) Allow(ctx context.Context, a Actor, c store.Client, redirect, 
 	}
 	code := id.Secret("")
 	now := s.Now()
-	return code, s.DB.Write(ctx, func(q store.Q) error {
+	return code, s.write(ctx, a, func(q store.Q) error {
 		if err := store.InsertGrant(ctx, q, store.Grant{
 			ID: id.New("agt"), ClientID: c.ID, Access: access, Inboxes: ids, Limits: limits, RedirectURI: redirect, Challenge: challenge, CodeExpiresAt: now.Add(codeLifetime), CreatedAt: now,
 		}, id.Hash(code)); err != nil {
@@ -232,7 +232,7 @@ func (s *Service) Disconnect(ctx context.Context, a Actor, ref string) error {
 	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return err
 	}
-	return s.DB.Write(ctx, func(q store.Q) error {
+	return s.write(ctx, a, func(q store.Q) error {
 		name, err := store.DeleteGrant(ctx, q, ref)
 		if err != nil {
 			_, err := found(0, err, "agent")

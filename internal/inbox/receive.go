@@ -389,7 +389,7 @@ func (s *Service) Release(ctx context.Context, a Actor, ref, note string) (store
 		return store.Message{}, err
 	}
 	var m store.Message
-	err = s.DB.Write(ctx, func(q store.Q) error {
+	err = s.write(ctx, a, func(q store.Q) error {
 		var err error
 		if m, err = a.message(store.GetMessage(ctx, q, ref)); err != nil {
 			return err

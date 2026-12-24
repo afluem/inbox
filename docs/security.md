@@ -193,7 +193,12 @@ access downloads every message of its inboxes as it came.
   agent lists, invites or changes people, whatever its access
   ([`key-invites-an-administrator`](evaluation.md#key-invites-an-administrator)).
 - An address on a domain of the instance cannot be invited, since an agent
-  that reads its mail could use the link.
+  that reads its mail could use the link. Nor can an inbox have the address
+  that invitations come from, where one to a mistyped address returns
+  ([`key-takes-the-address-of-invitations`](evaluation.md#key-takes-the-address-of-invitations)).
+- Every write looks again at who asks, in the transaction that writes. A
+  person who was removed, logged out or got another role, and a key that was
+  deleted, finish no request they began before.
 - A link to join or to choose a password works once, ends after 7 days or 24
   hours, and stops when the administrator who made it is removed or gets
   another role. Its secret stands after the `#` of the address, which the

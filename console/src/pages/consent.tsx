@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { ask, type ConsentAnswer, client, errorText, isSignedOut } from "../api.ts";
 import { ACCESS } from "../format.ts";
 import { Alert, Button, FORM, KeyValue, RadioGroup } from "../kit/index.ts";
@@ -38,12 +38,13 @@ const REFUSALS: Record<string, string> = {
   invalid_target: "The agent asked for access to another server.",
 };
 
-function Refused({ children }: { children: string }) {
+function Refused({ children, action }: { children: string; action?: ReactNode }) {
   return (
     <Frame title="Connect an agent">
       <Alert tone="fail" title="This request cannot be answered.">
         {children}
       </Alert>
+      {action}
     </Frame>
   );
 }
@@ -107,6 +108,10 @@ export function ConsentPage({
       ),
     onDone: (result) => onLeave(result.redirect_to),
   });
+  const leave = useAction({
+    run: () => ask(client.POST("/v1/logout")),
+    failed: "You were not logged out.",
+  });
   const name = consent.data?.name;
   useTitle(name ? `Connect ${name}` : "Connect an agent");
 
@@ -117,7 +122,15 @@ export function ConsentPage({
   if (signedOut) return <ToLogin from={href} />;
   if (me.data && me.data.role !== "admin")
     return (
-      <Refused>{`Only an administrator connects an agent, and ${me.data.email} is not one.`}</Refused>
+      <Refused
+        action={
+          <Button loading={leave.isPending} onClick={() => leave.mutate()}>
+            Log in as somebody else
+          </Button>
+        }
+      >
+        {`Only an administrator connects an agent, and ${me.data.email} is not one.`}
+      </Refused>
     );
   if (!consent.data) return null;
   return (

@@ -135,7 +135,7 @@ type Instance struct {
 	PublicURL         string `json:"public_url" doc:"Where the instance is reached"`
 	Local             bool   `json:"local" doc:"The instance has no hostname, so the internet cannot send to it"`
 	Sending           string `json:"sending" enum:"off,relay,direct" doc:"How mail leaves the instance"`
-	Relay             string `json:"relay,omitempty" doc:"The SMTP server that sends its mail"`
+	Relay             string `json:"relay,omitempty" doc:"The SMTP server that sends its mail, for administrators"`
 	WaitingApproval   int    `json:"waiting_approval" doc:"How many messages wait for approval in the inboxes the person sees"`
 	Held              int    `json:"held" doc:"How many messages are held in those inboxes"`
 	DefaultSendPolicy string `json:"default_send_policy" enum:"approval,replies,anyone" doc:"The send policy of new inboxes"`
@@ -367,9 +367,12 @@ func (s *server) instance(ctx context.Context, a inbox.Actor) (Instance, error) 
 		WaitingApproval: waiting, Held: held, DefaultSendPolicy: s.Config.DefaultSendPolicy, Sending: sendsNothing,
 	}
 	if r := s.Relay(); r != nil {
-		v.Sending, v.Relay = sendsByRelay, r.Addr
+		v.Sending = sendsByRelay
 		if r.Direct {
 			v.Sending = sendsDirect
+		}
+		if a.Role == store.RoleAdmin {
+			v.Relay = r.Addr
 		}
 	}
 	if a.Role == store.RoleAdmin {

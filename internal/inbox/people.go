@@ -81,7 +81,17 @@ func (s *Service) Invite(ctx context.Context, a Actor, email, role string, inbox
 	if err := reaches(role, inboxes); err != nil {
 		return Invited{}, err
 	}
-	ids, err := s.inboxIDs(ctx, a, inboxes)
+	earlier, err := store.ListInvitations(ctx, s.DB.Read())
+	if err != nil {
+		return Invited{}, err
+	}
+	var had []string
+	for _, l := range earlier {
+		if strings.EqualFold(l.Email, p.Address) {
+			had = l.Inboxes
+		}
+	}
+	ids, err := s.keepIDs(ctx, a, inboxes, had)
 	if err != nil {
 		return Invited{}, err
 	}
@@ -89,7 +99,7 @@ func (s *Service) Invite(ctx context.Context, a Actor, email, role string, inbox
 	v := Invited{URL: s.Config.PublicURL + "/join#" + token, PasswordLink: store.PasswordLink{
 		ID: id.New("inv"), Email: strings.ToLower(p.Address), Role: role, Inboxes: ids, CreatedBy: a.Name, CreatedAt: now, ExpiresAt: now.Add(InvitationLifetime),
 	}}
-	err = s.DB.Write(ctx, func(q store.Q) error {
+	err = s.write(ctx, a, func(q store.Q) error {
 		own, err := store.DomainNames(ctx, q)
 		if err != nil {
 			return err
@@ -111,10 +121,34 @@ func (s *Service) Invite(ctx context.Context, a Actor, email, role string, inbox
 	if err != nil || s.Relay() == nil {
 		return v, err
 	}
-	if v.Problem = s.mailInvitation(ctx, v); v.Problem == "" {
-		v.Mailed = true
+	taken, _, err := s.Local(ctx, []string{s.noticeFrom()})
+	switch {
+	case err != nil:
+		v.Problem = err.Error()
+	case len(taken) > 0:
+		v.Problem = s.noticeFrom() + " is an inbox here, and agents would read the link in an answer to this mail"
+	default:
+		v.Problem = s.mailInvitation(ctx, v)
 	}
+	v.Mailed = v.Problem == ""
 	return v, nil
+}
+
+// keepIDs answers the ids of inboxes for the list of somebody who had some
+// before. One they had may stay after it was deleted: without it an empty
+// list would give them every inbox.
+func (s *Service) keepIDs(ctx context.Context, a Actor, refs, had []string) ([]string, error) {
+	has := func(ref string) bool { return slices.Contains(had, ref) }
+	ids, err := s.inboxIDs(ctx, a, slices.DeleteFunc(slices.Clone(refs), has))
+	if err != nil {
+		return nil, err
+	}
+	for _, ref := range refs {
+		if has(ref) && !slices.Contains(ids, ref) {
+			ids = append(ids, ref)
+		}
+	}
+	return ids, nil
 }
 
 // described says in the activity log what a person may do and where.
@@ -167,7 +201,7 @@ func (s *Service) Uninvite(ctx context.Context, a Actor, ref string) error {
 	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return err
 	}
-	return s.DB.Write(ctx, func(q store.Q) error {
+	return s.write(ctx, a, func(q store.Q) error {
 		email, err := store.DeleteInvitation(ctx, q, ref)
 		if err != nil {
 			_, err := found(0, err, "invitation")
@@ -196,9 +230,7 @@ func (s *Service) leaves(ctx context.Context, q store.Q, p store.Account) error 
 }
 
 // ChangePerson sets what a person may do and in which inboxes, from their
-// next request on; a nil argument keeps its value. An inbox they had may
-// stay in the list after it was deleted: without it an empty list would
-// give them every inbox.
+// next request on; a nil argument keeps its value.
 func (s *Service) ChangePerson(ctx context.Context, a Actor, ref string, role *string, inboxes *[]string) (store.Account, error) {
 	var p store.Account
 	if err := a.RequireRole(store.RoleAdmin); err != nil {
@@ -210,17 +242,11 @@ func (s *Service) ChangePerson(ctx context.Context, a Actor, ref string, role *s
 	}
 	var ids []string
 	if inboxes != nil {
-		has := func(ref string) bool { return slices.Contains(p.Inboxes, ref) }
-		if ids, err = s.inboxIDs(ctx, a, slices.DeleteFunc(slices.Clone(*inboxes), has)); err != nil {
+		if ids, err = s.keepIDs(ctx, a, *inboxes, p.Inboxes); err != nil {
 			return p, err
 		}
-		for _, ref := range *inboxes {
-			if has(ref) && !slices.Contains(ids, ref) {
-				ids = append(ids, ref)
-			}
-		}
 	}
-	err = s.DB.Write(ctx, func(q store.Q) error {
+	err = s.write(ctx, a, func(q store.Q) error {
 		var err error
 		if p, err = foundPerson(store.GetAccount(ctx, q, ref)); err != nil {
 			return err
@@ -262,7 +288,7 @@ func (s *Service) RemovePerson(ctx context.Context, a Actor, ref string) error {
 	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return err
 	}
-	return s.DB.Write(ctx, func(q store.Q) error {
+	return s.write(ctx, a, func(q store.Q) error {
 		p, err := foundPerson(store.GetAccount(ctx, q, ref))
 		if err != nil {
 			return err
@@ -285,7 +311,7 @@ func (s *Service) PasswordLink(ctx context.Context, a Actor, ref string) (url st
 	}
 	token, now := id.Secret(passwordPrefix), s.Now()
 	ends = now.Add(PasswordLinkLifetime)
-	err = s.DB.Write(ctx, func(q store.Q) error {
+	err = s.write(ctx, a, func(q store.Q) error {
 		p, err := foundPerson(store.GetAccount(ctx, q, ref))
 		if err != nil {
 			return err
@@ -324,7 +350,6 @@ func (s *Service) UseLink(ctx context.Context, token, password string) (session 
 	if err != nil {
 		return "", err
 	}
-	var p store.Account
 	err = s.DB.Write(ctx, func(q store.Q) error {
 		l, err := openLink(store.LinkByToken(ctx, q, id.Hash(token), s.Now()))
 		if err != nil {
@@ -337,19 +362,23 @@ func (s *Service) UseLink(ctx context.Context, token, password string) (session 
 			if err := store.SetPassword(ctx, q, l.Email, hash); err != nil {
 				return err
 			}
-			if p, err = store.GetAccount(ctx, q, l.AccountID); err != nil {
+			p, err := store.GetAccount(ctx, q, l.AccountID)
+			if err != nil {
+				return err
+			}
+			if session, err = s.session(ctx, q, p); err != nil {
 				return err
 			}
 			return s.log(ctx, q, person(p), "account.password_reset", p.Email, "")
 		}
-		p = store.Account{ID: id.New("acc"), Email: l.Email, PasswordHash: hash, Role: l.Role, Inboxes: l.Inboxes, CreatedAt: s.Now()}
+		p := store.Account{ID: id.New("acc"), Email: l.Email, PasswordHash: hash, Role: l.Role, Inboxes: l.Inboxes, CreatedAt: s.Now()}
 		if err := store.InsertAccount(ctx, q, p); err != nil {
+			return err
+		}
+		if session, err = s.session(ctx, q, p); err != nil {
 			return err
 		}
 		return s.log(ctx, q, person(p), "account.created", p.Email, "invited by "+l.CreatedBy)
 	})
-	if err != nil {
-		return "", err
-	}
-	return s.session(ctx, p)
+	return session, err
 }

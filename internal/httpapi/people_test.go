@@ -1,10 +1,15 @@
 package httpapi
 
 import (
+	"bufio"
 	"encoding/json"
+	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/afluem/inbox/internal/inbox"
 	"github.com/afluem/inbox/internal/inbox/inboxtest"
@@ -47,7 +52,7 @@ func TestPeopleOverREST(t *testing.T) {
 		t.Errorf("open a used link: %d %s", r.status, r.body)
 	}
 	var v Instance
-	if i.ask(marina, "GET", "/v1/instance", "", "").into(t, &v); v.Email != "marina@example.com" || v.Role != store.RoleApprover || v.NoticeAddress != "" {
+	if i.ask(marina, "GET", "/v1/instance", "", "").into(t, &v); v.Email != "marina@example.com" || v.Role != store.RoleApprover || v.NoticeAddress != "" || v.Relay != "" || v.Sending != sendsByRelay {
 		t.Errorf("an approver sees the instance %+v", v)
 	}
 	var me Me
@@ -107,5 +112,37 @@ func TestReaderInTheConsole(t *testing.T) {
 	}
 	if r := i.ask(i.join("approver@example.com", store.RoleApprover), "DELETE", "/v1/messages/"+held, "", ""); r.status != http.StatusNoContent {
 		t.Errorf("an approver deletes a held message: %d %s", r.status, r.body)
+	}
+}
+
+func TestARequestDoesNotOutliveItsRole(t *testing.T) {
+	i := start(t)
+	_, session := inboxtest.Join(t, i.s, "marina@example.com", store.RoleAdmin)
+	marina, err := i.s.BySession(t.Context(), session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := `{"role":"admin"}`
+	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", strings.TrimPrefix(i.url, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	fmt.Fprintf(conn, "PATCH /v1/people/%s HTTP/1.1\r\nHost: %s\r\nCookie: inbox=%s\r\nOrigin: %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n",
+		marina.ID, strings.TrimPrefix(i.url, "http://"), session, i.url, len(body))
+	time.Sleep(100 * time.Millisecond)
+	if _, err := i.s.ChangePerson(t.Context(), inboxtest.Person, marina.ID, new(store.RoleReader), nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(conn, body); err != nil {
+		t.Fatal(err)
+	}
+	res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if a, err := i.s.BySession(t.Context(), session); res.StatusCode != http.StatusForbidden || err != nil || a.Role != store.RoleReader {
+		t.Errorf("answered %d, and they are %s, %v", res.StatusCode, a.Role, err)
 	}
 }

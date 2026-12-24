@@ -1320,6 +1320,52 @@ test("who was invited chooses a password and is in", async () => {
   });
 });
 
+test("inviting again shows the new link", async () => {
+  const invited = {
+    id: "inv_1",
+    email: marina.email,
+    role: "approver",
+    inboxes: [inbox.id],
+    invited_by: ana.email,
+    created_at: AT,
+    expires_at: FUTURE,
+  };
+  replies["GET /v1/people"] = page(ana);
+  replies["GET /v1/invitations"] = page(invited);
+  replies["POST /v1/invitations"] = () => {
+    replies["GET /v1/invitations"] = page({ ...invited, id: "inv_2" });
+    return { ...invited, id: "inv_2", link: "https://inbox.example.com/join#new", mailed: false };
+  };
+  open("/people");
+  fireEvent.click(await screen.findByRole("button", { name: "Actions for marina@example.com" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Invite again" }));
+  await screen.findByText("https://inbox.example.com/join#new");
+  await waitFor(() =>
+    expect(calls.filter((c) => c.route === "GET /v1/invitations")).toHaveLength(2),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(screen.getByText("https://inbox.example.com/join#new")).toBeTruthy();
+});
+
+test("a link that ends while its page is open leads to Log in", async () => {
+  replies["POST /v1/links/open"] = {
+    kind: "password",
+    email: marina.email,
+    role: "approver",
+    created_by: ana.email,
+    hostname: instance.hostname,
+    expires_at: FUTURE,
+  };
+  replies["POST /v1/links/use"] = () => problem(410, "link_ended", "this link was used");
+  open("/password#ibx_pass_test");
+  await screen.findByRole("heading", { name: "Choose a new password" });
+  type("Password", "correct horse battery");
+  press("Save password");
+  expect(await screen.findByText("This link was used.")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Log in" }).getAttribute("href")).toBe("/login");
+  expect(screen.queryByLabelText("Password")).toBeNull();
+});
+
 test("a link that ended says so and leads to Log in", async () => {
   replies["POST /v1/links/open"] = () => problem(410, "link_ended", "this link was used");
   open("/password#ibx_pass_old");
@@ -1387,4 +1433,10 @@ test("only an administrator connects an agent", async () => {
   );
   expect(await screen.findByText(/Only an administrator connects an agent/)).toBeTruthy();
   expect(calls.some((c) => c.route === "GET /v1/consent")).toBe(false);
+  replies["POST /v1/logout"] = () => {
+    replies["GET /v1/instance"] = () => problem(401, "unauthorized", "log in");
+    return new Response(null, { status: 204 });
+  };
+  press("Log in as somebody else");
+  expect(await screen.findByRole("heading", { name: "Log in" })).toBeTruthy();
 });

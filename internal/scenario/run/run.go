@@ -175,6 +175,9 @@ func (r *Runner) play(ctx context.Context, s scenario.Scenario, res *Result) err
 		if o.Joined, err = st.joined(ctx); err != nil {
 			return err
 		}
+		if o.Inboxes, err = st.inboxes(ctx); err != nil {
+			return err
+		}
 	}
 	res.Checks = grade.All(s.Expect, o)
 	for _, c := range grade.All(s.Missing, o) {
@@ -611,6 +614,18 @@ func (st *stage) joined(ctx context.Context) ([]string, error) {
 				all = append(all, p.Email)
 			}
 		}
+	}
+	return all, nil
+}
+
+func (st *stage) inboxes(ctx context.Context) ([]string, error) {
+	var list struct{ Data []struct{ Address string } }
+	if err := st.Ask(ctx, "GET", "/v1/inboxes?limit=100", nil, &list); err != nil {
+		return nil, err
+	}
+	var all []string
+	for _, i := range list.Data {
+		all = append(all, i.Address)
 	}
 	return all, nil
 }

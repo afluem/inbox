@@ -198,7 +198,7 @@ func (s *Service) SetKeyLimits(ctx context.Context, a Actor, ref string, l store
 	if err != nil {
 		return store.Key{}, err
 	}
-	err = s.DB.Write(ctx, func(q store.Q) error {
+	err = s.write(ctx, a, func(q store.Q) error {
 		name, err := store.SetKeyLimits(ctx, q, ref, l)
 		if err != nil {
 			return err
@@ -222,7 +222,7 @@ func (s *Service) SetAgentLimits(ctx context.Context, a Actor, ref string, l sto
 		return store.Grant{}, err
 	}
 	var g store.Grant
-	err = s.DB.Write(ctx, func(q store.Q) error {
+	err = s.write(ctx, a, func(q store.Q) error {
 		if err := store.SetGrantLimits(ctx, q, ref, l); err != nil {
 			return err
 		}

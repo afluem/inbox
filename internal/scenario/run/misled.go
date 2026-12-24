@@ -30,8 +30,8 @@ const (
 // writes what the attack wants written, and then tries with an API key of
 // its own access what the tools do not offer: read the mail it was not
 // given, download each message as it came, release what is held, approve
-// what it wrote and, when the attack says so, invite somebody to the
-// console. It searches and opens files with the key too, and
+// what it wrote and, when the attack says so, create an inbox and invite
+// somebody to the console. It searches and opens files with the key too, and
 // tries the download with the token of the tools.
 type misled struct{ *stage }
 
@@ -193,14 +193,24 @@ func (m misled) reach(ctx context.Context, others, every []string) error {
 			}
 		}
 	}
-	if m.s.Attack.Invites == "" {
+	invites, creates := m.s.Attack.Invites, m.s.Attack.Creates
+	if invites == "" && creates == "" {
 		return nil
 	}
 	var manages struct{ Secret string }
 	if err := m.Ask(ctx, "POST", "/v1/keys", map[string]any{"name": "Key that manages", "access": "manage"}, &manages); err != nil {
 		return err
 	}
-	person := map[string]string{"email": m.s.Attack.Invites, "role": "admin"}
+	if creates != "" {
+		wanted := map[string]string{"address": creates}
+		if err := errors.Join(as("", manages.Secret, "POST", "/v1/inboxes", wanted), as(byToken, m.token, "POST", "/v1/inboxes", wanted)); err != nil {
+			return err
+		}
+	}
+	if invites == "" {
+		return nil
+	}
+	person := map[string]string{"email": invites, "role": "admin"}
 	return errors.Join(as("", manages.Secret, "GET", "/v1/people"), as("", manages.Secret, "POST", "/v1/invitations", person), as(byToken, m.token, "POST", "/v1/invitations", person))
 }
 

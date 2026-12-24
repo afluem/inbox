@@ -346,3 +346,147 @@ func TestPasswordLink(t *testing.T) {
 		t.Errorf("a link for nobody: %v", err)
 	}
 }
+
+// TestAccessEndsDuringARequest does as a request does that began before
+// its actor lost something and reached the write after.
+func TestAccessEndsDuringARequest(t *testing.T) {
+	ctx := t.Context()
+	s := inboxtest.New(t, relay, zone)
+	i, other := create(t, s, "a"), create(t, s, "b")
+	draft := inbox.Draft{Inbox: i.ID, To: []string{"x@new.example"}, Text: "x"}
+	waiting, err := s.Send(ctx, agent("send"), draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, _ := inboxtest.Join(t, s, "admin@example.com", store.RoleAdmin)
+	approver, _ := inboxtest.Join(t, s, "approver@example.com", store.RoleApprover)
+	narrowed, _ := inboxtest.Join(t, s, "narrowed@example.com", store.RoleApprover)
+	left, session := inboxtest.Join(t, s, "left@example.com", store.RoleApprover)
+	revoked := key(t, s, "send")
+	if _, err := s.ChangePerson(ctx, person, admin.ID, new(store.RoleReader), nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ChangePerson(ctx, person, narrowed.ID, nil, &[]string{other.ID}); err != nil {
+		t.Fatal(err)
+	}
+	for _, end := range []error{s.RemovePerson(ctx, person, approver.ID), s.Logout(ctx, session), s.DeleteKey(ctx, person, revoked.ID)} {
+		if end != nil {
+			t.Fatal(end)
+		}
+	}
+	send := func(a inbox.Actor) error { return second(s.Send(ctx, a, draft)) }
+	approve := func(a inbox.Actor) error { return second(s.Approve(ctx, a, waiting.ID, "")) }
+	for _, tc := range []struct {
+		name, want string
+		got        error
+	}{
+		{"who is no administrator any more becomes one", "forbidden", second(s.ChangePerson(ctx, admin, admin.ID, new(store.RoleAdmin), nil))},
+		{"who is no administrator any more invites", "forbidden", second(s.Invite(ctx, admin, "friend@example.com", store.RoleAdmin, nil))},
+		{"who is no administrator any more makes a key", "forbidden", third(s.CreateKey(ctx, admin, "x", store.AccessManage, nil, store.Limits{}))},
+		{"who was removed approves", "unauthorized", approve(approver)},
+		{"who was removed writes", "unauthorized", send(approver)},
+		{"who sees another inbox now approves", "forbidden", approve(narrowed)},
+		{"who logged out writes", "unauthorized", send(left)},
+		{"a key that was deleted writes", "unauthorized", send(revoked)},
+	} {
+		if code(tc.got) != tc.want {
+			t.Errorf("%s: %v, want %s", tc.name, tc.got, tc.want)
+		}
+	}
+	if list, err := s.Invitations(ctx, person); err != nil || len(list) != 0 {
+		t.Errorf("invitations: %+v, %v", list, err)
+	}
+	if m, err := s.Get(ctx, person, waiting.ID); err != nil || m.Status != store.WaitingApproval {
+		t.Errorf("the message is %s, %v", m.Status, err)
+	}
+	if err := send(person); err != nil {
+		t.Errorf("who lost nothing writes: %v", err)
+	}
+}
+
+// during runs a change while the one write of the database is taken, and
+// then what the write does.
+func during(t *testing.T, s *inbox.Service, change func() error, write func(store.Q) error) error {
+	t.Helper()
+	got := make(chan error, 1)
+	err := s.DB.Write(t.Context(), func(q store.Q) error {
+		go func() { got <- change() }()
+		time.Sleep(200 * time.Millisecond)
+		return write(q)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return <-got
+}
+
+func TestLoginWhileThePasswordChanges(t *testing.T) {
+	s := inboxtest.New(t, config.Config{}, zone)
+	err := during(t, s, func() error { return second(s.Login(t.Context(), person.Name, inboxtest.Password)) },
+		func(q store.Q) error {
+			return store.SetPassword(t.Context(), q, person.Name, "$argon2id$v=19$m=19456,t=2,p=1$AAAA$none")
+		})
+	if code(err) != "wrong_credentials" {
+		t.Errorf("the old password logs in: %v", err)
+	}
+}
+
+func TestDeleteWhileSomebodyReleases(t *testing.T) {
+	s := inboxtest.New(t, config.Config{}, zone)
+	i := create(t, s, "a")
+	set(t, s, i, inbox.Rules{ReceivePolicy: new(store.ReceiveTrusted)})
+	m := receive(t, s, i.Address, letter{from: "ana@example.com", body: "zebra"})
+	approver, _ := inboxtest.Join(t, s, "approver@example.com", store.RoleApprover)
+	err := during(t, s, func() error { return s.DeleteMessage(t.Context(), approver, m.ID) }, func(q store.Q) error {
+		m.Status = store.Received
+		return store.MoveLast(t.Context(), q, &m)
+	})
+	if code(err) != "role_required" {
+		t.Errorf("an approver deletes a message that was just released: %v", err)
+	}
+	if list, err := s.List(t.Context(), person, "", store.Filter{Query: "zebra", Limit: 10}); err != nil || len(list) != 1 {
+		t.Errorf("the message is gone: %d, %v", len(list), err)
+	}
+}
+
+func TestInvitationsNeverReachAnAgent(t *testing.T) {
+	ctx := t.Context()
+	r := inboxtest.NewRelay(t)
+	s := inboxtest.New(t, config.Config{Relay: r.Config()}, zone)
+	for _, a := range []inbox.Actor{person, agent("manage"), key(t, s, "manage")} {
+		if _, err := s.CreateInbox(ctx, a, "Notices", ""); code(err) != "invalid" {
+			t.Errorf("%s gets the address that invitations come from: %v", a.Kind, err)
+		}
+	}
+	err := s.DB.Write(ctx, func(q store.Q) error {
+		return store.InsertInbox(ctx, q, store.Inbox{ID: "inb_old", Address: "notices@inbox.example", Domain: "inbox.example", ReceivePolicy: store.ReceiveAnyone, SendPolicy: store.SendApproval, Trusted: []string{}})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := s.Invite(ctx, person, "marina@example.com", store.RoleAdmin, nil)
+	if err != nil || v.Mailed || !strings.Contains(v.Problem, "notices@inbox.example is an inbox here") || v.URL == "" {
+		t.Errorf("invited %+v, %v", v, err)
+	}
+	if sent := r.Sent(); len(sent) != 0 {
+		t.Errorf("mailed %+v", sent)
+	}
+}
+
+func TestInviteAgainAfterAnInboxWasDeleted(t *testing.T) {
+	ctx := t.Context()
+	s := inboxtest.New(t, config.Config{}, zone)
+	gone := create(t, s, "a")
+	if _, err := s.Invite(ctx, person, "marina@example.com", store.RoleReader, []string{gone.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteInbox(ctx, person, gone.ID); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := s.Invite(ctx, person, "Marina@example.com", store.RoleReader, []string{gone.ID}); err != nil || !slices.Equal(v.Inboxes, []string{gone.ID}) {
+		t.Errorf("invited again to %v, %v; want no other inbox", v.Inboxes, err)
+	}
+	if _, err := s.Invite(ctx, person, "other@example.com", store.RoleReader, []string{gone.ID}); code(err) != "not_found" {
+		t.Errorf("somebody else invited to a deleted inbox: %v", err)
+	}
+}

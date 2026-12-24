@@ -156,7 +156,7 @@ func (s *Service) CreateWebhook(ctx context.Context, a Actor, n NewWebhook) (sto
 	if w.Inboxes, err = s.inboxIDs(ctx, a, n.Inboxes); err != nil {
 		return w, err
 	}
-	err = s.DB.Write(ctx, func(q store.Q) error {
+	err = s.write(ctx, a, func(q store.Q) error {
 		if err := store.InsertWebhook(ctx, q, w); err != nil {
 			return err
 		}
@@ -233,7 +233,7 @@ func (s *Service) UpdateWebhook(ctx context.Context, a Actor, ref string, c Webh
 			w.DisabledReason, w.DisabledAt = "Turned off", s.Now()
 		}
 	}
-	err = s.DB.Write(ctx, func(q store.Q) error {
+	err = s.write(ctx, a, func(q store.Q) error {
 		if err := store.SaveWebhook(ctx, q, w); err != nil {
 			_, err := found(0, err, "webhook")
 			return err
@@ -349,7 +349,7 @@ func (s *Service) TestWebhook(ctx context.Context, a Actor, ref string) error {
 	if err := a.everything(); err != nil {
 		return err
 	}
-	err := s.DB.Write(ctx, func(q store.Q) error {
+	err := s.write(ctx, a, func(q store.Q) error {
 		w, err := store.GetWebhook(ctx, q, ref)
 		if err != nil {
 			_, err := found(0, err, "webhook")
@@ -371,7 +371,7 @@ func (s *Service) DeleteWebhook(ctx context.Context, a Actor, ref string) error 
 	if err := a.everything(); err != nil {
 		return err
 	}
-	return s.DB.Write(ctx, func(q store.Q) error {
+	return s.write(ctx, a, func(q store.Q) error {
 		w, err := store.GetWebhook(ctx, q, ref)
 		if err != nil {
 			_, err := found(0, err, "webhook")

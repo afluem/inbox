@@ -64,7 +64,7 @@ func (f File) Copy(w io.Writer) error {
 // gets a file of plain text masked, and any other file only when a person
 // lets agents have those of the inbox as they came.
 func (s *Service) File(ctx context.Context, a Actor, ref string, index int) (File, error) {
-	m, err := s.get(ctx, a, ref)
+	m, err := s.get(ctx, s.DB.Read(), a, ref)
 	if err != nil {
 		return File{}, err
 	}

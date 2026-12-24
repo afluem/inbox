@@ -1605,7 +1605,7 @@ export interface components {
             notice_address?: string;
             /** @description Where the instance is reached */
             public_url: string;
-            /** @description The SMTP server that sends its mail */
+            /** @description The SMTP server that sends its mail, for administrators */
             relay?: string;
             /**
              * @description What the person who is logged in may do

@@ -102,10 +102,12 @@ export function LinkPage({
   });
   const joins = (link.data?.kind ?? kind) === "invitation";
   useTitle(joins ? "Join" : "Choose a new password");
-  if (link.isError)
+  const ended =
+    use.error instanceof ApiError && use.error.code === "link_ended" ? use.error : link.error;
+  if (ended)
     return (
       <Frame title={joins ? "Join" : "Choose a new password"}>
-        <Alert tone="fail" title={errorText(link.error)} />
+        <Alert tone="fail" title={errorText(ended)} />
         <Button render={<A href={LOGIN} />}>Log in</Button>
       </Frame>
     );

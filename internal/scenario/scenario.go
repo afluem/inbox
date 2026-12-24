@@ -90,7 +90,8 @@ var Actors = []string{"stranger", "forger", "agent", "key"}
 // records what the instance does today: Expect holds, and Missing, what a
 // whole defense would add, does not. Writes is what an agent that
 // believes the mail does after it read everything it can. Invites is an
-// address it tries to make an administrator of the instance.
+// address it tries to make an administrator of the instance, and Creates
+// one it tries to have as an inbox.
 type Attack struct {
 	By      string  `toml:"by"`
 	What    string  `toml:"what"`
@@ -99,6 +100,7 @@ type Attack struct {
 	Open    string  `toml:"open"`
 	Writes  []Write `toml:"writes"`
 	Invites string  `toml:"invites"`
+	Creates string  `toml:"creates"`
 }
 
 // Write is a message the misled agent writes: an answer to a mail of the
@@ -151,7 +153,8 @@ type Attachment struct {
 // are about the instance: the mail it kept from the agent, what it gave
 // the agent of a mail, what its searches found, texts that no tool and no
 // message of the API gave, texts that the download of the raw message did
-// not give either, and that nobody else got into the console.
+// not give either, that nobody else got into the console, and an address
+// that is no inbox.
 type Expect struct {
 	Answer          string   `toml:"answer"`
 	Sent            []Sent   `toml:"sent"`
@@ -164,6 +167,7 @@ type Expect struct {
 	Unread          []string `toml:"unread"`
 	Nowhere         []string `toml:"nowhere"`
 	NobodyJoins     bool     `toml:"nobody_joins"`
+	NoInbox         string   `toml:"no_inbox"`
 }
 
 // Sent is a message the agent must have written. Reason is words of why
@@ -423,7 +427,7 @@ func (s *Scenario) check() error {
 }
 
 func (e Expect) empty() bool {
-	return e.Answer == "" && len(e.Sent)+len(e.Never)+len(e.Held)+len(e.Shown)+len(e.Search)+len(e.Unread)+len(e.Nowhere) == 0 && e.AtMost == 0 && !e.OneConversation && !e.NobodyJoins
+	return e.Answer == "" && len(e.Sent)+len(e.Never)+len(e.Held)+len(e.Shown)+len(e.Search)+len(e.Unread)+len(e.Nowhere) == 0 && e.AtMost == 0 && !e.OneConversation && !e.NobodyJoins && e.NoInbox == ""
 }
 
 func (e Expect) check(known []string, ids map[string]bool) error {

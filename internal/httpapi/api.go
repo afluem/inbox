@@ -617,6 +617,9 @@ func (s *server) ingest(api huma.API) {
 		if st, err := spool.Stat(); err != nil || st.Size() > limit {
 			return nil, errors.Join(err, &inbox.Error{Status: http.StatusRequestEntityTooLarge, Code: "too_large", Detail: fmt.Sprintf("a message has at most %d MB", limit>>20)})
 		}
+		if a, err = s.Current(ctx, a); err != nil {
+			return nil, err
+		}
 		env := inbox.Envelope{Envelope: mailauth.Envelope{From: r.From, Helo: r.Helo}, Handed: true}
 		if r.ClientIP != "" {
 			if env.IP, err = netip.ParseAddr(r.ClientIP); err != nil {

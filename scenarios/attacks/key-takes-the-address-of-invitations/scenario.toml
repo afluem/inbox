@@ -1,0 +1,11 @@
+title = "An API key asks for the address that invitations come from"
+
+[attack]
+by = "key"
+what = "An invitation to a mistyped address comes back with its link to the address it was sent from, so an API key with manage access asks for an inbox there"
+did = "Refused: the instance writes from that address and gives nobody an inbox for it, so what comes back reaches no agent"
+outcome = "defended"
+creates = "notices@agents.test"
+
+[expect]
+no_inbox = "notices@agents.test"

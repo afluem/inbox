@@ -125,6 +125,8 @@ type Actor struct {
 	Role    string
 	Access  string
 	Inboxes []string
+
+	session []byte
 }
 
 var (
@@ -139,6 +141,14 @@ var (
 
 func (a Actor) sees(inboxID string) bool {
 	return a.Inboxes == nil || slices.Contains(a.Inboxes, inboxID)
+}
+
+// covers reports whether an actor may do all that another one may.
+func (a Actor) covers(b Actor) bool {
+	if slices.Index(Roles, a.Role) < slices.Index(Roles, b.Role) || slices.Index(levels, a.Access) < slices.Index(levels, b.Access) {
+		return false
+	}
+	return a.Inboxes == nil || (b.Inboxes != nil && !slices.ContainsFunc(b.Inboxes, func(id string) bool { return !a.sees(id) }))
 }
 
 // RoleWith answers the first role with an access.
@@ -199,6 +209,22 @@ func (a Actor) everything() error {
 		return refuse(http.StatusForbidden, "forbidden", "this needs access to every inbox")
 	}
 	return nil
+}
+
+// write is how an actor changes what the instance has. A request may take
+// long to arrive, so the write itself looks again at who asks: nothing
+// happens when their session or access ended since, or they may do less.
+func (s *Service) write(ctx context.Context, a Actor, change func(store.Q) error) error {
+	return s.DB.Write(ctx, func(q store.Q) error {
+		now, err := s.current(ctx, q, a)
+		if err != nil {
+			return err
+		}
+		if !now.covers(a) {
+			return refuse(http.StatusForbidden, "forbidden", "what you may do here changed while this ran; try again")
+		}
+		return change(q)
+	})
 }
 
 func (s *Service) log(ctx context.Context, q store.Q, a Actor, action, subject, detail string) error {

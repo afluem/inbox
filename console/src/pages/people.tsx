@@ -456,7 +456,7 @@ export function PeoplePage() {
             label="Invited"
             columns={invited}
             rows={invitations}
-            rowKey={(i) => i.id}
+            rowKey={(i) => i.email}
             empty={null}
           />
         </Section>

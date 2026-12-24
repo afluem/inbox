@@ -20,7 +20,7 @@ type Attempt struct {
 // History answers what happened to a message, oldest first, to who may
 // read the message.
 func (s *Service) History(ctx context.Context, a Actor, ref string) ([]store.Event, error) {
-	m, err := s.get(ctx, a, ref)
+	m, err := s.get(ctx, s.DB.Read(), a, ref)
 	if err != nil {
 		return nil, err
 	}

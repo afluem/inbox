@@ -69,7 +69,7 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 	var replied *store.Message
 	titled := true
 	if d.ReplyTo != "" {
-		r, err := s.get(ctx, a, d.ReplyTo)
+		r, err := s.get(ctx, s.DB.Read(), a, d.ReplyTo)
 		if err != nil {
 			return m, err
 		}
@@ -123,7 +123,7 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 		return m, err
 	}
 	first := ""
-	err = s.DB.Write(ctx, func(q store.Q) error {
+	err = s.write(ctx, a, func(q store.Q) error {
 		var err error
 		if first, err = s.repeated(ctx, q, a, d.Key, hash[:]); err != nil || first != "" {
 			return err
@@ -406,7 +406,7 @@ func (s *Service) decide(ctx context.Context, a Actor, ref, action, kind, note s
 	if err := a.RequireRole(store.RoleApprover); err != nil {
 		return m, err
 	}
-	err := s.DB.Write(ctx, func(q store.Q) error {
+	err := s.write(ctx, a, func(q store.Q) error {
 		var err error
 		if m, err = a.message(store.GetMessage(ctx, q, ref)); err != nil {
 			return err

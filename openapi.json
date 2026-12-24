@@ -1195,7 +1195,7 @@
             "type": "string"
           },
           "relay": {
-            "description": "The SMTP server that sends its mail",
+            "description": "The SMTP server that sends its mail, for administrators",
             "type": "string"
           },
           "role": {
