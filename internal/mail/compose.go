@@ -6,6 +6,7 @@ import (
 	"io"
 	"maps"
 	"mime"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -131,6 +132,28 @@ func list(in ...store.Address) []*mail.Address {
 		out = append(out, &mail.Address{Name: Line(a.Name), Address: a.Address})
 	}
 	return out
+}
+
+var answerMarks = regexp.MustCompile(`(?i)^(?:\s*(?:(?:re|aw|res|antw|sv|vs|r|rif|odp|ynt|\x{56de}\x{590d}|\x{7b54}\x{590d}|\x{56de}\x{8986})\s*(?:\[\d+\]|\(\d+\)|[*^]\d+)?\s*[:\x{ff1a}]|\[(?:re|aw|res|antw|sv|vs|r|rif|odp|ynt|\x{56de}\x{590d}|\x{7b54}\x{590d}|\x{56de}\x{8986})\]))+\s*`)
+
+// Answered answers a subject on one line without the marks of an answer
+// before it, which mail programs write in their own language and some
+// number, such as AW:, RES: and Re[2]:, and whether it had any.
+func Answered(subject string) (rest string, marked bool) {
+	subject = Line(subject)
+	marks := answerMarks.FindString(subject)
+	return subject[len(marks):], marks != ""
+}
+
+// ReplySubject answers the subject of an answer to a message: "Re: " and
+// its subject without the marks of earlier answers, so they never stack.
+// An answer to no subject, or to marks alone, has "Re:".
+func ReplySubject(subject string) string {
+	rest, _ := Answered(subject)
+	if rest == "" {
+		return "Re:"
+	}
+	return "Re: " + rest
 }
 
 // TextOf answers the text of an HTML body, for the plain part of a

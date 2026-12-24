@@ -1567,8 +1567,12 @@
             ],
             "type": "string"
           },
+          "reply_all": {
+            "description": "With in_reply_to, also copies everyone else that message names in to and cc, except the inbox itself. Each of them counts for the send policy",
+            "type": "boolean"
+          },
           "subject": {
-            "description": "The subject. With in_reply_to, Re: and the subject of that message unless you say otherwise",
+            "description": "The subject. With in_reply_to, Re: and the subject of that message, without the marks of earlier answers, unless you say otherwise",
             "type": "string"
           },
           "text": {

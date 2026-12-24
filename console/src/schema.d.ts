@@ -1610,7 +1610,9 @@ export interface components {
              * @example msg_06f0k3m8x1
              */
             in_reply_to?: string;
-            /** @description The subject. With in_reply_to, Re: and the subject of that message unless you say otherwise */
+            /** @description With in_reply_to, also copies everyone else that message names in to and cc, except the inbox itself. Each of them counts for the send policy */
+            reply_all?: boolean;
+            /** @description The subject. With in_reply_to, Re: and the subject of that message, without the marks of earlier answers, unless you say otherwise */
             subject?: string;
             /** @description The message as text */
             text?: string;

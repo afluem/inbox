@@ -29,6 +29,7 @@ import {
   Avatar,
   Button,
   type ButtonProps,
+  Checkbox,
   CopyButton,
   CopyValue,
   cx,
@@ -392,7 +393,7 @@ function MessageView({
               aria-expanded={open}
               aria-controls={details}
               onClick={() => setOpen(!open)}
-              className="-mx-1 flex min-w-0 max-w-full items-center gap-1 rounded-sm px-1 text-muted text-sm hover:text-ink pointer-coarse:py-1"
+              className="-mx-1 flex min-h-6 min-w-0 max-w-full items-center gap-1 rounded-sm px-1 text-muted text-sm hover:text-ink pointer-coarse:min-h-7"
             >
               <span className="truncate">{`to ${addresses(m.to) || "-"}`}</span>
               <ChevronDown
@@ -467,15 +468,29 @@ function MessageView({
   );
 }
 
+/** Who else a message names, besides its inbox and who an answer goes to. */
+function othersOf(m: Message, answered: string): string[] {
+  const own = (address: string) => address.replace(/\+[^@]*@/, "@") === m.inbox;
+  const named = [...m.to, ...(m.cc ?? [])].map((a) => a.address.toLowerCase());
+  return [...new Set(named)].filter((a) => !own(a) && a !== answered.toLowerCase());
+}
+
 /** A person's own answer. It leaves at once: nobody approves it. */
 function Reply({ to, primary, go }: { to: Message; primary: boolean; go: (href: string) => void }) {
   const [text, setText] = useState("");
+  const [everyone, setEveryone] = useState(false);
   const sendingOff = useQuery(instanceQuery()).data?.sending === "off";
   const domains = useQuery(domainsQuery()).data?.data;
   const field = useRef<HTMLTextAreaElement>(null);
   const address = to.reply_to || to.from.address;
+  const others = othersOf(to, address);
   const send = useAction({
-    run: () => ask(client.POST("/v1/messages", { body: { in_reply_to: to.id, text } })),
+    run: () =>
+      ask(
+        client.POST("/v1/messages", {
+          body: { in_reply_to: to.id, text, ...(everyone ? { reply_all: true } : {}) },
+        }),
+      ),
     onDone: () => setText(""),
   });
   useShortcut({
@@ -507,6 +522,14 @@ function Reply({ to, primary, go }: { to: Message; primary: boolean; go: (href: 
       <span className="sr-only" role="status">
         {send.isSuccess && !text ? `Replied to ${address}` : ""}
       </span>
+      {others.length ? (
+        <Checkbox
+          label="Reply to everyone"
+          hint={`Also to ${others.join(", ")}`}
+          checked={everyone}
+          onChange={(e) => setEveryone(e.currentTarget.checked)}
+        />
+      ) : null}
       <div className="flex items-end gap-2 rounded-xl border border-line-strong bg-surface p-1.5 pl-3.5 shadow-control focus-within:border-focus focus-within:outline-1 focus-within:outline-focus">
         <textarea
           ref={field}

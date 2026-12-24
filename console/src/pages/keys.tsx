@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
-import { type Access, ask, type CreatedKey, client, type Key } from "../api.ts";
+import { type Access, ask, type CreatedKey, client, fieldError, type Key } from "../api.ts";
 import { ACCESS, when } from "../format.ts";
 import {
   Button,
@@ -128,8 +128,8 @@ function CreateKey() {
               <Dialog.Title>Create API key</Dialog.Title>
             </Dialog.Header>
             <Dialog.Body>
-              <FormError title="The key was not created." error={create.error} />
-              <Field label="Name">
+              <FormError title="The key was not created." error={create.error} fields={["name"]} />
+              <Field label="Name" error={fieldError(create.error, "name")}>
                 <Input
                   ref={first}
                   required

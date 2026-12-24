@@ -32,7 +32,7 @@ const (
 )
 
 // Draft is a message to send. ReplyTo is the id of the message it
-// answers.
+// answers, and ReplyAll also copies that message's other recipients.
 type Draft struct {
 	Inbox       string
 	To, Cc, Bcc []string
@@ -40,6 +40,7 @@ type Draft struct {
 	Text        string
 	HTML        string
 	ReplyTo     string
+	ReplyAll    bool `json:",omitempty"`
 	Attachments []mail.File
 	Key         string `json:"-"`
 }
@@ -75,7 +76,9 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 			return m, invalid("in_reply_to names a message of another inbox")
 		}
 		replied = &r
-		complete(&d, r)
+		complete(&d, inbox, r)
+	} else if d.ReplyAll {
+		return m, invalid("reply_all: name the message to answer with in_reply_to")
 	}
 	to, cc, bcc, err := s.check(ctx, &d)
 	if err != nil {
@@ -187,31 +190,6 @@ func (s *Service) repeated(ctx context.Context, q store.Q, a Actor, key string, 
 		return m, refuse(http.StatusConflict, "message_deleted", "a request with this Idempotency-Key wrote %s, which was deleted since; this one sent nothing", ref)
 	}
 	return m, err
-}
-
-func complete(d *Draft, r store.Message) {
-	if len(d.To) == 0 {
-		switch {
-		case r.Direction == store.Outbound:
-			for _, t := range r.To {
-				d.To = append(d.To, written(t.Name, t.Address))
-			}
-		case r.ReplyTo != "" && r.ReplyTo != r.From:
-			d.To = []string{r.ReplyTo}
-		default:
-			d.To = []string{written(r.FromName, r.From)}
-		}
-	}
-	if d.Subject == "" {
-		d.Subject = r.Subject
-		if !strings.HasPrefix(strings.ToLower(r.Subject), "re:") {
-			d.Subject = "Re: " + r.Subject
-		}
-	}
-}
-
-func written(name, address string) string {
-	return (&netmail.Address{Name: name, Address: address}).String()
 }
 
 func (s *Service) check(ctx context.Context, d *Draft) (to, cc, bcc []store.Address, err error) {

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ask, client, type DnsCheck, type Domain } from "../api.ts";
+import { ask, client, type DnsCheck, type Domain, fieldError } from "../api.ts";
 import { plural, stamp } from "../format.ts";
 import {
   Alert,
@@ -105,10 +105,11 @@ function AddDomain({ onNavigate }: { onNavigate: (href: string) => void }) {
             <Dialog.Title>Add domain</Dialog.Title>
           </Dialog.Header>
           <Dialog.Body>
-            <FormError title="The domain was not added." error={add.error} />
+            <FormError title="The domain was not added." error={add.error} fields={["name"]} />
             <Field
               label="Domain"
               help="Its mail moves here. Use a subdomain when the domain has mail elsewhere."
+              error={fieldError(add.error, "name")}
             >
               <Input
                 ref={first}

@@ -1,7 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { Ellipsis, Plus } from "lucide-react";
 import { useRef, useState } from "react";
-import { ask, type CreatedWebhook, client, type Webhook, type WebhookEvent } from "../api.ts";
+import {
+  ask,
+  type CreatedWebhook,
+  client,
+  fieldError,
+  type Webhook,
+  type WebhookEvent,
+} from "../api.ts";
 import { plural, when } from "../format.ts";
 import {
   Alert,
@@ -72,8 +79,8 @@ function WebhookDialog({
             <Dialog.Title>{webhook ? "Edit webhook" : "Create webhook"}</Dialog.Title>
           </Dialog.Header>
           <Dialog.Body>
-            <FormError title="The webhook was not saved." error={save.error} />
-            <Field label="URL">
+            <FormError title="The webhook was not saved." error={save.error} fields={["url"]} />
+            <Field label="URL" error={fieldError(save.error, "url")}>
               <Input
                 ref={first}
                 required

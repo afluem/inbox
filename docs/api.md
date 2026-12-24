@@ -49,7 +49,22 @@ while True:
 `POST /v1/messages` with `from`, `to`, `subject` and `text`, or with
 `in_reply_to` and `text` to answer a message in its thread. The answer has
 the message with its `status`, and a `url` where a person reads it and
-approves it:
+approves it.
+
+An answer goes to the `reply_to` of the message, or to its sender, and to
+nobody else. With `"reply_all": true` it also goes, as `cc`, to everyone
+else that message names in `to` and `cc`, except the inbox itself, also
+when it was written with a `+tag`. A `to` of your own replaces the sender,
+who then gets a copy, and your `cc` and `bcc` are kept. Every recipient
+counts for the [send policy](mail.md#sending): under `replies`, one who did
+not write the message and is not trusted makes the answer wait for a person.
+
+Without a `subject`, an answer has `Re: ` and the subject of the message
+without the marks of earlier answers in any language (`Re:`, `RE:`, `AW:`,
+`RES:`, `Antw:`, `SV:`, `R:`, `Re[2]:`), so they never stack: an answer to
+`AW: AW: Offer` is `Re: Offer`, and an answer to no subject is `Re:`.
+
+The statuses of a message:
 
 | Status | Means |
 | --- | --- |

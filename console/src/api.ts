@@ -30,13 +30,22 @@ export type WebhookEvent = NonNullable<Schemas["NewWebhook"]["events"]>[number];
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  /** The field of the request it is about, when the instance names one. */
+  readonly field?: string;
+  /** What it says about that field. */
+  readonly said?: string;
 
-  constructor(status: number, code: string, detail: string) {
+  constructor(status: number, code: string, detail: string, field?: string, said?: string) {
     super(detail);
     this.status = status;
     this.code = code;
+    this.field = field;
+    this.said = said;
   }
 }
+
+/** The field a refusal is about when its code says so and its detail starts with something else. */
+const ABOUT: Record<string, string> = { address_taken: "address", domain_exists: "name" };
 
 /** The API of the instance that serves the console, typed by its OpenAPI document. */
 export const client = createClient<paths>({
@@ -55,19 +64,35 @@ export async function ask<T>(call: Promise<Answer<T>>): Promise<T> {
   const { data, error, response } = await call;
   if (response.ok) return data as T;
   const problem = (typeof error === "object" ? error : null) as Partial<Schemas["Problem"]> | null;
+  const detail = problem?.detail ?? `The instance answered ${response.status}.`;
+  const listed = problem?.errors?.find((e) => e.location && e.message);
+  const named = /^([a-z_]+): (.+)$/s.exec(detail);
+  const code = problem?.code ?? "unknown";
   throw new ApiError(
     response.status,
-    problem?.code ?? "unknown",
-    problem?.detail ?? `The instance answered ${response.status}.`,
+    code,
+    detail,
+    listed?.location?.split(".").pop() ?? named?.[1] ?? ABOUT[code],
+    listed?.message ?? named?.[2] ?? detail,
   );
 }
 
-/** What to tell a person about a failed call. One that starts with an address or a host keeps it as it is. */
-export function errorText(error: unknown): string {
-  if (!(error instanceof ApiError)) return "The instance did not answer.";
-  const text = error.message;
+/** A text as a sentence. One that starts with an address or a host keeps it as it is. */
+function sentence(text: string): string {
   const name = /^\S*[@._/:]\S/.test(text);
   return `${name ? text.charAt(0) : text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? "" : "."}`;
+}
+
+/** What to tell a person about a failed call. */
+export function errorText(error: unknown): string {
+  if (!(error instanceof ApiError)) return "The instance did not answer.";
+  return sentence(error.message);
+}
+
+/** What a refusal says about one field of the request, for the `error` of its `Field`. */
+export function fieldError(error: unknown, field: string): string | undefined {
+  if (!(error instanceof ApiError) || error.field !== field || !error.said) return undefined;
+  return sentence(error.said);
 }
 
 export const isSignedOut = (error: unknown) => error instanceof ApiError && error.status === 401;

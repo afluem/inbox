@@ -155,6 +155,9 @@ The rest waits in **Review** with status `waiting_approval`. A person
 approves it, or rejects it with a note that the agent reads. Whatever the
 rule:
 
+- an answer goes to the sender alone unless it asks for everyone
+  (`reply_all`), and then each of the others counts as a recipient like any
+  other;
 - an answer to a message a program sent waits for a person, which stops two
   agents on different servers from writing to each other forever. Between
   inboxes of the same instance answers go out, and the daily limit ends such

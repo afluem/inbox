@@ -1,5 +1,12 @@
 import { Check, ChevronDown, CircleAlert } from "lucide-react";
-import { type ComponentProps, createContext, type ReactNode, useContext, useId } from "react";
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+} from "react";
 import { cx } from "./cx.ts";
 
 interface FieldParts {
@@ -14,7 +21,10 @@ const useField = () => useContext(FieldContext);
 
 const LABEL = "font-medium text-ink text-sm";
 
-/** A label above, one control, and one line below: what is wrong with the value, or else the help. */
+/**
+ * A label above, one control, and one line below: what is wrong with the
+ * value, or else the help. An error moves the focus to the control.
+ */
 export function Field({
   label,
   help,
@@ -34,6 +44,10 @@ export function Field({
 }) {
   const id = useId();
   const describedBy = help || error ? `${id}-note` : undefined;
+  const wrong = Boolean(error);
+  useEffect(() => {
+    if (wrong) document.getElementById(id)?.focus();
+  }, [wrong, id]);
   return (
     <div className={cx("flex min-w-0 flex-col gap-1.5", className)}>
       <div className="flex items-baseline justify-between gap-3">
