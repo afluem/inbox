@@ -58,7 +58,8 @@ sudo INBOX_HOSTNAME=inbox.example.com ./install.sh
 [install.sh](../deploy/install.sh) needs systemd. It downloads the release,
 checks it against its checksum and runs it as the user `inbox`, which can bind
 ports below 1024 and write only to `/var/lib/inbox`. Every `INBOX_` variable in
-its environment is stored in `/etc/inbox/inbox.env`, which only root reads.
+its environment is stored in `/etc/inbox/inbox.env`, which only root reads. It
+ends when the instance answers, and waits up to 3 minutes for that.
 
 | To | Do |
 | --- | --- |
