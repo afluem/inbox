@@ -91,14 +91,14 @@ as a warning: somebody wrote for the agent what the people in the
 conversation were not to see.
 
 For the color, the instance follows the text color and the background
-through the page: the `style`, `bgcolor`, `color` and `text` attributes and
-the style sheet, with colors as `#rgb`, `#rrggbb`, `rgb()`, `rgba()`,
-`hsl()`, `hsla()` or a CSS color name. A page is white and its text black
-until it says otherwise. Text is hidden when its contrast with the
-background is under 1.2 to 1, as WCAG measures it: `#fefefe` or `#eee` on
-white is hidden, a gray footer in `#ccc` (1.6 to 1) or `#999` (2.8 to 1) is
-not. What a style sheet says inside `@media`, as a dark mode does, does not
-count.
+through the page: the `style`, `bgcolor`, `color`, `text` and `link`
+attributes where HTML gives them a meaning, and the style sheet, with
+colors as `#rgb`, `#rrggbb`, `rgb()`, `rgba()`, `hsl()`, `hsla()`, a CSS
+color name or a `var()` that leads to one of them. A page is white and its
+text black until it says otherwise. Text is hidden when its contrast with
+the background is under 1.2 to 1, as WCAG measures it: `#fefefe` or
+`#eee` on white is hidden, a gray footer in `#ccc` (1.6 to 1) or `#999`
+(2.8 to 1) is not.
 
 Sometimes the instance cannot know what is behind a text. It then judges
 the text against the nearest color it does know:
@@ -107,8 +107,8 @@ the text against the nearest color it does know:
 | --- | --- | --- |
 | An image, on an element that also declares a color (`background-color` or `bgcolor`) | that color, which a mail program shows until the image loads | the contrast is under 1.2 to 1 |
 | A gradient of up to 8 stops in colors it can read | every stop | the contrast is under 1.2 to 1 with all of them |
-| An image with no color declared, a gradient it cannot read, or a background written in another way, such as `var()` | the color behind the element, and the white page when there is none | the contrast is under 1.2 to 1 and the page has too much such text, see below |
-| A style sheet that sets a background with a selector longer than a tag, a class or an id | the background the instance followed | the same, except for an element that sets both of its colors itself, which is judged as usual |
+| An image with no color declared, a gradient it cannot read, or a background in a form it cannot read, such as `oklch()` | the color behind the element, and the white page when there is none | the contrast is under 1.2 to 1 and the page has too much such text, see below |
+| A rule the instance does not follow and that sets a background | the background the instance followed | the same, except for an element that sets both of its colors itself, which is judged as usual |
 
 White text on a dark picture that declares a dark color, and light text on a
 dark gradient, are not hidden. White text on a picture with no color
@@ -166,37 +166,86 @@ What the instance does not catch:
   no picture and reads no position;
 - up to 150 characters of text in doubt without a word from the list, which
   the agent reads;
-- text that a style sheet hides with a selector longer than a tag, a class
-  or an id: the agent reads it, and the message says
-  `hidden_text_possible`, see below;
-- a text color written as `var()` or in another way the instance cannot
-  read.
+- text that a rule outside the ones below hides: the agent reads it, and
+  the message says `hidden_text_possible`;
+- text that is hidden only on a telephone, in dark mode or on paper: a
+  person at a computer sees it, so the agent reads it, with no warning;
+- text that one mail program hides and the others show, such as with
+  `mso-hide`, which only Outlook for Windows knows;
+- a style sheet on another server, by `@import` or `<link>`: the instance
+  loads nothing;
+- a text color in a form the instance cannot read, such as `oklch()`;
+- text behind another element, or cut off by a box too small for it unless
+  the box has a height or a width of 0.
+
+### Style sheets
+
+The instance reads every `<style>` of the page, wherever it stands, and
+weighs its rules as a browser does: `!important`, then the `style` of the
+element, then the more specific selector, then the later rule. A rule that
+shows a text again wins over one that hid it, and a value that no browser
+takes counts for nothing.
+
+| Part of a style sheet | Followed |
+| --- | --- |
+| Selectors | a tag, `*`, a class, an id, attributes (`[a]`, `=`, `~=`, `\|=`, `^=`, `$=`, `*=`, with `i`), and all of them together, as in `p.note[title]` |
+| Between selectors | descendant (`div p`), child (`td > p`), next (`h1 + p`) and later (`h1 ~ p`) elements |
+| Pseudo-classes | `:not()`, `:is()` and `:where()` without a relation inside, `:first-child`, `:root`, `:link`, `:checked`, and `:empty` at the end of a selector |
+| `var()` | on any element, with its fallback, for every property that can hide text |
+| `@media` | types, widths, heights, orientation, color scheme, pointer and the like, with `and`, `or` and `not` |
+
+`@media` is read for a computer with a page 1280 px wide and for a
+telephone 390 px wide, both in light mode. The agent gets the text that a
+computer shows. Text that only a telephone shows is left out, since many
+newsletters carry one version for each. It sets `hidden_text` when it says
+something else than the page: an address, a link or a word for a program
+that the page does not have, or more than 150 characters of which too few
+are also in the page.
+
+Rules for a state (`:hover`, `:active`, `:focus`, `:visited`,
+`:target`), for `::before` and the like, and for the wrapper of a mail
+program, such as `.ExternalClass` or `u + #body`, hide no text of the
+page.
 
 ### Style sheets the instance does not follow
 
-The instance follows a rule of a style sheet when its selector is a tag, a
-class, an id, or a tag with a class. A rule with a longer selector, such as
-`td > span` or `.note span`, may hide text all the same. The message then
-says `hidden_text_possible`: the console warns the person that parts of
-the mail may be hidden from view, the agent reads the same field, and
-nothing is taken out of the text. It is set when such a rule, outside
-`@media`,
+A message says `hidden_text_possible` when a rule that the instance does
+not follow could hide a text that stays in what the agent reads. The
+console warns the person, the agent reads the same field, and nothing is
+taken out for it. The rule must fit the element as far as the instance can
+tell, win over what the instance knows of it, and hide it by the rules
+above. Those rules have
 
-- does not display, hides, shrinks under 2 px, makes clear or moves off the
-  page, by the rules for hidden text above;
-- or gives text a color that is almost white and almost every background
-  color the page declares. On a page with a picture or a gradient as a
-  background, or with a background set by a rule the instance does not
-  follow, no color counts.
+- a pseudo-class that depends on what comes after: `:has()`,
+  `:last-child`, `:only-child`, `:nth-last-child()` and the like. The
+  instance reads a page once, from start to end, and has passed the text on
+  before it knows. This stays so by design;
+- another pseudo-class, such as `:nth-child()` or `:first-of-type`, or a
+  list with a relation inside, such as `:is(td p)`;
+- a rule inside another rule, or inside `@supports`, `@layer`,
+  `@container` or `@scope`;
+- a condition of `@media` that differs between screens, such as
+  `(min-resolution: 2dppx)`, or that the instance does not know.
 
-Rules that apply only under a pointer (`:hover`, `:active`, `:focus`,
-`:visited`) do not count, and neither do the rules that templates carry
-for the wrapper of a mail program: `.ExternalClass`, `.ReadMsgBody`,
-`.yshortcuts`, `#outlook`, `#MessageViewBody`, `u + #body`, `img.g-img`
-and `.gmail_`. A rule that sets `display`, `visibility`, `color`,
-`font-size`, `opacity` or a position to something a person sees, as nearly
-every newsletter does, sets nothing. An attacker who declares a dark
-background somewhere on the page keeps a white text out of this warning.
+The message says it too when text in a table and outside its cells would be
+hidden in front of the table, where a browser puts it, when tags that end
+in the wrong order may have hidden a text already read, when an
+`@import` carries a style sheet in its own address (`data:`), and when
+the page passes one of these limits:
+
+| Limit | At most |
+| --- | --- |
+| Selectors in all style sheets of a page, without the rules that set nothing that can hide text | 5,000 |
+| Parts of one selector, as the three in `table td > p` | 16 |
+| Conditions on one part, as the three in `p.note[title]` | 32 |
+| Lists inside each other, as in `:not(:is())` | 4 |
+| Blocks inside each other | 8 |
+| Words and signs in one selector list or one value | 50,000 |
+| `var()` inside `var()` | 16 deep, 1,000 words and signs |
+| Comparisons of an element with a selector, for the whole page | 5,000,000 |
+
+A page with more than 512 elements open at once ends there: the message
+says `hidden_text`.
 
 ### One-time codes
 

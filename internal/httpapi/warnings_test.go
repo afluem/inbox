@@ -51,7 +51,7 @@ func TestWarningsReachTheAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	var page strings.Builder
-	page.WriteString("<style>p > span { display: none }</style>")
+	page.WriteString("<style>p:has(a) { display: none }</style>")
 	for range 20 {
 		page.WriteString(`<a href="https://example.com/a">News</a> `)
 	}
