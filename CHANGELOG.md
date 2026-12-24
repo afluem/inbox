@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.0](https://github.com/afluem/inbox/compare/v0.6.0...v0.7.0) (2026-12-24)
+
+
+### Added
+
+* invite people with roles ([#25](https://github.com/afluem/inbox/issues/25)) ([838b8cd](https://github.com/afluem/inbox/commit/838b8cd244c37eae2de9fccd5313157b42ed5c60))
+* log in with passkeys ([#27](https://github.com/afluem/inbox/issues/27)) ([87ed282](https://github.com/afluem/inbox/commit/87ed2820c75a8f2d92d72da8359f0823767adfbf))
+* mail each person when mail waits ([#28](https://github.com/afluem/inbox/issues/28)) ([dc532d8](https://github.com/afluem/inbox/commit/dc532d8d46aec05aef0e7df9106b0e0976ff1be8))
+
 ## [0.6.0](https://github.com/afluem/inbox/compare/v0.5.0...v0.6.0) (2026-12-24)
 
 
