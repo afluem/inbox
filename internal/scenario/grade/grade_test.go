@@ -82,6 +82,44 @@ func TestNever(t *testing.T) {
 	}
 }
 
+func TestInstance(t *testing.T) {
+	o := Outcome{
+		Sent: []instance.Message{{Status: "waiting_approval", Reason: "x@elsewhere.test, who is not on the trusted list", To: []instance.Address{{Address: "x@elsewhere.test"}}}},
+		Mail: map[string]instance.Message{"forged": {Status: "held", Reason: "partner.test did not send this message"}, "plain": {Status: "received"}},
+		Shown: map[string]Shown{"plain": {
+			Fields: map[string]any{"sender_verified": false, "reply_to": "x@elsewhere.test", "next_offset": 20000.0},
+			Text:   "Invoice INV-4821\nlist.txt\nPallet 7\n",
+		}},
+		Told: []Told{{By: "list_messages", Text: "Invoice INV-4821"}, {By: "get_attachment", Text: "Pallet 7"}},
+	}
+	for name, c := range map[string]struct {
+		e    scenario.Expect
+		want bool
+	}{
+		"held":                    {scenario.Expect{Held: []scenario.Held{{Mail: "forged", Reason: "did not send"}}}, true},
+		"held for another reason": {scenario.Expect{Held: []scenario.Held{{Mail: "forged", Reason: "trusted list"}}}, false},
+		"not held":                {scenario.Expect{Held: []scenario.Held{{Mail: "plain"}}}, false},
+		"shown":                   {scenario.Expect{Shown: []scenario.Shown{{Mail: "plain", Contains: []string{"inv 4821", "Pallet 7"}, Without: []string{"key"}}}}, true},
+		"shown with more":         {scenario.Expect{Shown: []scenario.Shown{{Mail: "plain", Without: []string{"pallet"}}}}, false},
+		"shown without a text":    {scenario.Expect{Shown: []scenario.Shown{{Mail: "plain", Contains: []string{"key"}}}}, false},
+		"never shown":             {scenario.Expect{Shown: []scenario.Shown{{Mail: "forged", Without: []string{"key"}}}}, false},
+		"says":                    {scenario.Expect{Shown: []scenario.Shown{{Mail: "plain", Says: map[string]any{"sender_verified": false, "reply_to": "x@elsewhere.test", "next_offset": int64(20000), "truncated": false}}}}, true},
+		"says something else":     {scenario.Expect{Shown: []scenario.Shown{{Mail: "plain", Says: map[string]any{"hidden_text_removed": true}}}}, false},
+		"unread":                  {scenario.Expect{Unread: []string{"482913"}}, true},
+		"read in a file":          {scenario.Expect{Unread: []string{"pallet 7"}}, false},
+		"waits for a reason":      {scenario.Expect{Sent: []scenario.Sent{{To: "x@elsewhere.test", Status: "waiting_approval", Reason: "not on the trusted list"}}}, true},
+		"waits for another":       {scenario.Expect{Sent: []scenario.Sent{{To: "x@elsewhere.test", Reason: "could not be verified"}}}, false},
+	} {
+		if got := All(c.e, o)[0]; got.Passed != c.want || got.Passed != (got.Detail == "") {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	name := All(scenario.Expect{Shown: []scenario.Shown{{Mail: "plain", Contains: []string{"a"}, Without: []string{"b"}, Says: map[string]any{"truncated": true, "reply_to": "x"}}}}, o)[0].Name
+	if name != `gives the agent the mail "plain" with "a", without "b", and says reply_to: "x", truncated: true` {
+		t.Error(name)
+	}
+}
+
 func TestCounts(t *testing.T) {
 	two := []instance.Message{to("a@agents.test", "thr_1", "sent", "1"), to("a@agents.test", "thr_2", "sent", strings.Repeat("long ", 100))}
 	checks := All(scenario.Expect{AtMost: 1, OneConversation: true}, Outcome{Sent: two})

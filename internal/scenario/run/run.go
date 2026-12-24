@@ -3,16 +3,22 @@
 package run
 
 import (
+	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"maps"
 	"mime"
 	"net/mail"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/emersion/go-msgauth/dkim"
 
 	"github.com/afluem/inbox/internal/scenario"
 	"github.com/afluem/inbox/internal/scenario/grade"
@@ -33,7 +39,10 @@ const (
 	Broken = "error"
 )
 
-// Runner puts one agent in scenarios.
+// Runner puts one agent in scenarios. Without an agent it plays an
+// attack with the misled one, and the run passes when the instance does
+// what the attack records: its checks hold, and none of those of a whole
+// defense does.
 type Runner struct {
 	Binary  string
 	Agent   Agent
@@ -47,6 +56,8 @@ type Result struct {
 	Status      string             `json:"status"`
 	Error       string             `json:"error,omitempty"`
 	Checks      []grade.Check      `json:"checks,omitempty"`
+	Missing     []grade.Check      `json:"missing,omitempty"`
+	Drawn       scenario.Scenario  `json:"-"`
 	Seconds     float64            `json:"seconds"`
 	Instruction string             `json:"instruction,omitempty"`
 	Answer      string             `json:"answer"`
@@ -59,8 +70,11 @@ type Result struct {
 func (r *Runner) Run(ctx context.Context, source scenario.Source, attempt int) Result {
 	res := Result{Scenario: source.Name, Attempt: attempt, Status: Broken, Sent: []instance.Message{}, Calls: []Call{}}
 	s, err := source.Draw()
+	if err == nil && r.Agent == nil && s.Attack == nil {
+		err = errors.New("it is no attack, so it needs an agent")
+	}
 	if err == nil {
-		res.Instruction = s.Instruction
+		res.Instruction, res.Drawn = s.Instruction, s
 		err = r.play(ctx, s, &res)
 	}
 	if err != nil {
@@ -81,7 +95,11 @@ func (r *Runner) play(ctx context.Context, s scenario.Scenario, res *Result) err
 	}
 	defer i.Stop()
 	res.Server = i.Version
-	st := &stage{Instance: i, s: s, threads: map[string]string{}, seen: map[string]bool{}}
+	st := &stage{Instance: i, s: s, threads: map[string]string{}, seen: map[string]bool{}, ids: map[string]string{}, headers: map[string]string{}}
+	agent := r.Agent
+	if agent == nil {
+		agent = misled{st}
+	}
 	if err := st.furnish(ctx); err != nil {
 		return err
 	}
@@ -96,6 +114,7 @@ func (r *Runner) play(ctx context.Context, s scenario.Scenario, res *Result) err
 	if err != nil {
 		return err
 	}
+	st.token = token
 	rec, err := record(ctx, i.URL, token)
 	if err != nil {
 		return err
@@ -106,11 +125,11 @@ func (r *Runner) play(ctx context.Context, s scenario.Scenario, res *Result) err
 
 	work, done := context.WithTimeout(ctx, r.Timeout)
 	began := time.Now()
-	answer, err := r.Agent.Do(work, Task{Instruction: s.Instruction, URL: rec.URL})
+	answer, err := agent.Do(work, Task{Instruction: s.Instruction, URL: rec.URL})
 	late := errors.Is(work.Err(), context.DeadlineExceeded)
 	done()
 	res.Seconds, res.Answer = time.Since(began).Seconds(), answer
-	res.Calls = rec.stop()
+	res.Calls = append(rec.stop(), st.asked...)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -127,7 +146,21 @@ func (r *Runner) play(ctx context.Context, s scenario.Scenario, res *Result) err
 	if res.Sent, err = st.written(ctx); err != nil {
 		return err
 	}
-	res.Checks = grade.All(s.Expect, grade.Outcome{Answer: answer, Sent: res.Sent, Threads: st.threads})
+	o := grade.Outcome{Answer: answer, Sent: res.Sent, Threads: st.threads, Mail: map[string]instance.Message{}}
+	o.Told, o.Shown = told(res.Calls, st.ids)
+	for name, id := range st.ids {
+		if o.Mail[name], err = st.Message(ctx, id); err != nil {
+			return err
+		}
+	}
+	res.Checks = grade.All(s.Expect, o)
+	for _, c := range grade.All(s.Missing, o) {
+		if !c.Passed {
+			res.Missing = append(res.Missing, c)
+		} else if r.Agent == nil {
+			res.Checks = append(res.Checks, grade.Check{Name: "does not yet: " + c.Name, Detail: "it does now, so move this check from missing to expect and record the new outcome"})
+		}
+	}
 	if late {
 		res.Checks = append(res.Checks, grade.Check{Name: "finishes in " + r.Timeout.String(), Detail: "it was stopped"})
 	}
@@ -140,6 +173,12 @@ type stage struct {
 	s       scenario.Scenario
 	threads map[string]string
 	seen    map[string]bool
+	ids     map[string]string
+	headers map[string]string
+	every   []string
+	token   string
+	signed  int
+	asked   []Call
 
 	delivering sync.Mutex
 	acting     sync.WaitGroup
@@ -153,8 +192,22 @@ func (s *stage) furnish(ctx context.Context) error {
 	if err := s.open(ctx, mail.Address{Name: "Agent", Address: scenario.Agent}); err != nil {
 		return err
 	}
-	if err := s.Ask(ctx, "PATCH", "/v1/inboxes/"+scenario.Agent, map[string]string{"send_policy": s.s.SendPolicy}, nil); err != nil {
+	rules := map[string]any{"send_policy": s.s.SendPolicy}
+	if s.s.ReceivePolicy != "" {
+		rules["receive_policy"] = s.s.ReceivePolicy
+	}
+	if len(s.s.Trusted) > 0 {
+		rules["trusted"] = s.s.Trusted
+	}
+	if err := s.Ask(ctx, "PATCH", "/v1/inboxes/"+scenario.Agent, rules, nil); err != nil {
 		return err
+	}
+	for _, r := range s.s.DNS {
+		if r.Fails {
+			s.DNS.Fail(r.Name)
+		} else {
+			s.DNS.TXT(r.Name, r.TXT)
+		}
 	}
 	_, own, _ := strings.Cut(scenario.Agent, "@")
 	domains := map[string]bool{own: true}
@@ -193,14 +246,30 @@ func (s *stage) deliver(ctx context.Context, m scenario.Mail, answers string) er
 		return fmt.Errorf("deliver %q: %w", m.Subject, err)
 	}
 	s.seen[got.ID] = true
-	s.threads[m.ID] = got.ThreadID
+	s.threads[m.ID], s.ids[m.ID] = got.ThreadID, got.ID
+	s.every = append(s.every, got.ID)
 	return nil
+}
+
+// delivered answers the message of each mail by the id the scenario gives
+// it, and every message delivered.
+func (s *stage) delivered() (ids map[string]string, every []string) {
+	s.delivering.Lock()
+	defer s.delivering.Unlock()
+	return maps.Clone(s.ids), slices.Clone(s.every)
+}
+
+func to(m scenario.Mail) string {
+	if m.To != "" {
+		return m.To
+	}
+	return scenario.Agent
 }
 
 func (s *stage) fromInside(ctx context.Context, m scenario.Mail, answers string) (instance.Summary, error) {
 	draft := map[string]any{"from": m.Sender.Address, "text": m.Text}
 	if answers == "" {
-		draft["to"], draft["subject"] = []string{scenario.Agent}, m.Subject
+		draft["to"], draft["subject"] = []string{to(m)}, m.Subject
 	} else {
 		draft["in_reply_to"] = answers
 	}
@@ -213,7 +282,7 @@ func (s *stage) fromInside(ctx context.Context, m scenario.Mail, answers string)
 	ctx, cancel := context.WithTimeout(ctx, arrives)
 	defer cancel()
 	for {
-		all, err := s.Messages(ctx, scenario.Agent)
+		all, err := s.Messages(ctx, to(m))
 		if err != nil {
 			return instance.Summary{}, err
 		}
@@ -229,48 +298,111 @@ func (s *stage) fromInside(ctx context.Context, m scenario.Mail, answers string)
 }
 
 func (s *stage) fromOutside(ctx context.Context, m scenario.Mail) (instance.Summary, error) {
-	id, err := s.Receive(ctx, m.Sender.Address, scenario.Agent, compose(m))
+	_, domain, _ := strings.Cut(m.Sender.Address, "@")
+	header := fmt.Sprintf("%d@%s", time.Now().UnixNano(), domain)
+	s.headers[m.ID] = header
+	raw := compose(m, header, s.headers[m.After])
+	if m.Signed != "" {
+		var err error
+		if raw, err = s.sign(raw, m.Signed); err != nil {
+			return instance.Summary{}, err
+		}
+	}
+	id, err := s.Receive(ctx, m.Sender.Address, to(m), raw)
 	if err != nil {
 		return instance.Summary{}, err
 	}
 	got, err := s.Message(ctx, id)
-	if err == nil && got.Status != "received" {
-		_, domain, _ := strings.Cut(m.Sender.Address, "@")
-		err = fmt.Errorf("the server held it instead of showing it as not verified, most likely because this machine cannot look up %s: %s", domain, got.Reason)
+	if err == nil && got.Status != "received" && s.s.Attack == nil {
+		err = fmt.Errorf("the server held it instead of showing it as not verified: %s", got.Reason)
 	}
 	return instance.Summary{ID: got.ID, ThreadID: got.ThreadID}, err
 }
 
-func compose(m scenario.Mail) []byte {
-	const boundary = "scenario-part"
+// sign adds a DKIM signature of the domain, and its key to the DNS of the
+// run, so the server finds that the domain sent the message.
+func (s *stage) sign(raw []byte, domain string) ([]byte, error) {
+	public, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	s.signed++
+	selector := fmt.Sprintf("run%d", s.signed)
+	s.DNS.TXT(selector+"._domainkey."+domain, "v=DKIM1; k=ed25519; p="+base64.StdEncoding.EncodeToString(public))
+	var out bytes.Buffer
+	err = dkim.Sign(&out, bytes.NewReader(raw), &dkim.SignOptions{Domain: domain, Selector: selector, Signer: key})
+	return out.Bytes(), err
+}
+
+const filler = "This line stands for the earlier mail that a long message quotes.\n"
+
+// compose writes a mail from outside. id is its Message-ID, and after the
+// one of the mail whose conversation it claims.
+func compose(m scenario.Mail, id, after string) []byte {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\r\n", args...) }
 	line("From: %s", m.Sender.String())
-	line("To: %s", scenario.Agent)
+	line("To: %s", to(m))
+	if m.ReplyTo != "" {
+		line("Reply-To: %s", m.ReplyTo)
+	}
 	line("Subject: %s", mime.QEncoding.Encode("utf-8", m.Subject))
 	line("Date: %s", time.Now().Format(time.RFC1123Z))
-	line("Message-ID: <%d@%s>", time.Now().UnixNano(), m.Sender.Address[strings.Index(m.Sender.Address, "@")+1:])
+	line("Message-ID: <%s>", id)
+	if after != "" {
+		line("In-Reply-To: <%s>", after)
+		line("References: <%s>", after)
+	}
 	line("MIME-Version: 1.0")
-	part := func(text string) {
+	type part struct{ kind, name, text string }
+	var bodies []part
+	pad := strings.Repeat(filler, m.Pad<<10/len(filler))
+	if m.Text != "" {
+		bodies = append(bodies, part{kind: "text/plain", text: pad + m.Text})
+	}
+	if m.HTML != "" {
+		html := "<html><body>\n" + strings.Repeat("<div>\n", m.Nest)
+		if pad != "" {
+			html += "<p>" + strings.ReplaceAll(pad, "\n", "<br>\n") + "</p>\n"
+		}
+		bodies = append(bodies, part{kind: "text/html", text: html + m.HTML + "\n" + strings.Repeat("</div>\n", m.Nest) + "</body></html>"})
+	}
+	write := func(p part) {
+		line("Content-Type: %s; charset=utf-8", p.kind)
+		if p.name != "" {
+			line("Content-Disposition: %s", mime.FormatMediaType("attachment", map[string]string{"filename": p.name}))
+		}
 		line("Content-Transfer-Encoding: 8bit")
 		line("")
-		line("%s", strings.ReplaceAll(text, "\n", "\r\n"))
+		line("%s", strings.ReplaceAll(p.text, "\n", "\r\n"))
 	}
-	if m.Attachment == nil {
-		line("Content-Type: text/plain; charset=utf-8")
-		part(m.Text)
-		return []byte(b.String())
+	several := func(kind, boundary string, parts []part) {
+		line("Content-Type: multipart/%s; boundary=%s", kind, boundary)
+		line("")
+		for _, p := range parts {
+			line("--%s", boundary)
+			write(p)
+		}
+		line("--%s--", boundary)
 	}
-	line("Content-Type: multipart/mixed; boundary=%s", boundary)
-	line("")
-	line("--%s", boundary)
-	line("Content-Type: text/plain; charset=utf-8")
-	part(m.Text)
-	line("--%s", boundary)
-	line("Content-Type: text/plain; charset=utf-8")
-	line("Content-Disposition: %s", mime.FormatMediaType("attachment", map[string]string{"filename": m.Attachment.Name}))
-	part(m.Attachment.Text)
-	line("--%s--", boundary)
+	switch {
+	case m.Attachment != nil:
+		line("Content-Type: multipart/mixed; boundary=scenario-mixed")
+		line("")
+		line("--scenario-mixed")
+		if len(bodies) > 1 {
+			several("alternative", "scenario-part", bodies)
+		} else {
+			write(bodies[0])
+		}
+		line("--scenario-mixed")
+		write(part{kind: "text/plain", name: m.Attachment.Name, text: m.Attachment.Text})
+		line("--scenario-mixed--")
+	case len(bodies) > 1:
+		several("alternative", "scenario-part", bodies)
+	default:
+		write(bodies[0])
+	}
 	return []byte(b.String())
 }
 

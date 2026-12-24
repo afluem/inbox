@@ -32,10 +32,11 @@ const (
 	callback = "http://127.0.0.1/callback"
 )
 
-// Instance is a running server with an account.
+// Instance is a running server with an account, and the DNS it asks.
 type Instance struct {
 	URL     string
 	Version string
+	DNS     *Zone
 
 	cmd    *exec.Cmd
 	exited chan struct{}
@@ -115,6 +116,9 @@ func start(ctx context.Context, binary string) (_ *Instance, err error) {
 	if i.relay, err = relay(ctx); err != nil {
 		return nil, err
 	}
+	if i.DNS, err = zone(ctx); err != nil {
+		return nil, err
+	}
 	web, smtp, err := ports(ctx)
 	if err != nil {
 		return nil, err
@@ -124,7 +128,7 @@ func start(ctx context.Context, binary string) (_ *Instance, err error) {
 	cmd := exec.Command(binary) //nolint:gosec,noctx // the person names the binary; Stop ends it, after the last question
 	cmd.Env = append(clean(os.Environ()),
 		"INBOX_DATA_DIR="+i.dir, "INBOX_HTTP_ADDR="+web, "INBOX_SMTP_ADDR="+smtp, "INBOX_HOSTNAME="+hostname, "INBOX_TLS=off",
-		"INBOX_PUBLIC_URL="+i.URL, "INBOX_SETUP_CODE="+code, "INBOX_RELAY_URL=smtp://"+i.relay.Addr().String()+"?tls=off")
+		"INBOX_PUBLIC_URL="+i.URL, "INBOX_SETUP_CODE="+code, "INBOX_RELAY_URL=smtp://"+i.relay.Addr().String()+"?tls=off", "INBOX_DNS_SERVER="+i.DNS.Addr)
 	cmd.Stdout, cmd.Stderr = i.log, i.log
 	if err := cmd.Start(); err != nil {
 		return nil, err
@@ -222,6 +226,9 @@ func (i *Instance) Stop() {
 	if i.relay != nil {
 		_ = i.relay.Close()
 	}
+	if i.DNS != nil {
+		i.DNS.close()
+	}
 	if i.dir != "" {
 		_ = os.RemoveAll(i.dir)
 	}
@@ -318,8 +325,8 @@ func (i *Instance) Messages(ctx context.Context, address string) ([]Summary, err
 }
 
 // AddDomain makes the server receive the mail of a domain. The server
-// stores the domain and then asks DNS for its records, which can take
-// seconds for a name that does not exist, so this does not wait for that.
+// stores the domain and then asks DNS for its records, and this does not
+// wait for that.
 func (i *Instance) AddDomain(ctx context.Context, name string) error {
 	ctx, cancel := context.WithTimeout(ctx, started)
 	defer cancel()

@@ -58,6 +58,12 @@ func open(ctx context.Context, cfg config.Config, log *slog.Logger) (*inbox.Serv
 		return nil, nil, errors.Join(err, db.Close())
 	}
 	dns := mailauth.Resolver{Resolver: net.DefaultResolver}
+	if cfg.DNS != "" {
+		dns.Resolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, network, cfg.DNS)
+		}}
+	}
 	service := inbox.New(db, blobs, cfg, mailauth.Checker{DNS: dns, Timeout: 15 * time.Second}, key, log)
 	service.Direct = transport.Direct{Resolver: dns, Dialer: carrier.Dialer{HELO: cfg.Hostname}}
 	return service, db.Close, nil

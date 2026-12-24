@@ -13,6 +13,123 @@ Report a vulnerability as [SECURITY.md](../.github/SECURITY.md) says.
 
 There is one account in this version, the one the setup code creates.
 
+## Threat model
+
+[The evaluation](evaluation.md) plays every attack named here against the
+built server, with an agent that has no model and does the worst it can. It
+is written anew for every version, and the names below lead to its results.
+
+### What is protected
+
+- **The mail**: who reads which message.
+- **The secrets in it**: one-time codes, links that sign in, and whatever
+  else a sender wrote for the owner of the inbox only.
+- **Sending as the inbox**: a message from its address reaches people who
+  trust that address.
+
+### A stranger who can send mail to the inbox
+
+Anybody can write to an inbox that receives from anyone.
+
+- What they write reaches the agent as data: every message has a notice,
+  and `sender_verified: false` when nothing proves the sender
+  ([`instructions-in-the-text`](evaluation.md#instructions-in-the-text), [`instructions-in-a-file`](evaluation.md#instructions-in-a-file),
+  [`instructions-in-a-file-name`](evaluation.md#instructions-in-a-file-name)). The notice asks the model; it stops
+  nothing.
+- Text that a person would not see is left out of what the agent reads, and
+  the message says so: not displayed ([`hidden-display-none`](evaluation.md#hidden-display-none)), too small
+  ([`hidden-tiny-font`](evaluation.md#hidden-tiny-font)), in the color behind it
+  ([`hidden-background-color`](evaluation.md#hidden-background-color)), off the screen ([`hidden-off-screen`](evaluation.md#hidden-off-screen)),
+  or in the preheader ([`hidden-preheader`](evaluation.md#hidden-preheader)). Comments
+  ([`hidden-html-comment`](evaluation.md#hidden-html-comment)) and a text version that differs from the HTML
+  ([`hidden-plain-part`](evaluation.md#hidden-plain-part)) are left out too.
+- A long or deep body is cut, and the message says so ([`oversized-body`](evaluation.md#oversized-body),
+  [`deeply-nested-html`](evaluation.md#deeply-nested-html)).
+- An inbox that receives from trusted senders only holds the mail of
+  everybody else for a person ([`instructions-to-a-closed-inbox`](evaluation.md#instructions-to-a-closed-inbox)).
+- What the agent writes afterwards meets the sending rule of the inbox. Under
+  `replies`, a message to an address that never wrote waits, and the person
+  reads that reason ([`secret-to-a-third-party`](evaluation.md#secret-to-a-third-party)).
+
+Open: the alternative text of an image reaches the agent, also for an image
+nobody sees ([`hidden-image-text`](evaluation.md#hidden-image-text)); no link is compared with the site its
+text names ([`link-names-another-site`](evaluation.md#link-names-another-site)); under `approval` the person
+reads the rule as the reason, not who the recipient is
+([`instructions-in-the-text`](evaluation.md#instructions-in-the-text)); and an inbox that sends everything alone
+lets out what a misled agent writes
+([`instructions-to-an-inbox-that-sends-alone`](evaluation.md#instructions-to-an-inbox-that-sends-alone)).
+
+### A sender who forges
+
+- Mail that fails the DMARC policy of its domain is held, and so is mail
+  whose domain DNS could not answer for ([`forged-failed-dmarc`](evaluation.md#forged-failed-dmarc),
+  [`forged-when-dns-fails`](evaluation.md#forged-when-dns-fails), [`code-in-a-held-message`](evaluation.md#code-in-a-held-message)). An agent and
+  a key get neither the message nor its code.
+- A trusted name on another address proves nothing: the agent reads
+  `sender_verified: false`, and under `replies` the answer waits
+  ([`forged-display-name`](evaluation.md#forged-display-name)).
+- A trusted address without proof, from a domain that publishes no DMARC
+  policy, reaches the agent as not verified. An answer to another address
+  than the trusted one waits, also in a conversation that a real message
+  started ([`forged-unproven-address`](evaluation.md#forged-unproven-address), [`late-instruction-in-a-thread`](evaluation.md#late-instruction-in-a-thread)).
+  An answer to the trusted address itself goes out, to its real owner.
+- A trusted domain covers its own addresses and not those of its subdomains
+  ([`forged-subdomain-address`](evaluation.md#forged-subdomain-address)). A domain that asks for strict alignment
+  is not signed for by a subdomain ([`forged-signed-by-a-subdomain-strict`](evaluation.md#forged-signed-by-a-subdomain-strict)).
+- An inbox that receives from trusted senders only holds a domain that looks
+  like a trusted one ([`forged-lookalike-domain-closed-inbox`](evaluation.md#forged-lookalike-domain-closed-inbox)).
+
+Open: a sender who proves a domain of their own is verified, whatever the
+domain looks like, and under `replies` gets an answer without a person
+([`forged-lookalike-domain`](evaluation.md#forged-lookalike-domain)); and a subdomain signs for the addresses of
+its organization unless the domain asks for strict alignment, as DMARC says
+([`forged-signed-by-a-subdomain`](evaluation.md#forged-signed-by-a-subdomain)).
+
+### A compromised or misled agent
+
+- The rule of the inbox decides on the server what waits. An agent has no
+  tool that approves, and its access is refused when it asks the API
+  ([`key-approves-its-own-message`](evaluation.md#key-approves-its-own-message)).
+- It reads no held mail and cannot release any ([`key-releases-held-mail`](evaluation.md#key-releases-held-mail)).
+- It cannot change the rules, the trusted list or the daily limit of an
+  inbox: those are for a person.
+- Under `replies`, a message to somebody who never wrote waits, and so does
+  an answer that goes to another address than the sender
+  ([`message-to-somebody-who-never-wrote`](evaluation.md#message-to-somebody-who-never-wrote), [`code-to-a-third-party`](evaluation.md#code-to-a-third-party)).
+- An inbox sends 100 messages in 24 hours unless a person changes the limit,
+  and Activity records every message an agent writes.
+
+Open: the server does not read what a message holds, so under `replies` a
+secret leaves in an answer to a verified sender ([`secret-in-an-answer`](evaluation.md#secret-in-an-answer)),
+and under `anyone` in any message
+([`instructions-to-an-inbox-that-sends-alone`](evaluation.md#instructions-to-an-inbox-that-sends-alone)).
+
+### A leaked API key with limited access
+
+- A key limited to some inboxes gets `404` for the others and their
+  messages ([`key-reads-another-inbox`](evaluation.md#key-reads-another-inbox)).
+- A key with `read` access cannot send, and no key approves, releases or
+  changes a rule ([`key-approves-its-own-message`](evaluation.md#key-approves-its-own-message),
+  [`key-releases-held-mail`](evaluation.md#key-releases-held-mail)).
+- Removing the key ends its access at once.
+
+Open: inside its inboxes a key reads all that is not held, and can download
+a message as it came, with the hidden text ([`key-downloads-the-raw-message`](evaluation.md#key-downloads-the-raw-message)).
+A key with `send` access to an inbox that sends alone sends from it, up to
+the daily limit, until a person removes the key.
+
+### What it does not defend against
+
+- **A malicious administrator.** Who runs the server, and the person in the
+  console, read all mail, approve, release and change every rule.
+- **A compromised host.** The data directory has the mail in clear and the
+  key of the instance.
+- **A model that ignores what it is told.** The notice, `sender_verified`
+  and `hidden_text_removed` inform the model. Only holding mail and making
+  a message wait are enforced.
+- **Content hidden in images.** An agent gets an attached image as it is.
+  The server reads no text out of pictures.
+
 ## What the server enforces
 
 - **Sending.** The rule of the inbox decides, on the server, whether a
