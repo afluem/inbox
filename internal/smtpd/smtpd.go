@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"strconv"
 	"sync"
 	"time"
 
@@ -76,9 +77,15 @@ type session struct {
 func (s *session) Reset()        { s.from, s.to = "", nil }
 func (s *session) Logout() error { return nil }
 
+// refuse answers a refusal, and counts it.
+func (s *session) refuse(reply *smtp.SMTPError) error {
+	s.service.Counts.Refused.Add(strconv.Itoa(reply.Code))
+	return reply
+}
+
 func (s *session) Mail(from string, _ *smtp.MailOptions) error {
 	if s.messages++; s.messages > maxMessages {
-		return &smtp.SMTPError{Code: 421, EnhancedCode: smtp.EnhancedCode{4, 7, 0}, Message: "Too many messages on this connection"}
+		return s.refuse(&smtp.SMTPError{Code: 421, EnhancedCode: smtp.EnhancedCode{4, 7, 0}, Message: "Too many messages on this connection"})
 	}
 	s.from = from
 	return nil
@@ -95,9 +102,9 @@ func (s *session) Rcpt(to string, _ *smtp.RcptOptions) error {
 	var refusal *inbox.Error
 	if errors.As(err, &refusal) {
 		if s.unknown++; s.unknown > maxUnknown {
-			return &smtp.SMTPError{Code: 421, EnhancedCode: smtp.EnhancedCode{4, 7, 0}, Message: "Too many unknown recipients"}
+			return s.refuse(&smtp.SMTPError{Code: 421, EnhancedCode: smtp.EnhancedCode{4, 7, 0}, Message: "Too many unknown recipients"})
 		}
-		return &smtp.SMTPError{Code: 550, EnhancedCode: smtp.EnhancedCode{5, 1, 1}, Message: "No such inbox here"}
+		return s.refuse(&smtp.SMTPError{Code: 550, EnhancedCode: smtp.EnhancedCode{5, 1, 1}, Message: "No such inbox here"})
 	}
 	if err != nil {
 		return s.later(ctx, err)
@@ -113,7 +120,7 @@ func (s *session) Data(r io.Reader) error {
 	if err != nil {
 		var reply *smtp.SMTPError
 		if errors.As(err, &reply) {
-			return reply
+			return s.refuse(reply)
 		}
 		return s.later(ctx, err)
 	}
@@ -121,7 +128,7 @@ func (s *session) Data(r io.Reader) error {
 	env := inbox.Envelope{Envelope: mailauth.Envelope{IP: s.ip, Helo: s.conn.Hostname(), From: s.from}, To: s.to}
 	_, err = s.service.Receive(ctx, env, spool)
 	if errors.Is(err, mail.ErrMalformed) {
-		return &smtp.SMTPError{Code: 554, EnhancedCode: smtp.EnhancedCode{5, 6, 0}, Message: mail.Line(err.Error())}
+		return s.refuse(&smtp.SMTPError{Code: 554, EnhancedCode: smtp.EnhancedCode{5, 6, 0}, Message: mail.Line(err.Error())})
 	}
 	if err != nil {
 		return s.later(ctx, err)
@@ -131,7 +138,7 @@ func (s *session) Data(r io.Reader) error {
 
 func (s *session) later(ctx context.Context, err error) error {
 	s.log.ErrorContext(ctx, "receiving mail", "error", err)
-	return &smtp.SMTPError{Code: 451, EnhancedCode: smtp.EnhancedCode{4, 3, 0}, Message: "Try again later"}
+	return s.refuse(&smtp.SMTPError{Code: 451, EnhancedCode: smtp.EnhancedCode{4, 3, 0}, Message: "Try again later"})
 }
 
 // Limit answers a listener that holds at most 200 connections, and 10 of

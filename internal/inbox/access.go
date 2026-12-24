@@ -252,6 +252,9 @@ func (s *Service) ByKey(ctx context.Context, key string) (Actor, error) {
 	if want := s.Config.IngestKey; want != "" && subtle.ConstantTimeCompare([]byte(key), []byte(want)) == 1 {
 		return Actor{Kind: APIKey, Name: "INBOX_INGEST_KEY", Access: store.AccessIngest}, nil
 	}
+	if want := s.Config.MetricsKey; want != "" && subtle.ConstantTimeCompare([]byte(key), []byte(want)) == 1 {
+		return Actor{Kind: APIKey, Name: "INBOX_METRICS_KEY", Access: store.AccessMetrics}, nil
+	}
 	k, err := store.KeyByHash(ctx, s.DB.Read(), id.Hash(key))
 	if errors.Is(err, store.ErrNotFound) {
 		return Actor{}, errUnauthorized

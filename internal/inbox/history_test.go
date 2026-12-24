@@ -7,6 +7,7 @@ import (
 
 	"github.com/afluem/inbox/internal/inbox"
 	"github.com/afluem/inbox/internal/inbox/inboxtest"
+	"github.com/afluem/inbox/internal/metrics"
 	"github.com/afluem/inbox/internal/store"
 )
 
@@ -172,6 +173,9 @@ func TestHistoryOfAWrittenMessage(t *testing.T) {
 		t.Fatalf("the history is %q", kinds(list))
 	}
 	want := store.Reply{Recipient: "ana@example.com", Code: 550, Enhanced: "5.1.1", Text: "no such user"}
+	if page := string(metrics.Write(s.Counts.Returned)); !strings.Contains(page, "\ninbox_returned_messages_total 1\n") {
+		t.Errorf("the message that came back is counted as\n%s", page)
+	}
 	if e := list[4].Evidence; len(e.Replies) != 1 || e.Replies[0] != want || e.Notification != notice.ID || e.Through != "mx.example" || e.Status != store.Bounced {
 		t.Errorf("bounced with %+v", e)
 	}

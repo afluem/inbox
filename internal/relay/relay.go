@@ -86,11 +86,14 @@ func (w Worker) attempt(ctx context.Context, m store.Message) error {
 	defer cancel()
 	stop := context.AfterFunc(ctx, func() { time.AfterFunc(grace, cancel) })
 	defer stop()
+	started := time.Now()
 	res, err := w.deliver(sending, m)
 	if err != nil && sending.Err() != nil {
 		return ctx.Err()
 	}
 	event := settle(&m, res, err, w.Service.Now())
+	w.Service.Counts.Delivery.Observe(time.Since(started))
+	w.Service.Counts.Deliveries.Add(result(m.Status))
 	m.Relayed = tokens(res.Reply)
 	tried := replies(res, err)
 	t := time.NewTicker(w.Interval)
@@ -147,6 +150,16 @@ func settle(m *store.Message, res transport.Result, err error, now time.Time) st
 		m.Status, m.Error, m.Next = store.Queued, describe(err), now.Add(inbox.Retries[m.Attempts-1])
 		return ""
 	}
+}
+
+func result(status string) string {
+	switch status {
+	case store.Sent:
+		return inbox.ResultSent
+	case store.Failed:
+		return inbox.ResultFailed
+	}
+	return inbox.ResultRetry
 }
 
 func describe(err error) string {

@@ -33,6 +33,7 @@ type server struct {
 	registry *limiter
 	tokens   *limiter
 	large    chan struct{}
+	started  time.Time
 }
 
 // New answers the handler of the instance.
@@ -40,7 +41,7 @@ func New(s *inbox.Service, version string, log *slog.Logger) (http.Handler, erro
 	srv := &server{
 		Service: s, log: log, version: version,
 		logins: newLimiter(rate.Every(12*time.Second), 5), registry: newLimiter(rate.Every(time.Minute), 10), tokens: newLimiter(1, 30),
-		large: make(chan struct{}, 2),
+		large: make(chan struct{}, 2), started: time.Now(),
 	}
 	mux := http.NewServeMux()
 	v1 := http.NewServeMux()
@@ -64,10 +65,11 @@ func New(s *inbox.Service, version string, log *slog.Logger) (http.Handler, erro
 	})
 	mux.HandleFunc("GET /llms.txt", srv.guide)
 	mux.HandleFunc("GET /healthz", srv.health)
+	mux.HandleFunc("GET /metrics", srv.metrics)
 	srv.oauth(mux)
 	mux.Handle("/mcp", srv.mcp())
 	mux.Handle("/", web.Handler())
-	return srv.headers(mux), nil
+	return srv.counted(srv.headers(mux)), nil
 }
 
 // Document answers the OpenAPI document of the API.

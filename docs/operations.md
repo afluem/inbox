@@ -104,3 +104,71 @@ The log goes to standard error. `/healthz` answers `ok` while the database
 answers, without a password, also on port 80.
 
 The container checks it every 30 seconds.
+
+## Metrics
+
+`/metrics` has the queue, the deliveries and the failures of the instance, in
+the format of Prometheus. It is off until `INBOX_METRICS_KEY` has a value, such
+as the output of `openssl rand -hex 32`. That key reads the metrics and opens
+nothing else; no other key and no person reads them. They are numbers alone,
+without an address, a name or a subject.
+
+```yaml
+scrape_configs:
+  - job_name: inbox
+    scheme: https
+    authorization:
+      credentials_file: /etc/prometheus/inbox-metrics-key
+    static_configs:
+      - targets: [inbox.example.com]
+```
+
+| What waits now | |
+| --- | --- |
+| `inbox_messages{status}` | messages that are `queued`, `sending`, `waiting_approval` or `held` |
+| `inbox_oldest_message_seconds{status}` | age of the oldest one that is `waiting_approval` or `held` |
+| `inbox_queue_delay_seconds` | how long the next message to send has been due |
+| `inbox_webhook_events` | events that wait for a webhook |
+| `inbox_webhooks_stopped` | webhooks that are off after an event failed for 34 hours |
+| `inbox_database_bytes` | size of the database, without the messages on disk |
+
+| What happened since the start | |
+| --- | --- |
+| `inbox_received_messages_total{status}` | messages that arrived in an inbox, `received` or `held` |
+| `inbox_smtp_refusals_total{code}` | answers of the SMTP server that took nothing: 550 for no such inbox, 552 for too large, 451 for a failure of the instance |
+| `inbox_returned_messages_total` | sent messages that came back |
+| `inbox_delivery_attempts_total{result}` | tries to send a message: `sent`, `retry` or `failed` |
+| `inbox_delivery_attempt_seconds` | how long each took, as a histogram |
+| `inbox_webhook_attempts_total{result}` | tries to send an event |
+| `inbox_notice_attempts_total{result}` | tries to tell a person that mail waits |
+| `inbox_http_requests_total{code}` | answers over HTTP |
+| `inbox_log_errors_total` | errors in the log |
+
+These counters start at 0 when the instance starts, which `rate()` and
+`increase()` allow for. `inbox_build_info` has the version, and
+`process_start_time_seconds` when it started.
+
+Alerts to start with:
+
+```yaml
+groups:
+  - name: inbox
+    rules:
+      - alert: InboxDown
+        expr: up{job="inbox"} == 0
+        for: 5m
+      - alert: InboxMailDoesNotLeave
+        expr: inbox_queue_delay_seconds > 300
+        for: 5m
+      - alert: InboxDeliveriesFail
+        expr: increase(inbox_delivery_attempts_total{result=~"retry|failed"}[1h]) > 10
+      - alert: InboxCannotReceive
+        expr: increase(inbox_smtp_refusals_total{code="451"}[15m]) > 0
+      - alert: InboxWebhookStopped
+        expr: inbox_webhooks_stopped > 0
+      - alert: InboxNobodyApproves
+        expr: inbox_oldest_message_seconds{status="waiting_approval"} > 86400
+      - alert: InboxErrors
+        expr: increase(inbox_log_errors_total[15m]) > 0
+        for: 15m
+```

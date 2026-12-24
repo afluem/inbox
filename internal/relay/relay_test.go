@@ -16,6 +16,7 @@ import (
 	"github.com/afluem/inbox/internal/config"
 	"github.com/afluem/inbox/internal/inbox"
 	"github.com/afluem/inbox/internal/inbox/inboxtest"
+	"github.com/afluem/inbox/internal/metrics"
 	"github.com/afluem/inbox/internal/store"
 	"github.com/afluem/inbox/internal/transport"
 )
@@ -132,6 +133,10 @@ func TestSend(t *testing.T) {
 			}
 			if (tc.kind == store.KindDeferred) != (e.NextAttemptAt != nil) || (tc.status == store.Sent) != (e.Reason == "") {
 				t.Errorf("%s with the reason %q and the next attempt at %v", tc.kind, e.Reason, e.NextAttemptAt)
+			}
+			counted := map[string]string{store.Sent: "sent", store.Failed: "failed", store.Queued: "retry"}[tc.status]
+			if page := string(metrics.Write(s.Counts.Deliveries, s.Counts.Delivery)); !strings.Contains(page, `{result="`+counted+`"} 1`) || !strings.Contains(page, "_seconds_count 1") {
+				t.Errorf("not counted as %s:\n%s", counted, page)
 			}
 			if tc.name == "taken" && (!strings.Contains(srv.body, "Message-Id: <"+m.HeaderID+">") || strings.Contains(srv.body, "Bcc")) {
 				t.Errorf("the relay got %s", srv.body)

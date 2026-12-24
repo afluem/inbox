@@ -133,6 +133,7 @@ func TestPlans(t *testing.T) {
 		"people":              {"SCAN a USING INDEX sqlite_autoindex_accounts_2"},
 		"people with notices": {"SCAN a"},
 		"other administrator": {"SCAN accounts"},
+		"load":                {"SCAN w", "SCAN webhooks"},
 
 		"restart notices": {"SCAN notices USING INDEX notices_due"},
 		"masked inboxes":  {"SCAN inboxes USING INDEX inboxes_masked"},
@@ -173,6 +174,7 @@ func TestPlans(t *testing.T) {
 		"deliver":                func(q Q) error { return SaveDelivery(ctx, q, WebhookDelivery{ID: "x"}) },
 		"spent":                  func(q Q) error { _, err := GrantBySpentRefresh(ctx, q, []byte("x")); return err },
 		"domains":                func(q Q) error { _, err := ListDomains(ctx, q); return err },
+		"load":                   func(q Q) error { _, err := MeasureLoad(ctx, q, now); return err },
 		"pending":                func(q Q) error { _, _, err := Pending(ctx, q, nil, "acc_x"); return err },
 		"pending in two":         func(q Q) error { _, _, err := Pending(ctx, q, two, "acc_x"); return err },
 		"take approvals back":    func(q Q) error { return Withdraw(ctx, q, "acc_x") },

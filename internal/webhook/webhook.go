@@ -145,6 +145,7 @@ func (w Worker) deliver(ctx context.Context, d store.WebhookDelivery) error {
 		return ctx.Err()
 	}
 	disable := settle(&d, code, err, w.Service.Now())
+	w.Service.Counts.Webhooks.Add(result(d.State))
 	return w.Service.DB.Write(ctx, func(q store.Q) error {
 		if err := store.SaveDelivery(ctx, q, d); err != nil {
 			return err
@@ -179,6 +180,16 @@ func settle(d *store.WebhookDelivery, code int, err error, now time.Time) string
 		d.Next = now.Add(retries[d.Attempts-1])
 	}
 	return ""
+}
+
+func result(state string) string {
+	switch state {
+	case "delivered":
+		return inbox.ResultSent
+	case "failed":
+		return inbox.ResultFailed
+	}
+	return inbox.ResultRetry
 }
 
 func total() (sum time.Duration) {

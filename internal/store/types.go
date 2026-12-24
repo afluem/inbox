@@ -36,12 +36,14 @@ const (
 )
 
 // Access levels of API keys and connected agents, each with the ones
-// before it, except ingest, which only hands in mail.
+// before it, except ingest, which only hands in mail, and metrics, which
+// only reads those.
 const (
-	AccessRead   = "read"
-	AccessSend   = "send"
-	AccessManage = "manage"
-	AccessIngest = "ingest"
+	AccessRead    = "read"
+	AccessSend    = "send"
+	AccessManage  = "manage"
+	AccessIngest  = "ingest"
+	AccessMetrics = "metrics"
 )
 
 // Roles of a person, each with what the ones before it may do.

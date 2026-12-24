@@ -102,6 +102,8 @@ func (s *server) authenticate(api huma.API) func(huma.Context, func(huma.Context
 				err = a.RequirePerson()
 			case access == known && a.Kind == inbox.Person:
 				err = a.RequireRole(store.RoleReader)
+			case access == known && a.Access == store.AccessMetrics:
+				err = a.Require(store.AccessRead)
 			case access == known:
 			case access == store.AccessIngest && a.Access == store.AccessIngest:
 			default:

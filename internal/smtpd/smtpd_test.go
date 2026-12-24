@@ -14,6 +14,7 @@ import (
 	"github.com/afluem/inbox/internal/config"
 	"github.com/afluem/inbox/internal/inbox"
 	"github.com/afluem/inbox/internal/inbox/inboxtest"
+	"github.com/afluem/inbox/internal/metrics"
 	"github.com/afluem/inbox/internal/smtpd"
 	"github.com/afluem/inbox/internal/store"
 )
@@ -83,6 +84,12 @@ func TestReceive(t *testing.T) {
 	}
 	if a := list[0].Authentication; a.SPF != "pass" || a.Result != "pass" {
 		t.Errorf("authentication: %+v", a)
+	}
+	page := string(metrics.Write(s.Counts.Received, s.Counts.Refused))
+	for _, line := range []string{`{status="received"} 2`, `{code="550"} 2`, `{code="552"} 1`, `{code="554"} 1`, `{code="451"} 0`} {
+		if !strings.Contains(page, line) {
+			t.Errorf("no %s in\n%s", line, page)
+		}
 	}
 }
 

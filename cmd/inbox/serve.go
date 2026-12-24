@@ -32,6 +32,7 @@ import (
 	"github.com/afluem/inbox/internal/httpapi"
 	"github.com/afluem/inbox/internal/inbox"
 	"github.com/afluem/inbox/internal/mailauth"
+	"github.com/afluem/inbox/internal/metrics"
 	"github.com/afluem/inbox/internal/relay"
 	"github.com/afluem/inbox/internal/smtpd"
 	"github.com/afluem/inbox/internal/store"
@@ -102,6 +103,8 @@ func serve(ctx context.Context, cfg config.Config) error {
 	if err != nil {
 		return err
 	}
+	log = slog.New(metrics.Errors(log.Handler(), service.Counts.Errors))
+	service.Log = log
 	setupCode, err := service.Start(ctx)
 	if err != nil {
 		return errors.Join(err, closeDB())

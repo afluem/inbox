@@ -47,6 +47,9 @@ type Service struct {
 	// Direct delivers mail without a relay, for an instance set to do so.
 	Direct transport.Direct
 
+	// Counts are what the metrics count.
+	Counts Counts
+
 	setup string
 
 	signing sync.Mutex
@@ -66,7 +69,7 @@ func New(db *store.DB, blobs blob.Dir, cfg config.Config, mail mailauth.Checker,
 	return &Service{
 		DB: db, Blobs: blobs, Config: cfg, Mail: mail, Key: key, Log: log, Now: func() time.Time { return time.Now().UTC().Truncate(time.Millisecond) },
 		Outbox: make(chan struct{}, 1), Hooks: make(chan struct{}, 1), Notices: make(chan struct{}, 1), Masks: make(chan struct{}, 1), changed: map[string]chan struct{}{}, hashing: make(chan struct{}, 2), parsing: make(chan struct{}, 4),
-		ending: make(chan struct{}), Passkeys: passkey.New(cfg.PublicURL),
+		ending: make(chan struct{}), Passkeys: passkey.New(cfg.PublicURL), Counts: newCounts(),
 	}
 }
 
