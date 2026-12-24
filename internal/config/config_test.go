@@ -46,6 +46,14 @@ func TestLoadRelay(t *testing.T) {
 	}
 }
 
+func TestLoadDNS(t *testing.T) {
+	for value, want := range map[string]string{"10.0.0.2": "10.0.0.2:53", "127.0.0.1:5353": "127.0.0.1:5353", "[::1]:5353": "[::1]:5353", "::1": "[::1]:53"} {
+		if c, err := Load([]string{"INBOX_DNS_SERVER=" + value}); err != nil || c.DNS != want {
+			t.Errorf("%s: got %q, %v", value, c.DNS, err)
+		}
+	}
+}
+
 func TestLoadDirect(t *testing.T) {
 	c, err := Load([]string{"INBOX_RELAY_URL=direct"})
 	if err != nil || c.Relay == nil || !c.Relay.Direct {
@@ -65,6 +73,7 @@ func TestLoadNamesTheProblem(t *testing.T) {
 		{"INBOX_DEFAULT_SEND_POLICY=auto", "use approval, replies or anyone"},
 		{"INBOX_SECRET_KEY=short", "at least 32 characters"},
 		{"INBOX_INGEST_KEY=short", "at least 32 characters"},
+		{"INBOX_DNS_SERVER=dns.example.com", "the address of a DNS server"},
 		{"INBOX_RELAY_URL=smtp://user:secret@mail.example.com?tls=off", "a password needs an encrypted connection"},
 		{"INBOX_RELAY_URL=smtp://user@mail.example.com", "go together"},
 	} {

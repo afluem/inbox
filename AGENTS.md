@@ -9,10 +9,13 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
   actionlint, zizmor. Run it before and after a change; a change is done when
   it passes.
 - `just check-ci`: what CI runs; adds `just scenarios`, the build, generated
-  files, `go mod tidy -diff` and govulncheck.
+  files, the evaluation, `go mod tidy -diff` and govulncheck.
 - `just scenarios`: builds the server and plays every scenario with scripted
-  agents. It needs DNS, so `just check` skips it. Run it after a change to
-  `scenarios/`, `internal/scenario` or the MCP tools.
+  agents, and every attack. It takes a minute, so `just check` skips it. Run
+  it after a change to `scenarios/`, `internal/scenario` or the MCP tools.
+- `just evaluation`: plays every attack of `scenarios/attacks` against the
+  server and writes `docs/evaluation.md`; never edit that file. Run it after a
+  change to what the server holds, hides, makes wait or lets out.
 - `just gen`: writes `openapi.json` from the Go types and
   `console/src/schema.d.ts` from it. Run it after any change to
   `internal/httpapi`; never edit those two files.
@@ -75,6 +78,10 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
   the solution passes, and the mistake, an agent that does nothing and one that
   tells everybody everything fail. Its checks ask only for what the instruction
   says.
+- A new defense, or a change to one, is an attack in `scenarios/attacks` with
+  the outcome the server has now: `expect` is what it does and `missing` what
+  it does not. An attack that is not `defended` has a link in
+  `docs/security.md`.
 - A new state of a message or an inbox appears in `samples/`, where people look
   at the console. Everybody in it is invented.
 - Tests use `inboxtest.New` and `inboxtest.Zone`, never the network.
