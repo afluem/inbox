@@ -86,13 +86,7 @@ const NARROW: Column<Row>[] = [
     id: "action",
     header: "Action",
     cell: (e) => ACTION[e.action] ?? e.action,
-    detail: (e) => (
-      <>
-        {about(e).main}
-        <br />
-        {e.actor}
-      </>
-    ),
+    detail: (e) => [...new Set([about(e).main, e.actor])].join(" · "),
   },
   {
     id: "at",

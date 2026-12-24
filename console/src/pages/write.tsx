@@ -71,7 +71,7 @@ export function Compose({
             send.mutate();
           }}
         >
-          <div className={cx(LINE, "min-h-12 gap-2")}>
+          <div className={cx(LINE, "min-h-12 gap-2 [&>h2]:shrink-0")}>
             <Dialog.Title>New message</Dialog.Title>
             <span className="min-w-0 truncate text-muted">{`from ${from}`}</span>
           </div>

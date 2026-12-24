@@ -48,7 +48,7 @@ export function Button({
       "aria-busy": loading || undefined,
       ...rest,
       className: cx(
-        "inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors duration-100 disabled:cursor-default disabled:opacity-50",
+        "inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-[color,background-color,border-color,scale] duration-100 active:scale-[0.98] disabled:cursor-default disabled:opacity-50 disabled:active:scale-100",
         size === "sm" ? "h-7 text-sm" : "h-8 text-base pointer-coarse:h-10",
         width(size, iconOnly),
         VARIANT[variant],

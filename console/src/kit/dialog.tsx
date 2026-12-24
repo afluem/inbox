@@ -25,7 +25,7 @@ function Popup({
         initialFocus={initialFocus}
         aria-label={label}
         className={cx(
-          "pop scroll-quiet fixed inset-x-4 top-[max(16px,12dvh)] z-50 mx-auto max-h-[calc(100dvh-max(32px,20dvh))] overflow-y-auto rounded-xl bg-raised text-ink shadow-raised outline-none",
+          "pop-up scroll-quiet fixed inset-x-4 top-[max(16px,12dvh)] z-50 mx-auto max-h-[calc(100dvh-max(32px,20dvh))] overflow-y-auto rounded-xl bg-raised text-ink shadow-raised outline-none",
           wide ? "max-w-[640px]" : "max-w-[460px]",
         )}
       >

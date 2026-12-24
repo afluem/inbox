@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { type Access, ask, type CreatedKey, client, type Key } from "../api.ts";
-import { ACCESS, stamp } from "../format.ts";
+import { ACCESS, when } from "../format.ts";
 import {
   Button,
   CodeBlock,
@@ -205,10 +205,10 @@ export function KeysPage() {
     {
       id: "used",
       header: "Last used",
-      width: 160,
+      width: 96,
       cell: (k) =>
         k.last_used_at ? (
-          <Timestamp value={k.last_used_at}>{stamp(k.last_used_at)}</Timestamp>
+          <Timestamp value={k.last_used_at}>{when(k.last_used_at)}</Timestamp>
         ) : (
           "Never"
         ),

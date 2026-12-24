@@ -200,7 +200,7 @@ export function InboxScope({
       ) : null}
       {some ? (
         <fieldset
-          className="scroll-quiet -mt-3 max-h-48 overflow-y-auto px-3.5"
+          className="scroll-quiet relative -mt-3 max-h-48 overflow-y-auto px-3.5"
           aria-label="Which inboxes"
         >
           {inboxes.map((inbox) => (

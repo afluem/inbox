@@ -94,7 +94,7 @@ export function CommandMenu({
           role="listbox"
           aria-label="Results"
           tabIndex={-1}
-          className="scroll-quiet max-h-[min(380px,50dvh)] overflow-y-auto p-1.5"
+          className="scroll-quiet relative max-h-[min(380px,50dvh)] overflow-y-auto p-1.5"
         >
           {groups.map(([group, list]) => (
             // biome-ignore lint/a11y/useSemanticElements: a listbox takes groups, not a fieldset

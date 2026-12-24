@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { MessageSquareText } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { ask, type ConnectedAgent, client } from "../api.ts";
-import { ACCESS, stamp } from "../format.ts";
+import { ACCESS, when } from "../format.ts";
 import {
   CodeBlock,
   type Column,
@@ -81,10 +81,10 @@ export function AgentsPage({ current }: { current: AgentClientId }) {
     {
       id: "used",
       header: "Last used",
-      width: 150,
+      width: 96,
       cell: (a) =>
         a.last_used_at ? (
-          <Timestamp value={a.last_used_at}>{stamp(a.last_used_at)}</Timestamp>
+          <Timestamp value={a.last_used_at}>{when(a.last_used_at)}</Timestamp>
         ) : (
           "Never"
         ),

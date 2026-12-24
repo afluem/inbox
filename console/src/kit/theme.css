@@ -64,6 +64,8 @@
   --radius-lg: 10px;
   --radius-xl: 14px;
 
+  --ease-swift: cubic-bezier(0.2, 0, 0, 1);
+
   --shadow-control: 0 1px 1px light-dark(#1c191408, #00000033);
   --shadow-raised:
     0 0 0 1px light-dark(#1c191412, #ffffff1f), 0 4px 8px -2px light-dark(#1c19140f, #00000066),
@@ -73,6 +75,11 @@
 @layer base {
   :root {
     color-scheme: light dark;
+    --panel-radius: 0;
+
+    @media (width >= 48rem) {
+      --panel-radius: var(--radius-xl);
+    }
   }
 
   :root[data-theme="light"] {
@@ -168,25 +175,167 @@
   }
 }
 
-/* What opens over the page fades in from its trigger and leaves faster. */
+/* Between two pages, what both have moves to its new place, what leaves fades, and what comes rises in. */
+::view-transition-group(*) {
+  animation-duration: 260ms;
+  animation-timing-function: var(--ease-swift);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 160ms;
+}
+
+/* The panel keeps what is on it inside its corners while it changes size. */
+/* biome-ignore lint/correctness/noUnknownPseudoElement lint/correctness/noUnknownTypeSelector: nested view transition groups are newer than the linter */
+::view-transition-group-children(panel) {
+  overflow: clip;
+  border-radius: var(--panel-radius);
+}
+
+::view-transition-old(side),
+::view-transition-new(side),
+::view-transition-old(page),
+::view-transition-new(page),
+::view-transition-old(mail-list),
+::view-transition-new(mail-list),
+::view-transition-old(mail-thread),
+::view-transition-new(mail-thread) {
+  width: 100%;
+  height: 100%;
+  overflow: clip;
+  object-fit: none;
+  object-position: left top;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(side),
+  ::view-transition-old(page),
+  ::view-transition-old(mail-thread),
+  ::view-transition-old(mail-list):only-child {
+    animation: leave 90ms ease-in both;
+    mix-blend-mode: normal;
+  }
+
+  ::view-transition-new(side) {
+    animation: appear 200ms ease-out 70ms both;
+    mix-blend-mode: normal;
+  }
+
+  ::view-transition-old(mail-list),
+  ::view-transition-new(mail-list) {
+    animation-duration: 180ms;
+  }
+
+  ::view-transition-new(page),
+  ::view-transition-new(mail-thread),
+  ::view-transition-new(mail-list):only-child {
+    animation: arrive 240ms var(--ease-swift) 70ms both;
+    mix-blend-mode: normal;
+  }
+
+  ::view-transition-old(mail-thread):only-child {
+    animation: leave-aside 140ms ease-in both;
+  }
+
+  ::view-transition-new(mail-thread):only-child {
+    animation: arrive-aside 260ms var(--ease-swift) 40ms both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+}
+
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+@keyframes leave-aside {
+  to {
+    opacity: 0;
+    translate: 16px 0;
+  }
+}
+
+@keyframes arrive-aside {
+  from {
+    opacity: 0;
+    translate: 24px 0;
+  }
+}
+
+/* What opens over the page grows out of its trigger and leaves faster. */
 @utility pop {
   transform-origin: var(--transform-origin);
   transition:
-    opacity 140ms ease-out,
-    scale 140ms ease-out;
+    opacity 160ms var(--ease-swift),
+    scale 160ms var(--ease-swift),
+    translate 160ms var(--ease-swift);
 
   &[data-starting-style] {
     opacity: 0;
-    scale: 0.98;
+    scale: 0.96;
   }
 
   &[data-ending-style] {
     opacity: 0;
-    transition-duration: 90ms;
+    scale: 0.98;
+    transition-duration: 100ms;
   }
 
   @media (prefers-reduced-motion: reduce) {
     transition: none;
+  }
+}
+
+/* A dialog comes up from a little below where it rests. */
+@utility pop-up {
+  transition:
+    opacity 200ms var(--ease-swift),
+    scale 200ms var(--ease-swift),
+    translate 200ms var(--ease-swift);
+
+  &[data-starting-style] {
+    opacity: 0;
+    scale: 0.97;
+    translate: 0 10px;
+  }
+
+  &[data-ending-style] {
+    opacity: 0;
+    scale: 0.985;
+    transition-duration: 120ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* What has just loaded, or has just been opened, comes in instead of appearing. */
+@utility arrive {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: arrive 240ms var(--ease-swift) both;
   }
 }
 

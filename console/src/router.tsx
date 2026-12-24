@@ -210,7 +210,13 @@ function page(
         href: location.href,
         go: (href) => void navigate(splitHref(href)),
         replace: (search) =>
-          void navigate({ to: location.pathname, search, replace: true, resetScroll: false }),
+          void navigate({
+            to: location.pathname,
+            search,
+            replace: true,
+            resetScroll: false,
+            viewTransition: false,
+          }),
       });
       return bare ? content : <Page>{content}</Page>;
     },
@@ -274,6 +280,7 @@ function Mail() {
           search: { ...search, q: q || undefined },
           replace: true,
           resetScroll: false,
+          viewTransition: false,
         })
       }
     />
@@ -328,6 +335,17 @@ export const createConsoleRouter = (history?: RouterHistory) =>
     routeTree: root.addChildren(routes),
     defaultErrorComponent: Broken,
     scrollRestoration: true,
+    defaultViewTransition: {
+      types: ({ fromLocation, toLocation, pathChanged }) => {
+        if (!fromLocation || document.hidden) return false;
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+        const [was, is]: Search[] = [fromLocation.search, toLocation.search];
+        const typed = was?.q !== is?.q;
+        if (!pathChanged && (typed || fromLocation.searchStr === toLocation.searchStr))
+          return false;
+        return ["page"];
+      },
+    },
     scrollToTopSelectors: ["#page"],
     parseSearch: (query) => Object.fromEntries(new URLSearchParams(query)),
     stringifySearch: (search) => {

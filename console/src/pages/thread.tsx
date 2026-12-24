@@ -27,6 +27,7 @@ import {
   type KeyValueItem,
   LINK,
   Menu,
+  Reveal,
   Segmented,
   Status,
   Textarea,
@@ -237,10 +238,15 @@ function Body({ message }: { message: Message }) {
           title={`HTML of ${subjectOf(message)}`}
           src={`/v1/messages/${message.id}/html`}
           sandbox=""
-          className="h-[420px] w-full rounded-lg border border-line bg-white"
+          className="arrive h-[min(64dvh,620px)] min-h-80 w-full rounded-lg border border-line bg-white"
         />
       ) : (
-        <div className="flex flex-col gap-3.5 text-read [overflow-wrap:anywhere]">
+        <div
+          className={cx(
+            "flex flex-col gap-3.5 text-read [overflow-wrap:anywhere]",
+            message.has_html && "arrive",
+          )}
+        >
           {message.text ? <Text message={message} /> : <span className="text-muted">No text</span>}
         </div>
       )}
@@ -323,7 +329,10 @@ function MessageView({
               <ChevronDown
                 size={14}
                 aria-label="Details"
-                className={cx("transition-transform duration-100", open && "rotate-180")}
+                className={cx(
+                  "transition-transform duration-200 ease-swift motion-reduce:transition-none",
+                  open && "rotate-180",
+                )}
               />
             </button>
             {own && m.created_by ? (
@@ -338,11 +347,11 @@ function MessageView({
         </div>
       </header>
       <div className="flex min-w-0 flex-col gap-4 sm:pl-11">
-        {open ? (
-          <div id={details} className="rounded-lg border border-line bg-sunken p-4">
+        <Reveal id={details} open={open}>
+          <div className="rounded-lg border border-line bg-sunken p-4">
             <KeyValue items={facts(m)} />
           </div>
-        ) : null}
+        </Reveal>
         {!undecided && m.reason ? (
           <Alert tone={state.kind === "fail" ? "fail" : "info"} title={m.reason} />
         ) : null}
@@ -554,7 +563,10 @@ export function ThreadView({
     );
   else if (query.isError) content = <LoadFailed what="The thread" error={query.error} />;
   return (
-    <section aria-label="Thread" className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section
+      aria-label="Thread"
+      className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface [view-transition-name:mail-thread]"
+    >
       <div className="flex h-12 shrink-0 items-center gap-0.5 border-line border-b px-2">
         <Tooltip label={split ? "Close" : "Back to the list"} keys="escape">
           <Button
@@ -582,7 +594,10 @@ export function ThreadView({
           <CopyButton value={first.url.replace(/#.*$/, "")} label="Copy link" icon={Link2} />
         ) : null}
       </div>
-      <div data-scroll-restoration-id={id} className="scroll-quiet min-h-0 flex-1 overflow-y-auto">
+      <div
+        data-scroll-restoration-id={id}
+        className="scroll-quiet relative min-h-0 flex-1 overflow-y-auto"
+      >
         {content}
       </div>
     </section>

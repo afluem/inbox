@@ -7,6 +7,7 @@ import {
   A,
   Button,
   Count,
+  Current,
   cx,
   EmptyState,
   ListSearch,
@@ -126,7 +127,7 @@ function Row({ entry, current, place }: { entry: Entry; current: boolean; place:
         onPointerEnter={load}
         onFocus={load}
         className={cx(
-          "grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-4 py-3 transition-colors duration-100 focus-visible:-outline-offset-2 @3xl:h-12 @3xl:grid-cols-[210px_minmax(0,1fr)_auto_minmax(52px,auto)] @3xl:items-center @3xl:gap-x-4 @3xl:py-0",
+          "grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-(--gutter) py-3 transition-colors duration-100 focus-visible:-outline-offset-2 @3xl:h-12 @3xl:grid-cols-[210px_minmax(0,1fr)_auto_minmax(52px,auto)] @3xl:items-center @3xl:gap-x-4 @3xl:py-0",
           current ? "bg-selected" : "hover:bg-hover",
         )}
       >
@@ -178,7 +179,7 @@ function QueueTabs({ current, split }: { current: Queue; split: boolean }) {
   ] as const;
   const Heading = split ? "h2" : "h1";
   return (
-    <div className="flex h-full items-center gap-4 px-4">
+    <div className="flex h-full items-center gap-4 px-(--gutter)">
       <Heading className="font-medium max-sm:sr-only">Review</Heading>
       <nav aria-label="Review" className="flex gap-1 sm:ml-auto">
         {tabs.map((tab) => (
@@ -187,10 +188,11 @@ function QueueTabs({ current, split }: { current: Queue; split: boolean }) {
             href={reviewPath(tab.id)}
             aria-current={tab.id === current ? "page" : undefined}
             className={cx(
-              "flex h-7 items-center gap-1.5 rounded-md px-2.5 font-medium text-sm transition-colors duration-100 pointer-coarse:h-9",
-              tab.id === current ? "bg-selected" : "text-muted hover:bg-hover hover:text-ink",
+              "relative isolate flex h-7 items-center gap-1.5 rounded-md px-2.5 font-medium text-sm transition-colors duration-100 pointer-coarse:h-9",
+              tab.id === current ? "text-ink" : "text-muted hover:bg-hover hover:text-ink",
             )}
           >
+            {tab.id === current ? <Current name="tab-current" /> : null}
             {tab.label}
             {tab.count ? <Count>{tab.count}</Count> : null}
           </A>
@@ -247,7 +249,7 @@ export function MailList({
     <section
       aria-label="Messages"
       className={cx(
-        "@container flex min-h-0 min-w-0 flex-col",
+        "@container flex min-h-0 min-w-0 flex-col bg-surface [--gutter:max(1rem,calc((100cqw-1180px)/2))] [view-transition-name:mail-list]",
         split ? "w-[360px] shrink-0 border-line border-r" : "flex-1",
       )}
     >
@@ -270,13 +272,16 @@ export function MailList({
         ref={scroller}
         data-scroll-restoration-id={id}
         onScroll={(event) => scrolled.set(id, event.currentTarget.scrollTop)}
-        className="scroll-quiet min-h-0 flex-1 overflow-y-auto"
+        className="scroll-quiet relative min-h-0 flex-1 overflow-y-auto"
       >
         {list.isError && !data ? <LoadFailed what="The mail" error={list.error} /> : null}
         {!data && !list.isError ? (
           <ul aria-label="Loading" className="late">
             {LOADING.map((id) => (
-              <li key={id} className="flex h-12 items-center gap-4 border-line border-b px-4">
+              <li
+                key={id}
+                className="flex h-12 items-center gap-4 border-line border-b px-(--gutter)"
+              >
                 <span className="h-3 w-32 rounded-sm bg-selected" />
                 <span className="h-3 flex-1 rounded-sm bg-hover" />
               </li>
@@ -291,7 +296,7 @@ export function MailList({
           </ul>
         ) : null}
         {more ? (
-          <div className="px-4">
+          <div className="px-(--gutter)">
             <LoadMore {...more} />
           </div>
         ) : null}
