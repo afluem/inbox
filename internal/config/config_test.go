@@ -91,6 +91,7 @@ func TestLoadNamesTheProblem(t *testing.T) {
 		{"INBOX_DEFAULT_SEND_POLICY=auto", "use approval, replies or anyone"},
 		{"INBOX_SECRET_KEY=short", "at least 32 characters"},
 		{"INBOX_INGEST_KEY=short", "at least 32 characters"},
+		{"INBOX_METRICS_KEY=short", "at least 32 characters"},
 		{"INBOX_DNS_SERVER=dns.example.com", "the address of a DNS server"},
 		{"INBOX_RELAY_URL=smtp://user:secret@mail.example.com?tls=off", "a password needs an encrypted connection"},
 		{"INBOX_RELAY_URL=smtp://user@mail.example.com", "go together"},

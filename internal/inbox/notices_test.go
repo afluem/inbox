@@ -11,6 +11,7 @@ import (
 	"github.com/afluem/inbox/internal/config"
 	"github.com/afluem/inbox/internal/inbox"
 	"github.com/afluem/inbox/internal/inbox/inboxtest"
+	"github.com/afluem/inbox/internal/metrics"
 	"github.com/afluem/inbox/internal/store"
 )
 
@@ -127,6 +128,9 @@ func TestNoticeIsGivenUp(t *testing.T) {
 	}
 	if tries != 8 || n.next() != -1 {
 		t.Errorf("%d tries, next in %s", tries, n.next())
+	}
+	if page := string(metrics.Write(n.s.Counts.Notices)); !strings.Contains(page, `{result="retry"} 7`) || !strings.Contains(page, `{result="failed"} 1`) {
+		t.Errorf("the tries are counted as\n%s", page)
 	}
 	n.relay.Refuse(nil)
 	n.now = n.now.Add(inbox.NoticeEvery)

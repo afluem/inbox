@@ -239,20 +239,22 @@ func (s *Service) tryNotice(ctx context.Context, to string, inbox store.Inbox, n
 	if n.Attempts == 0 {
 		n.Since = now
 	}
-	action, detail := "notice.sent", "about "+inbox.Address+": "+waiting(inbox)
+	action, detail, result := "notice.sent", "about "+inbox.Address+": "+waiting(inbox), ResultSent
 	if failure != nil {
 		said := clean(strings.ReplaceAll(failure.Error(), "\n", "; "))
 		next := now.Add(Retries[min(n.Attempts, len(Retries)-1)])
 		if !permanent(failure) && next.Sub(n.Since) <= noticeTries {
+			s.Counts.Notices.Add(ResultRetry)
 			s.Log.WarnContext(ctx, "notice", "inbox", inbox.Address, "failed", n.Attempts+1, "next", next, "error", said)
 			return s.DB.Write(ctx, func(q store.Q) error { return store.DeferNotice(ctx, q, n, next) })
 		}
-		action, detail = "notice.failed", "about "+inbox.Address
+		action, detail, result = "notice.failed", "about "+inbox.Address, ResultFailed
 		if n.Attempts > 0 {
 			detail += ", tried " + count(n.Attempts+1, "time") + " in " + span(now.Sub(n.Since))
 		}
 		detail += ": " + said
 	}
+	s.Counts.Notices.Add(result)
 	return s.DB.Write(ctx, func(q store.Q) error {
 		if err := store.SettleNotice(ctx, q, n, now, NoticeEvery); err != nil {
 			return err

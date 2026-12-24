@@ -40,6 +40,7 @@ type Config struct {
 	SetupCode         string
 	SecretKey         string
 	IngestKey         string
+	MetricsKey        string
 	DefaultSendPolicy string
 	DNS               string
 }
@@ -204,6 +205,13 @@ var variables = []variable{
 			return errors.New("use at least 32 characters, such as the output of: openssl rand -hex 32")
 		}
 		c.IngestKey = v
+		return nil
+	}},
+	{"INBOX_METRICS_KEY", func(c *Config, v string) error {
+		if len(v) < 32 {
+			return errors.New("use at least 32 characters, such as the output of: openssl rand -hex 32")
+		}
+		c.MetricsKey = v
 		return nil
 	}},
 }

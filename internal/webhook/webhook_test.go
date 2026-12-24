@@ -16,6 +16,7 @@ import (
 	"github.com/afluem/inbox/internal/config"
 	"github.com/afluem/inbox/internal/inbox"
 	"github.com/afluem/inbox/internal/inbox/inboxtest"
+	"github.com/afluem/inbox/internal/metrics"
 	"github.com/afluem/inbox/internal/store"
 )
 
@@ -88,6 +89,12 @@ func TestDeliver(t *testing.T) {
 	}
 	if h := last(); h.Last.State != "failed" || h.DisabledReason != "An event failed for 34 hours" {
 		t.Errorf("after the last try: %q %+v", h.DisabledReason, h.Last)
+	}
+	page := string(metrics.Write(s.Counts.Webhooks))
+	for _, line := range []string{`{result="sent"} 1`, `{result="retry"} 6`, `{result="failed"} 1`} {
+		if !strings.Contains(page, line) {
+			t.Errorf("no %s in\n%s", line, page)
+		}
 	}
 }
 

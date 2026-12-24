@@ -202,6 +202,7 @@ func (s *Service) put(ctx context.Context, inbox store.Inbox, m store.Message, t
 	if err != nil || !added {
 		return false, errors.Join(err, s.Blobs.Remove(m.ID))
 	}
+	s.Counts.Received.Add(m.Status)
 	if returned != nil {
 		s.announce(returned.ID)
 	}
@@ -361,6 +362,7 @@ func (s *Service) bounced(ctx context.Context, q store.Q, inbox store.Inbox, dsn
 		if err := s.emit(ctx, q, EventBounced, m); err != nil {
 			return nil, err
 		}
+		s.Counts.Returned.Add("")
 	}
 	if !about {
 		return nil, nil
