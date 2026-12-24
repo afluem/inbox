@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/afluem/inbox/compare/v0.3.0...v0.4.0) (2026-12-24)
+
+
+### Added
+
+* attack evaluation, hidden text, finer console ([#14](https://github.com/afluem/inbox/issues/14)) ([f680148](https://github.com/afluem/inbox/commit/f680148a3d3a19270b5defee88e5273b2b221c22))
+* history of every message and trust fixes ([#12](https://github.com/afluem/inbox/issues/12)) ([c5da045](https://github.com/afluem/inbox/commit/c5da045c1de87d02db759b8b71b7559879b7ffcf))
+
 ## [0.3.0](https://github.com/afluem/inbox/compare/v0.2.0...v0.3.0) (2026-12-24)
 
 
