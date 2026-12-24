@@ -187,12 +187,12 @@ func (r Rules) apply(i *store.Inbox) (changed []string, err error) {
 	if r.Trusted != nil {
 		i.Trusted = []string{}
 		for _, t := range *r.Trusted {
-			t = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(t)), "@")
+			t, ok := trustedEntry(t)
 			if t == "" || slices.Contains(i.Trusted, t) {
 				continue
 			}
-			if !config.ValidDomain(t) && (!strings.Contains(t, "@") || !deliverable(t)) {
-				return nil, invalid("trusted: %q is not an address or a domain", t)
+			if !ok {
+				return nil, invalid("trusted: %q is not an address, a domain, or *.example.com for the subdomains of one", t)
 			}
 			i.Trusted = append(i.Trusted, t)
 		}

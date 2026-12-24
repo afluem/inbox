@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/net/idna"
 )
 
 // Policies of an inbox.
@@ -93,6 +95,7 @@ type Detail struct {
 	Differs        bool           `json:"differs,omitempty"`
 	Local          bool           `json:"local,omitempty"`
 	Test           bool           `json:"test,omitempty"`
+	Handed         bool           `json:"handed,omitempty"`
 	HeldReason     string         `json:"held_reason,omitempty"`
 	WaitingReason  string         `json:"waiting_reason,omitempty"`
 	CreatedBy      string         `json:"created_by,omitempty"`
@@ -106,7 +109,8 @@ type Detail struct {
 
 // Message is one message of an inbox, received or sent. In a list, Text is
 // empty unless the filter asks for it. Relayed are the names the relay gave
-// it, which SaveMessage stores and nothing reads back.
+// it, which SaveMessage stores and nothing reads back. DecidedAt is when a
+// person released, approved or rejected it.
 type Message struct {
 	Seq       int64
 	ID        string
@@ -126,6 +130,7 @@ type Message struct {
 	Next      time.Time
 	CreatedAt time.Time
 	SentAt    time.Time
+	DecidedAt time.Time
 	Detail
 }
 
@@ -146,11 +151,33 @@ type Inbox struct {
 	LastAt        time.Time
 }
 
-// Trusts reports whether address, or its domain, is on the trusted list.
+// Trusts reports whether address is on the trusted list: itself, its
+// domain, or a domain above its own written as *.domain. A domain alone
+// does not cover its subdomains.
 func (i Inbox) Trusts(address string) bool {
 	address = strings.ToLower(address)
-	_, domain, _ := strings.Cut(address, "@")
-	return slices.ContainsFunc(i.Trusted, func(t string) bool { return t == address || (domain != "" && t == domain) })
+	at := strings.LastIndexByte(address, '@')
+	if at < 0 {
+		return false
+	}
+	domain := ASCIIDomain(address[at+1:])
+	address = address[:at+1] + domain
+	return domain != "" && slices.ContainsFunc(i.Trusted, func(t string) bool {
+		if parent, ok := strings.CutPrefix(t, "*."); ok {
+			return strings.HasSuffix(domain, "."+parent) && domain[0] != '.'
+		}
+		return t == address || t == domain
+	})
+}
+
+// ASCIIDomain answers a domain in lower case as DNS knows it, or as it is
+// when DNS cannot know it.
+func ASCIIDomain(domain string) string {
+	domain = strings.ToLower(domain)
+	if ascii, err := idna.Lookup.ToASCII(domain); err == nil {
+		return ascii
+	}
+	return domain
 }
 
 // Check is one DNS record of a domain and what DNS answers.
@@ -184,15 +211,20 @@ type Key struct {
 	LastUsedAt time.Time
 }
 
-// Webhook is an endpoint that receives events.
+// Webhook is an endpoint that receives events. DisabledError is set when
+// the instance turned it off for failing, and Waiting counts the events
+// that an endpoint that is off has not received.
 type Webhook struct {
 	ID             string
 	URL            string
 	Events         []string
 	Inboxes        []string
 	DisabledReason string
+	DisabledError  string
+	DisabledAt     time.Time
 	CreatedAt      time.Time
 	Last           *WebhookDelivery
+	Waiting        int
 }
 
 // WebhookDelivery is one event sent to one endpoint.

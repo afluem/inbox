@@ -18,7 +18,11 @@ type Webhook struct {
 	URL            string           `json:"url" doc:"Where events go"`
 	Events         []string         `json:"events" doc:"The events it receives"`
 	Inboxes        []string         `json:"inboxes" doc:"The ids of its inboxes; empty is every inbox"`
+	Status         string           `json:"status" enum:"on,off,stopped" doc:"on; off when a person turned it off; stopped when the instance turned it off because it kept failing"`
 	DisabledReason string           `json:"disabled_reason,omitempty" doc:"Why it receives nothing now. Enabling it or a test event starts it again"`
+	DisabledAt     *time.Time       `json:"disabled_at,omitempty" doc:"When it was turned off"`
+	LastError      string           `json:"last_error,omitempty" doc:"What the last try met before the instance turned it off"`
+	WaitingEvents  int              `json:"waiting_events,omitempty" doc:"How many events from before it was turned off wait for it. They go out when it is turned on, and are dropped 7 days after they happened"`
 	LastDelivery   *WebhookDelivery `json:"last_delivery,omitempty" doc:"The last event sent to it"`
 	CreatedAt      time.Time        `json:"created_at" doc:"When it was created"`
 }
@@ -26,7 +30,7 @@ type Webhook struct {
 // WebhookDelivery is the result of sending an event.
 type WebhookDelivery struct {
 	Event        string    `json:"event" doc:"The event"`
-	State        string    `json:"state" enum:"queued,delivered,failed" doc:"queued tries again on a schedule"`
+	State        string    `json:"state" enum:"queued,delivered,failed" doc:"queued tries again on a schedule, or waits for a webhook that is off"`
 	Attempts     int       `json:"attempts" doc:"How many times it was tried"`
 	ResponseCode int       `json:"response_code,omitempty" doc:"What the endpoint answered"`
 	Error        string    `json:"error,omitempty" doc:"Why the last try failed"`
@@ -34,7 +38,10 @@ type WebhookDelivery struct {
 }
 
 func webhookView(w store.Webhook) Webhook {
-	v := Webhook{ID: w.ID, URL: w.URL, Events: w.Events, Inboxes: w.Inboxes, DisabledReason: w.DisabledReason, CreatedAt: w.CreatedAt}
+	v := Webhook{ID: w.ID, URL: w.URL, Events: w.Events, Inboxes: w.Inboxes, Status: "on", DisabledReason: w.DisabledReason, DisabledAt: used(w.DisabledAt), LastError: w.DisabledError, WaitingEvents: w.Waiting, CreatedAt: w.CreatedAt}
+	if w.DisabledReason != "" {
+		v.Status = map[bool]string{false: "off", true: "stopped"}[w.DisabledError != ""]
+	}
 	if d := w.Last; d != nil {
 		v.LastDelivery = &WebhookDelivery{Event: d.Event, State: d.State, Attempts: d.Attempts, ResponseCode: d.ResponseCode, Error: d.Error, CreatedAt: d.CreatedAt}
 	}
@@ -240,6 +247,18 @@ type Rejection struct {
 	Note string `json:"note,omitempty" maxLength:"1000" doc:"What the agent should do instead; it reads this"`
 }
 
+// Decision is what a person may add to an approval or a release.
+type Decision struct {
+	Note string `json:"note,omitempty" maxLength:"1000" doc:"Why; it stays in the history of the message"`
+}
+
+func (d *Decision) note() string {
+	if d == nil {
+		return ""
+	}
+	return d.Note
+}
+
 // Visitor is the request of a person who is not logged in yet.
 type Visitor struct{ request *http.Request }
 
@@ -334,8 +353,11 @@ func (s *server) console(api huma.API) {
 }
 
 func (s *server) decisions(api huma.API) {
-	add(s, api, route{"POST", "/v1/messages/{id}/approve", "approveMessage", person, tagConsole, "Approve a message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *ByID) (*out[inbox.Message], error) {
-		m, err := s.Approve(ctx, a, r.ID)
+	add(s, api, route{"POST", "/v1/messages/{id}/approve", "approveMessage", person, tagConsole, "Approve a message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *struct {
+		ByID
+		Body *Decision
+	}) (*out[inbox.Message], error) {
+		m, err := s.Approve(ctx, a, r.ID, r.Body.note())
 		return answer(s.View(m), err)
 	})
 	add(s, api, route{"POST", "/v1/messages/{id}/reject", "rejectMessage", person, tagConsole, "Reject a message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *struct {
@@ -345,8 +367,11 @@ func (s *server) decisions(api huma.API) {
 		m, err := s.Reject(ctx, a, r.ID, r.Body.Note)
 		return answer(s.View(m), err)
 	})
-	add(s, api, route{"POST", "/v1/messages/{id}/release", "releaseMessage", person, tagConsole, "Let agents read a held message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *ByID) (*out[inbox.Message], error) {
-		m, err := s.Release(ctx, a, r.ID)
+	add(s, api, route{"POST", "/v1/messages/{id}/release", "releaseMessage", person, tagConsole, "Let agents read a held message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *struct {
+		ByID
+		Body *Decision
+	}) (*out[inbox.Message], error) {
+		m, err := s.Release(ctx, a, r.ID, r.Body.note())
 		return answer(s.View(m), err)
 	})
 }

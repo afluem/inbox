@@ -259,7 +259,8 @@ func ListActivity(ctx context.Context, q Q, before int64, limit int) ([]Activity
 // Expire deletes what is past its use: sessions, authorization codes that
 // were never exchanged, spent refresh tokens after 60 days, idempotency
 // keys and what counts for the daily limit after a day, webhook deliveries
-// after a week and clients nobody allowed within a day.
+// after a week, also the ones that still wait for an endpoint that is off,
+// and clients nobody allowed within a day.
 func Expire(ctx context.Context, q Q, now time.Time) error {
 	day := now.Add(-24 * time.Hour)
 	for _, s := range []struct {
@@ -274,6 +275,7 @@ func Expire(ctx context.Context, q Q, now time.Time) error {
 		{"DELETE FROM idempotency WHERE created_at < ?", day},
 		{"DELETE FROM sends WHERE at < ?", day},
 		{"DELETE FROM webhook_deliveries WHERE state <> 'queued' AND created_at < ?", now.Add(-7 * 24 * time.Hour)},
+		{"DELETE FROM webhook_deliveries WHERE state = 'queued' AND created_at < ? AND webhook_id IN (SELECT id FROM webhooks WHERE disabled_reason <> '')", now.Add(-KeptDeliveries)},
 	} {
 		if _, err := exec(ctx, q, s.query, ms(s.at)); err != nil {
 			return err

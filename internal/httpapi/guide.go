@@ -11,7 +11,7 @@ const guideText = `# Inbox
 
 ## Connect
 
-- MCP: URL/mcp (Streamable HTTP, OAuth). Tools: list_inboxes, create_inbox, delete_inbox, wait_for_message, list_messages, get_message, get_thread, get_attachment, send_message.
+- MCP: URL/mcp (Streamable HTTP, OAuth). Tools: list_inboxes, create_inbox, delete_inbox, wait_for_message, list_messages, get_message, get_message_history, get_thread, get_attachment, send_message.
 - REST: URL/v1 with Authorization: Bearer ibx_... The OpenAPI document is URL/openapi.json.
 
 ## Receive a code

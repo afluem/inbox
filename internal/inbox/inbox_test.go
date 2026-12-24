@@ -137,7 +137,7 @@ func TestReleaseReachesAWaitingAgent(t *testing.T) {
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	held := receive(t, s, i.Address, letter{from: "ana@example.com", ip: bad})
-	if _, err := s.Release(t.Context(), agent("manage"), held.ID); code(err) != "person_required" {
+	if _, err := s.Release(t.Context(), agent("manage"), held.ID, ""); code(err) != "person_required" {
 		t.Errorf("an agent released a message: %v", err)
 	}
 	last := receive(t, s, i.Address, letter{from: "x@plain.example"})
@@ -150,7 +150,7 @@ func TestReleaseReachesAWaitingAgent(t *testing.T) {
 		}
 		got <- *m
 	}()
-	if _, err := s.Release(t.Context(), person, held.ID); err != nil {
+	if _, err := s.Release(t.Context(), person, held.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	if m := <-got; m.ID != held.ID || m.DecidedBy != person.Name {
@@ -190,22 +190,23 @@ func TestSendPolicies(t *testing.T) {
 		by           inbox.Actor
 		draft        inbox.Draft
 		waits        bool
+		reason       string
 	}{
-		{store.SendApproval, "answer", agent("send"), inbox.Draft{ReplyTo: verified.ID}, true},
-		{store.SendApproval, "trusted", agent("send"), inbox.Draft{To: []string{"x@example.org"}}, true},
-		{store.SendApproval, "person", person, inbox.Draft{To: []string{"x@new.example"}}, false},
-		{store.SendReplies, "answer", agent("send"), inbox.Draft{ReplyTo: verified.ID}, false},
-		{store.SendReplies, "answer with a copy", agent("send"), inbox.Draft{ReplyTo: verified.ID, Cc: []string{"x@new.example"}}, true},
-		{store.SendReplies, "answer with a blind copy", agent("send"), inbox.Draft{ReplyTo: verified.ID, Bcc: []string{"x@new.example"}}, true},
-		{store.SendReplies, "answer to someone else", agent("send"), inbox.Draft{ReplyTo: verified.ID, To: []string{"x@new.example"}}, true},
-		{store.SendReplies, "answer to an unverified sender", agent("send"), inbox.Draft{ReplyTo: unverified.ID}, true},
-		{store.SendReplies, "answer where Reply-To points", agent("send"), inbox.Draft{ReplyTo: diverted.ID}, true},
-		{store.SendReplies, "new", agent("send"), inbox.Draft{To: []string{"x@new.example"}}, true},
-		{store.SendReplies, "trusted", agent("send"), inbox.Draft{To: []string{"x@example.org"}}, false},
-		{store.SendAnyone, "new", agent("send"), inbox.Draft{To: []string{"x@new.example"}}, false},
-		{store.SendAnyone, "answer to a program", agent("send"), inbox.Draft{ReplyTo: robot.ID}, true},
-		{store.SendAnyone, "answer to an inbox of the instance", agent("send"), inbox.Draft{ReplyTo: local.ID}, false},
-		{store.SendReplies, "answer to an inbox of the instance", agent("send"), inbox.Draft{ReplyTo: local.ID}, false},
+		{store.SendApproval, "answer", agent("send"), inbox.Draft{ReplyTo: verified.ID}, true, "This inbox sends only after a person approves"},
+		{store.SendApproval, "trusted", agent("send"), inbox.Draft{To: []string{"x@example.org"}}, true, "This inbox sends only after a person approves"},
+		{store.SendApproval, "person", person, inbox.Draft{To: []string{"x@new.example"}}, false, ""},
+		{store.SendReplies, "answer", agent("send"), inbox.Draft{ReplyTo: verified.ID}, false, ""},
+		{store.SendReplies, "answer with a copy", agent("send"), inbox.Draft{ReplyTo: verified.ID, Cc: []string{"x@new.example"}}, true, "x@new.example did not write the message this answers and is not on the trusted list"},
+		{store.SendReplies, "answer with a blind copy", agent("send"), inbox.Draft{ReplyTo: verified.ID, Bcc: []string{"x@new.example"}}, true, "x@new.example did not write the message this answers and is not on the trusted list"},
+		{store.SendReplies, "answer to someone else", agent("send"), inbox.Draft{ReplyTo: verified.ID, To: []string{"x@new.example"}}, true, "x@new.example did not write the message this answers and is not on the trusted list"},
+		{store.SendReplies, "answer to an unverified sender", agent("send"), inbox.Draft{ReplyTo: unverified.ID}, true, "x@plain.example may not have written the message this answers: its sender could not be verified"},
+		{store.SendReplies, "answer where Reply-To points", agent("send"), inbox.Draft{ReplyTo: diverted.ID}, true, "other@plain.example did not write the message this answers and is not on the trusted list"},
+		{store.SendReplies, "new", agent("send"), inbox.Draft{To: []string{"x@new.example"}}, true, "This starts a conversation with x@new.example, who is not on the trusted list"},
+		{store.SendReplies, "trusted", agent("send"), inbox.Draft{To: []string{"x@example.org"}}, false, ""},
+		{store.SendAnyone, "new", agent("send"), inbox.Draft{To: []string{"x@new.example"}}, false, ""},
+		{store.SendAnyone, "answer to a program", agent("send"), inbox.Draft{ReplyTo: robot.ID}, true, "This answers a message that a program sent, so a person decides"},
+		{store.SendAnyone, "answer to an inbox of the instance", agent("send"), inbox.Draft{ReplyTo: local.ID}, false, ""},
+		{store.SendReplies, "answer to an inbox of the instance", agent("send"), inbox.Draft{ReplyTo: local.ID}, false, ""},
 	} {
 		t.Run(tc.policy+" "+tc.name, func(t *testing.T) {
 			set(t, s, i, inbox.Rules{SendPolicy: &tc.policy})
@@ -214,10 +215,49 @@ func TestSendPolicies(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if waits := m.Status == store.WaitingApproval; waits != tc.waits || (m.WaitingReason != "") != tc.waits {
-				t.Errorf("got %s %q, want waiting=%v", m.Status, m.WaitingReason, tc.waits)
+			if waits := m.Status == store.WaitingApproval; waits != tc.waits || m.WaitingReason != tc.reason {
+				t.Errorf("got %s %q, want waiting=%v %q", m.Status, m.WaitingReason, tc.waits, tc.reason)
 			}
 		})
+	}
+}
+
+func TestTrustedCoversSubdomainsOnlyWhenAsked(t *testing.T) {
+	s := inboxtest.New(t, relay, zone)
+	i, err := s.UpdateInbox(t.Context(), person, create(t, s, "a").ID, inbox.Rules{Trusted: &[]string{"Example.com", " *.Partner.example ", "@plain.example", "bia@mail.example.org", "*.b\u00fccher.example", "*.partner.example"}})
+	if want := []string{"example.com", "*.partner.example", "plain.example", "bia@mail.example.org", "*.xn--bcher-kva.example"}; err != nil || !slices.Equal(i.Trusted, want) {
+		t.Fatalf("stored %q, %v; want %q", i.Trusted, err, want)
+	}
+	for address, want := range map[string]bool{
+		"ana@example.com":                  true,
+		"ANA@EXAMPLE.COM":                  true,
+		"ana@mail.example.com":             false,
+		"ana@badexample.com":               false,
+		"ana@example.com.evil.example":     false,
+		"ana@partner.example":              false,
+		"ana@eu.partner.example":           true,
+		"ana@Mail.EU.partner.example":      true,
+		"ana@badpartner.example":           false,
+		"ana@.partner.example":             false,
+		"ana@eu.partner.example.evil.test": false,
+		"bia@mail.example.org":             true,
+		"eva@mail.example.org":             false,
+		"bia@example.org":                  false,
+		"x@shop.xn--bcher-kva.example":     true,
+		"x@shop.b\u00fccher.example":       true,
+		"x@xn--bcher-kva.example":          false,
+		"\"x@example.com\"@evil.example":   false,
+		"example.com":                      false,
+		"":                                 false,
+	} {
+		if got := i.Trusts(address); got != want {
+			t.Errorf("trusts %q: %v, want %v", address, got, want)
+		}
+	}
+	for _, entry := range []string{"*.com", ".example.com", "*.*.example.com", "*", "exa*mple.com", "ana@*.example.com"} {
+		if _, err := s.UpdateInbox(t.Context(), person, i.ID, inbox.Rules{Trusted: &[]string{entry}}); code(err) != "invalid" {
+			t.Errorf("%q: %v, want invalid", entry, err)
+		}
 	}
 }
 
@@ -233,11 +273,11 @@ func TestDecide(t *testing.T) {
 	}
 	m := write()
 	for _, by := range []inbox.Actor{agent("manage"), {Kind: inbox.APIKey, Name: "ci", Access: "manage"}} {
-		if _, err := s.Approve(t.Context(), by, m.ID); code(err) != "person_required" {
+		if _, err := s.Approve(t.Context(), by, m.ID, ""); code(err) != "person_required" {
 			t.Errorf("%s approved: %v", by.Kind, err)
 		}
 	}
-	if got, err := s.Approve(t.Context(), person, m.ID); err != nil || got.Status != store.Queued || got.DecidedBy != person.Name {
+	if got, err := s.Approve(t.Context(), person, m.ID, ""); err != nil || got.Status != store.Queued || got.DecidedBy != person.Name {
 		t.Errorf("approved: %s by %q, %v", got.Status, got.DecidedBy, err)
 	}
 	if _, err := s.Reject(t.Context(), person, m.ID, ""); code(err) != "not_waiting" {
@@ -555,7 +595,7 @@ func TestForgedBounce(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent.Status = store.Sent
-	if err := s.Record(t.Context(), sent, ""); err != nil {
+	if err := s.Record(t.Context(), sent, "", inbox.Attempt{}); err != nil {
 		t.Fatal(err)
 	}
 	disowned := report(sent, "ana@example.com")

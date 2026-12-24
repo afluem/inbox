@@ -141,6 +141,9 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 		if err := store.InsertMessage(ctx, q, m); err != nil {
 			return err
 		}
+		if err := s.wrote(ctx, q, a, inbox, m, replied); err != nil {
+			return err
+		}
 		if d.Key != "" {
 			if err := store.SaveIdempotent(ctx, q, a.ID, d.Key, hash[:], m.ID, now); err != nil {
 				return err
@@ -313,49 +316,83 @@ func deliverable(address string) bool {
 	return len(address) <= 254 && len(local) <= 64 && recipientLocal.MatchString(local) && (domain == config.Local || config.ValidDomain(domain))
 }
 
+// trustedEntry answers an entry of the trusted list as it is stored: an
+// address, a domain, or *.domain for the subdomains of one, in lower case
+// and with an internationalized domain in its ASCII form.
+func trustedEntry(s string) (entry string, ok bool) {
+	s = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(s)), "@")
+	if at := strings.LastIndexByte(s, '@'); at >= 0 {
+		s = s[:at+1] + store.ASCIIDomain(s[at+1:])
+		return s, deliverable(s)
+	}
+	name, subdomains := strings.CutPrefix(s, "*.")
+	name = store.ASCIIDomain(name)
+	if subdomains {
+		return "*." + name, config.ValidDomain(name)
+	}
+	return name, config.ValidDomain(name)
+}
+
 // waits answers why a message needs a person before it goes out, or "".
 func waits(a Actor, inbox store.Inbox, replied *store.Message, recipients []string) string {
 	if a.Kind == Person {
 		return ""
 	}
 	if inbox.SendPolicy == store.SendApproval {
-		return "This inbox sends after approval"
+		return "This inbox sends only after a person approves"
 	}
 	if replied != nil && replied.Automatic && !replied.Local {
-		return "It answers a message that a program sent"
+		return "This answers a message that a program sent, so a person decides"
 	}
 	if inbox.SendPolicy == store.SendAnyone {
 		return ""
 	}
 	for _, r := range recipients {
-		answers := replied != nil && replied.Direction == store.Inbound && replied.Authentication.Result == "pass" && r == replied.From
-		if !answers && !inbox.Trusts(r) {
-			return r + " is not trusted, and this does not answer a verified message from them"
+		switch {
+		case inbox.Trusts(r):
+		case replied == nil:
+			return "This starts a conversation with " + r + ", who is not on the trusted list"
+		case replied.Direction != store.Inbound || r != replied.From:
+			return r + " did not write the message this answers and is not on the trusted list"
+		case replied.Authentication.Result != "pass":
+			return r + " may not have written the message this answers: its sender could not be verified"
 		}
 	}
 	return ""
 }
 
-// Approve lets a waiting message go out.
-func (s *Service) Approve(ctx context.Context, a Actor, ref string) (store.Message, error) {
-	return s.decide(ctx, a, ref, "message.approved", func(m *store.Message) (string, error) {
+// Approve lets a waiting message go out. Its history keeps note, which
+// nobody else reads.
+func (s *Service) Approve(ctx context.Context, a Actor, ref, note string) (store.Message, error) {
+	return s.decide(ctx, a, ref, "message.approved", store.KindApproved, note, func(m *store.Message, _ string) string {
 		m.Status, m.Next = store.Queued, s.Now()
-		return "", nil
+		return ""
 	})
 }
 
 // Reject refuses a waiting message. The agent that wrote it reads note.
 func (s *Service) Reject(ctx context.Context, a Actor, ref, note string) (store.Message, error) {
-	return s.decide(ctx, a, ref, "message.rejected", func(m *store.Message) (string, error) {
-		if utf8.RuneCountInString(note) > 1000 {
-			return "", invalid("note has at most 1000 characters")
-		}
-		m.Status, m.Note = store.Rejected, strings.TrimSpace(note)
-		return EventRejected, nil
+	return s.decide(ctx, a, ref, "message.rejected", store.KindRejected, note, func(m *store.Message, note string) string {
+		m.Status, m.Note = store.Rejected, note
+		return EventRejected
 	})
 }
 
-func (s *Service) decide(ctx context.Context, a Actor, ref, action string, change func(*store.Message) (string, error)) (store.Message, error) {
+// wrote adds to the history of a new message who wrote it, and why it
+// waits for a person when it does.
+func (s *Service) wrote(ctx context.Context, q store.Q, a Actor, inbox store.Inbox, m store.Message, replied *store.Message) error {
+	e := store.Evidence{Status: m.Status, To: m.Recipients()}
+	if replied != nil {
+		e.Answers, e.AnswersAutomatic = replied.ID, replied.Automatic
+	}
+	if err := s.happened(ctx, q, m, store.KindWritten, a, e); err != nil || m.Status != store.WaitingApproval {
+		return err
+	}
+	e.Reason, e.SendPolicy = m.WaitingReason, inbox.SendPolicy
+	return s.happened(ctx, q, m, store.KindWaiting, itself, e)
+}
+
+func (s *Service) decide(ctx context.Context, a Actor, ref, action, kind, note string, change func(*store.Message, string) string) (store.Message, error) {
 	var m store.Message
 	if err := a.RequirePerson(); err != nil {
 		return m, err
@@ -368,12 +405,15 @@ func (s *Service) decide(ctx context.Context, a Actor, ref, action string, chang
 		if m.Status != store.WaitingApproval {
 			return refuse(http.StatusConflict, "not_waiting", "this message is %s, not waiting for approval", strings.ReplaceAll(m.Status, "_", " "))
 		}
-		event, err := change(&m)
-		if err != nil {
+		if note, err = noted(note); err != nil {
 			return err
 		}
-		m.DecidedBy = a.Name
+		event := change(&m, note)
+		m.DecidedBy, m.DecidedAt = a.Name, s.Now()
 		if err := store.SaveMessage(ctx, q, m); err != nil {
+			return err
+		}
+		if err := s.happened(ctx, q, m, kind, a, store.Evidence{Status: m.Status, Note: note}); err != nil {
 			return err
 		}
 		if m.Status == store.Rejected {

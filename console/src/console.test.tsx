@@ -2,7 +2,15 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
-import type { Inbox, Instance, Message, Sending, SendingTest, Summary } from "./api.ts";
+import type {
+  HistoryEvent,
+  Inbox,
+  Instance,
+  Message,
+  Sending,
+  SendingTest,
+  Summary,
+} from "./api.ts";
 import { ShortcutsProvider, ToastProvider } from "./kit/index.ts";
 import { createQueryClient } from "./queries.ts";
 import { createConsoleRouter } from "./router.tsx";
@@ -66,7 +74,7 @@ const waiting: Message = {
   text: "I sent two new ones.",
   codes: [],
   created_by: "Claude Code",
-  reason: "This inbox sends after approval",
+  reason: "This inbox sends only after a person approves",
   authentication: undefined,
 };
 
@@ -328,6 +336,49 @@ test("a held message says why, and only a person releases it", async () => {
   );
 });
 
+test("the details of a message show its history, asked for when they open", async () => {
+  const reason = "example.org did not send this message, and asks receivers not to trust such mail";
+  const checks = { result: "fail", spf: "fail", dkim: "none", dmarc: "reject" } as const;
+  const events: HistoryEvent[] = [
+    {
+      at: AT,
+      kind: "received",
+      actor_kind: "system",
+      actor: "instance",
+      evidence: { status: "held", via: "smtp", authentication: checks },
+    },
+    { at: AT, kind: "held", actor_kind: "system", actor: "instance", evidence: { reason } },
+    {
+      at: "2026-12-23T17:04:00Z",
+      kind: "released",
+      actor_kind: "person",
+      actor: "ana@example.com",
+      evidence: { reason, note: "Tiago confirmed it by phone" },
+    },
+  ];
+  const released: Message = {
+    ...received,
+    held_reason: reason,
+    decided_at: "2026-12-23T17:04:00Z",
+    decided_by: "ana@example.com",
+  };
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [released] };
+  replies["GET /v1/messages/msg_1/history"] = page(...events);
+  open("/threads/thr_1");
+  await screen.findByText("Two glasses are broken.");
+  expect(calls.some((c) => c.route === "GET /v1/messages/msg_1/history")).toBe(false);
+  press(/Details/);
+  const history = await screen.findByRole("list", { name: "History" });
+  const items = within(history)
+    .getAllByRole("listitem")
+    .map((item) => item.textContent ?? "");
+  expect(items).toHaveLength(3);
+  expect(items[0]).toMatch(/^ReceivedInstance.*SPF fail, DKIM none, DMARC policy reject$/);
+  expect(items[1]).toMatch(/^HeldInstance.*asks receivers not to trust such mail$/);
+  expect(items[2]).toMatch(/^Releasedana@example.com.*Tiago confirmed it by phone$/);
+  expect(screen.getByText("Released", { selector: "dt" })).toBeTruthy();
+});
+
 test("the HTML of a message stays in a frame without scripts or the session", async () => {
   replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [{ ...received, has_html: true }] };
   open("/threads/thr_1");
@@ -394,10 +445,36 @@ test("a webhook is changed without a new secret", async () => {
   );
 });
 
+test("a webhook the instance stopped says why and is turned on again", async () => {
+  const webhook = {
+    id: "whk_1",
+    url: "https://example.com/a",
+    events: ["message.received"],
+    inboxes: [],
+    created_at: AT,
+    status: "stopped",
+    disabled_reason: "An event failed for 34 hours",
+    last_error: "the endpoint answered 503",
+    disabled_at: AT,
+    waiting_events: 3,
+  };
+  replies["GET /v1/webhooks"] = page(webhook);
+  replies["PATCH /v1/webhooks/whk_1"] = { ...webhook, status: "on" };
+  open("/webhooks");
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("https://example.com/a stopped receiving events");
+  expect(alert.textContent).toContain("An event failed for 34 hours: the endpoint answered 503");
+  expect(alert.textContent).toContain("3 events wait for it");
+  expect(screen.getByRole("table").textContent).toContain("Stopped");
+  fireEvent.click(within(alert).getByRole("button", { name: "Turn on" }));
+  await waitFor(() => expect(bodyOf("PATCH /v1/webhooks/whk_1")).toEqual({ enabled: true }));
+});
+
 test("the rules of an inbox are saved as the API takes them", async () => {
   replies["PATCH /v1/inboxes/inb_1"] = { ...inbox, trusted: ["example.org"] };
   open("/inboxes/support@inbox.example.com?tab=rules");
   fireEvent.click(await screen.findByLabelText(/Answers and trusted recipients/));
+  expect(screen.getByText(/\*\.example\.com covers subdomains/)).toBeTruthy();
   type(/^Trusted/, "example.org\n\n tiago@example.org, ");
   press("Save rules");
   await waitFor(() =>

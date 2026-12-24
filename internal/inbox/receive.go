@@ -91,7 +91,7 @@ func (s *Service) Receive(ctx context.Context, env Envelope, raw io.ReadSeeker) 
 			Text: a.Text, HeaderID: a.MessageID, Digest: a.digest, CreatedAt: s.Now(),
 			Detail: store.Detail{
 				FromName: a.From.Name, To: a.To, Cc: a.Cc, ReplyTo: a.ReplyTo, References: a.References, InReplyTo: a.InReplyTo, Links: a.Links, Codes: a.Codes,
-				Attachments: a.Attachments, Authentication: auth, Automatic: a.Automatic, HiddenText: a.HiddenText, Truncated: a.Truncated, HTML: a.HTML, Local: env.Local, Test: env.Test, Size: a.size,
+				Attachments: a.Attachments, Authentication: auth, Automatic: a.Automatic, HiddenText: a.HiddenText, Truncated: a.Truncated, HTML: a.HTML, Local: env.Local, Test: env.Test, Handed: env.Handed, Size: a.size,
 			},
 		}
 		added, err := s.put(ctx, inbox, m, env.Test, a.dsn, raw)
@@ -163,7 +163,7 @@ func (s *Service) put(ctx context.Context, inbox store.Inbox, m store.Message, t
 			return err
 		}
 		if !m.Authentication.Enforce {
-			if returned, err = s.bounced(ctx, q, inbox, dsn); err != nil {
+			if returned, err = s.bounced(ctx, q, inbox, dsn, m.ID); err != nil {
 				return err
 			}
 		}
@@ -179,6 +179,9 @@ func (s *Service) put(ctx context.Context, inbox store.Inbox, m store.Message, t
 			return err
 		}
 		if err := store.InsertMessage(ctx, q, m); err != nil {
+			return err
+		}
+		if err := s.arrived(ctx, q, inbox, m); err != nil {
 			return err
 		}
 		added = true
@@ -260,8 +263,9 @@ func (s *Service) admit(ctx context.Context, q store.Q, inbox store.Inbox, m *st
 
 // bounced marks the sent message a delivery status notification is about
 // and answers it, or nil when it is about none: the notification has to
-// name the message and one of its recipients.
-func (s *Service) bounced(ctx context.Context, q store.Q, inbox store.Inbox, dsn *bounce.DSN) (*store.Message, error) {
+// name the message and one of its recipients. notice is the id of the
+// message that carries the notification.
+func (s *Service) bounced(ctx context.Context, q store.Q, inbox store.Inbox, dsn *bounce.DSN, notice string) (*store.Message, error) {
 	if dsn == nil || len(dsn.OriginalHeader["Message-Id"]) == 0 {
 		return nil, nil
 	}
@@ -292,6 +296,17 @@ func (s *Service) bounced(ctx context.Context, q store.Q, inbox store.Inbox, dsn
 		if err := store.SaveMessage(ctx, q, m); err != nil {
 			return nil, err
 		}
+		reply := store.Reply{Recipient: r.FinalRecipient.Address, Text: clean(r.Diagnostic.Text)}
+		if !r.Status.IsZero() {
+			reply.Enhanced = r.Status.String()
+		}
+		if said := r.Diagnostic.Reply; said != nil {
+			reply.Code, reply.Text = said.Code, clean(said.Text())
+		}
+		e := store.Evidence{Status: m.Status, Reason: m.Error, Through: clean(dsn.ReportingMTA.Name), Replies: []store.Reply{reply}, Notification: notice}
+		if err := s.happened(ctx, q, m, store.KindBounced, itself, e); err != nil {
+			return nil, err
+		}
 		if err := s.emit(ctx, q, EventBounced, m); err != nil {
 			return nil, err
 		}
@@ -311,13 +326,19 @@ func clean(s string) string {
 }
 
 // Release lets agents read a held message. For them it arrives now, so an
-// agent that waits for mail gets it.
-func (s *Service) Release(ctx context.Context, a Actor, ref string) (store.Message, error) {
+// agent that waits for mail gets it; the message keeps the time it came
+// and the reason it was held, and its history says who released it, when,
+// and with which note.
+func (s *Service) Release(ctx context.Context, a Actor, ref, note string) (store.Message, error) {
 	if err := a.RequirePerson(); err != nil {
 		return store.Message{}, err
 	}
+	note, err := noted(note)
+	if err != nil {
+		return store.Message{}, err
+	}
 	var m store.Message
-	err := s.DB.Write(ctx, func(q store.Q) error {
+	err = s.DB.Write(ctx, func(q store.Q) error {
 		var err error
 		if m, err = foundMessage(store.GetMessage(ctx, q, ref)); err != nil {
 			return err
@@ -325,11 +346,11 @@ func (s *Service) Release(ctx context.Context, a Actor, ref string) (store.Messa
 		if m.Status != store.Held {
 			return refuse(http.StatusConflict, "not_held", "this message is %s, not held", m.Status)
 		}
-		if err := store.DeleteMessage(ctx, q, m); err != nil {
+		m.Status, m.DecidedBy, m.DecidedAt = store.Received, a.Name, s.Now()
+		if err := store.MoveLast(ctx, q, &m); err != nil {
 			return err
 		}
-		m.Status, m.DecidedBy, m.HeldReason, m.CreatedAt = store.Received, a.Name, "", s.Now()
-		if err := store.InsertMessage(ctx, q, m); err != nil {
+		if err := s.happened(ctx, q, m, store.KindReleased, a, store.Evidence{Status: m.Status, Reason: m.HeldReason, Note: note}); err != nil {
 			return err
 		}
 		if err := s.log(ctx, q, a, "message.released", m.ID, "from "+m.From+" in "+m.Inbox); err != nil {
@@ -490,11 +511,18 @@ func (s *Service) Settled(ctx context.Context, a Actor, ref string, timeout time
 	}
 }
 
-// Record stores what an attempt to send changed in a message and tells
-// who waits for it.
-func (s *Service) Record(ctx context.Context, m store.Message, event string) error {
-	err := s.DB.Write(ctx, func(q store.Q) error {
+// Record stores what an attempt to send changed in a message, adds the
+// attempt to its history and tells who waits for it.
+func (s *Service) Record(ctx context.Context, m store.Message, event string, a Attempt) error {
+	_, remote, err := s.Local(ctx, m.Recipients())
+	if err != nil {
+		return err
+	}
+	err = s.DB.Write(ctx, func(q store.Q) error {
 		if err := store.SaveMessage(ctx, q, m); err != nil {
+			return err
+		}
+		if err := s.tried(ctx, q, m, a, len(remote) == 0); err != nil {
 			return err
 		}
 		if event == "" {

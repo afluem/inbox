@@ -94,10 +94,11 @@ func (w Worker) attempt(ctx context.Context, m store.Message) error {
 	}
 	event := settle(&m, res, err, w.Service.Now())
 	m.Relayed = tokens(res.Reply)
+	tried := replies(res, err)
 	t := time.NewTicker(w.Interval)
 	defer t.Stop()
 	for {
-		err := w.Service.Record(sending, m, event)
+		err := w.Service.Record(sending, m, event, tried)
 		if errors.Is(err, store.ErrNotFound) {
 			return nil
 		}
@@ -152,10 +153,30 @@ func settle(m *store.Message, res transport.Result, err error, now time.Time) st
 
 func describe(err error) string {
 	var reply *smtp.SMTPError
-	if errors.As(err, &reply) {
-		return fmt.Sprintf("The server answered %d: %s", reply.Code, reply.Message)
+	if a, ok := transport.Answered(err); ok && errors.As(err, &reply) {
+		return strings.TrimSpace(fmt.Sprintf("The server answered %d %s", a.Code, a.Enhanced)) + ": " + a.Text
 	}
 	return "The message was not taken: " + strings.ReplaceAll(err.Error(), "\n", "; ")
+}
+
+// replies answers what the other servers said in an attempt, in the parts
+// the history of a message keeps: about each refused recipient, about the
+// message when one took it, and about the attempt when it failed.
+func replies(res transport.Result, err error) inbox.Attempt {
+	var a inbox.Attempt
+	for _, r := range res.Answers {
+		a.Replies = append(a.Replies, store.Reply{Recipient: r.Recipient, Code: r.Code, Enhanced: r.Enhanced, Text: r.Text})
+	}
+	if res.Reply != "" {
+		a.Replies = append(a.Replies, store.Reply{Text: res.Reply})
+	}
+	switch said, ok := transport.Answered(err); {
+	case ok:
+		a.Replies = append(a.Replies, store.Reply{Code: said.Code, Enhanced: said.Enhanced, Text: said.Text})
+	case err != nil:
+		a.Replies = append(a.Replies, store.Reply{Text: strings.ReplaceAll(err.Error(), "\n", "; ")})
+	}
+	return a
 }
 
 // deliver sends m to the recipients that need it and answers what became

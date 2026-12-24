@@ -10,10 +10,13 @@ import (
 	"io"
 	"net"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/emersion/go-sasl"
 	"github.com/emersion/go-smtp"
+
+	"github.com/afluem/carrier"
 
 	"github.com/afluem/inbox/internal/config"
 )
@@ -38,8 +41,46 @@ type Result struct {
 	Done []string
 	// Refused is the answer about each refused recipient.
 	Refused []string
+	// Answers are the same answers in their parts.
+	Answers []Answer
 	// Reply is what a server said when it took the message.
 	Reply string
+}
+
+// Answer is what a server said about a message, or about one recipient:
+// the reply code, the enhanced status code (RFC 3463) when it gave one,
+// and its text.
+type Answer struct {
+	Recipient string
+	Code      int
+	Enhanced  string
+	Text      string
+}
+
+// String answers the codes and the text as the server sent them.
+func (a Answer) String() string {
+	if a.Code == 0 {
+		return a.Text
+	}
+	return strings.Join(strings.Fields(fmt.Sprintf("%d %s %s", a.Code, a.Enhanced, a.Text)), " ")
+}
+
+// Answered answers what a server said in an error of Send, and false for
+// an error that holds no reply, such as a connection that failed.
+func Answered(err error) (Answer, bool) {
+	var reply *smtp.SMTPError
+	if errors.As(err, &reply) {
+		a := Answer{Code: reply.Code, Text: reply.Message}
+		if e := reply.EnhancedCode; e[0] > 0 {
+			a.Enhanced = fmt.Sprintf("%d.%d.%d", e[0], e[1], e[2])
+		}
+		return a, true
+	}
+	var failure *carrier.Error
+	if errors.As(err, &failure) && failure.Reply.Code != 0 {
+		return Answer{Code: failure.Reply.Code, Enhanced: failure.Reply.Enhanced, Text: failure.Reply.Text}, true
+	}
+	return Answer{}, false
 }
 
 // Send hands a message to the relay. An error that holds an
@@ -58,9 +99,9 @@ func Send(ctx context.Context, r config.Relay, hello, from string, to []string, 
 	var last error
 	for _, address := range to {
 		err := c.Rcpt(address, nil)
-		var reply *smtp.SMTPError
-		if errors.As(err, &reply) {
-			res.Refused, last = append(res.Refused, fmt.Sprintf("%s: %d %s", address, reply.Code, reply.Message)), err
+		if a, ok := Answered(err); ok {
+			a.Recipient, last = address, err
+			res.Refused, res.Answers = append(res.Refused, address+": "+a.String()), append(res.Answers, a)
 			continue
 		}
 		if err != nil {

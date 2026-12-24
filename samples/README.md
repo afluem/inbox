@@ -30,7 +30,7 @@ write "tomorrow" or leave it out. Every address outside the instance ends in `.e
 | --- | --- |
 | top | `title` |
 | `[[domain]]` | `name`; `records`: `all`, `some` or `none` of its DNS records exist. Needed for an inbox outside `inbox.example.com` |
-| `[[inbox]]` | `address`, without the domain for one at `inbox.example.com`; `name`; `receive_policy`: `anyone` or `trusted`; `send_policy`: `approval`, `replies` or `anyone`; `trusted`, addresses and domains; `daily_limit` |
+| `[[inbox]]` | `address`, without the domain for one at `inbox.example.com`; `name`; `receive_policy`: `anyone` or `trusted`; `send_policy`: `approval`, `replies` or `anyone`; `trusted`, addresses, domains and `*.domain` for subdomains; `daily_limit` |
 | `[[agent]]` | An agent connected over MCP: `name`; `access`: `read`, `send` or `manage`; `inboxes`, all without it |
 | `[[key]]` | An API key: the same, and `access` may be `ingest` |
 | `[[webhook]]` | `path`, on this machine, where one that starts with `down` answers 503; `events`; `inboxes` |

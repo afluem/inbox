@@ -151,9 +151,21 @@ func TestFill(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]string{}
+	got, told := map[string]string{}, map[string]string{}
 	for i, m := range list {
 		got[m.Subject] += m.Status + " "
+		events, err := store.ListEvents(t.Context(), db.Read(), m.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for n, e := range events {
+			if n == 0 || e.Kind != store.KindDeferred || events[n-1].Kind != e.Kind {
+				told[m.Subject+", "+m.Status] += e.Kind + " "
+			}
+		}
+		if m.Subject == "Hello" && (now.Sub(m.CreatedAt).Round(time.Hour) != 48*time.Hour || m.DecidedAt.Sub(m.CreatedAt) != time.Hour || m.HeldReason == "") {
+			t.Errorf("the released message came at %s, was released at %s and was held for %q", m.CreatedAt, m.DecidedAt, m.HeldReason)
+		}
 		if i > 0 && m.CreatedAt.After(list[i-1].CreatedAt) {
 			t.Errorf("%s is newer than %s, which is above it", m.Subject, list[i-1].Subject)
 		}
@@ -169,6 +181,16 @@ func TestFill(t *testing.T) {
 	}
 	if len(got) != len(want) {
 		t.Errorf("there are %v", got)
+	}
+	for message, history := range map[string]string{
+		"Question, received": "received ", "Not me, held": "received held ", "Hello, received": "received held released ",
+		"Re: Question, sent": "written waiting_approval approved handed ", "Re: Question, rejected": "written waiting_approval rejected ",
+		"Waits, waiting_approval": "written waiting_approval ", "Refused, failed": "written failed ", "Later, queued": "written deferred ",
+		"Returned, bounced": "written handed bounced ", "Undelivered mail returned to sender, received": "received ",
+	} {
+		if told[message] != history {
+			t.Errorf("the history of %s is %q, not %q", message, told[message], history)
+		}
 	}
 	if oldest := list[len(list)-1].CreatedAt; now.Sub(oldest).Round(time.Hour) != 72*time.Hour {
 		t.Errorf("the first message is from %s", oldest)

@@ -160,7 +160,7 @@ func TestDirect(t *testing.T) {
 	if want := []string{"ana@example.com", "bia@other.example", "unknown@example.com", "x@nowhere.example"}; !slices.Equal(res.Done, want) {
 		t.Errorf("done %v, want %v", res.Done, want)
 	}
-	if len(res.Refused) != 2 || res.Refused[0] != "unknown@example.com: 550 no such user" || !strings.HasPrefix(res.Refused[1], "x@nowhere.example: ") {
+	if len(res.Refused) != 2 || res.Refused[0] != "unknown@example.com: 550 5.1.1 no such user" || !strings.HasPrefix(res.Refused[1], "x@nowhere.example: ") {
 		t.Errorf("refused %q", res.Refused)
 	}
 	if got := len(mx.Messages()); got != 2 {

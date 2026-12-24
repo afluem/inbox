@@ -133,7 +133,7 @@ func (w Worker) deliver(ctx context.Context, d store.WebhookDelivery) error {
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
 	}
-	if err != nil {
+	if err != nil || h.DisabledReason != "" {
 		return err
 	}
 	code, err := w.post(ctx, h.URL, w.Service.WebhookSecret(h.ID), d.ID, []byte(d.Payload))
@@ -148,10 +148,7 @@ func (w Worker) deliver(ctx context.Context, d store.WebhookDelivery) error {
 		if disable == "" {
 			return nil
 		}
-		if err := store.SetWebhookDisabled(ctx, q, h.ID, disable); err != nil && !errors.Is(err, store.ErrNotFound) {
-			return err
-		}
-		return nil
+		return w.Service.StopWebhook(ctx, q, h, disable, d.Error)
 	})
 }
 

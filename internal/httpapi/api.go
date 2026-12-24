@@ -214,7 +214,7 @@ type Inbox struct {
 	Name            string     `json:"name" doc:"The name recipients see"`
 	ReceivePolicy   string     `json:"receive_policy" enum:"anyone,trusted" doc:"Whose mail agents read at once; the rest is held for a person"`
 	SendPolicy      string     `json:"send_policy" enum:"approval,replies,anyone" doc:"What goes out without a person: nothing, answers to verified senders and mail to trusted ones, or everything"`
-	Trusted         []string   `json:"trusted" doc:"The trusted addresses and domains"`
+	Trusted         []string   `json:"trusted" doc:"The trusted addresses and domains. A domain covers its own addresses, and *.example.com those of every subdomain of example.com"`
 	DailyLimit      int        `json:"daily_limit" doc:"The most messages it sends in 24 hours"`
 	WaitingApproval int        `json:"waiting_approval" doc:"How many of its messages wait for approval"`
 	Held            int        `json:"held" doc:"How many messages are held for a person"`
@@ -268,7 +268,7 @@ type InboxChanges struct {
 	Name          *string   `json:"name,omitempty" doc:"The name recipients see"`
 	ReceivePolicy *string   `json:"receive_policy,omitempty" enum:"anyone,trusted" doc:"Whose mail agents read at once"`
 	SendPolicy    *string   `json:"send_policy,omitempty" enum:"approval,replies,anyone" doc:"What goes out without a person"`
-	Trusted       *[]string `json:"trusted,omitempty" doc:"The trusted addresses and domains, replacing the list"`
+	Trusted       *[]string `json:"trusted,omitempty" doc:"The trusted addresses and domains, replacing the list. A domain covers its own addresses, and *.example.com those of every subdomain of example.com"`
 	DailyLimit    *int      `json:"daily_limit,omitempty" doc:"The most messages it sends in 24 hours"`
 }
 
@@ -346,6 +346,24 @@ type WholeThread struct {
 	ID         string          `json:"id" doc:"The id of the thread"`
 	Data       []inbox.Message `json:"data" doc:"Its messages, oldest first"`
 	NextCursor string          `json:"next_cursor,omitempty" doc:"The cursor of the messages before these, absent at the start"`
+}
+
+// HistoryEvent is one thing that happened to a message.
+type HistoryEvent struct {
+	At        time.Time      `json:"at" doc:"When it happened"`
+	Kind      string         `json:"kind" enum:"received,held,released,written,waiting_approval,approved,rejected,handed,delivered,deferred,failed,bounced" doc:"What happened: received, held and released for a message that came; written, waiting_approval, approved and rejected for one written here; handed when the sending service took it, delivered when the server of the recipients or an inbox of the instance did, deferred when it is tried again, failed when it is not, and bounced when it came back"`
+	ActorKind string         `json:"actor_kind" enum:"person,api_key,agent,system" doc:"What kind of actor did it"`
+	Actor     string         `json:"actor" doc:"Who did it; the instance itself is instance"`
+	Evidence  store.Evidence `json:"evidence" doc:"What the instance knew then"`
+}
+
+// MessageHistory is everything that happened to a message, oldest first.
+type MessageHistory struct {
+	Data []HistoryEvent `json:"data" doc:"The events, oldest first"`
+}
+
+func historyView(e store.Event) HistoryEvent {
+	return HistoryEvent{e.At, e.Kind, e.ActorKind, e.ActorName, e.Evidence}
 }
 
 // NewAttachment is a file to send.
@@ -433,6 +451,10 @@ func (s *server) messages(api huma.API) {
 	})
 	add(s, api, route{"DELETE", "/v1/messages/{id}", "deleteMessage", store.AccessManage, tagMessages, "Delete a message", 204, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *ByID) (*nothing, error) {
 		return nil, s.DeleteMessage(ctx, a, r.ID)
+	})
+	add(s, api, route{"GET", "/v1/messages/{id}/history", "getMessageHistory", store.AccessRead, tagMessages, "List what happened to a message and why", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*out[MessageHistory], error) {
+		list, err := s.History(ctx, a, r.ID)
+		return answer(MessageHistory{views(list, historyView)}, err)
 	})
 	add(s, api, route{"GET", "/v1/messages/{id}/raw", "getRawMessage", store.AccessRead, tagMessages, "Download a message as it came (RFC 5322)", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*huma.StreamResponse, error) {
 		return s.stream(ctx, a, r.ID, func(hc huma.Context, raw io.Reader) error {

@@ -9,10 +9,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/afluem/inbox/internal/config"
+	"github.com/afluem/inbox/internal/inbox"
 	"github.com/afluem/inbox/internal/inbox/inboxtest"
 	"github.com/afluem/inbox/internal/store"
 )
@@ -86,6 +88,109 @@ func TestDeliver(t *testing.T) {
 	}
 	if h := last(); h.Last.State != "failed" || h.DisabledReason != "An event failed for 34 hours" {
 		t.Errorf("after the last try: %q %+v", h.DisabledReason, h.Last)
+	}
+}
+
+func TestStoppedWebhookKeepsItsEvents(t *testing.T) {
+	var answer, calls atomic.Int32
+	answer.Store(http.StatusServiceUnavailable)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(int(answer.Load()))
+	}))
+	defer srv.Close()
+	ctx := t.Context()
+	s := inboxtest.New(t, config.Config{PrivateWebhooks: true}, nil)
+	now := time.Now().Truncate(time.Millisecond)
+	s.Now = func() time.Time { return now }
+	i, err := s.CreateInbox(ctx, inboxtest.Person, "a", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := s.CreateWebhook(ctx, inboxtest.Person, srv.URL, []string{"message.received"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	event := func() {
+		t.Helper()
+		if _, err := s.SendTest(ctx, inboxtest.Person, i.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hook := func() store.Webhook {
+		t.Helper()
+		list, err := s.Webhooks(ctx, inboxtest.Person)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list[0]
+	}
+	queued := func() (n int) {
+		t.Helper()
+		if err := s.DB.Read().QueryRowContext(ctx, "SELECT COUNT(*) FROM webhook_deliveries WHERE state = 'queued'").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	event()
+	now = now.Add(time.Second)
+	event()
+	w := Worker{Service: s, Client: Client(true), Log: slog.New(slog.DiscardHandler)}
+	if n := round(t, w); n != 2 {
+		t.Fatalf("sent %d events", n)
+	}
+	first, err := store.DueDeliveries(ctx, s.DB.Read(), now.Add(time.Hour), 1)
+	if err != nil || len(first) != 1 {
+		t.Fatalf("due %+v, %v", first, err)
+	}
+	for n := range retries {
+		d := first[0]
+		d.Attempts, d.Next = n+1, now
+		if err := s.DB.Write(ctx, func(q store.Q) error { return store.SaveDelivery(ctx, q, d) }); err != nil {
+			t.Fatal(err)
+		}
+		if sent := round(t, w); sent != 1 {
+			t.Fatalf("try %d sent %d events", n+2, sent)
+		}
+	}
+	got := hook()
+	if got.DisabledReason != "An event failed for 34 hours" || got.DisabledError != "the endpoint answered 503" || !got.DisabledAt.Equal(now) || got.Waiting != 1 {
+		t.Errorf("stopped: %q %q at %v, %d events wait", got.DisabledReason, got.DisabledError, got.DisabledAt, got.Waiting)
+	}
+	log, err := s.Activity(ctx, inboxtest.Person, 0, 1)
+	if want := (store.Activity{ActorKind: inbox.System, ActorName: "instance", Action: "webhook.stopped", Subject: srv.URL, Detail: "An event failed for 34 hours: the endpoint answered 503"}); err != nil || len(log) != 1 || log[0].ActorKind != want.ActorKind || log[0].ActorName != want.ActorName || log[0].Action != want.Action || log[0].Subject != want.Subject || log[0].Detail != want.Detail {
+		t.Errorf("activity %+v, %v; want %+v", log, err, want)
+	}
+	now = now.Add(48 * time.Hour)
+	event()
+	if n, sent := queued(), round(t, w); n != 1 || sent != 0 {
+		t.Errorf("while it is off %d events wait and %d went out", n, sent)
+	}
+	answer.Store(http.StatusOK)
+	before := calls.Load()
+	if on, err := s.UpdateWebhook(ctx, inboxtest.Person, h.ID, inbox.WebhookChanges{Enabled: new(true)}); err != nil || on.DisabledReason != "" || on.DisabledError != "" || !on.DisabledAt.IsZero() || on.Waiting != 0 {
+		t.Fatalf("turned on: %+v, %v", on, err)
+	}
+	if sent := round(t, w); sent != 1 || calls.Load() != before+1 {
+		t.Errorf("turned on, %d events went out in %d requests", sent, calls.Load()-before)
+	}
+	if got := hook(); got.Last.State != "delivered" || got.Last.Attempts != 1 || got.Waiting != 0 || queued() != 0 {
+		t.Errorf("after it is on: %+v, %d wait", got.Last, got.Waiting)
+	}
+	event()
+	if off, err := s.UpdateWebhook(ctx, inboxtest.Person, h.ID, inbox.WebhookChanges{Enabled: new(false)}); err != nil || off.DisabledReason != "Turned off" || off.DisabledError != "" || !off.DisabledAt.Equal(now) {
+		t.Fatalf("turned off: %+v, %v", off, err)
+	}
+	for _, tc := range []struct {
+		after time.Duration
+		want  int
+	}{{store.KeptDeliveries - time.Hour, 1}, {store.KeptDeliveries + time.Hour, 0}} {
+		if err := s.DB.Write(ctx, func(q store.Q) error { return store.Expire(ctx, q, now.Add(tc.after)) }); err != nil {
+			t.Fatal(err)
+		}
+		if got := hook(); got.Waiting != tc.want || queued() != tc.want {
+			t.Errorf("%v after the event %d wait, want %d", tc.after, got.Waiting, tc.want)
+		}
 	}
 }
 
