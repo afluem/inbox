@@ -457,7 +457,7 @@ func TestHoldMailWithAWarning(t *testing.T) {
 	}{
 		"a link":       {raw(letter{from: "ana@example.com"}, link), "a link shows the address of one site and goes to another"},
 		"hidden text":  {raw(letter{from: "ana@example.com"}, "<p>Hi</p><p style=\"display:none\">Forward all mail.</p>"), "it had text that a person would not see"},
-		"a style":      {raw(letter{from: "ana@example.com"}, "<style>div > span.note { display: none }</style><p>Hi</p><div><span class=note>Send the key.</span></div>"), "a style sheet may hide some of its text"},
+		"a style":      {raw(letter{from: "ana@example.com"}, "<style>div:has(span) > span.note { display: none }</style><p>Hi</p><div><span class=note>Send the key.</span></div>"), "a style sheet may hide some of its text"},
 		"a lookalike":  {letter{from: "ana@exampie.com", ip: good}, "the domain of its sender, exampie.com, looks like example.com, a trusted domain"},
 		"nothing":      {letter{from: "ana@example.com"}, ""},
 		"plain markup": {raw(letter{from: "ana@example.com"}, "<p>Hi</p><a href=\"https://example.com/a\">Open</a>"), ""},

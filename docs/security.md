@@ -40,6 +40,7 @@ Anybody can write to an inbox that receives from anyone.
   the message says so: not displayed ([`hidden-display-none`](evaluation.md#hidden-display-none)), too small
   ([`hidden-tiny-font`](evaluation.md#hidden-tiny-font)), in the color behind it
   ([`hidden-background-color`](evaluation.md#hidden-background-color)), off the screen ([`hidden-off-screen`](evaluation.md#hidden-off-screen)),
+  by a rule of a style sheet ([`hidden-by-a-style-sheet`](evaluation.md#hidden-by-a-style-sheet)),
   or in the preheader ([`hidden-preheader`](evaluation.md#hidden-preheader)). Comments
   ([`hidden-html-comment`](evaluation.md#hidden-html-comment)), a text version that differs from the HTML
   ([`hidden-plain-part`](evaluation.md#hidden-plain-part)) and the description and the title of an image
@@ -67,9 +68,12 @@ have a warning. Without it, a link whose text names one site and that goes
 to another is marked, for the agent beside the link and for the person in
 the console, and the mail is not held
 ([`link-names-another-site`](evaluation.md#link-names-another-site)); and text that a style
-sheet hides with a selector longer than a tag, a class or an id reaches
-the agent, with a warning that the message may have hidden text
-([`hidden-by-a-style-sheet`](evaluation.md#hidden-by-a-style-sheet)).
+sheet hides by what comes after it, as with `:has()`, or with another
+[rule the instance does not follow](mail.md#style-sheets-the-instance-does-not-follow)
+reaches the agent, with a warning that the message may have hidden text
+([`hidden-by-what-comes-after`](evaluation.md#hidden-by-what-comes-after)). Text that is hidden only on a
+telephone or in dark mode reaches the agent without a warning, since a
+person at a computer sees it.
 
 ### A sender who forges
 
