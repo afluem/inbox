@@ -214,7 +214,7 @@ type Inbox struct {
 	Name            string     `json:"name" doc:"The name recipients see"`
 	ReceivePolicy   string     `json:"receive_policy" enum:"anyone,trusted" doc:"Whose mail agents read at once; the rest is held for a person"`
 	SendPolicy      string     `json:"send_policy" enum:"approval,replies,anyone" doc:"What goes out without a person: nothing, answers to verified senders and mail to trusted ones, or everything"`
-	Trusted         []string   `json:"trusted" doc:"The trusted addresses and domains"`
+	Trusted         []string   `json:"trusted" doc:"The trusted addresses and domains. A domain covers its own addresses, and *.example.com those of every subdomain of example.com"`
 	DailyLimit      int        `json:"daily_limit" doc:"The most messages it sends in 24 hours"`
 	WaitingApproval int        `json:"waiting_approval" doc:"How many of its messages wait for approval"`
 	Held            int        `json:"held" doc:"How many messages are held for a person"`
@@ -268,7 +268,7 @@ type InboxChanges struct {
 	Name          *string   `json:"name,omitempty" doc:"The name recipients see"`
 	ReceivePolicy *string   `json:"receive_policy,omitempty" enum:"anyone,trusted" doc:"Whose mail agents read at once"`
 	SendPolicy    *string   `json:"send_policy,omitempty" enum:"approval,replies,anyone" doc:"What goes out without a person"`
-	Trusted       *[]string `json:"trusted,omitempty" doc:"The trusted addresses and domains, replacing the list"`
+	Trusted       *[]string `json:"trusted,omitempty" doc:"The trusted addresses and domains, replacing the list. A domain covers its own addresses, and *.example.com those of every subdomain of example.com"`
 	DailyLimit    *int      `json:"daily_limit,omitempty" doc:"The most messages it sends in 24 hours"`
 }
 

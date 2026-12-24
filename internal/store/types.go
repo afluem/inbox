@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/net/idna"
 )
 
 // Policies of an inbox.
@@ -146,11 +148,33 @@ type Inbox struct {
 	LastAt        time.Time
 }
 
-// Trusts reports whether address, or its domain, is on the trusted list.
+// Trusts reports whether address is on the trusted list: itself, its
+// domain, or a domain above its own written as *.domain. A domain alone
+// does not cover its subdomains.
 func (i Inbox) Trusts(address string) bool {
 	address = strings.ToLower(address)
-	_, domain, _ := strings.Cut(address, "@")
-	return slices.ContainsFunc(i.Trusted, func(t string) bool { return t == address || (domain != "" && t == domain) })
+	at := strings.LastIndexByte(address, '@')
+	if at < 0 {
+		return false
+	}
+	domain := ASCIIDomain(address[at+1:])
+	address = address[:at+1] + domain
+	return domain != "" && slices.ContainsFunc(i.Trusted, func(t string) bool {
+		if parent, ok := strings.CutPrefix(t, "*."); ok {
+			return strings.HasSuffix(domain, "."+parent) && domain[0] != '.'
+		}
+		return t == address || t == domain
+	})
+}
+
+// ASCIIDomain answers a domain in lower case as DNS knows it, or as it is
+// when DNS cannot know it.
+func ASCIIDomain(domain string) string {
+	domain = strings.ToLower(domain)
+	if ascii, err := idna.Lookup.ToASCII(domain); err == nil {
+		return ascii
+	}
+	return domain
 }
 
 // Check is one DNS record of a domain and what DNS answers.
@@ -184,15 +208,20 @@ type Key struct {
 	LastUsedAt time.Time
 }
 
-// Webhook is an endpoint that receives events.
+// Webhook is an endpoint that receives events. DisabledError is set when
+// the instance turned it off for failing, and Waiting counts the events
+// that an endpoint that is off has not received.
 type Webhook struct {
 	ID             string
 	URL            string
 	Events         []string
 	Inboxes        []string
 	DisabledReason string
+	DisabledError  string
+	DisabledAt     time.Time
 	CreatedAt      time.Time
 	Last           *WebhookDelivery
+	Waiting        int
 }
 
 // WebhookDelivery is one event sent to one endpoint.

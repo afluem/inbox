@@ -81,11 +81,14 @@ export function Rules({ inbox }: { inbox: Inbox }) {
         onValueChange={(receive_policy) => set({ receive_policy })}
         options={RECEIVE}
       />
-      <Field label="Trusted" help="Addresses and domains, one per line">
+      <Field
+        label="Trusted"
+        help="Addresses and domains, one per line. *.example.com covers subdomains"
+      >
         <Textarea
           mono
           spellCheck={false}
-          placeholder={"ana@example.com\nexample.com"}
+          placeholder={"ana@example.com\nexample.com\n*.example.com"}
           value={draft.trusted}
           onChange={(e) => set({ trusted: e.currentTarget.value })}
         />

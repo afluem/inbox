@@ -313,24 +313,46 @@ func deliverable(address string) bool {
 	return len(address) <= 254 && len(local) <= 64 && recipientLocal.MatchString(local) && (domain == config.Local || config.ValidDomain(domain))
 }
 
+// trustedEntry answers an entry of the trusted list as it is stored: an
+// address, a domain, or *.domain for the subdomains of one, in lower case
+// and with an internationalized domain in its ASCII form.
+func trustedEntry(s string) (entry string, ok bool) {
+	s = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(s)), "@")
+	if at := strings.LastIndexByte(s, '@'); at >= 0 {
+		s = s[:at+1] + store.ASCIIDomain(s[at+1:])
+		return s, deliverable(s)
+	}
+	name, subdomains := strings.CutPrefix(s, "*.")
+	name = store.ASCIIDomain(name)
+	if subdomains {
+		return "*." + name, config.ValidDomain(name)
+	}
+	return name, config.ValidDomain(name)
+}
+
 // waits answers why a message needs a person before it goes out, or "".
 func waits(a Actor, inbox store.Inbox, replied *store.Message, recipients []string) string {
 	if a.Kind == Person {
 		return ""
 	}
 	if inbox.SendPolicy == store.SendApproval {
-		return "This inbox sends after approval"
+		return "This inbox sends only after a person approves"
 	}
 	if replied != nil && replied.Automatic && !replied.Local {
-		return "It answers a message that a program sent"
+		return "This answers a message that a program sent, so a person decides"
 	}
 	if inbox.SendPolicy == store.SendAnyone {
 		return ""
 	}
 	for _, r := range recipients {
-		answers := replied != nil && replied.Direction == store.Inbound && replied.Authentication.Result == "pass" && r == replied.From
-		if !answers && !inbox.Trusts(r) {
-			return r + " is not trusted, and this does not answer a verified message from them"
+		switch {
+		case inbox.Trusts(r):
+		case replied == nil:
+			return "This starts a conversation with " + r + ", who is not on the trusted list"
+		case replied.Direction != store.Inbound || r != replied.From:
+			return r + " did not write the message this answers and is not on the trusted list"
+		case replied.Authentication.Result != "pass":
+			return r + " may not have written the message this answers: its sender could not be verified"
 		}
 	}
 	return ""

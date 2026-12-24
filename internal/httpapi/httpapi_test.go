@@ -29,6 +29,7 @@ import (
 	"github.com/afluem/inbox/internal/inbox"
 	"github.com/afluem/inbox/internal/inbox/inboxtest"
 	"github.com/afluem/inbox/internal/mailauth"
+	"github.com/afluem/inbox/internal/store"
 )
 
 type instance struct {
@@ -658,7 +659,7 @@ func TestMeAndWebhooks(t *testing.T) {
 	}
 	var got Webhook
 	r := i.ask(c, "PATCH", "/v1/webhooks/"+made.ID, key, `{"url":"https://example.com/b","enabled":false}`)
-	if r.into(t, &got); got.URL != "https://example.com/b" || got.DisabledReason == "" || len(got.Events) != 1 {
+	if r.into(t, &got); got.URL != "https://example.com/b" || got.DisabledReason == "" || got.Status != "off" || got.DisabledAt == nil || got.LastError != "" || len(got.Events) != 1 {
 		t.Errorf("change: %d %s", r.status, r.body)
 	}
 	r = i.ask(c, "PATCH", "/v1/webhooks/"+made.ID, key, `{"enabled":true}`)
@@ -666,8 +667,24 @@ func TestMeAndWebhooks(t *testing.T) {
 		t.Fatalf("enable: %d %s", r.status, r.body)
 	}
 	var read Webhook
-	if i.ask(c, "GET", "/v1/webhooks/"+made.ID, key, "").into(t, &read); read.URL != "https://example.com/b" || read.DisabledReason != "" {
+	if i.ask(c, "GET", "/v1/webhooks/"+made.ID, key, "").into(t, &read); read.URL != "https://example.com/b" || read.DisabledReason != "" || read.Status != "on" || read.DisabledAt != nil {
 		t.Errorf("after enabling: %+v", read)
+	}
+	err := i.s.DB.Write(t.Context(), func(q store.Q) error {
+		return i.s.StopWebhook(t.Context(), q, store.Webhook{ID: made.ID, URL: read.URL}, "An event failed for 34 hours", "the endpoint answered 503")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i.ask(c, "GET", "/v1/webhooks/"+made.ID, key, "").into(t, &read); read.Status != "stopped" || read.DisabledReason != "An event failed for 34 hours" || read.LastError != "the endpoint answered 503" || read.DisabledAt == nil {
+		t.Errorf("stopped: %+v", read)
+	}
+	if r := i.ask(c, "POST", "/v1/webhooks/"+made.ID+"/test", key, ""); r.status != http.StatusAccepted {
+		t.Fatalf("test: %d %s", r.status, r.body)
+	}
+	var again Webhook
+	if i.ask(c, "GET", "/v1/webhooks/"+made.ID, key, "").into(t, &again); again.Status != "on" || again.DisabledReason != "" || again.LastError != "" || again.DisabledAt != nil {
+		t.Errorf("after a test event: %+v", again)
 	}
 	if r := i.ask(c, "PATCH", "/v1/webhooks/"+made.ID, key, `{"url":"ftp://example.com"}`); r.code() != "invalid" {
 		t.Errorf("a wrong address: %d %s", r.status, r.body)

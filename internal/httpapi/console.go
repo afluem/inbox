@@ -18,7 +18,11 @@ type Webhook struct {
 	URL            string           `json:"url" doc:"Where events go"`
 	Events         []string         `json:"events" doc:"The events it receives"`
 	Inboxes        []string         `json:"inboxes" doc:"The ids of its inboxes; empty is every inbox"`
+	Status         string           `json:"status" enum:"on,off,stopped" doc:"on; off when a person turned it off; stopped when the instance turned it off because it kept failing"`
 	DisabledReason string           `json:"disabled_reason,omitempty" doc:"Why it receives nothing now. Enabling it or a test event starts it again"`
+	DisabledAt     *time.Time       `json:"disabled_at,omitempty" doc:"When it was turned off"`
+	LastError      string           `json:"last_error,omitempty" doc:"What the last try met before the instance turned it off"`
+	WaitingEvents  int              `json:"waiting_events,omitempty" doc:"How many events from before it was turned off wait for it. They go out when it is turned on, and are dropped 7 days after they happened"`
 	LastDelivery   *WebhookDelivery `json:"last_delivery,omitempty" doc:"The last event sent to it"`
 	CreatedAt      time.Time        `json:"created_at" doc:"When it was created"`
 }
@@ -26,7 +30,7 @@ type Webhook struct {
 // WebhookDelivery is the result of sending an event.
 type WebhookDelivery struct {
 	Event        string    `json:"event" doc:"The event"`
-	State        string    `json:"state" enum:"queued,delivered,failed" doc:"queued tries again on a schedule"`
+	State        string    `json:"state" enum:"queued,delivered,failed" doc:"queued tries again on a schedule, or waits for a webhook that is off"`
 	Attempts     int       `json:"attempts" doc:"How many times it was tried"`
 	ResponseCode int       `json:"response_code,omitempty" doc:"What the endpoint answered"`
 	Error        string    `json:"error,omitempty" doc:"Why the last try failed"`
@@ -34,7 +38,10 @@ type WebhookDelivery struct {
 }
 
 func webhookView(w store.Webhook) Webhook {
-	v := Webhook{ID: w.ID, URL: w.URL, Events: w.Events, Inboxes: w.Inboxes, DisabledReason: w.DisabledReason, CreatedAt: w.CreatedAt}
+	v := Webhook{ID: w.ID, URL: w.URL, Events: w.Events, Inboxes: w.Inboxes, Status: "on", DisabledReason: w.DisabledReason, DisabledAt: used(w.DisabledAt), LastError: w.DisabledError, WaitingEvents: w.Waiting, CreatedAt: w.CreatedAt}
+	if w.DisabledReason != "" {
+		v.Status = map[bool]string{false: "off", true: "stopped"}[w.DisabledError != ""]
+	}
 	if d := w.Last; d != nil {
 		v.LastDelivery = &WebhookDelivery{Event: d.Event, State: d.State, Attempts: d.Attempts, ResponseCode: d.ResponseCode, Error: d.Error, CreatedAt: d.CreatedAt}
 	}

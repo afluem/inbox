@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -166,13 +167,22 @@ func (s *Service) UpdateWebhook(ctx context.Context, a Actor, ref string, c Webh
 			return w, err
 		}
 	}
-	if c.Enabled != nil {
-		w.DisabledReason = map[bool]string{false: "Turned off"}[*c.Enabled]
+	off := w.DisabledReason != ""
+	if c.Enabled != nil && *c.Enabled == off {
+		w.DisabledReason, w.DisabledError, w.DisabledAt, w.Waiting = "", "", time.Time{}, 0
+		if !off {
+			w.DisabledReason, w.DisabledAt = "Turned off", s.Now()
+		}
 	}
 	err = s.DB.Write(ctx, func(q store.Q) error {
 		if err := store.SaveWebhook(ctx, q, w); err != nil {
 			_, err := found(0, err, "webhook")
 			return err
+		}
+		if off && w.DisabledReason == "" {
+			if err := store.EnableWebhook(ctx, q, w.ID, s.Now()); err != nil {
+				return err
+			}
 		}
 		return s.log(ctx, q, a, "webhook.changed", w.URL, strings.Join(w.Events, ", "))
 	})
@@ -260,18 +270,36 @@ func (s *Service) inboxIDs(ctx context.Context, a Actor, refs []string) ([]strin
 	return ids, nil
 }
 
-// TestWebhook queues a test event and enables the endpoint again.
+// StopWebhook turns off an endpoint that keeps failing, in the write that
+// stores its last try, and logs it. The events it has not received wait
+// for a person to turn it on, for store.KeptDeliveries.
+func (s *Service) StopWebhook(ctx context.Context, q store.Q, w store.Webhook, reason, lastError string) error {
+	err := store.DisableWebhook(ctx, q, w.ID, reason, lastError, s.Now())
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return s.log(ctx, q, Actor{Kind: System, Name: "instance"}, "webhook.stopped", w.URL, reason+": "+lastError)
+}
+
+// TestWebhook queues a test event and enables the endpoint again, which
+// sends the events that waited for it.
 func (s *Service) TestWebhook(ctx context.Context, a Actor, ref string) error {
 	if err := a.everything(); err != nil {
 		return err
 	}
 	err := s.DB.Write(ctx, func(q store.Q) error {
-		if _, err := store.GetWebhook(ctx, q, ref); err != nil {
+		w, err := store.GetWebhook(ctx, q, ref)
+		if err != nil {
 			_, err := found(0, err, "webhook")
 			return err
 		}
-		if err := store.SetWebhookDisabled(ctx, q, ref, ""); err != nil {
-			return err
+		if w.DisabledReason != "" {
+			if err := store.EnableWebhook(ctx, q, ref, s.Now()); err != nil {
+				return err
+			}
 		}
 		return s.queue(ctx, q, ref, eventTest, map[string]string{"webhook_id": ref})
 	})

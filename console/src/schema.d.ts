@@ -1069,6 +1069,11 @@ export interface components {
              * @description When it was created
              */
             created_at: string;
+            /**
+             * Format: date-time
+             * @description When it was turned off
+             */
+            disabled_at?: string;
             /** @description Why it receives nothing now. Enabling it or a test event starts it again */
             disabled_reason?: string;
             /** @description The events it receives */
@@ -1079,10 +1084,22 @@ export interface components {
             inboxes: string[];
             /** @description The last event sent to it */
             last_delivery?: components["schemas"]["WebhookDelivery"];
+            /** @description What the last try met before the instance turned it off */
+            last_error?: string;
             /** @description The Standard Webhooks signing secret, shown once */
             secret: string;
+            /**
+             * @description on; off when a person turned it off; stopped when the instance turned it off because it kept failing
+             * @enum {string}
+             */
+            status: "on" | "off" | "stopped";
             /** @description Where events go */
             url: string;
+            /**
+             * Format: int64
+             * @description How many events from before it was turned off wait for it. They go out when it is turned on, and are dropped 7 days after they happened
+             */
+            waiting_events?: number;
         };
         Credentials: {
             /** @description The email address of the account */
@@ -1194,7 +1211,7 @@ export interface components {
              * @enum {string}
              */
             send_policy: "approval" | "replies" | "anyone";
-            /** @description The trusted addresses and domains */
+            /** @description The trusted addresses and domains. A domain covers its own addresses, and *.example.com those of every subdomain of example.com */
             trusted: string[];
             /**
              * Format: int64
@@ -1220,7 +1237,7 @@ export interface components {
              * @enum {string}
              */
             send_policy?: "approval" | "replies" | "anyone";
-            /** @description The trusted addresses and domains, replacing the list */
+            /** @description The trusted addresses and domains, replacing the list. A domain covers its own addresses, and *.example.com those of every subdomain of example.com */
             trusted?: string[];
         };
         InboxList: {
@@ -1741,6 +1758,11 @@ export interface components {
              * @description When it was created
              */
             created_at: string;
+            /**
+             * Format: date-time
+             * @description When it was turned off
+             */
+            disabled_at?: string;
             /** @description Why it receives nothing now. Enabling it or a test event starts it again */
             disabled_reason?: string;
             /** @description The events it receives */
@@ -1751,8 +1773,20 @@ export interface components {
             inboxes: string[];
             /** @description The last event sent to it */
             last_delivery?: components["schemas"]["WebhookDelivery"];
+            /** @description What the last try met before the instance turned it off */
+            last_error?: string;
+            /**
+             * @description on; off when a person turned it off; stopped when the instance turned it off because it kept failing
+             * @enum {string}
+             */
+            status: "on" | "off" | "stopped";
             /** @description Where events go */
             url: string;
+            /**
+             * Format: int64
+             * @description How many events from before it was turned off wait for it. They go out when it is turned on, and are dropped 7 days after they happened
+             */
+            waiting_events?: number;
         };
         WebhookChanges: {
             /** @description Whether it receives events */
@@ -1785,7 +1819,7 @@ export interface components {
              */
             response_code?: number;
             /**
-             * @description queued tries again on a schedule
+             * @description queued tries again on a schedule, or waits for a webhook that is off
              * @enum {string}
              */
             state: "queued" | "delivered" | "failed";

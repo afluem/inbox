@@ -5,7 +5,7 @@ package store
 import (
 	"context"
 	"database/sql"
-	_ "embed" // schema.sql and relay_ids.sql
+	_ "embed" // schema.sql and the migrations after it
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,7 +22,10 @@ var schema string
 //go:embed relay_ids.sql
 var relayIDs string
 
-var migrations = []string{schema, relayIDs}
+//go:embed webhook_stops.sql
+var webhookStops string
+
+var migrations = []string{schema, relayIDs, webhookStops}
 
 // ErrNotFound means no row matches.
 var ErrNotFound = errors.New("store: not found")

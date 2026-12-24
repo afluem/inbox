@@ -44,6 +44,7 @@ const ACTION: Record<string, string> = {
   "webhook.changed": "Changed a webhook",
   "webhook.created": "Created a webhook",
   "webhook.deleted": "Deleted a webhook",
+  "webhook.stopped": "Stopped a webhook",
 };
 
 type Row = ActivityEntry & { key: string };
