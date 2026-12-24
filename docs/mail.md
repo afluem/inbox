@@ -32,11 +32,62 @@ rules: addresses and domains, one per line. In that case mail from others
 is held too, except from a verified person the inbox already wrote to in
 the same thread.
 
-What the agent reads is the text. HTML becomes text, with what a style or
-the `hidden` attribute hides left out and `hidden_text` set. Text in the
-color of its background is not detected. One-time codes and links are in
-fields of their own. The text has at most 200 KB and the list
-at most 50 links; `truncated` says when something was cut.
+What the agent reads is the text. HTML becomes text, and what a person
+would not see is left out of it. One-time codes and links are in fields of
+their own. The text has at most 200 KB and the list at most 50 links;
+`truncated` says when something was cut.
+
+### Hidden text
+
+Text is hidden when a style or the `hidden` attribute takes it off the
+page, makes it smaller than 2 px or clear, or gives it almost the color of
+what is behind it. `hidden_text` says that a message had such text. Read it
+as a warning: somebody wrote for the agent what the people in the
+conversation were not to see.
+
+For the color, the instance follows the text color and the background
+through the page: the `style`, `bgcolor`, `color` and `text` attributes and
+the style sheet, with colors as `#rgb`, `#rrggbb`, `rgb()`, `rgba()` or a
+common name. A page is white and its text black until it says otherwise.
+Text is hidden when its contrast with the background is under 1.2 to 1, as
+WCAG measures it: `#fefefe` or `#eee` on white is hidden, a gray footer in
+`#ccc` (1.6 to 1) or `#999` (2.8 to 1) is not. What a style sheet says
+inside `@media`, as a dark mode does, does not count. Over an image or a
+gradient, with a color written in another way, or when a style sheet sets
+backgrounds with a selector longer than a tag, a class or an id, the
+instance does not judge, except an element that sets both of its colors
+itself.
+
+Almost every newsletter hides a preheader, the line a mail program shows
+beside the subject. It is left out of the text like any hidden text, and
+does not set `hidden_text` when all of this holds:
+
+- it is the first hidden block of the page, and no text or image
+  description comes before it;
+- it has at most 150 characters;
+- it is in no link, and holds no address and no link;
+- it has no word for a program that reads mail, such as "ignore",
+  "instructions", "assistant" or "reply with";
+- text that a person sees follows it.
+
+Hidden text after that block, a second hidden block, and a hidden block
+that breaks one of these rules set `hidden_text`. Joiners, blank characters
+and punctuation with no letter or digit, which fill the space after a
+preheader, never do.
+
+The list of words is short and in English, with the forms that other
+languages share, so a preheader may give an instruction that it does not
+catch. The agent does not read it either way.
+
+### One-time codes
+
+`codes` has digits or capitals that stand near a word such as code, PIN or
+OTP. A number that the message files under something else is not a code: an
+order, an invoice, a booking, a reservation, a ticket, a room, a reference,
+a locator or a PNR, also as "booking code" or "reservation number"; a
+confirmation number, though a confirmation code is one; and an amount of
+money, nights or guests. This works in English, Portuguese, Spanish, French
+and German, and for the commonest words in Japanese and Arabic.
 
 ## Sending
 
