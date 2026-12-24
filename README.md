@@ -72,7 +72,7 @@ claude mcp add --transport http inbox https://inbox.example.com/mcp
 
 The first time, the agent opens the browser and you choose what it may do
 and which inboxes it sees. That line is for Claude Code;
-[Agents](docs/agents.md) has the other clients and the nine tools.
+[Agents](docs/agents.md) has the other clients and the tools.
 
 ## Test your agent
 
@@ -128,6 +128,7 @@ for agents at `/llms.txt`.
 - [Security](docs/security.md): what it protects against and what it does not.
 - [Evaluation](docs/evaluation.md): what the instance did against each attack, written anew for every version.
 - [Operations](docs/operations.md): backup, upgrade, size, limits, logs.
+- [Compatibility](docs/compatibility.md): what a new version keeps, and what a client has to allow.
 - [Contributing](.github/CONTRIBUTING.md)
 
 ## What it does not do

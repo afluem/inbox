@@ -19,6 +19,8 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
 - `just gen`: writes `openapi.json` from the Go types and
   `console/src/schema.d.ts` from it. Run it after any change to
   `internal/httpapi`; never edit those two files.
+- `just compatibility`: compares with the last release and upgrades its data.
+  Run it after a change to a route, a tool, a setting, a query or the schema.
 - `just deploy-check`: the installer, the Email Worker and the configuration of
   each cloud, with mocked providers. Run it after a change in `deploy/`.
 - `just dev`: the instance and the console with reload.
@@ -70,6 +72,8 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
 - A refusal is an `*inbox.Error` with a stable `code` and a `detail` that
   says what to do. Other errors reach the log, not the caller.
 - Everything the console does goes through `/v1`.
+- What [docs/compatibility.md](docs/compatibility.md) promises stays: add a field
+  or a route beside the old one, and never remove, rename or narrow one.
 - A schema change is a new entry in `migrations` (`store.go`). Never edit one
   that was released.
 - No cloud SDK, no second service, and no call to a language model. A new

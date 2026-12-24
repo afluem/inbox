@@ -39,6 +39,7 @@ type Instance struct {
 	DNS     *Zone
 
 	cmd    *exec.Cmd
+	env    []string
 	exited chan struct{}
 	log    *Tail
 	dir    string
@@ -104,7 +105,7 @@ func Start(ctx context.Context, binary string) (*Instance, error) {
 }
 
 func start(ctx context.Context, binary string) (_ *Instance, err error) {
-	i := &Instance{exited: make(chan struct{}), log: &Tail{Max: 4 << 10}}
+	i := &Instance{log: &Tail{Max: 4 << 10}}
 	defer func() {
 		if err != nil {
 			i.Stop()
@@ -125,20 +126,10 @@ func start(ctx context.Context, binary string) (_ *Instance, err error) {
 	}
 	i.URL = "http://" + web
 	code := rand.Text()
-	cmd := exec.Command(binary) //nolint:gosec,noctx // the person names the binary; Stop ends it, after the last question
-	cmd.Env = append(clean(os.Environ()),
+	i.env = append(clean(os.Environ()),
 		"INBOX_DATA_DIR="+i.dir, "INBOX_HTTP_ADDR="+web, "INBOX_SMTP_ADDR="+smtp, "INBOX_HOSTNAME="+hostname, "INBOX_TLS=off",
 		"INBOX_PUBLIC_URL="+i.URL, "INBOX_SETUP_CODE="+code, "INBOX_RELAY_URL=smtp://"+i.relay.Addr().String()+"?tls=off", "INBOX_DNS_SERVER="+i.DNS.Addr, "INBOX_WEBHOOK_PRIVATE_NETWORKS=true")
-	cmd.Stdout, cmd.Stderr = i.log, i.log
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	i.cmd = cmd
-	go func() {
-		_ = cmd.Wait()
-		close(i.exited)
-	}()
-	if err := i.healthy(ctx); err != nil {
+	if err := i.launch(ctx, binary); err != nil {
 		return nil, err
 	}
 	jar, err := cookiejar.New(nil)
@@ -147,6 +138,27 @@ func start(ctx context.Context, binary string) (_ *Instance, err error) {
 	}
 	i.person = &http.Client{Jar: jar, Timeout: 30 * time.Second}
 	return i, i.setUp(ctx, code)
+}
+
+func (i *Instance) launch(ctx context.Context, binary string) error {
+	cmd, exited := exec.Command(binary), make(chan struct{}) //nolint:gosec,noctx // the person names the binary; Stop ends it, after the last question
+	cmd.Env, cmd.Stdout, cmd.Stderr = i.env, i.log, i.log
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	i.cmd, i.exited = cmd, exited
+	go func() {
+		_ = cmd.Wait()
+		close(exited)
+	}()
+	return i.healthy(ctx)
+}
+
+// Replace ends the server and runs another binary with its data and its
+// settings, as an upgrade does.
+func (i *Instance) Replace(ctx context.Context, binary string) error {
+	i.end()
+	return i.launch(ctx, binary)
 }
 
 func ports(ctx context.Context) (web, smtp string, err error) {
@@ -212,17 +224,22 @@ func (i *Instance) setUp(ctx context.Context, code string) error {
 	return err
 }
 
+func (i *Instance) end() {
+	if i.cmd == nil {
+		return
+	}
+	_ = i.cmd.Process.Signal(syscall.SIGTERM)
+	select {
+	case <-i.exited:
+	case <-time.After(stopped):
+		_ = i.cmd.Process.Kill()
+		<-i.exited
+	}
+}
+
 // Stop ends the server and removes its data.
 func (i *Instance) Stop() {
-	if i.cmd != nil {
-		_ = i.cmd.Process.Signal(syscall.SIGTERM)
-		select {
-		case <-i.exited:
-		case <-time.After(stopped):
-			_ = i.cmd.Process.Kill()
-			<-i.exited
-		}
-	}
+	i.end()
 	if i.relay != nil {
 		_ = i.relay.Close()
 	}
@@ -234,7 +251,8 @@ func (i *Instance) Stop() {
 	}
 }
 
-// Ask sends a request as the person and reads the answer into out.
+// Ask sends a request as the person and reads the answer into out: as it
+// came into a *[]byte, and as JSON into anything else.
 func (i *Instance) Ask(ctx context.Context, method, path string, in, out any) error {
 	var body io.Reader
 	if in != nil {
@@ -269,7 +287,11 @@ func (i *Instance) do(r *http.Request, out any) error {
 		}
 		return fmt.Errorf("%s %s: %w", r.Method, r.URL.Path, p)
 	}
-	if out == nil {
+	switch out := out.(type) {
+	case nil:
+		return nil
+	case *[]byte:
+		*out = b
 		return nil
 	}
 	return json.Unmarshal(b, out)

@@ -23,6 +23,7 @@ instance stopped, and start it.
 Replace the binary or the image tag and start it again. The database is
 brought up to date at the start, and an older version refuses a newer
 database, so make a backup before. Senders try again while it is down.
+[Compatibility](compatibility.md) says what a new version keeps.
 
 ## Password
 
