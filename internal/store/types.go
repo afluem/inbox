@@ -95,6 +95,7 @@ type Detail struct {
 	Differs        bool           `json:"differs,omitempty"`
 	Local          bool           `json:"local,omitempty"`
 	Test           bool           `json:"test,omitempty"`
+	Handed         bool           `json:"handed,omitempty"`
 	HeldReason     string         `json:"held_reason,omitempty"`
 	WaitingReason  string         `json:"waiting_reason,omitempty"`
 	CreatedBy      string         `json:"created_by,omitempty"`
@@ -108,7 +109,8 @@ type Detail struct {
 
 // Message is one message of an inbox, received or sent. In a list, Text is
 // empty unless the filter asks for it. Relayed are the names the relay gave
-// it, which SaveMessage stores and nothing reads back.
+// it, which SaveMessage stores and nothing reads back. DecidedAt is when a
+// person released, approved or rejected it.
 type Message struct {
 	Seq       int64
 	ID        string
@@ -128,6 +130,7 @@ type Message struct {
 	Next      time.Time
 	CreatedAt time.Time
 	SentAt    time.Time
+	DecidedAt time.Time
 	Detail
 }
 

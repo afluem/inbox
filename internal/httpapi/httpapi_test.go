@@ -352,6 +352,44 @@ func TestRESTFlow(t *testing.T) {
 	if r.into(t, &last); len(last.Data) != 1 || last.Data[0].ID != id || last.NextCursor != "" {
 		t.Errorf("second page, the last one: %s", r.body)
 	}
+	var told MessageHistory
+	r = i.ask(c, "GET", "/v1/messages/"+id+"/history", key, "")
+	if r.into(t, &told); r.status != http.StatusOK || len(told.Data) != 1 || told.Data[0].Kind != "received" || told.Data[0].ActorKind != "system" || told.Data[0].Evidence.Via != "ingest" || told.Data[0].Evidence.Authentication.SPF != "pass" {
+		t.Errorf("history of the received message: %d %s", r.status, r.body)
+	}
+	person := i.browser()
+	if r = i.ask(person, "POST", "/v1/messages/"+sent.ID+"/approve", "", `{"note":"Checked the order"}`, "Origin", i.url); r.status != http.StatusOK {
+		t.Fatalf("approve with a note: %d %s", r.status, r.body)
+	}
+	var approved inbox.Message
+	if r.into(t, &approved); approved.DecidedAt == nil || approved.Note != "" || !approved.CreatedAt.Equal(sent.CreatedAt) {
+		t.Errorf("approved: %s", r.body)
+	}
+	r = i.ask(c, "GET", "/v1/messages/"+sent.ID+"/history", key, "")
+	if r.into(t, &told); len(told.Data) != 3 || told.Data[0].Kind != "written" || told.Data[0].ActorKind != "api_key" || told.Data[0].Actor != "test" || told.Data[1].Kind != "waiting_approval" || told.Data[1].Evidence.Reason == "" ||
+		told.Data[2].Kind != "approved" || told.Data[2].Actor != inboxtest.Person.Name || told.Data[2].Evidence.Note != "Checked the order" {
+		t.Errorf("history of the approved message: %s", r.body)
+	}
+	if _, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "other", ""); err != nil {
+		t.Fatal(err)
+	}
+	if r = i.ask(c, "GET", "/v1/messages/"+id+"/history", i.key("read", "other@inbox.example"), ""); r.code() != "not_found" {
+		t.Errorf("a key of another inbox reads the history: %d %s", r.status, r.body)
+	}
+	if _, err := i.s.UpdateInbox(t.Context(), inboxtest.Person, "other@inbox.example", inbox.Rules{ReceivePolicy: new("trusted")}); err != nil {
+		t.Fatal(err)
+	}
+	forged := i.receive("other@inbox.example", "eva@example.com", "Subject: Hi\r\n\r\nhi")
+	if r = i.ask(c, "GET", "/v1/messages/"+forged+"/history", key, ""); r.code() != "held" {
+		t.Errorf("a key reads the history of a held message: %d %s", r.status, r.body)
+	}
+	if r = i.ask(person, "POST", "/v1/messages/"+forged+"/release", "", "", "Origin", i.url); r.status != http.StatusOK {
+		t.Errorf("release without a note: %d %s", r.status, r.body)
+	}
+	r = i.ask(person, "GET", "/v1/messages/"+forged+"/history", "", "")
+	if r.into(t, &told); len(told.Data) != 3 || told.Data[2].Kind != "released" || told.Data[2].ActorKind != "person" || told.Data[2].Evidence.Reason == "" {
+		t.Errorf("history of the released message: %s", r.body)
+	}
 	for _, tc := range []struct{ method, path, body, code string }{
 		{"POST", "/v1/inboxes", `{"address":"signup"}`, "address_taken"},
 		{"POST", "/v1/inboxes", `{"unknown":"x"}`, "invalid"},
@@ -468,7 +506,7 @@ func TestMCP(t *testing.T) {
 	}
 	defer c.Close()
 	list, err := c.ListTools(t.Context(), nil)
-	if err != nil || len(list.Tools) != 9 {
+	if err != nil || len(list.Tools) != 10 {
 		t.Fatalf("%d tools, %v", len(list.Tools), err)
 	}
 	if v, _ := call(t, c, "list_inboxes", nil); len(v["inboxes"].([]any)) != 1 { //nolint:errcheck,forcetypeassert // a panic fails the test
@@ -514,6 +552,9 @@ func TestMCP(t *testing.T) {
 	}
 	if r := <-decided; r["status"] != "rejected" || r["note"] != "Ask first" {
 		t.Errorf("after the decision: %v", r)
+	}
+	if h, _ := call(t, c, "get_message_history", map[string]any{"message_id": v["id"]}); h["notice"] == nil || len(h["events"].([]any)) != 3 || h["events"].([]any)[2].(map[string]any)["kind"] != "rejected" { //nolint:errcheck,forcetypeassert // a panic fails the test
+		t.Errorf("history: %v", h)
 	}
 	if v, _ := call(t, c, "get_thread", map[string]any{"thread_id": v["thread_id"]}); len(v["messages"].([]any)) != 2 { //nolint:errcheck,forcetypeassert // a panic fails the test
 		t.Errorf("thread: %v", v)

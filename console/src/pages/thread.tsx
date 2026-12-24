@@ -10,8 +10,19 @@ import {
   X,
 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ask, client, type Message } from "../api.ts";
-import { checksOf, nameOf, STATUS, senderStatus, size, stamp, subjectOf, when } from "../format.ts";
+import { ask, client, type HistoryEvent, type Message } from "../api.ts";
+import {
+  checksOf,
+  EVENT,
+  evidenceOf,
+  nameOf,
+  STATUS,
+  senderStatus,
+  size,
+  stamp,
+  subjectOf,
+  when,
+} from "../format.ts";
 import {
   A,
   Alert,
@@ -30,13 +41,14 @@ import {
   Reveal,
   Segmented,
   Status,
+  StatusIcon,
   Textarea,
   Timestamp,
   Tooltip,
   useShortcut,
 } from "../kit/index.ts";
 import { SENDING } from "../paths.ts";
-import { domainsQuery, instanceQuery, threadQuery } from "../queries.ts";
+import { domainsQuery, historyQuery, instanceQuery, threadQuery } from "../queries.ts";
 import { Confirm, FormError, LoadFailed, submitKeys, useAction, useTitle } from "../ui.tsx";
 
 /** The messages of a thread, loaded from its end. */
@@ -134,12 +146,69 @@ function facts(m: Message): KeyValueItem[] {
   if (m.cc?.length) items.push({ label: "Cc", value: addresses(m.cc) });
   if (m.bcc?.length) items.push({ label: "Bcc", value: m.bcc.join(", ") });
   if (m.reply_to) items.push({ label: "Reply to", value: m.reply_to });
-  items.push({ label: "Date", value: stamp(m.created_at) });
+  const inbound = m.direction === "inbound";
+  items.push({ label: inbound ? "Received" : "Written", value: stamp(m.created_at) });
   if (m.created_by) items.push({ label: "Written by", value: m.created_by });
+  if (m.held_reason) items.push({ label: "Held", value: m.held_reason });
+  if (m.decided_at) {
+    const decided = m.status === "rejected" ? "Rejected" : "Approved";
+    items.push({ label: inbound ? "Released" : decided, value: stamp(m.decided_at) });
+  }
   if (m.decided_by) items.push({ label: "Decided by", value: m.decided_by });
-  const a = m.direction === "inbound" ? m.authentication : undefined;
+  if (m.sent_at) items.push({ label: "Sent", value: stamp(m.sent_at) });
+  const a = inbound ? m.authentication : undefined;
   if (a) items.push({ label: "Checks", value: checksOf(a) });
   return items;
+}
+
+const ACTOR = { person: "", api_key: "API key ", agent: "Agent ", system: "" };
+
+function HistoryItem({ event, last }: { event: HistoryEvent; last: boolean }) {
+  const { kind, word } = EVENT[event.kind];
+  const evidence = evidenceOf(event);
+  const who = event.actor_kind === "system" ? "Instance" : ACTOR[event.actor_kind] + event.actor;
+  return (
+    <li className="flex gap-2.5">
+      <span className="flex flex-col items-center pt-0.5">
+        <StatusIcon status={kind} />
+        {last ? null : <span className="mt-1 w-px flex-1 bg-line-strong" />}
+      </span>
+      <div className={cx("min-w-0 flex-1 text-sm", !last && "pb-3")}>
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <span className="font-medium">{word}</span>
+          <span className="min-w-0 text-muted [overflow-wrap:anywhere]">{who}</span>
+          <span className="ml-auto text-muted">
+            <Timestamp value={event.at}>{stamp(event.at)}</Timestamp>
+          </span>
+        </div>
+        {evidence ? (
+          <p dir="auto" className="text-muted [overflow-wrap:anywhere]">
+            {evidence}
+          </p>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+/** What happened to a message and why, asked for when its details open. */
+function History({ id, open }: { id: string; open: boolean }) {
+  const query = useQuery({ ...historyQuery(id), enabled: open });
+  const events = query.data?.data;
+  if (!events?.length)
+    return query.isError || events ? (
+      <p className="text-muted text-sm">
+        {events ? "No history was kept for this message." : "The history did not load."}
+      </p>
+    ) : null;
+  return (
+    <ol aria-label="History" className="arrive flex flex-col">
+      {events.map((event, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: the events of a history do not move
+        <HistoryItem key={i} event={event} last={i === events.length - 1} />
+      ))}
+    </ol>
+  );
 }
 
 function MessageMenu({ message, onDeleted }: { message: Message; onDeleted: () => void }) {
@@ -348,8 +417,9 @@ function MessageView({
       </header>
       <div className="flex min-w-0 flex-col gap-4 sm:pl-11">
         <Reveal id={details} open={open}>
-          <div className="rounded-lg border border-line bg-sunken p-4">
+          <div className="flex flex-col gap-4 rounded-lg border border-line bg-sunken p-4">
             <KeyValue items={facts(m)} />
+            <History id={m.id} open={open} />
           </div>
         </Reveal>
         {!undecided && m.reason ? (

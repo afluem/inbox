@@ -77,19 +77,22 @@ func start(t *testing.T) (*server, *config.Relay) {
 }
 
 func TestSend(t *testing.T) {
+	unknown := store.Reply{Recipient: "unknown@example.com", Code: 550, Enhanced: "5.1.1", Text: "no such user"}
 	for _, tc := range []struct {
 		name   string
 		to     []string
 		data   error
 		status string
 		detail string
+		kind   string
+		reply  store.Reply
 	}{
-		{"taken", []string{"ana@example.com"}, nil, store.Sent, ""},
-		{"one unknown", []string{"ana@example.com", "unknown@example.com"}, nil, store.Sent, "unknown@example.com: 550 no such user"},
-		{"all unknown", []string{"unknown@example.com"}, nil, store.Failed, "The server answered 550: no such user"},
-		{"refused", []string{"ana@example.com"}, &smtp.SMTPError{Code: 554, Message: "spam"}, store.Failed, "The server answered 554: spam"},
-		{"busy", []string{"ana@example.com"}, &smtp.SMTPError{Code: 451, Message: "later"}, store.Queued, "The server answered 451: later"},
-		{"inbox of the instance", []string{"other@inbox.example"}, nil, store.Sent, ""},
+		{"taken", []string{"ana@example.com"}, nil, store.Sent, "", store.KindHanded, store.Reply{Text: "OK: queued"}},
+		{"one unknown", []string{"ana@example.com", "unknown@example.com"}, nil, store.Sent, "unknown@example.com: 550 5.1.1 no such user", store.KindHanded, unknown},
+		{"all unknown", []string{"unknown@example.com"}, nil, store.Failed, "The server answered 550 5.1.1: no such user", store.KindFailed, store.Reply{Code: 550, Enhanced: "5.1.1", Text: "no such user"}},
+		{"refused", []string{"ana@example.com"}, &smtp.SMTPError{Code: 554, EnhancedCode: smtp.EnhancedCode{5, 7, 1}, Message: "spam"}, store.Failed, "The server answered 554 5.7.1: spam", store.KindFailed, store.Reply{Code: 554, Enhanced: "5.7.1", Text: "spam"}},
+		{"busy", []string{"ana@example.com"}, &smtp.SMTPError{Code: 451, Message: "later"}, store.Queued, "The server answered 451 4.0.0: later", store.KindDeferred, store.Reply{Code: 451, Enhanced: "4.0.0", Text: "later"}},
+		{"inbox of the instance", []string{"other@inbox.example"}, nil, store.Sent, "", store.KindDelivered, store.Reply{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv, r := start(t)
@@ -115,6 +118,20 @@ func TestSend(t *testing.T) {
 			got, err := s.Get(t.Context(), inboxtest.Person, m.ID)
 			if err != nil || got.Status != tc.status || got.Error != tc.detail || got.Attempts != 1 {
 				t.Errorf("got %s %q after %d attempts, %v; want %s %q", got.Status, got.Error, got.Attempts, err, tc.status, tc.detail)
+			}
+			list, err := s.History(t.Context(), inboxtest.Person, m.ID)
+			if err != nil || len(list) != 2 || list[0].Kind != store.KindWritten || list[1].Kind != tc.kind {
+				t.Fatalf("the history is %+v, %v; want written and %s", list, err, tc.kind)
+			}
+			e := list[1].Evidence
+			if e.Status != tc.status || e.Attempt != 1 || (tc.reply != store.Reply{} && (len(e.Replies) == 0 || e.Replies[0] != tc.reply)) {
+				t.Errorf("%s with %+v, want the reply %+v", tc.kind, e, tc.reply)
+			}
+			if local := tc.name == "inbox of the instance"; local != (e.Through == "this instance") || !local && e.Through != r.Addr {
+				t.Errorf("it went through %q", e.Through)
+			}
+			if (tc.kind == store.KindDeferred) != (e.NextAttemptAt != nil) || (tc.status == store.Sent) != (e.Reason == "") {
+				t.Errorf("%s with the reason %q and the next attempt at %v", tc.kind, e.Reason, e.NextAttemptAt)
 			}
 			if tc.name == "taken" && (!strings.Contains(srv.body, "Message-Id: <"+m.HeaderID+">") || strings.Contains(srv.body, "Bcc")) {
 				t.Errorf("the relay got %s", srv.body)

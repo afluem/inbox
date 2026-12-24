@@ -179,7 +179,7 @@ func (f *filler) plan(c Case, now time.Time) {
 		add(at, m.ID, func(ctx context.Context) error { return p.receive(ctx, m) })
 		if m.Released > 0 {
 			add(at.Add(time.Duration(m.Released)), m.ID, func(ctx context.Context) error {
-				_, err := f.service.Release(ctx, f.person, p.messages[m.ID].ID)
+				_, err := f.service.Release(ctx, f.person, p.messages[m.ID].ID, "")
 				return err
 			})
 		}
@@ -416,7 +416,7 @@ func (p *playing) decide(ctx context.Context, s Send) error {
 		_, err := p.service.Reject(ctx, p.person, ref, s.Note)
 		return err
 	}
-	if _, err := p.service.Approve(ctx, p.person, ref); err != nil {
+	if _, err := p.service.Approve(ctx, p.person, ref, ""); err != nil {
 		return err
 	}
 	return p.leaves(ctx, s)

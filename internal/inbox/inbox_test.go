@@ -137,7 +137,7 @@ func TestReleaseReachesAWaitingAgent(t *testing.T) {
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	held := receive(t, s, i.Address, letter{from: "ana@example.com", ip: bad})
-	if _, err := s.Release(t.Context(), agent("manage"), held.ID); code(err) != "person_required" {
+	if _, err := s.Release(t.Context(), agent("manage"), held.ID, ""); code(err) != "person_required" {
 		t.Errorf("an agent released a message: %v", err)
 	}
 	last := receive(t, s, i.Address, letter{from: "x@plain.example"})
@@ -150,7 +150,7 @@ func TestReleaseReachesAWaitingAgent(t *testing.T) {
 		}
 		got <- *m
 	}()
-	if _, err := s.Release(t.Context(), person, held.ID); err != nil {
+	if _, err := s.Release(t.Context(), person, held.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	if m := <-got; m.ID != held.ID || m.DecidedBy != person.Name {
@@ -273,11 +273,11 @@ func TestDecide(t *testing.T) {
 	}
 	m := write()
 	for _, by := range []inbox.Actor{agent("manage"), {Kind: inbox.APIKey, Name: "ci", Access: "manage"}} {
-		if _, err := s.Approve(t.Context(), by, m.ID); code(err) != "person_required" {
+		if _, err := s.Approve(t.Context(), by, m.ID, ""); code(err) != "person_required" {
 			t.Errorf("%s approved: %v", by.Kind, err)
 		}
 	}
-	if got, err := s.Approve(t.Context(), person, m.ID); err != nil || got.Status != store.Queued || got.DecidedBy != person.Name {
+	if got, err := s.Approve(t.Context(), person, m.ID, ""); err != nil || got.Status != store.Queued || got.DecidedBy != person.Name {
 		t.Errorf("approved: %s by %q, %v", got.Status, got.DecidedBy, err)
 	}
 	if _, err := s.Reject(t.Context(), person, m.ID, ""); code(err) != "not_waiting" {
@@ -595,7 +595,7 @@ func TestForgedBounce(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent.Status = store.Sent
-	if err := s.Record(t.Context(), sent, ""); err != nil {
+	if err := s.Record(t.Context(), sent, "", inbox.Attempt{}); err != nil {
 		t.Fatal(err)
 	}
 	disowned := report(sent, "ana@example.com")

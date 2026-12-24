@@ -85,6 +85,7 @@ func (d Direct) Send(ctx context.Context, from string, to []string, raw []byte) 
 			defer mu.Unlock()
 			res.Done = append(res.Done, one.Done...)
 			res.Refused = append(res.Refused, one.Refused...)
+			res.Answers = append(res.Answers, one.Answers...)
 			res.Reply = cmp.Or(res.Reply, one.Reply)
 			if err != nil {
 				problems = append(problems, fmt.Errorf("%s: %w", domain, err))
@@ -93,6 +94,7 @@ func (d Direct) Send(ctx context.Context, from string, to []string, raw []byte) 
 	}
 	wg.Wait()
 	slices.Sort(res.Refused)
+	slices.SortFunc(res.Answers, func(a, b Answer) int { return cmp.Compare(a.Recipient, b.Recipient) })
 	slices.SortFunc(problems, func(a, b error) int { return cmp.Compare(a.Error(), b.Error()) })
 	return res, errors.Join(problems...)
 }
@@ -163,17 +165,14 @@ func settled(to []string, got carrier.Result, err error) (Result, error) {
 			later = refusal
 		default:
 			res.Done = append(res.Done, address)
-			res.Refused = append(res.Refused, address+": "+said(refusal))
+			a := Answer{Recipient: address, Code: refusal.Reply.Code, Enhanced: refusal.Reply.Enhanced, Text: refusal.Reply.Text}
+			if a.Code == 0 {
+				a.Text = refusal.Error()
+			}
+			res.Refused, res.Answers = append(res.Refused, address+": "+a.String()), append(res.Answers, a)
 		}
 	}
 	return res, later
-}
-
-func said(e *carrier.Error) string {
-	if e.Reply.Code == 0 {
-		return e.Error()
-	}
-	return strings.TrimSpace(fmt.Sprintf("%d %s", e.Reply.Code, e.Reply.Text))
 }
 
 // signed are the fields a signature covers, also the absent ones, so that

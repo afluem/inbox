@@ -93,6 +93,14 @@ export const threadQuery = (id: string) =>
     ask(client.GET("/v1/threads/{id}", { params: { path: { id }, query: { cursor } } })),
   );
 
+/** What happened to a message and why, oldest first. */
+export const historyQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["messages", "history", id],
+    queryFn: () => ask(client.GET("/v1/messages/{id}/history", { params: { path: { id } } })),
+    refetchInterval: LIVE,
+  });
+
 export const threadsQuery = (filter: MailFilter) =>
   pages(["threads", filter], (cursor) =>
     ask(client.GET("/v1/threads", { params: { query: { ...filter, cursor, limit: PAGE_SIZE } } })),

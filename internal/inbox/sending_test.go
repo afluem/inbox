@@ -148,7 +148,7 @@ func TestAnswersFindTheirThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	sent.Status, sent.SentAt, sent.Relayed = store.Sent, s.Now(), []string{"0100018f7a3b2c1d-000000"}
-	if err := s.Record(ctx, sent, ""); err != nil {
+	if err := s.Record(ctx, sent, "", inbox.Attempt{}); err != nil {
 		t.Fatal(err)
 	}
 	answer := func(from, names, subject string, ip bool) store.Message {

@@ -58,6 +58,7 @@ again.
 | `wait_for_message` | waits for a message and answers it with its codes and links |
 | `list_messages` | lists and searches messages, with a preview |
 | `get_message` | reads a message, or waits for the decision about one it sent |
+| `get_message_history` | lists what happened to a message and why: checks, holds, decisions, and what the other server answered |
 | `get_thread` | reads a conversation without repeated quotes |
 | `get_attachment` | reads a text file of up to 100 KB, or a PNG, JPEG, GIF or WebP image of up to 3 MB |
 | `send_message` | sends or answers; says whether it went out or waits for a person |

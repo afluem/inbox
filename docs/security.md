@@ -28,7 +28,13 @@ There is one account in this version, the one the setup code creates.
 - **Scope.** A key or an agent limited to some inboxes gets `404` for the
   others.
 - **Record.** **Activity** shows what each person, key and agent did. It has
-  no end date.
+  no end date. Every message has a [history](api.md#history): the sender
+  checks when it came, why it was held and who released it, who wrote it, why
+  it waited and who approved or rejected it, and what the other server
+  answered. An event is stored in the same transaction as the change it
+  describes, and the database refuses to change or remove one while its
+  message exists. Deleting a message deletes its history, and Activity keeps
+  who deleted it.
 
 ## How it is built
 

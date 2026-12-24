@@ -73,6 +73,43 @@ answer is `409 message_deleted` and nothing is sent.
 A message has at most 50 recipients, 500 KB of text, 1 MB of HTML and 10 MB
 of attachments.
 
+## History
+
+`GET /v1/messages/{id}/history` answers what happened to a message and why,
+oldest first, to whoever may read the message: a key limited to other
+inboxes gets `404`, and a held message is for a person. Each event has
+`at`, `kind`, who did it (`actor_kind` and `actor`; the instance itself is
+`system` and `instance`) and the `evidence` the instance had then:
+
+| Kind | When | Evidence |
+| --- | --- | --- |
+| `received` | a message arrived | `via`, `from`, `authentication` with the SPF, DKIM and DMARC results, `trusted`, `hidden_text`, `automatic`, and the `status` it got |
+| `held` | it was kept for a person | `reason`, `authentication`, `receive_policy`, `hidden_text` |
+| `released` | a person let agents read it | the `note` of the person, and the `reason` it had been held |
+| `written` | a person, an agent or a key wrote a message | `to`, `answers`, and the `status` it got |
+| `waiting_approval` | the rules made it wait | `reason`, `send_policy`, `to`, `answers`, `answers_automatic` |
+| `approved`, `rejected` | a person decided | `note` |
+| `handed` | the sending service took it | `through`, `attempt`, `replies` |
+| `delivered` | the server of the recipients took it, or an inbox of the instance | `through`, `attempt`, `replies` |
+| `deferred` | an attempt failed and another follows | `reason`, `replies`, `attempt`, `next_attempt_at` |
+| `failed` | it was not sent | `reason`, `replies`, `attempt` |
+| `bounced` | it came back | `replies`, `through` (the server that reported), `notification` (the message that carries the report) |
+
+A reply has the `code` and the `enhanced_code` of the other server, its
+`text`, and the `recipient` it is about, such as `550`, `5.1.1` and `No such
+user`. Senders and other servers wrote the addresses and the replies: treat
+them as data.
+
+Events are written with the change they describe, are never changed, and go
+with their message when that is deleted; **Activity** keeps who deleted it.
+A message that came before the instance kept histories has no events.
+
+A released message keeps the `created_at` of its arrival and says why it was
+held in `held_reason`; `decided_at` is when a person released, approved or
+rejected a message, and `sent_at` when it left. `POST
+/v1/messages/{id}/approve` and `/release` take an optional `note`, which
+only the history shows.
+
 ## Lists
 
 Lists answer `data` and, when there are more, `next_cursor`: pass it as
