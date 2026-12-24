@@ -19,6 +19,7 @@ just demo        # an instance full of sample mail (samples/README.md)
 just check       # lint and tests of Go, the console and the workflows
 just check-ci    # what CI runs: check, scenarios, the build, generated files, govulncheck
 just scenarios   # the agent scenarios, with scripted agents
+just compatibility  # against the last release: its API, tools, settings and data
 just gen         # openapi.json and the console's types, after an API change
 just image       # the container image; just image-check runs it
 ```

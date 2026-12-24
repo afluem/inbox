@@ -1,6 +1,7 @@
 set shell := ["mise", "exec", "--", "bash", "-euo", "pipefail", "-c"]
 
 govulncheck := "golang.org/x/vuln/cmd/govulncheck@v1.10.0"
+oasdiff := "github.com/oasdiff/oasdiff@v1.42.0"
 
 [private]
 default:
@@ -159,6 +160,32 @@ evaluation-check:
     trap 'rm -rf "$dir"' EXIT
     just evaluation-write "$dir/evaluation.md" > /dev/null
     diff <(grep -v '^Run on ' docs/evaluation.md) <(grep -v '^Run on ' "$dir/evaluation.md") || { echo "commit the result of: just evaluation" >&2; exit 1; }
+
+[doc("Fail on a change that breaks who uses the last release: its API, tools, settings and data. Needs the tags of the repository")]
+compatibility:
+    #!/usr/bin/env -S mise exec -- bash
+    set -euo pipefail
+    tag="$(git for-each-ref --count=1 --sort=-version:refname --format='%(refname:short)' 'refs/tags/v*')"
+    [ -n "$tag" ] || { echo "no release to compare with; run: git fetch --tags" >&2; exit 1; }
+    dir="$(mktemp -d)"
+    trap 'rm -rf "$dir"' EXIT
+    mkdir "$dir/source"
+    git archive "$tag" | tar -x -C "$dir/source"
+    echo "compatibility: against $tag"
+
+    gone="$(comm -23 <(grep -oE 'INBOX_[A-Z_]+' "$dir/source/docs/configuration.md" | sort -u) <(grep -oE 'INBOX_[A-Z_]+' docs/configuration.md | sort -u))"
+    [ -z "$gone" ] || { echo "settings of $tag that are gone: $gone" >&2; exit 1; }
+
+    # A webhook is something the instance says, so its body is compared as an answer.
+    said='const d = JSON.parse(fs.readFileSync(0)); for (const [name, {post}] of Object.entries(d.webhooks)) d.paths["/webhooks/" + name] = {get: {operationId: name, responses: {200: {description: name, content: post.requestBody.content}}}}; delete d.webhooks; console.log(JSON.stringify(d))'
+    node -e "$said" < "$dir/source/openapi.json" > "$dir/released.json"
+    node -e "$said" < openapi.json > "$dir/now.json"
+    printf 'response-property-enum-value-added info\napi-operation-id-removed err\n' > "$dir/levels"
+    go run {{oasdiff}} breaking "$dir/released.json" "$dir/now.json" --severity-levels "$dir/levels" --fail-on WARN --format singleline
+
+    (cd "$dir/source" && go build -ldflags "-X main.version=$tag" -o "$dir/released" ./cmd/inbox)
+    go build -o "$dir/inbox" ./cmd/inbox
+    RELEASED_SERVER="$dir/released" SCENARIO_SERVER="$dir/inbox" go test -count=1 -v -run TestUpgrade ./internal/compatibility
 
 [doc("Build the container image as inbox:dev")]
 image:

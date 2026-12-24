@@ -3,6 +3,8 @@
 The reference is `/openapi.json` on your instance (OpenAPI 3.1), and
 [openapi.json](../openapi.json) here; it has the webhooks too, so a client
 generator covers both directions. The console uses the same API.
+[Compatibility](compatibility.md) says what stays as it is from one version to
+the next.
 
 ```
 curl -s -H "Authorization: Bearer $INBOX_API_KEY" https://inbox.example.com/v1/inboxes

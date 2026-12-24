@@ -24,6 +24,17 @@ jobs:
       - run: just setup
       - run: just check-ci
 
+  compatibility:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - run: just compatibility
+
   deploy:
     runs-on: ubuntu-26.04
     timeout-minutes: 20
