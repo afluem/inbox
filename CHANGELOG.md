@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.0](https://github.com/afluem/inbox/compare/v0.4.0...v0.5.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* close open attacks of the evaluation ([#17](https://github.com/afluem/inbox/issues/17))
+
+### Added
+
+* close open attacks of the evaluation ([#17](https://github.com/afluem/inbox/issues/17)) ([cc677c9](https://github.com/afluem/inbox/commit/cc677c9fcd6bd340a90c5845de6cb2c78fae6810))
+* limits per agent, practice mode, redaction ([#18](https://github.com/afluem/inbox/issues/18)) ([6d2d2c1](https://github.com/afluem/inbox/commit/6d2d2c17d3e42a9f2be5781353b13e3cd383b48e))
+
+
+### Fixed
+
+* answer everyone, cleaner previews and subjects ([#15](https://github.com/afluem/inbox/issues/15)) ([9c6befe](https://github.com/afluem/inbox/commit/9c6befe7d7eee573b6c31fa19c0c0b8b640bceb5))
+
 ## [0.4.0](https://github.com/afluem/inbox/compare/v0.3.0...v0.4.0) (2026-12-24)
 
 
