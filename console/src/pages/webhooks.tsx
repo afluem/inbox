@@ -2,7 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Ellipsis, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { ask, type CreatedWebhook, client, type Webhook, type WebhookEvent } from "../api.ts";
+import { plural, when } from "../format.ts";
 import {
+  Alert,
   Button,
   Checkbox,
   type Column,
@@ -16,6 +18,7 @@ import {
   PageIcon,
   SecretDialog,
   Status,
+  Timestamp,
 } from "../kit/index.ts";
 import { webhooksQuery } from "../queries.ts";
 import {
@@ -147,15 +150,49 @@ function CreateWebhook() {
 
 function LastDelivery({ webhook }: { webhook: Webhook }) {
   const last = webhook.last_delivery;
-  if (webhook.disabled_reason)
-    return (
-      <Status status={webhook.disabled_reason === "Turned off" ? "unknown" : "fail"}>Off</Status>
-    );
+  if (webhook.status === "stopped") return <Status status="fail">Stopped</Status>;
+  if (webhook.disabled_reason) return <Status status="unknown">Off</Status>;
   if (!last) return <span className="text-muted">None yet</span>;
   if (last.state === "delivered") return <Status status="ok">Delivered</Status>;
   if (last.state === "failed") return <Status status="fail">Failed</Status>;
   return (
     <Status status={last.error ? "warn" : "info"}>{last.error ? "Retrying" : "Sending"}</Status>
+  );
+}
+
+/** A webhook the instance turned off for failing: why, when, and the way back. */
+function Stopped({ webhook }: { webhook: Webhook }) {
+  const turnOn = useAction({
+    run: () =>
+      ask(
+        client.PATCH("/v1/webhooks/{id}", {
+          params: { path: { id: webhook.id } },
+          body: { enabled: true },
+        }),
+      ),
+    done: () => "Turned on the webhook",
+    failed: "The webhook did not change.",
+  });
+  const waiting = webhook.waiting_events ?? 0;
+  return (
+    <Alert
+      tone="fail"
+      title={`${webhook.url} stopped receiving events`}
+      action={
+        <Button size="sm" loading={turnOn.isPending} onClick={() => turnOn.mutate()}>
+          Turn on
+        </Button>
+      }
+    >
+      {[webhook.disabled_reason, webhook.last_error].filter(Boolean).join(": ")}
+      {webhook.disabled_at ? (
+        <>
+          {". Stopped "}
+          <Timestamp value={webhook.disabled_at}>{when(webhook.disabled_at)}</Timestamp>
+        </>
+      ) : null}
+      {waiting ? `. ${plural(waiting, "event waits", "events wait")} for it` : null}
+    </Alert>
   );
 }
 
@@ -246,6 +283,11 @@ export function WebhooksPage() {
     <>
       <PageHeader title="Webhooks" count={list.data?.data.length} actions={<CreateWebhook />} />
       {list.isError && !list.data ? <LoadFailed what="The webhooks" error={list.error} /> : null}
+      {list.data?.data
+        .filter((w) => w.status === "stopped")
+        .map((w) => (
+          <Stopped key={w.id} webhook={w} />
+        ))}
       {list.data?.data.length ? (
         <DataTable
           label="Webhooks"

@@ -76,6 +76,7 @@ They are fixed, except where a setting is named.
 | Log in | 5 in a row, then one every 12 seconds, from one address |
 | OAuth clients nobody allowed | 1,000, each for a day |
 | Log of webhook events | 7 days |
+| Events that wait for a webhook that is off | 7 days |
 | Session of a person | 14 days |
 
 ## Stop

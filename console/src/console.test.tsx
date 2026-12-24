@@ -66,7 +66,7 @@ const waiting: Message = {
   text: "I sent two new ones.",
   codes: [],
   created_by: "Claude Code",
-  reason: "This inbox sends after approval",
+  reason: "This inbox sends only after a person approves",
   authentication: undefined,
 };
 
@@ -394,10 +394,36 @@ test("a webhook is changed without a new secret", async () => {
   );
 });
 
+test("a webhook the instance stopped says why and is turned on again", async () => {
+  const webhook = {
+    id: "whk_1",
+    url: "https://example.com/a",
+    events: ["message.received"],
+    inboxes: [],
+    created_at: AT,
+    status: "stopped",
+    disabled_reason: "An event failed for 34 hours",
+    last_error: "the endpoint answered 503",
+    disabled_at: AT,
+    waiting_events: 3,
+  };
+  replies["GET /v1/webhooks"] = page(webhook);
+  replies["PATCH /v1/webhooks/whk_1"] = { ...webhook, status: "on" };
+  open("/webhooks");
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("https://example.com/a stopped receiving events");
+  expect(alert.textContent).toContain("An event failed for 34 hours: the endpoint answered 503");
+  expect(alert.textContent).toContain("3 events wait for it");
+  expect(screen.getByRole("table").textContent).toContain("Stopped");
+  fireEvent.click(within(alert).getByRole("button", { name: "Turn on" }));
+  await waitFor(() => expect(bodyOf("PATCH /v1/webhooks/whk_1")).toEqual({ enabled: true }));
+});
+
 test("the rules of an inbox are saved as the API takes them", async () => {
   replies["PATCH /v1/inboxes/inb_1"] = { ...inbox, trusted: ["example.org"] };
   open("/inboxes/support@inbox.example.com?tab=rules");
   fireEvent.click(await screen.findByLabelText(/Answers and trusted recipients/));
+  expect(screen.getByText(/\*\.example\.com covers subdomains/)).toBeTruthy();
   type(/^Trusted/, "example.org\n\n tiago@example.org, ");
   press("Save rules");
   await waitFor(() =>

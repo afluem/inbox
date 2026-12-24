@@ -28,8 +28,12 @@ sees only how many there are. When a
 person releases it, it arrives for the agent at that moment.
 
 An inbox receives from anyone, or only from the **Trusted** list of its
-rules: addresses and domains, one per line. In that case mail from others
-is held too, except from a verified person the inbox already wrote to in
+rules: addresses and domains, one per line. A domain covers its own
+addresses and not those of its subdomains: `example.com` is not
+`mail.example.com`. `*.example.com` covers every subdomain of
+`example.com`, and not `example.com` itself. Upper and lower case are the
+same, and so are the two ways to write an internationalized domain. When
+an inbox receives from the list only, mail from others is held too, except from a verified person the inbox already wrote to in
 the same thread.
 
 What the agent reads is the text. HTML becomes text, with what a style or

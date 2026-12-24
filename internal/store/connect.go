@@ -6,10 +6,19 @@ import (
 	"time"
 )
 
-const webhookSelect = "SELECT id, url, events, inboxes, disabled_reason, created_at FROM webhooks "
+const (
+	webhookColumns = "SELECT id, url, events, inboxes, disabled_reason, disabled_error, disabled_at, created_at, "
+	webhookSelect  = webhookColumns + "0 FROM webhooks "
+	webhookList    = webhookColumns + `(SELECT COUNT(*) FROM webhook_deliveries d WHERE webhooks.disabled_reason <> '' AND d.webhook_id = webhooks.id AND d.state = 'queued')
+		FROM webhooks ORDER BY created_at, id`
+)
+
+// KeptDeliveries is how long the events of an endpoint that is off wait
+// for it to be turned on.
+const KeptDeliveries = 7 * 24 * time.Hour
 
 func scanWebhook(s scanner) (w Webhook, err error) {
-	err = s.Scan(&w.ID, &w.URL, asJSON[[]string]{&w.Events}, asJSON[[]string]{&w.Inboxes}, &w.DisabledReason, millis{&w.CreatedAt})
+	err = s.Scan(&w.ID, &w.URL, asJSON[[]string]{&w.Events}, asJSON[[]string]{&w.Inboxes}, &w.DisabledReason, &w.DisabledError, millis{&w.DisabledAt}, millis{&w.CreatedAt}, &w.Waiting)
 	return w, err
 }
 
@@ -21,9 +30,9 @@ func scanDelivery(s scanner) (d WebhookDelivery, err error) {
 }
 
 // ListWebhooks answers the endpoints, oldest first, each with its last
-// delivery.
+// delivery and, when it is off, how many events wait for it.
 func ListWebhooks(ctx context.Context, q Q) ([]Webhook, error) {
-	hooks, err := all(ctx, q, scanWebhook, webhookSelect+"ORDER BY created_at, id")
+	hooks, err := all(ctx, q, scanWebhook, webhookList)
 	if err != nil {
 		return nil, err
 	}
@@ -59,13 +68,25 @@ func InsertWebhook(ctx context.Context, q Q, w Webhook) error {
 // SaveWebhook stores the address, the events and the inboxes of an
 // endpoint, and whether it is disabled.
 func SaveWebhook(ctx context.Context, q Q, w Webhook) error {
-	return must(ctx, q, "UPDATE webhooks SET url = ?, events = ?, inboxes = ?, disabled_reason = ? WHERE id = ?", w.URL, toJSON(w.Events), toJSON(w.Inboxes), w.DisabledReason, w.ID)
+	return must(ctx, q, "UPDATE webhooks SET url = ?, events = ?, inboxes = ?, disabled_reason = ?, disabled_error = ?, disabled_at = ? WHERE id = ?",
+		w.URL, toJSON(w.Events), toJSON(w.Inboxes), w.DisabledReason, w.DisabledError, ms(w.DisabledAt), w.ID)
 }
 
-// SetWebhookDisabled disables an endpoint with a reason, or enables it
-// with "".
-func SetWebhookDisabled(ctx context.Context, q Q, id, reason string) error {
-	return must(ctx, q, "UPDATE webhooks SET disabled_reason = ? WHERE id = ?", reason, id)
+// DisableWebhook turns off an endpoint that is on, with the reason, the
+// error of the last try and the time. ErrNotFound means that it is off
+// already, or gone.
+func DisableWebhook(ctx context.Context, q Q, id, reason, lastError string, at time.Time) error {
+	return must(ctx, q, "UPDATE webhooks SET disabled_reason = ?, disabled_error = ?, disabled_at = ? WHERE id = ? AND disabled_reason = ''", reason, lastError, ms(at), id)
+}
+
+// EnableWebhook turns an endpoint on and makes the events that waited for
+// it due now, from their first try.
+func EnableWebhook(ctx context.Context, q Q, id string, now time.Time) error {
+	if err := must(ctx, q, "UPDATE webhooks SET disabled_reason = '', disabled_error = '', disabled_at = 0 WHERE id = ?", id); err != nil {
+		return err
+	}
+	_, err := exec(ctx, q, "UPDATE webhook_deliveries SET attempts = 0, next_attempt_at = ? WHERE webhook_id = ? AND state = 'queued'", ms(now), id)
+	return err
 }
 
 // DeleteWebhook removes an endpoint and its deliveries.
