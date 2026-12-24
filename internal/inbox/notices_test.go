@@ -1,6 +1,7 @@
 package inbox_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -180,5 +181,120 @@ func TestNoticeWithNothingToSayIsDropped(t *testing.T) {
 	}
 	if sent, _ := n.after(time.Hour); sent != 2 || n.next() != -1 {
 		t.Errorf("without its inbox: %d sent, next in %s", sent, n.next())
+	}
+}
+
+func (n *noticed) to() []string {
+	n.t.Helper()
+	before := len(n.relay.Sent())
+	n.after(0)
+	var to []string
+	for _, m := range n.relay.Sent()[before:] {
+		if len(m.To) != 1 {
+			n.t.Errorf("one notice goes to %v", m.To)
+		}
+		to = append(to, m.To[0])
+	}
+	slices.Sort(to)
+	return to
+}
+
+func TestNoticesOfPeople(t *testing.T) {
+	ctx := t.Context()
+	n := notifies(t)
+	b := create(t, n.s, "b")
+	tove, _ := inboxtest.Join(t, n.s, "tove@example.com", store.RoleApprover, n.inbox.ID)
+	helena, _ := inboxtest.Join(t, n.s, "helena@example.com", store.RoleApprover)
+	ravi, _ := inboxtest.Join(t, n.s, "ravi@example.com", store.RoleReader)
+	for actor, refusal := range map[*inbox.Actor]string{new(agent("manage")): "person_required", &ravi: "role_required", &tove: "", &helena: ""} {
+		if err := n.s.SetNotices(ctx, *actor, true); code(err) != refusal {
+			t.Errorf("%s turns notices on: %v", actor.Name, err)
+		}
+	}
+	waits := func(i store.Inbox) {
+		t.Helper()
+		n.now = n.now.Add(inbox.NoticeEvery)
+		if _, err := n.s.Send(ctx, agent("send"), inbox.Draft{Inbox: i.ID, To: []string{"x@new.example"}, Text: "x"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(what string, i store.Inbox, to ...string) {
+		t.Helper()
+		waits(i)
+		if got := n.to(); !slices.Equal(got, to) {
+			t.Errorf("%s: notices go to %v, not %v", what, got, to)
+		}
+	}
+	invitations := len(n.relay.Sent())
+	want("an inbox all see", n.inbox, "bia@example.com", "helena@example.com", "tove@example.com")
+	for _, m := range n.relay.Sent()[invitations:] {
+		if own := strings.Contains(strings.ReplaceAll(m.Raw, "=\r\n", ""), "Turn them off in Settings"); own != (m.To[0] != "bia@example.com") {
+			t.Errorf("the notice to %s says how to turn it off: %v", m.To[0], own)
+		}
+	}
+	want("an inbox one does not see", b, "bia@example.com", "helena@example.com")
+	if got := n.to(); len(got) != 0 {
+		t.Errorf("sent again to %v", got)
+	}
+	if _, err := n.s.SetNoticeAddress(ctx, person, "helena@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	want("the notice address is a person", b, "helena@example.com")
+	if _, err := n.s.SetNoticeAddress(ctx, person, ""); err != nil {
+		t.Fatal(err)
+	}
+	want("without a notice address", n.inbox, "helena@example.com", "tove@example.com")
+
+	for _, tc := range []struct {
+		name string
+		do   func() error
+	}{
+		{"loses the inbox", func() error { _, err := n.s.ChangePerson(ctx, person, tove.ID, nil, &[]string{b.ID}); return err }},
+		{"becomes a reader", func() error {
+			_, err := n.s.ChangePerson(ctx, person, tove.ID, new(store.RoleReader), nil)
+			return err
+		}},
+		{"turns notices off", func() error { return n.s.SetNotices(ctx, tove, false) }},
+		{"is removed", func() error { return n.s.RemovePerson(ctx, person, tove.ID) }},
+	} {
+		if _, err := n.s.ChangePerson(ctx, person, tove.ID, new(store.RoleApprover), &[]string{n.inbox.ID}); err != nil {
+			t.Fatal(err)
+		}
+		if err := n.s.SetNotices(ctx, tove, true); err != nil {
+			t.Fatal(err)
+		}
+		waits(n.inbox)
+		if err := tc.do(); err != nil {
+			t.Fatal(err)
+		}
+		if got := n.to(); !slices.Equal(got, []string{"helena@example.com"}) || n.next() != -1 {
+			t.Errorf("a person who %s before the notice leaves: sent to %v, next in %s", tc.name, got, n.next())
+		}
+	}
+	if err := n.s.SetNotices(ctx, helena, false); err != nil {
+		t.Fatal(err)
+	}
+	want("nobody wants them", n.inbox)
+}
+
+func TestNoticesOfPeopleAreTriedApart(t *testing.T) {
+	n := notifies(t)
+	tove, _ := inboxtest.Join(t, n.s, "tove@example.com", store.RoleApprover)
+	if err := n.s.SetNotices(t.Context(), tove, true); err != nil {
+		t.Fatal(err)
+	}
+	n.relay.Refuse(later)
+	n.waits()
+	n.after(0)
+	n.relay.Refuse(nil)
+	if _, err := n.s.SetNoticeAddress(t.Context(), person, "eva@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if got := n.to(); !slices.Equal(got, []string{"eva@example.com"}) || n.next() != time.Minute {
+		t.Errorf("a new notice address sends to %v, next in %s", got, n.next())
+	}
+	n.now = n.now.Add(time.Minute)
+	if got := n.to(); !slices.Equal(got, []string{"tove@example.com"}) || n.next() != -1 {
+		t.Errorf("a minute later to %v, next in %s", got, n.next())
 	}
 }

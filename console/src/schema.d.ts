@@ -21,7 +21,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Turn your own notices on or off
+         * @description For a person logged in to the console; an API key gets 403 person_required.
+         */
+        patch: operations["updateAccount"];
         trace?: never;
     };
     "/v1/account/logout-elsewhere": {
@@ -1245,6 +1249,8 @@ export interface components {
             elsewhere: number;
             /** @description The email address they log in with */
             email: string;
+            /** @description The instance writes to them when a message starts to wait for approval or is held in an inbox they see, at most once per inbox every 10 minutes */
+            notices: boolean;
             /** @description The passkeys they log in with. With one, the password alone does not log them in */
             passkeys: components["schemas"]["Passkey"][];
             /**
@@ -1252,6 +1258,10 @@ export interface components {
              * @enum {string}
              */
             role: "reader" | "approver" | "admin";
+        };
+        AccountChanges: {
+            /** @description Whether the instance writes to them when mail waits. A reader, who does not decide about mail, gets role_required */
+            notices?: boolean;
         };
         ActivityEntry: {
             /**
@@ -2759,6 +2769,93 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountChanges"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

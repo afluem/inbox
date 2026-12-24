@@ -323,7 +323,14 @@ func (p *playing) join(ctx context.Context, who Person) error {
 		return err
 	}
 	p.actors[who.Email] = p.staysIn(who.Email, session)
-	return nil
+	if !who.Notices {
+		return nil
+	}
+	a, err := p.actors[who.Email](ctx)
+	if err != nil {
+		return err
+	}
+	return p.service.SetNotices(ctx, a, true)
 }
 
 // staysIn answers a person as they are now, who logs in again when their

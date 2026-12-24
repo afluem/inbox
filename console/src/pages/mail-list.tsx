@@ -29,6 +29,7 @@ import {
   threadsQuery,
 } from "../queries.ts";
 import { LoadFailed, rowsOf } from "../ui.tsx";
+import { NoticesOffer } from "./account.tsx";
 
 /** One line of a list of mail: a thread, or a message that waits for a person. */
 export interface Entry {
@@ -319,7 +320,7 @@ export function MailList({
             <EmptyState
               icon={<PageIcon name={empty.icon} />}
               title={empty.title}
-              action={place.view === "threads" ? action : undefined}
+              action={place.review ? <NoticesOffer /> : place.view === "threads" ? action : null}
             />
           )
         ) : null}

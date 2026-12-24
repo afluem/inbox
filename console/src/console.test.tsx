@@ -1553,6 +1553,7 @@ const account = {
   role: "admin",
   passkeys: [{ id: "pky_1", name: "Chrome on Mac", created_at: AT }],
   elsewhere: 2,
+  notices: false,
 };
 
 /** Nobody is logged in until something posts to one of the routes. */
@@ -1762,6 +1763,56 @@ test("a password changes with the current one, and other browsers are logged out
     current: "correct horse battery",
     password: "another horse battery",
   });
+});
+
+test("a person asks for a mail when mail waits, in Settings", async () => {
+  replies["GET /v1/account"] = account;
+  replies["PATCH /v1/account"] = { ...account, notices: true };
+  open("/settings");
+  const choice = await screen.findByLabelText<HTMLInputElement>(/^Email me when mail waits/);
+  expect(choice.checked).toBe(false);
+  replies["GET /v1/account"] = { ...account, notices: true };
+  fireEvent.click(choice);
+  expect(await screen.findByText("Notices go to ana@example.com")).toBeTruthy();
+  expect(bodyOf("PATCH /v1/account")).toEqual({ notices: true });
+  await waitFor(() => expect(choice.checked).toBe(true));
+});
+
+test("Settings say when notices cannot reach the person", async () => {
+  replies["GET /v1/account"] = account;
+  replies["GET /v1/instance"] = { ...instance, sending: "off" };
+  open("/settings");
+  const choice = await screen.findByLabelText<HTMLInputElement>(/does not send mail yet/);
+  expect(choice.disabled).toBe(true);
+});
+
+test("the person whose address is the notice address has no second choice", async () => {
+  replies["GET /v1/account"] = account;
+  replies["GET /v1/instance"] = { ...instance, notice_address: "ana@example.com" };
+  open("/settings");
+  expect(await screen.findByText("The notice address is yours")).toBeTruthy();
+});
+
+test("an empty Review offers a mail for when it is not", async () => {
+  replies["GET /v1/messages"] = { data: [] };
+  replies["GET /v1/account"] = account;
+  replies["PATCH /v1/account"] = { ...account, notices: true };
+  open("/review");
+  fireEvent.click(await screen.findByRole("button", { name: "Email me when mail waits" }));
+  replies["GET /v1/account"] = { ...account, notices: true };
+  await waitFor(() => expect(bodyOf("PATCH /v1/account")).toEqual({ notices: true }));
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Email me when mail waits" })).toBeNull(),
+  );
+});
+
+test("a reader is offered no notices", async () => {
+  replies["GET /v1/messages"] = { data: [] };
+  replies["GET /v1/account"] = { ...account, role: "reader" };
+  replies["GET /v1/instance"] = { ...instance, role: "reader" };
+  open("/review");
+  expect(await screen.findByText("Nothing waits for approval.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Email me when mail waits" })).toBeNull();
 });
 
 test("the name of a passkey says where it was made", () => {

@@ -25,6 +25,8 @@ const ACTION: Record<string, string> = {
   "account.created": "Joined",
   "account.logged_in": "Logged in",
   "account.logged_out_elsewhere": "Logged out elsewhere",
+  "account.notices_off": "Turned their notices off",
+  "account.notices_on": "Turned their notices on",
   "account.password_changed": "Changed their password",
   "passkey.added": "Added a passkey",
   "passkey.removed": "Removed a passkey",

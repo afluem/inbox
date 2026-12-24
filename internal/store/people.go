@@ -54,8 +54,12 @@ func TouchAccount(ctx context.Context, q Q, id string, now time.Time) error {
 	return err
 }
 
-// DeleteAccount removes a person, and with the account its sessions.
+// DeleteAccount removes a person, and with the account its sessions and
+// notices.
 func DeleteAccount(ctx context.Context, q Q, id string) error {
+	if err := forgetNotices(ctx, q, id); err != nil {
+		return err
+	}
 	return must(ctx, q, "DELETE FROM accounts WHERE id = ?", id)
 }
 

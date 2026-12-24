@@ -20,6 +20,12 @@ type Account struct {
 	Role      string    `json:"role" enum:"reader,approver,admin" doc:"What they may do"`
 	Passkeys  []Passkey `json:"passkeys" doc:"The passkeys they log in with. With one, the password alone does not log them in"`
 	Elsewhere int       `json:"elsewhere" doc:"In how many other browsers they are logged in"`
+	Notices   bool      `json:"notices" doc:"The instance writes to them when a message starts to wait for approval or is held in an inbox they see, at most once per inbox every 10 minutes"`
+}
+
+// AccountChanges are what to change of the account of the person who asks.
+type AccountChanges struct {
+	Notices *bool `json:"notices,omitempty" doc:"Whether the instance writes to them when mail waits. A reader, who does not decide about mail, gets role_required"`
 }
 
 // Passkey is a passkey of a person.
@@ -102,10 +108,23 @@ func unpack(values ...string) ([][]byte, error) {
 	return all, nil
 }
 
+func accountView(v inbox.Account) Account {
+	return Account{v.Email, v.Role, views(v.Passkeys, passkeyView), v.Elsewhere, v.Notices && v.Role != store.RoleReader}
+}
+
 func (s *server) account(api huma.API) {
 	add(s, api, route{"GET", "/v1/account", "getAccount", person, tagConsole, "Get your own account", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[Account], error) {
 		v, err := s.Account(ctx, a)
-		return answer(Account{v.Email, v.Role, views(v.Passkeys, passkeyView), v.Elsewhere}, err)
+		return answer(accountView(v), err)
+	})
+	add(s, api, route{"PATCH", "/v1/account", "updateAccount", person, tagConsole, "Turn your own notices on or off", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *in[AccountChanges]) (*out[Account], error) {
+		if r.Body.Notices != nil {
+			if err := s.SetNotices(ctx, a, *r.Body.Notices); err != nil {
+				return nil, err
+			}
+		}
+		v, err := s.Account(ctx, a)
+		return answer(accountView(v), err)
 	})
 	add(s, api, route{"POST", "/v1/account/password", "changePassword", person, tagConsole, "Change your password and log out elsewhere", 204, 0, []int{429}}, func(ctx context.Context, a inbox.Actor, r *struct {
 		Visitor

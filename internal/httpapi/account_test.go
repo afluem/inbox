@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/cookiejar"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/afluem/inbox/internal/inbox/inboxtest"
 	"github.com/afluem/inbox/internal/passkey"
 	"github.com/afluem/inbox/internal/passkey/passkeytest"
+	"github.com/afluem/inbox/internal/store"
 )
 
 func TestAccountOverREST(t *testing.T) {
@@ -93,5 +95,22 @@ func TestPasskeyOverREST(t *testing.T) {
 	}
 	if r := i.ask(other, "DELETE", "/v1/account/passkeys/"+p.ID, "", ""); r.status != http.StatusNoContent {
 		t.Errorf("remove it: %d %s", r.status, r.body)
+	}
+}
+
+func TestOwnNotices(t *testing.T) {
+	i := start(t)
+	approver, reader := i.join("tove@example.com", store.RoleApprover), i.join("ravi@example.com", store.RoleReader)
+	for _, on := range []bool{true, false} {
+		var v Account
+		if i.ask(approver, "PATCH", "/v1/account", "", fmt.Sprintf(`{"notices":%v}`, on)).into(t, &v); v.Notices != on || v.Email != "tove@example.com" {
+			t.Errorf("notices set to %v: %+v", on, v)
+		}
+		if i.ask(approver, "GET", "/v1/account", "", "").into(t, &v); v.Notices != on {
+			t.Errorf("then they are %v", v.Notices)
+		}
+	}
+	if r := i.ask(reader, "PATCH", "/v1/account", "", `{"notices":true}`); r.status != http.StatusForbidden || r.code() != "role_required" {
+		t.Errorf("a reader: %d %s", r.status, r.body)
 	}
 }
