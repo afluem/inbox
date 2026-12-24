@@ -80,6 +80,18 @@ sha256sum --check --ignore-missing checksums.txt
 gh attestation verify inbox_*_linux_amd64.tar.gz --repo afluem/inbox
 ```
 
+To look at it on a Mac with Apple silicon, with [sample mail](../samples/README.md):
+
+<!-- x-release-please-start-version -->
+```
+curl -fsSL https://github.com/afluem/inbox/releases/download/v0.7.0/inbox_0.7.0_darwin_arm64.tar.gz | tar -xz inbox
+./inbox demo
+```
+<!-- x-release-please-end -->
+
+The other archives end in `darwin_amd64`, `linux_amd64` and `linux_arm64`. macOS
+blocks a program that a browser downloaded, not one from `curl`.
+
 ## Behind a proxy
 
 When something else already serves 443, let it terminate TLS:

@@ -14,6 +14,7 @@ COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY cmd cmd
 COPY internal internal
+COPY samples samples
 COPY --from=console /src/internal/web/dist internal/web/dist
 ARG VERSION=dev
 ARG TARGETOS
@@ -26,7 +27,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=build /out/inbox /usr/local/bin/inbox
 COPY --from=build --chown=65532:65532 --chmod=700 /out/data /data
-ENV INBOX_DATA_DIR=/data
+ENV INBOX_DATA_DIR=/data INBOX_HTTP_ADDR=:8080
 VOLUME /data
 EXPOSE 8080 2525 25 80 443
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["/usr/local/bin/inbox", "healthcheck"]

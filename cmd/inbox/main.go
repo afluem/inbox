@@ -23,6 +23,7 @@ const usage = //nolint:gosec // G101: an example, not a password
 
 Usage:
   inbox [serve]                 run the instance
+  inbox demo [USE CASE ...]     run one full of sample mail on this machine, removed at the end
   inbox reset-password EMAIL    set a new password, read from standard input
   inbox backup FILE             write a .tar.gz with the database, the mail and the key
   inbox healthcheck             ask the running instance whether it answers
@@ -51,6 +52,9 @@ func run(args []string) error {
 	command := "serve"
 	if len(args) > 0 {
 		command, args = args[0], args[1:]
+	}
+	if command == "demo" {
+		return demo(ctx, os.Environ(), args)
 	}
 	arguments := map[string]int{"reset-password": 1, "backup": 1}
 	if len(args) != arguments[command] {

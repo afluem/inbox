@@ -25,8 +25,8 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
 
 ## Layout
 
-- `cmd/inbox`: the commands, the listeners, certificates (`certificate.go`)
-  and backup.
+- `cmd/inbox`: the commands, the listeners, certificates (`certificate.go`),
+  backup and `inbox demo` (`demo.go`).
 - `internal/inbox`: every rule. `send.go` decides what waits (`waits`),
   `sending.go` how mail leaves, `receive.go` what is held (`admit`), `service.go` who may do what
   (`Actor`), `people.go` roles and invitations, `account.go` the
@@ -45,9 +45,9 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
 - `cmd/inbox-scenarios`, `internal/scenario` and `scenarios/`: a second program
   that tests agents against the built server ([docs](docs/scenarios.md)). It uses
   the server only through HTTP and MCP.
-- `cmd/inbox-demo`, `internal/sample` and `samples/`: `just demo`, which writes
-  use cases into a new data directory through `inbox.Service`, on a clock that
-  goes from days ago to now, and runs the server on it.
+- `internal/sample` and `samples/`: what `inbox demo` writes into a new data
+  directory through `inbox.Service`, on a clock that goes from days ago to now,
+  before it serves it as any other.
 - `deploy/`: `install.sh` for any Linux server, a folder for each cloud, and
   `server`, which they share.
 - `internal/web`: the built console, embedded. `console/`: its source, React,

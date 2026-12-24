@@ -1,6 +1,7 @@
 *
 !cmd
 !internal
+!samples
 !console
 !go.mod
 !go.sum

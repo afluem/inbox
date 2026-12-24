@@ -1,8 +1,9 @@
 # Sample mail
 
-`just demo` runs an instance with the use cases of this folder, each with its
-inboxes and some days of mail. `just demo shop` has only one. Nothing leaves your
-machine, and Ctrl-C removes it all.
+`inbox demo` runs an instance with the use cases of this folder, each with its
+inboxes and some days of mail. `inbox demo shop` has only one, and from a clone
+`just demo` builds it first. Nothing leaves your machine, and Ctrl-C removes it
+all.
 
 | Use case | Shows |
 | --- | --- |
