@@ -53,6 +53,11 @@ type PasswordProof struct {
 	Password string `json:"password" doc:"The password of the person who asks"`
 }
 
+// PasskeyStart shows, before a new passkey, that who asks is the person.
+type PasskeyStart struct {
+	Password string `json:"password,omitempty" doc:"The password of the person who asks. Somebody who logged in with it less than 15 minutes ago, and got add_passkey, leaves it out"`
+}
+
 // PasskeyOptions are what a browser needs to make a passkey, for
 // navigator.credentials.create.
 type PasskeyOptions struct {
@@ -150,7 +155,7 @@ func (s *server) account(api huma.API) {
 	})
 	add(s, api, route{"POST", "/v1/account/passkeys/challenge", "startPasskey", person, tagConsole, "Get what a browser needs to make a passkey", 200, 0, []int{409, 429}}, func(ctx context.Context, a inbox.Actor, r *struct {
 		Visitor
-		Body PasswordProof
+		Body PasskeyStart
 	}) (*out[PasskeyOptions], error) {
 		if err := s.hurry(r.Visitor); err != nil {
 			return nil, err

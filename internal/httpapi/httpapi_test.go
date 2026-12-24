@@ -29,6 +29,7 @@ import (
 	"github.com/afluem/inbox/internal/inbox"
 	"github.com/afluem/inbox/internal/inbox/inboxtest"
 	"github.com/afluem/inbox/internal/mailauth"
+	"github.com/afluem/inbox/internal/passkey"
 	"github.com/afluem/inbox/internal/store"
 )
 
@@ -216,6 +217,42 @@ func TestEveryOperationNeedsItsAccess(t *testing.T) {
 	}
 	if count < 30 {
 		t.Errorf("checked %d operations, want them all", count)
+	}
+}
+
+func TestWithoutAPasskeyThereIsOnlyTheAccount(t *testing.T) {
+	i := start(t)
+	i.s.Passkeys = passkey.New("https://inbox.example")
+	bare := i.join("admin@example.com", store.RoleAdmin)
+	doc := (&server{Service: i.s}).api(http.NewServeMux()).OpenAPI()
+	if err := i.s.DB.Write(t.Context(), func(q store.Q) error { return store.SetSetting(t.Context(), q, "passkeys_required", "everyone") }); err != nil {
+		t.Fatal(err)
+	}
+	var open []string
+	for path, item := range doc.Paths {
+		for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
+			if access := accessOf(item, method); access == "" || access == anyone {
+				continue
+			}
+			p := strings.NewReplacer("{index}", "0", "{inbox}", "none", "{id}", "none", "{name}", "none").Replace(path)
+			if r := i.ask(bare, method, p, "", ""); r.code() != "add_passkey" {
+				open = append(open, method+" "+path)
+			}
+		}
+	}
+	slices.Sort(open)
+	want := []string{
+		"DELETE /v1/account/passkeys/{id}", "GET /v1/account", "PATCH /v1/account", "POST /v1/account/logout-elsewhere", "POST /v1/account/passkeys",
+		"POST /v1/account/passkeys/challenge", "POST /v1/account/password", "POST /v1/account/proof",
+	}
+	if !slices.Equal(open, want) {
+		t.Errorf("open without a passkey:\n%s", strings.Join(open, "\n"))
+	}
+	if r := i.ask(bare, "PATCH", "/v1/account", "", `{"notices":true}`); r.status != http.StatusForbidden || r.code() != "add_passkey" {
+		t.Errorf("notices without a passkey: %d %s", r.status, r.body)
+	}
+	if r := i.ask(bare, "POST", "/v1/logout", "", ""); r.status != http.StatusNoContent {
+		t.Errorf("log out: %d %s", r.status, r.body)
 	}
 }
 

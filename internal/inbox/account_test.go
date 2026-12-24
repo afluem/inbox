@@ -437,3 +437,118 @@ func TestAccountIsOfAPerson(t *testing.T) {
 		}
 	}
 }
+
+func TestPasskeysRequired(t *testing.T) {
+	ctx := t.Context()
+	s := inboxtest.New(t, config.Config{PublicURL: "https://inbox.example"}, zone)
+	now := time.Now().Truncate(time.Millisecond)
+	s.Now = func() time.Time { return now }
+	ana, anas := inboxtest.Join(t, s, "ana.admin@example.com", store.RoleAdmin)
+	marina, marinas := inboxtest.Join(t, s, "marina@example.com", store.RoleApprover)
+	who := func(session string) inbox.Actor {
+		t.Helper()
+		a, err := s.BySession(ctx, session)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	if err := s.RequirePasskeys(ctx, marina, true); code(err) != "role_required" {
+		t.Errorf("an approver asks everyone for a passkey: %v", err)
+	}
+	if err := s.RequirePasskeys(ctx, ana, true); code(err) != "add_passkey" {
+		t.Errorf("an administrator without a passkey asks everyone for one: %v", err)
+	}
+	_, p := addPasskey(t, s, ana, "Phone")
+	now = now.Add(inbox.ProofLasts + time.Second)
+	if err := s.RequirePasskeys(ctx, ana, true); code(err) != "proof_required" {
+		t.Errorf("a while after the login: %v", err)
+	}
+	if err := s.Prove(ctx, ana, inboxtest.Password); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := s.RequirePasskeys(ctx, ana, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if on, err := s.PasskeysRequired(ctx); err != nil || !on {
+		t.Errorf("the instance asks for passkeys: %t %v", on, err)
+	}
+	if _, err := s.Inboxes(ctx, who(anas), "", "", 10); err != nil {
+		t.Errorf("somebody with a passkey: %v", err)
+	}
+	if err := s.RemovePasskey(ctx, ana, p.ID); code(err) != "last_passkey" {
+		t.Errorf("without the last passkey: %v", err)
+	}
+	if v, err := s.Account(ctx, ana); err != nil || len(v.Passkeys) != 1 {
+		t.Errorf("the last passkey is gone: %+v %v", v.Passkeys, err)
+	}
+	if err := s.SetNotices(ctx, marina, true); code(err) != "forbidden" {
+		t.Errorf("a request from before the rule: %v", err)
+	}
+	bare := who(marinas)
+	for name, err := range map[string]error{
+		"read":    errOf(s.Inboxes(ctx, bare, "", "", 10)),
+		"count":   func() error { _, _, err := s.Pending(ctx, bare); return err }(),
+		"approve": errOf(s.Approve(ctx, bare, "msg_x", "")),
+		"notices": s.SetNotices(ctx, bare, true),
+	} {
+		if code(err) != "add_passkey" {
+			t.Errorf("%s without a passkey: %v", name, err)
+		}
+	}
+	if _, err := s.StartPasskey(ctx, bare, ""); code(err) != "proof_required" {
+		t.Errorf("a passkey without the password, a while after the login: %v", err)
+	}
+	if _, err := s.StartPasskey(ctx, bare, newPassword); code(err) != "invalid" {
+		t.Errorf("a passkey with another password: %v", err)
+	}
+	again := login(t, s, marina.Name, inboxtest.Password)
+	fresh := who(again)
+	n, err := s.StartPasskey(ctx, fresh, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddPasskey(ctx, fresh, "Laptop", passkeytest.New(t, s.Passkeys.Host, s.Passkeys.Origin, -7).Add(n.Challenge)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetNotices(ctx, who(again), true); err != nil {
+		t.Errorf("after the passkey: %v", err)
+	}
+	if _, err := s.StartPasskey(ctx, who(again), ""); code(err) != "invalid" {
+		t.Errorf("a second passkey without the password: %v", err)
+	}
+	if _, err := s.BySession(ctx, marinas); code(err) != "unauthorized" {
+		t.Errorf("the session that had no passkey: %v", err)
+	}
+	other, others := inboxtest.Join(t, s, "bia@example.com", store.RoleReader)
+	if _, err := s.Inboxes(ctx, other, "", "", 10); code(err) != "add_passkey" {
+		t.Errorf("somebody who just joined: %v", err)
+	}
+	here := s.Passkeys
+	for name, there := range map[string]*passkey.Site{"another name": passkey.New("https://mail.example"), "a number": nil} {
+		s.Passkeys = there
+		if _, err := s.Inboxes(ctx, who(anas), "", "", 10); code(err) != "add_passkey" {
+			t.Errorf("at %s: %v", name, err)
+		}
+	}
+	s.Passkeys = here
+	if err := s.RequirePasskeys(ctx, ana, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Inboxes(ctx, who(others), "", "", 10); err != nil {
+		t.Errorf("without the rule: %v", err)
+	}
+	if err := s.RemovePasskey(ctx, ana, p.ID); err != nil {
+		t.Errorf("the last passkey without the rule: %v", err)
+	}
+	s.Passkeys = nil
+	if err := s.RequirePasskeys(ctx, person, true); code(err) != "no_passkeys" {
+		t.Errorf("where browsers have none: %v", err)
+	}
+	log := actions(t, s)
+	if n := slices.Index(log, "passkeys.required inbox.example"); n < 0 || slices.Contains(log[n+1:], "passkeys.required inbox.example") || !slices.Contains(log, "passkeys.optional inbox.example") {
+		t.Errorf("the log says %q", log)
+	}
+}

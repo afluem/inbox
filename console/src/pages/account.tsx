@@ -19,6 +19,15 @@ import { hasPasskeys, makePasskey, thisBrowser } from "../passkey.ts";
 import { accountQuery, instanceQuery } from "../queries.ts";
 import { Confirm, FormError, Proof, useAction, useRole } from "../ui.tsx";
 
+/** Has the browser make a passkey, and the instance keep it. Without a password, the login has to be fresh. */
+export async function addPasskey(email: string, name: string, password?: string) {
+  const options = await ask(
+    client.POST("/v1/account/passkeys/challenge", { body: password ? { password } : {} }),
+  );
+  const made = await makePasskey(options, email);
+  return ask(client.POST("/v1/account/passkeys", { body: { name, ...made } }));
+}
+
 /** A button and the dialog it opens, whose form starts empty each time. */
 function Ask({
   button,
@@ -115,13 +124,7 @@ function PasskeyForm({
   const [name, setName] = useState(thisBrowser);
   const [password, setPassword] = useState("");
   const add = useAction({
-    run: async () => {
-      const options = await ask(
-        client.POST("/v1/account/passkeys/challenge", { body: { password } }),
-      );
-      const made = await makePasskey(options, email);
-      return ask(client.POST("/v1/account/passkeys", { body: { name, ...made } }));
-    },
+    run: () => addPasskey(email, name, password),
     done: (passkey) => `Added ${passkey.name}`,
     onDone,
   });
@@ -178,7 +181,16 @@ function PasskeyForm({
   );
 }
 
-function PasskeyLine({ passkey, last }: { passkey: Passkey; last: boolean }) {
+function PasskeyLine({
+  passkey,
+  last,
+  required,
+}: {
+  passkey: Passkey;
+  last: boolean;
+  /** Whether everyone needs one, so that the last one stays. */
+  required: boolean;
+}) {
   const remove = useAction({
     run: () =>
       ask(client.DELETE("/v1/account/passkeys/{id}", { params: { path: { id: passkey.id } } })),
@@ -196,13 +208,20 @@ function PasskeyLine({ passkey, last }: { passkey: Passkey; last: boolean }) {
             : `Added ${when(passkey.created_at)}`}
         </span>
       </span>
+      {last && required ? (
+        <span className="text-muted text-sm">Your only one, and everyone needs one</span>
+      ) : null}
       <Confirm
-        trigger={{
-          iconOnly: true,
-          "aria-label": `Remove ${passkey.name}`,
-          loading: remove.isPending,
-          children: <X size={16} aria-hidden />,
-        }}
+        trigger={
+          last && required
+            ? undefined
+            : {
+                iconOnly: true,
+                "aria-label": `Remove ${passkey.name}`,
+                loading: remove.isPending,
+                children: <X size={16} aria-hidden />,
+              }
+        }
         title={`Remove ${passkey.name}?`}
         action="Remove"
         onConfirm={() => remove.mutate()}
@@ -216,7 +235,7 @@ function PasskeyLine({ passkey, last }: { passkey: Passkey; last: boolean }) {
   );
 }
 
-function Passkeys({ account }: { account: Account }) {
+function Passkeys({ account, required }: { account: Account; required: boolean }) {
   const none = account.passkeys.length === 0;
   if (none && !hasPasskeys())
     return (
@@ -229,7 +248,12 @@ function Passkeys({ account }: { account: Account }) {
       {none ? null : (
         <ul className="flex w-full flex-col gap-2.5">
           {account.passkeys.map((passkey) => (
-            <PasskeyLine key={passkey.id} passkey={passkey} last={account.passkeys.length === 1} />
+            <PasskeyLine
+              key={passkey.id}
+              passkey={passkey}
+              last={account.passkeys.length === 1}
+              required={required}
+            />
           ))}
         </ul>
       )}
@@ -333,7 +357,12 @@ export function AccountCard({ instance }: { instance: Instance }) {
               </Ask>
             ) : null,
           },
-          { label: "Passkeys", value: account ? <Passkeys account={account} /> : null },
+          {
+            label: "Passkeys",
+            value: account ? (
+              <Passkeys account={account} required={instance.passkeys_required} />
+            ) : null,
+          },
           {
             label: "Logged in",
             value: account ? <Elsewhere browsers={account.elsewhere} /> : null,

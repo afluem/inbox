@@ -418,7 +418,7 @@ func (s *Service) DeleteMessage(ctx context.Context, a Actor, ref string) error 
 // Pending answers how many messages wait for a person in the inboxes a
 // person sees.
 func (s *Service) Pending(ctx context.Context, a Actor) (waiting, held int, err error) {
-	if err := a.RequirePerson(); err != nil {
+	if err := a.RequireRole(store.RoleReader); err != nil {
 		return 0, 0, err
 	}
 	return store.Pending(ctx, s.DB.Read(), a.Inboxes)

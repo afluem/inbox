@@ -1803,6 +1803,8 @@ export interface components {
             local: boolean;
             /** @description For an administrator: where the instance writes when a message starts to wait for approval or is held, at most once per inbox every 10 minutes. A notice that fails for a reason that may pass is tried again for up to 24 hours */
             notice_address?: string;
+            /** @description The instance asks everyone for a passkey. A person without one gets add_passkey from everything but their own account */
+            passkeys_required: boolean;
             /** @description Where the instance is reached */
             public_url: string;
             /** @description The SMTP server that sends its mail, for administrators */
@@ -1828,6 +1830,8 @@ export interface components {
         InstanceChanges: {
             /** @description Where the instance writes when a message starts to wait for approval or is held; empty stops the notices */
             notice_address?: string;
+            /** @description Whether the instance asks everyone for a passkey. Turning it on takes a passkey of your own, and stops at once everybody who has none until they add one */
+            passkeys_required?: boolean;
         };
         Invitation: {
             /**
@@ -2361,6 +2365,10 @@ export interface components {
             /** @description The id of the person, for the authenticator to keep, as text in UTF-8 */
             user_id: string;
         };
+        PasskeyStart: {
+            /** @description The password of the person who asks. Somebody who logged in with it less than 15 minutes ago, and got add_passkey, leaves it out */
+            password?: string;
+        };
         PasswordChange: {
             /** @description The password until now */
             current: string;
@@ -2429,7 +2437,7 @@ export interface components {
              * @example not_found
              * @enum {string}
              */
-            code: "address_taken" | "already_set_up" | "bad_request" | "being_sent" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "file_withheld" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "last_admin" | "link_ended" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_passkeys" | "no_relay" | "not_acceptable" | "not_found" | "not_held" | "not_waiting" | "own_account" | "passkey_refused" | "passkey_required" | "person_exists" | "person_required" | "proof_required" | "redacted" | "relay_refused" | "request_timeout" | "role_required" | "set_by_environment" | "too_large" | "too_many_attempts" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
+            code: "add_passkey" | "address_taken" | "already_set_up" | "bad_request" | "being_sent" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "file_withheld" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "last_admin" | "last_passkey" | "link_ended" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_passkeys" | "no_relay" | "not_acceptable" | "not_found" | "not_held" | "not_waiting" | "own_account" | "passkey_refused" | "passkey_required" | "person_exists" | "person_required" | "proof_required" | "redacted" | "relay_refused" | "request_timeout" | "role_required" | "set_by_environment" | "too_large" | "too_many_attempts" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
             /** @description What happened and what to do about it */
             detail: string;
             /** @description The fields that are wrong */
@@ -3035,7 +3043,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PasswordProof"];
+                "application/json": components["schemas"]["PasskeyStart"];
             };
         };
         responses: {
@@ -4851,6 +4859,15 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

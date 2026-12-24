@@ -122,7 +122,8 @@ const (
 
 // Actor is who asks for something: a person in the console, who has a
 // Role, or an API key or a connected agent, which has an Access. Inboxes
-// are the only ones it sees; nil is every one.
+// are the only ones it sees; nil is every one. A bare person has to add a
+// passkey before anything else.
 type Actor struct {
 	Kind    string
 	ID      string
@@ -132,6 +133,7 @@ type Actor struct {
 	Inboxes []string
 
 	session []byte
+	bare    bool
 }
 
 var (
@@ -154,7 +156,7 @@ func (a Actor) here() []byte { return append([]byte{}, a.session...) }
 
 // covers reports whether an actor may do all that another one may.
 func (a Actor) covers(b Actor) bool {
-	if slices.Index(Roles, a.Role) < slices.Index(Roles, b.Role) || slices.Index(levels, a.Access) < slices.Index(levels, b.Access) {
+	if (a.bare && !b.bare) || slices.Index(Roles, a.Role) < slices.Index(Roles, b.Role) || slices.Index(levels, a.Access) < slices.Index(levels, b.Access) {
 		return false
 	}
 	return a.Inboxes == nil || (b.Inboxes != nil && !slices.ContainsFunc(b.Inboxes, func(id string) bool { return !a.sees(id) }))
@@ -199,10 +201,14 @@ func (a Actor) RequirePerson() error {
 }
 
 // RequireRole answers an error unless a person asks who has the role, or
-// one that may do more.
+// one that may do more. A person who has yet to add the passkey the
+// instance asks for has none until then.
 func (a Actor) RequireRole(role string) error {
 	if err := a.RequirePerson(); err != nil {
 		return err
+	}
+	if a.bare {
+		return errAddPasskey
 	}
 	if slices.Index(Roles, a.Role) < slices.Index(Roles, role) {
 		return refuse(http.StatusForbidden, "role_required", "this needs %s, and you are %s; an administrator can change that", roleNames[role], roleNames[a.Role])

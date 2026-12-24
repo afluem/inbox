@@ -36,7 +36,8 @@ type LimitChanges struct {
 
 // InstanceChanges are the settings of the instance to change.
 type InstanceChanges struct {
-	NoticeAddress *string `json:"notice_address,omitempty" maxLength:"320" doc:"Where the instance writes when a message starts to wait for approval or is held; empty stops the notices"`
+	NoticeAddress    *string `json:"notice_address,omitempty" maxLength:"320" doc:"Where the instance writes when a message starts to wait for approval or is held; empty stops the notices"`
+	PasskeysRequired *bool   `json:"passkeys_required,omitempty" doc:"Whether the instance asks everyone for a passkey. Turning it on takes a passkey of your own, and stops at once everybody who has none until they add one"`
 }
 
 func usageView(u store.Usage) Usage { return Usage{u.Messages, u.NewRecipients} }
@@ -61,9 +62,14 @@ func agentView(g store.Grant, u store.Usage) ConnectedAgent {
 }
 
 func (s *server) control(api huma.API) {
-	add(s, api, route{"PATCH", "/v1/instance", "updateInstance", admin, tagConsole, "Change the settings of the instance", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *in[InstanceChanges]) (*out[Instance], error) {
+	add(s, api, route{"PATCH", "/v1/instance", "updateInstance", admin, tagConsole, "Change the settings of the instance", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *in[InstanceChanges]) (*out[Instance], error) {
 		if r.Body.NoticeAddress != nil {
 			if _, err := s.SetNoticeAddress(ctx, a, *r.Body.NoticeAddress); err != nil {
+				return nil, err
+			}
+		}
+		if r.Body.PasskeysRequired != nil {
+			if err := s.RequirePasskeys(ctx, a, *r.Body.PasskeysRequired); err != nil {
 				return nil, err
 			}
 		}

@@ -31,6 +31,7 @@ const instance: Instance = {
   waiting_approval: 1,
   held: 1,
   default_send_policy: "approval",
+  passkeys_required: false,
 };
 
 const inbox: Inbox = {
@@ -1708,6 +1709,121 @@ test("a passkey is added with the password and a name", async () => {
     authenticator_data: "ZGF0YQ",
     public_key: "a2V5",
   });
+});
+
+/** A browser that makes a passkey, and an instance that keeps it. */
+function makesPasskeys() {
+  const made = {
+    rawId: bytes("id"),
+    response: {
+      clientDataJSON: bytes("client"),
+      getAuthenticatorData: () => bytes("data"),
+      getPublicKey: () => bytes("key"),
+    },
+  };
+  replies["POST /v1/account/passkeys/challenge"] = {
+    challenge: "Y2hhbGxlbmdl",
+    host: "inbox.example.com",
+    user_id: "acc_1",
+    algorithms: [-7],
+    exclude: [],
+  };
+  return withPasskeys({ create: vi.fn(async () => made) });
+}
+
+const bare = () => problem(403, "add_passkey", "this instance asks everyone for a passkey");
+
+test("who has no passkey adds one before anything else, and goes on to the page they asked for", async () => {
+  makesPasskeys();
+  let added = false;
+  replies["GET /v1/instance"] = () => (added ? instance : bare());
+  replies["GET /v1/account"] = { ...account, passkeys: [], elsewhere: 0 };
+  replies["POST /v1/account/passkeys"] = () => {
+    added = true;
+    return account.passkeys[0];
+  };
+  open("/keys");
+  expect(await screen.findByRole("heading", { name: "Add a passkey" })).toBeTruthy();
+  expect(screen.queryByLabelText("Password")).toBeNull();
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Add passkey" })).toHaveProperty("disabled", false),
+  );
+  press("Add passkey");
+  expect(await screen.findByRole("heading", { name: "API keys" })).toBeTruthy();
+  expect(bodyOf("POST /v1/account/passkeys/challenge")).toEqual({});
+});
+
+test("a login of a while ago gives the password again before the passkey", async () => {
+  makesPasskeys();
+  replies["GET /v1/instance"] = bare;
+  replies["GET /v1/account"] = { ...account, passkeys: [], elsewhere: 0 };
+  const options = replies["POST /v1/account/passkeys/challenge"];
+  replies["POST /v1/account/passkeys/challenge"] = async (request: Request) => {
+    const { password } = (await request.json()) as { password?: string };
+    if (!password) return problem(403, "proof_required", "this needs your password");
+    if (password !== "correct horse battery")
+      return problem(422, "invalid", "password: this is not your password");
+    return options;
+  };
+  replies["POST /v1/account/passkeys"] = account.passkeys[0];
+  open("/inboxes");
+  await screen.findByDisplayValue(account.email);
+  press("Add passkey");
+  await screen.findByLabelText("Password");
+  type("Password", "wrong");
+  press("Add passkey");
+  expect(await screen.findByText("This is not your password.")).toBeTruthy();
+  type("Password", "correct horse battery");
+  press("Add passkey");
+  expect(await screen.findByText("Added Chrome on Mac")).toBeTruthy();
+});
+
+test("the page on screen asks for a passkey once the instance wants one", async () => {
+  withPasskeys({});
+  replies["GET /v1/account"] = { ...account, passkeys: [] };
+  open("/keys");
+  await screen.findByRole("heading", { name: "API keys" });
+  replies["GET /v1/instance"] = bare;
+  replies["GET /v1/people"] = bare;
+  fireEvent.click(screen.getByRole("link", { name: "People" }));
+  expect(await screen.findByRole("heading", { name: "Add a passkey" })).toBeTruthy();
+});
+
+test("an administrator with a passkey asks everyone for one", async () => {
+  const people = [
+    { ...marina, id: "acc_1", email: instance.email, role: "admin", you: true, passkeys: 1 },
+    marina,
+  ];
+  replies["GET /v1/people"] = page(...people);
+  replies["GET /v1/invitations"] = page();
+  replies["PATCH /v1/instance"] = () => {
+    replies["GET /v1/instance"] = { ...instance, passkeys_required: true };
+    return replies["GET /v1/instance"];
+  };
+  open("/people");
+  const rule = await screen.findByLabelText(/Everyone needs a passkey/);
+  expect(screen.getByText("1 person has none, and adds one before anything else.")).toBeTruthy();
+  expect(screen.queryByText("No passkey yet")).toBeNull();
+  fireEvent.click(rule);
+  expect(await screen.findByText("No passkey yet")).toBeTruthy();
+  expect(bodyOf("PATCH /v1/instance")).toEqual({ passkeys_required: true });
+});
+
+test("an administrator without a passkey adds their own first", async () => {
+  replies["GET /v1/people"] = page({ ...marina, email: instance.email, you: true });
+  replies["GET /v1/invitations"] = page();
+  open("/people");
+  expect(await screen.findByLabelText(/Everyone needs a passkey/)).toHaveProperty("disabled", true);
+  expect(screen.getByText("Add one to your own account first, in Settings.")).toBeTruthy();
+});
+
+test("the last passkey stays while everyone needs one", async () => {
+  withPasskeys({});
+  replies["GET /v1/instance"] = { ...instance, passkeys_required: true };
+  replies["GET /v1/account"] = account;
+  open("/settings");
+  expect(await screen.findByText("Your only one, and everyone needs one")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Remove Chrome on Mac" })).toBeNull();
 });
 
 test("a device that has the passkey already says so", async () => {

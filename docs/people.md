@@ -51,7 +51,7 @@ for.
 Adding one asks for the password, so that somebody who finds a browser logged
 in cannot, and the first one logs the person out everywhere else. **People**
 shows who has one. Without any left, the password alone logs the person in
-again.
+again, unless [everyone needs one](#ask-everyone-for-a-passkey).
 
 Browsers have passkeys at an address with `https` and a name, and at
 `localhost`. They belong to the host of `INBOX_PUBLIC_URL`: when that changes,
@@ -61,13 +61,28 @@ count again when the host changes back.
 **Settings** also changes the password, which asks for the current one, and
 logs out the other browsers.
 
+### Ask everyone for a passkey
+
+An administrator who has a passkey turns on **Everyone needs a passkey**, at the
+end of **People**. It holds at once, for administrators too: a person without
+one, logged in or not, sees a page to add it and nothing else, and the API
+answers `403 add_passkey` to everything but their own account. Who joins later
+adds one after they choose a password, and nobody removes their last one. API
+keys and agents are not people, and go on as before.
+
+It asks for a passkey at the address of the instance now. When the host of
+`INBOX_PUBLIC_URL` changes, everyone adds a new one. At an address where browsers
+have none, nobody gets in, and the log says so when the instance starts: set
+`INBOX_PUBLIC_URL` to an address with `https` and a name, or for a moment to one
+on `localhost`, add a passkey there and turn the rule off.
+
 ## Confirm it is you
 
 A change that lets somebody in, or sends mail another way, asks for the
 password when the login was more than 15 minutes ago: inviting, a password
-link, more access for a person, an API key, an agent, a webhook, sending, and
-removing a passkey. Who has a passkey and does not know the password logs out
-and in again instead.
+link, more access for a person, an API key, an agent, a webhook, sending,
+removing a passkey, and whether everyone needs one. Who has a passkey and does
+not know the password logs out and in again instead.
 
 ## Notices
 

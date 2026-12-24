@@ -6,23 +6,23 @@ import {
   QueryClient,
   queryOptions,
 } from "@tanstack/react-query";
-import { ApiError, ask, client, isSignedOut, type MessageStatus } from "./api.ts";
+import { ApiError, ask, client, isSignedOut, type MessageStatus, needsPasskey } from "./api.ts";
 import { CHALLENGE_FRESH, hasPasskeys } from "./passkey.ts";
 
 export const PAGE_SIZE = 25;
 
 const LIVE = 10_000;
 
-/** One client for the app and its tests. A 401 while a person is signed in shows Log in. */
+/** One client for the app and its tests. While a person is signed in, a 401 shows Log in, and a refusal to who has no passkey asks for one. */
 export function createQueryClient() {
-  const signOut = (error: Error) => {
+  const leave = (error: Error) => {
     const { queryKey } = instanceQuery();
-    if (isSignedOut(error) && queryClient.getQueryData(queryKey))
+    if ((isSignedOut(error) || needsPasskey(error)) && queryClient.getQueryData(queryKey))
       void queryClient.resetQueries({ queryKey, exact: true });
   };
   const queryClient: QueryClient = new QueryClient({
-    queryCache: new QueryCache({ onError: signOut }),
-    mutationCache: new MutationCache({ onError: signOut }),
+    queryCache: new QueryCache({ onError: leave }),
+    mutationCache: new MutationCache({ onError: leave }),
     defaultOptions: {
       queries: {
         retry: (failures, error) => failures < 1 && !(error instanceof ApiError),

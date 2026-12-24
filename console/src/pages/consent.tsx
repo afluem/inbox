@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
-import { ask, type ConsentAnswer, client, errorText, isSignedOut } from "../api.ts";
+import { ask, type ConsentAnswer, client, errorText, isSignedOut, needsPasskey } from "../api.ts";
 import { ACCESS } from "../format.ts";
 import { Alert, Button, FORM, KeyValue, RadioGroup } from "../kit/index.ts";
 import { LOGIN, rememberReturn } from "../paths.ts";
 import { inboxesQuery, instanceQuery } from "../queries.ts";
 import { FormError, InboxScope, Proof, useAction, useTitle } from "../ui.tsx";
-import { Frame } from "./auth.tsx";
+import { Frame, PasskeyPage } from "./auth.tsx";
 import { LimitChoice, type LimitDraft, limitsOf } from "./limits.tsx";
 
 type Request = Omit<ConsentAnswer, "allow" | "access" | "inboxes" | "limits">;
@@ -118,6 +118,7 @@ export function ConsentPage({
   const refusal = REFUSALS[String(search.error)];
   if (refusal) return <Refused>{refusal}</Refused>;
   if (!request) return <Refused>A part of it is missing. Connect again from the agent.</Refused>;
+  if (needsPasskey(me.error)) return <PasskeyPage />;
   if (consent.isError) return <Refused>{errorText(consent.error)}</Refused>;
   if (signedOut) return <ToLogin from={href} />;
   if (me.data && me.data.role !== "admin")

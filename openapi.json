@@ -1242,6 +1242,10 @@
             "description": "For an administrator: where the instance writes when a message starts to wait for approval or is held, at most once per inbox every 10 minutes. A notice that fails for a reason that may pass is tried again for up to 24 hours",
             "type": "string"
           },
+          "passkeys_required": {
+            "description": "The instance asks everyone for a passkey. A person without one gets add_passkey from everything but their own account",
+            "type": "boolean"
+          },
           "public_url": {
             "description": "Where the instance is reached",
             "type": "string"
@@ -1288,7 +1292,8 @@
           "sending",
           "waiting_approval",
           "held",
-          "default_send_policy"
+          "default_send_policy",
+          "passkeys_required"
         ],
         "type": "object"
       },
@@ -1299,6 +1304,10 @@
             "description": "Where the instance writes when a message starts to wait for approval or is held; empty stops the notices",
             "maxLength": 320,
             "type": "string"
+          },
+          "passkeys_required": {
+            "description": "Whether the instance asks everyone for a passkey. Turning it on takes a passkey of your own, and stops at once everybody who has none until they add one",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -2530,6 +2539,16 @@
         ],
         "type": "object"
       },
+      "PasskeyStart": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "description": "The password of the person who asks. Somebody who logged in with it less than 15 minutes ago, and got add_passkey, leaves it out",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PasswordChange": {
         "additionalProperties": false,
         "properties": {
@@ -2682,6 +2701,7 @@
           "code": {
             "description": "A stable name for a program to act on",
             "enum": [
+              "add_passkey",
               "address_taken",
               "already_set_up",
               "bad_request",
@@ -2698,6 +2718,7 @@
               "invalid",
               "invalid_client",
               "last_admin",
+              "last_passkey",
               "link_ended",
               "message_deleted",
               "method_not_allowed",
@@ -3786,7 +3807,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PasswordProof"
+                "$ref": "#/components/schemas/PasskeyStart"
               }
             }
           },
@@ -6224,6 +6245,16 @@
               }
             },
             "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "413": {
             "content": {

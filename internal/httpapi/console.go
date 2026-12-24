@@ -140,6 +140,7 @@ type Instance struct {
 	Held              int    `json:"held" doc:"How many messages are held in those inboxes"`
 	DefaultSendPolicy string `json:"default_send_policy" enum:"approval,replies,anyone" doc:"The send policy of new inboxes"`
 	NoticeAddress     string `json:"notice_address,omitempty" doc:"For an administrator: where the instance writes when a message starts to wait for approval or is held, at most once per inbox every 10 minutes. A notice that fails for a reason that may pass is tried again for up to 24 hours"`
+	PasskeysRequired  bool   `json:"passkeys_required" doc:"The instance asks everyone for a passkey. A person without one gets add_passkey from everything but their own account"`
 }
 
 // Domain is a domain the instance receives mail for.
@@ -377,8 +378,11 @@ func (s *server) instance(ctx context.Context, a inbox.Actor) (Instance, error) 
 		}
 	}
 	if a.Role == store.RoleAdmin {
-		v.NoticeAddress, err = s.NoticeAddress(ctx)
+		if v.NoticeAddress, err = s.NoticeAddress(ctx); err != nil {
+			return v, err
+		}
 	}
+	v.PasskeysRequired, err = s.PasskeysRequired(ctx)
 	return v, err
 }
 

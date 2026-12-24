@@ -117,3 +117,7 @@ export function fieldError(error: unknown, field: string): string | undefined {
 }
 
 export const isSignedOut = (error: unknown) => error instanceof ApiError && error.status === 401;
+
+/** Whether the instance does nothing for the person until they add a passkey. */
+export const needsPasskey = (error: unknown) =>
+  error instanceof ApiError && error.status === 403 && error.code === "add_passkey";
