@@ -120,14 +120,20 @@ install-check: build
     trap 'rm -rf "$dir"' EXIT
     tar -czf "$dir/inbox.tar.gz" -C bin inbox
     relay="smtp://user:a\$b'c%25d%22@smtp.example.com:587"
-    sudo INBOX_HOSTNAME=inbox.example.com "INBOX_RELAY_URL=$relay" deploy/install.sh --archive "$dir/inbox.tar.gz"
+    # A network of its own, since a program of the machine may use port 80 or 443.
+    sudo ip netns add inbox
+    sudo ip -n inbox link set lo up
+    sudo install -d /etc/systemd/system/inbox.service.d
+    printf '[Service]\nNetworkNamespacePath=/run/netns/inbox\n' | sudo tee /etc/systemd/system/inbox.service.d/network.conf > /dev/null
+    inside=(nsenter --net=/run/netns/inbox)
+    sudo INBOX_HOSTNAME=inbox.example.com "INBOX_RELAY_URL=$relay" "${inside[@]}" deploy/install.sh --archive "$dir/inbox.tar.gz"
     started="$(systemctl show --property InvocationID --value inbox)"
-    if sudo INBOX_RELAY_URL=nowhere deploy/install.sh --archive "$dir/inbox.tar.gz"; then exit 1; fi
-    sudo "INBOX_RELAY_URL=$relay" deploy/install.sh --archive "$dir/inbox.tar.gz"
+    if sudo INBOX_RELAY_URL=nowhere "${inside[@]}" deploy/install.sh --archive "$dir/inbox.tar.gz"; then exit 1; fi
+    sudo "INBOX_RELAY_URL=$relay" "${inside[@]}" deploy/install.sh --archive "$dir/inbox.tar.gz"
     [ "$started" != "$(systemctl show --property InvocationID --value inbox)" ]
     systemctl is-active inbox
     sudo cat "/proc/$(systemctl show --property MainPID --value inbox)/environ" | tr '\0' '\n' | grep --fixed-strings --line-regexp "INBOX_RELAY_URL=$relay" > /dev/null
-    curl --fail --silent --show-error http://localhost/healthz
+    sudo "${inside[@]}" curl --fail --silent --show-error http://localhost/healthz
     sudo test -f /var/lib/inbox/secret.key
 
 [doc("check, plus the scenarios, the build, generated files, the evaluation, tidy go.mod and known vulnerabilities, as CI runs it")]
