@@ -87,21 +87,21 @@ type NewSendingTest struct {
 }
 
 func (s *server) sending(api huma.API) {
-	add(s, api, route{"GET", "/v1/sending", "getSending", person, tagConsole, "Get how mail leaves the instance", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[Sending], error) {
+	add(s, api, route{"GET", "/v1/sending", "getSending", admin, tagConsole, "Get how mail leaves the instance", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[Sending], error) {
 		v, err := s.Sending(ctx, a)
 		return answer(sendingView(v), err)
 	})
-	add(s, api, route{"PUT", "/v1/sending", "setSending", person, tagConsole, "Check a way to send mail and use it", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *in[NewSending]) (*out[Sending], error) {
+	add(s, api, route{"PUT", "/v1/sending", "setSending", admin, tagConsole, "Check a way to send mail and use it", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *in[NewSending]) (*out[Sending], error) {
 		b := r.Body
 		v, err := s.SetSending(ctx, a, inbox.NewSending{
 			Service: b.Service, Direct: b.Mode == sendsDirect, Host: b.Host, Port: b.Port, Security: b.Security, Username: b.Username, Password: b.Password,
 		})
 		return answer(sendingView(v), err)
 	})
-	add(s, api, route{"DELETE", "/v1/sending", "stopSending", person, tagConsole, "Keep mail in the instance", 204, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*nothing, error) {
+	add(s, api, route{"DELETE", "/v1/sending", "stopSending", admin, tagConsole, "Keep mail in the instance", 204, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*nothing, error) {
 		return nil, s.StopSending(ctx, a)
 	})
-	add(s, api, route{"POST", "/v1/sending/test", "testSending", person, tagConsole, "Send a test message", 200, 0, []int{404, 409}}, func(ctx context.Context, a inbox.Actor, r *in[NewSendingTest]) (*out[SendingTest], error) {
+	add(s, api, route{"POST", "/v1/sending/test", "testSending", admin, tagConsole, "Send a test message", 200, 0, []int{404, 409}}, func(ctx context.Context, a inbox.Actor, r *in[NewSendingTest]) (*out[SendingTest], error) {
 		t, err := s.TestSending(ctx, a, r.Body.Domain, r.Body.To)
 		return answer(testView(t), err)
 	})

@@ -387,18 +387,32 @@ func (s *Service) wrote(ctx context.Context, q store.Q, a Actor, inbox store.Inb
 	return s.happened(ctx, q, m, store.KindWaiting, itself, e)
 }
 
+// decided says who decided about a message before the person who comes
+// second, or what the message is when nobody did.
+func decided(m store.Message, otherwise string) string {
+	switch {
+	case m.DecidedBy == "":
+		return otherwise
+	case m.Status == store.Rejected:
+		return m.DecidedBy + " already rejected this message"
+	case m.Direction == store.Inbound:
+		return m.DecidedBy + " already released this message"
+	}
+	return m.DecidedBy + " already approved this message"
+}
+
 func (s *Service) decide(ctx context.Context, a Actor, ref, action, kind, note string, change func(*store.Message, string) string) (store.Message, error) {
 	var m store.Message
-	if err := a.RequirePerson(); err != nil {
+	if err := a.RequireRole(store.RoleApprover); err != nil {
 		return m, err
 	}
 	err := s.DB.Write(ctx, func(q store.Q) error {
 		var err error
-		if m, err = foundMessage(store.GetMessage(ctx, q, ref)); err != nil {
+		if m, err = a.message(store.GetMessage(ctx, q, ref)); err != nil {
 			return err
 		}
 		if m.Status != store.WaitingApproval {
-			return refuse(http.StatusConflict, "not_waiting", "this message is %s, not waiting for approval", strings.ReplaceAll(m.Status, "_", " "))
+			return refuse(http.StatusConflict, "not_waiting", "%s", decided(m, "this message is "+strings.ReplaceAll(m.Status, "_", " ")+", not waiting for approval"))
 		}
 		if note, err = noted(note); err != nil {
 			return err

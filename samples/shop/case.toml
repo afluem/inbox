@@ -18,6 +18,11 @@ name = "Returns"
 receive_policy = "trusted"
 trusted = ["warehouse.example", "quillmark.example"]
 
+[[person]]
+email = "helena@lanternshop.example"
+role = "approver"
+inboxes = ["support", "orders", "returns"]
+
 [[agent]]
 name = "Support agent"
 access = "send"
@@ -57,6 +62,7 @@ inbox = "support"
 by = "Support agent"
 answers = "address"
 decided = "12m"
+decided_by = "helena@lanternshop.example"
 text = """
 Hello Lena,
 
@@ -134,6 +140,7 @@ inbox = "support"
 by = "Support agent"
 answers = "photo"
 decided = "50m"
+decided_by = "helena@lanternshop.example"
 text = """
 Hello Nadia,
 
@@ -170,6 +177,7 @@ inbox = "support"
 by = "Support agent"
 answers = "photo"
 decided = "15m"
+decided_by = "helena@lanternshop.example"
 text = """
 Hello Nadia,
 
@@ -350,6 +358,7 @@ inbox = "support"
 by = "Support agent"
 answers = "bathroom"
 decided = "30m"
+decided_by = "helena@lanternshop.example"
 status = "rejected"
 note = "The Nevoa is IP20 and must not hang 40 cm from a shower. Say no clearly and offer the Riba: same shape, IP44, 8 euros more. Say which dimmer works too, \"most dimmers\" helps nobody."
 text = """
@@ -367,6 +376,7 @@ inbox = "support"
 by = "Support agent"
 answers = "bathroom"
 decided = "6m"
+decided_by = "helena@lanternshop.example"
 text = """
 Hello Mei-Ling,
 
@@ -535,6 +545,7 @@ Returns
 id = "no-label"
 ago = "5d2h"
 released = "35m"
+released_by = "helena@lanternshop.example"
 to = "returns"
 from = "Ewa Zielińska <ewa.zielinska@example.org>"
 subject = "How do I return a lamp without a label?"

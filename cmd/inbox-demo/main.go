@@ -79,6 +79,14 @@ func run() (err error) {
 		}
 	}
 	fmt.Fprintf(os.Stderr, "\n  Log in with %s and the password %s\n", account.Email, account.Password)
+	fmt.Fprint(os.Stderr, "  With the same password, to see what each role does:\n")
+	for _, c := range cases {
+		for _, p := range c.People {
+			if p.Invited == 0 {
+				fmt.Fprintf(os.Stderr, "    %-9s %s\n", p.Role, p.Email)
+			}
+		}
+	}
 
 	cmd := exec.CommandContext(ctx, *server) //nolint:gosec // G204: the person names the program
 	cmd.Env = append(others(os.Environ()),

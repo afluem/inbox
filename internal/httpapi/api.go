@@ -22,10 +22,17 @@ import (
 	"github.com/afluem/inbox/internal/store"
 )
 
+// What an operation asks of its caller: the access of an API key, the
+// role of a person, or both with a colon between them where they are not
+// the usual pair.
 const (
-	anyone = "anyone"
-	known  = "known"
-	person = "person"
+	anyone   = "anyone"
+	known    = "known"
+	person   = "person"
+	approver = person + ":" + store.RoleApprover
+	admin    = person + ":" + store.RoleAdmin
+	original = store.AccessManage + ":" + store.RoleReader
+	discard  = store.AccessManage + ":" + store.RoleApprover
 
 	sendLimit = 15 << 20
 	smallBody = 1 << 20
@@ -79,15 +86,18 @@ func (s *server) actor(r *http.Request) (inbox.Actor, error) {
 
 func (s *server) authenticate(api huma.API) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
-		access, _ := ctx.Operation().Metadata["access"].(string)
-		if access == anyone {
+		asked, _ := ctx.Operation().Metadata["access"].(string)
+		if asked == anyone {
 			next(ctx)
 			return
 		}
+		access, role, _ := strings.Cut(asked, ":")
 		r, _ := humago.Unwrap(ctx)
 		a, err := s.actor(r)
 		if err == nil {
 			switch {
+			case role != "" && (access == person || a.Kind == inbox.Person):
+				err = a.RequireRole(role)
 			case access == person:
 				err = a.RequirePerson()
 			case access == known:
@@ -118,18 +128,22 @@ func add[I, O any](s *server, api huma.API, r route, h func(context.Context, inb
 		Metadata: map[string]any{"access": r.access}, BodyReadTimeout: time.Minute, Errors: append([]int{http.StatusUnprocessableEntity}, r.errors...),
 	}
 	key, session := map[string][]string{"api_key": {}}, map[string][]string{"session": {}}
-	switch r.access {
+	access, role, _ := strings.Cut(r.access, ":")
+	switch access {
 	case anyone:
 	case known:
-		op.Description = "For any API key."
+		op.Description = "For any API key and any person."
 		op.Security = []map[string][]string{key, session}
 		op.Errors = append(op.Errors, http.StatusUnauthorized)
 	case person:
-		op.Description = "For a person logged in to the console; an API key gets 403 person_required."
+		op.Description = "For " + inbox.RoleName(role) + " logged in to the console; an API key gets 403 person_required."
 		op.Security = []map[string][]string{session}
 		op.Errors = append(op.Errors, http.StatusUnauthorized, http.StatusForbidden)
 	default:
-		op.Description = "Needs an API key with " + r.access + " access."
+		if role == "" {
+			role = inbox.RoleWith(access)
+		}
+		op.Description = "Needs an API key with " + access + " access, or " + inbox.RoleName(role) + " logged in to the console."
 		op.Security = []map[string][]string{key, session}
 		op.Errors = append(op.Errors, http.StatusUnauthorized, http.StatusForbidden)
 	}
@@ -471,21 +485,21 @@ func (s *server) messages(api huma.API) {
 		m, err := s.Settled(ctx, a, r.ID, seconds(ctx, r.Wait))
 		return answer(s.View(m), err)
 	})
-	add(s, api, route{"DELETE", "/v1/messages/{id}", "deleteMessage", store.AccessManage, tagMessages, "Delete a message", 204, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *ByID) (*nothing, error) {
+	add(s, api, route{"DELETE", "/v1/messages/{id}", "deleteMessage", discard, tagMessages, "Delete a message", 204, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *ByID) (*nothing, error) {
 		return nil, s.DeleteMessage(ctx, a, r.ID)
 	})
 	add(s, api, route{"GET", "/v1/messages/{id}/history", "getMessageHistory", store.AccessRead, tagMessages, "List what happened to a message and why", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*out[MessageHistory], error) {
 		list, err := s.History(ctx, a, r.ID)
 		return answer(MessageHistory{views(list, historyView)}, err)
 	})
-	add(s, api, route{"GET", "/v1/messages/{id}/raw", "getRawMessage", store.AccessManage, tagMessages, "Download a message as it came (RFC 5322)", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*huma.StreamResponse, error) {
+	add(s, api, route{"GET", "/v1/messages/{id}/raw", "getRawMessage", original, tagMessages, "Download a message as it came (RFC 5322)", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*huma.StreamResponse, error) {
 		return s.stream(ctx, a, r.ID, func(hc huma.Context, raw io.Reader) error {
 			download(hc, "message/rfc822", r.ID+".eml")
 			_, err := io.Copy(hc.BodyWriter(), raw)
 			return err
 		})
 	})
-	add(s, api, route{"GET", "/v1/messages/{id}/html", "getMessageHTML", store.AccessManage, tagMessages, "Get the HTML version of a message, with scripts and remote content blocked", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*huma.StreamResponse, error) {
+	add(s, api, route{"GET", "/v1/messages/{id}/html", "getMessageHTML", original, tagMessages, "Get the HTML version of a message, with scripts and remote content blocked", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*huma.StreamResponse, error) {
 		return s.stream(ctx, a, r.ID, func(hc huma.Context, raw io.Reader) error {
 			body, err := mail.HTML(raw)
 			if err != nil {

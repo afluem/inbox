@@ -9,6 +9,7 @@ export function SecretDialog({
   title,
   secret,
   noun = "key",
+  spare,
   children,
 }: {
   open: boolean;
@@ -17,6 +18,8 @@ export function SecretDialog({
   secret: string;
   /** What the value is, in one word. */
   noun?: string;
+  /** Closing without a copy asks nothing, since the value also went elsewhere. */
+  spare?: boolean;
   children?: ReactNode;
 }) {
   const [copied, setCopied] = useState(false);
@@ -38,7 +41,11 @@ export function SecretDialog({
       <Dialog.Popup wide initialFocus={copy}>
         <Dialog.Header>
           <Dialog.Title>{title}</Dialog.Title>
-          <Dialog.Description>{`Copy the ${noun} now. It is not shown again.`}</Dialog.Description>
+          <Dialog.Description>
+            {spare
+              ? `The ${noun} is not shown again.`
+              : `Copy the ${noun} now. It is not shown again.`}
+          </Dialog.Description>
         </Dialog.Header>
         <Dialog.Body>
           <div className="flex items-center gap-2 rounded-lg border border-line-strong bg-sunken py-1 pr-1 pl-3.5">
@@ -69,7 +76,10 @@ export function SecretDialog({
               </Button>
             </>
           ) : (
-            <Button variant="primary" onClick={() => (copied ? onClose() : setAsking(true))}>
+            <Button
+              variant="primary"
+              onClick={() => (copied || spare ? onClose() : setAsking(true))}
+            >
               Done
             </Button>
           )}

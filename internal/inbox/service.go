@@ -94,11 +94,18 @@ func found[T any](v T, err error, what string) (T, error) {
 	return v, err
 }
 
-func foundMessage(m store.Message, err error) (store.Message, error) { return found(m, err, "message") }
+func (a Actor) message(m store.Message, err error) (store.Message, error) {
+	if err == nil && !a.sees(m.InboxID) {
+		return store.Message{}, missing("message")
+	}
+	return found(m, err, "message")
+}
 
 func foundInbox(i store.Inbox, err error) (store.Inbox, error) { return found(i, err, "inbox") }
 
 func foundDomain(d store.Domain, err error) (store.Domain, error) { return found(d, err, "domain") }
+
+func foundPerson(p store.Account, err error) (store.Account, error) { return found(p, err, "person") }
 
 // Kinds of actor.
 const (
@@ -108,32 +115,57 @@ const (
 	System = "system"
 )
 
-// Actor is who asks for something: a person in the console, an API key
-// or a connected agent.
+// Actor is who asks for something: a person in the console, who has a
+// Role, or an API key or a connected agent, which has an Access. Inboxes
+// are the only ones it sees; nil is every one.
 type Actor struct {
 	Kind    string
 	ID      string
 	Name    string
+	Role    string
 	Access  string
 	Inboxes []string
 }
 
-func (a Actor) can(access string) bool {
-	if a.Kind == Person {
-		return true
-	}
-	levels := []string{store.AccessRead, store.AccessSend, store.AccessManage}
-	has, needs := slices.Index(levels, a.Access), slices.Index(levels, access)
-	return needs >= 0 && has >= needs
-}
+var (
+	levels = []string{store.AccessRead, store.AccessSend, store.AccessManage}
+
+	// Roles are the roles of a person, each with what the ones before it
+	// may do. A role has the access of the same place in levels.
+	Roles = []string{store.RoleReader, store.RoleApprover, store.RoleAdmin}
+
+	roleNames = map[string]string{store.RoleReader: "a reader", store.RoleApprover: "an approver", store.RoleAdmin: "an administrator"}
+)
 
 func (a Actor) sees(inboxID string) bool {
 	return a.Inboxes == nil || slices.Contains(a.Inboxes, inboxID)
 }
 
-// Require answers an error unless the actor has the access.
+// RoleWith answers the first role with an access.
+func RoleWith(access string) string {
+	if n := slices.Index(levels, access); n >= 0 {
+		return Roles[n]
+	}
+	return store.RoleAdmin
+}
+
+// RoleName answers who has a role, as a person reads it; "" is anybody
+// with an account.
+func RoleName(role string) string {
+	if role == "" {
+		return "a person"
+	}
+	return roleNames[role]
+}
+
+// Require answers an error unless the actor has the access. Readers have
+// read access, approvers send, and administrators all of them.
 func (a Actor) Require(access string) error {
-	if !a.can(access) {
+	if a.Kind == Person {
+		return a.RequireRole(RoleWith(access))
+	}
+	needs := slices.Index(levels, access)
+	if needs < 0 || slices.Index(levels, a.Access) < needs {
 		return refuse(http.StatusForbidden, "forbidden", "this needs %s access and %s has %s access", access, a.Name, a.Access)
 	}
 	return nil
@@ -143,6 +175,18 @@ func (a Actor) Require(access string) error {
 func (a Actor) RequirePerson() error {
 	if a.Kind != Person {
 		return refuse(http.StatusForbidden, "person_required", "only a person signed in to the console can do this")
+	}
+	return nil
+}
+
+// RequireRole answers an error unless a person asks who has the role, or
+// one that may do more.
+func (a Actor) RequireRole(role string) error {
+	if err := a.RequirePerson(); err != nil {
+		return err
+	}
+	if slices.Index(Roles, a.Role) < slices.Index(Roles, role) {
+		return refuse(http.StatusForbidden, "role_required", "this needs %s, and you are %s; an administrator can change that", roleNames[role], roleNames[a.Role])
 	}
 	return nil
 }

@@ -5,7 +5,7 @@ import { ask, client } from "../api.ts";
 import { Alert, Button, cx, Dialog, Kbd, Tooltip, useShortcut } from "../kit/index.ts";
 import { threadPath } from "../paths.ts";
 import { instanceQuery } from "../queries.ts";
-import { FormError, submitKeys, useAction } from "../ui.tsx";
+import { FormError, submitKeys, useAction, useRole } from "../ui.tsx";
 import { sendingPath } from "./sending-model.ts";
 
 const LINE = "flex items-center gap-3 border-line border-b px-5";
@@ -20,6 +20,7 @@ export function Compose({
   onNavigate: (href: string) => void;
 }) {
   const sendingOff = useQuery(instanceQuery()).data?.sending === "off";
+  const admin = useRole("admin");
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState({ to: "", subject: "", text: "" });
   const set = (next: Partial<typeof draft>) => setDraft({ ...draft, ...next });
@@ -82,9 +83,11 @@ export function Compose({
                 <Alert
                   title="Sending is off, so only inboxes of this instance receive it."
                   action={
-                    <Button size="sm" onClick={() => onNavigate(sendingPath())}>
-                      Set up sending
-                    </Button>
+                    admin ? (
+                      <Button size="sm" onClick={() => onNavigate(sendingPath())}>
+                        Set up sending
+                      </Button>
+                    ) : undefined
                   }
                 />
               ) : null}

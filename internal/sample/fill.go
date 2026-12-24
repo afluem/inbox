@@ -57,7 +57,7 @@ func Fill(ctx context.Context, dir string, key []byte, account Account, cases []
 	}
 	dns := &zone{domains: map[string]string{Hostname: "all"}}
 	log := slog.New(slog.DiscardHandler)
-	f := &filler{outside: outside, dns: dns, clock: now}
+	f := &filler{outside: outside, dns: dns, clock: now, password: account.Password}
 	f.service = inbox.New(db, blobs, config.Config{
 		Hostname: Hostname, Relay: &outside.Relay, MaxMessageBytes: 25 << 20, PrivateWebhooks: true, DefaultSendPolicy: store.SendApproval,
 	}, mailauth.Checker{DNS: dns, Timeout: patience}, key, log)
@@ -120,6 +120,8 @@ type filler struct {
 	dns     *zone
 	person  inbox.Actor
 	steps   []step
+
+	password string
 
 	mu    sync.Mutex
 	clock time.Time
@@ -186,7 +188,11 @@ func (f *filler) plan(c Case, now time.Time) {
 		add(at, m.ID, func(ctx context.Context) error { return p.receive(ctx, m) })
 		if m.Released > 0 {
 			add(at.Add(time.Duration(m.Released)), m.ID, func(ctx context.Context) error {
-				_, err := f.service.Release(ctx, f.person, p.messages[m.ID].ID, "")
+				who, err := p.actors[m.ReleasedBy](ctx)
+				if err != nil {
+					return err
+				}
+				_, err = f.service.Release(ctx, who, p.messages[m.ID].ID, "")
 				return err
 			})
 		}
@@ -201,6 +207,14 @@ func (f *filler) plan(c Case, now time.Time) {
 		}
 		if s.Status == store.Bounced {
 			add(at.Add(returned), s.ID, func(ctx context.Context) error { return p.bounce(ctx, s) })
+		}
+	}
+	for _, who := range c.People {
+		if who.Invited > 0 {
+			add(now.Add(-time.Duration(who.Invited)), who.Email, func(ctx context.Context) error {
+				_, err := f.service.Invite(ctx, f.person, who.Email, who.Role, addresses(who.Inboxes))
+				return err
+			})
 		}
 	}
 	add(first.Add(-3*time.Hour), "its inboxes", p.setUp)
@@ -251,6 +265,14 @@ func (p *playing) setUp(ctx context.Context) error {
 		}
 	}
 	p.actors[""] = func(context.Context) (inbox.Actor, error) { return p.person, nil }
+	for _, who := range p.People {
+		if who.Invited > 0 {
+			continue
+		}
+		if err := p.join(ctx, who); err != nil {
+			return err
+		}
+	}
 	for _, a := range p.Agents {
 		if err := p.connect(ctx, a); err != nil {
 			return err
@@ -277,6 +299,30 @@ func addresses(refs []string) []string {
 		out[i] = full(r)
 	}
 	return out
+}
+
+// join invites somebody, who chooses the password of the administrator.
+func (p *playing) join(ctx context.Context, who Person) error {
+	v, err := p.service.Invite(ctx, p.person, who.Email, who.Role, addresses(who.Inboxes))
+	if err != nil {
+		return err
+	}
+	_, token, _ := strings.Cut(v.URL, "#")
+	session, err := p.service.UseLink(ctx, token, p.password)
+	if err != nil {
+		return err
+	}
+	p.actors[who.Email] = func(ctx context.Context) (inbox.Actor, error) {
+		a, err := p.service.BySession(ctx, session)
+		if err == nil {
+			return a, nil
+		}
+		if session, err = p.service.Login(ctx, who.Email, p.password); err != nil {
+			return a, err
+		}
+		return p.service.BySession(ctx, session)
+	}
+	return nil
 }
 
 // connect signs an agent in with OAuth, as a person allows it.
@@ -442,11 +488,15 @@ func (p *playing) send(ctx context.Context, s Send) error {
 
 func (p *playing) decide(ctx context.Context, s Send) error {
 	ref := p.messages[s.ID].ID
-	if s.Status == store.Rejected {
-		_, err := p.service.Reject(ctx, p.person, ref, s.Note)
+	who, err := p.actors[s.DecidedBy](ctx)
+	if err != nil {
 		return err
 	}
-	if _, err := p.service.Approve(ctx, p.person, ref, ""); err != nil {
+	if s.Status == store.Rejected {
+		_, err := p.service.Reject(ctx, who, ref, s.Note)
+		return err
+	}
+	if _, err := p.service.Approve(ctx, who, ref, ""); err != nil {
 		return err
 	}
 	return p.leaves(ctx, s)

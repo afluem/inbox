@@ -53,8 +53,8 @@ func (Zone) LookupAddr(context.Context, string) ([]string, error) { return nil, 
 // Password is the password of the account New creates.
 const Password = "correct horse battery"
 
-// Person is the account New creates.
-var Person = inbox.Actor{Kind: inbox.Person, ID: "acc_test", Name: "ana@example.com"}
+// Person is the account New creates, of an administrator.
+var Person = inbox.Actor{Kind: inbox.Person, ID: "acc_test", Name: "ana@example.com", Role: store.RoleAdmin}
 
 // New answers a started service with an account.
 func New(t testing.TB, cfg config.Config, zone Zone) *inbox.Service {
@@ -93,5 +93,33 @@ func New(t testing.TB, cfg config.Config, zone Zone) *inbox.Service {
 	if _, err := s.Setup(t.Context(), code, Person.Name, Password); err != nil {
 		t.Fatal(err)
 	}
+	err = db.Write(t.Context(), func(q store.Q) error {
+		if _, err := q.ExecContext(t.Context(), "DELETE FROM sessions"); err != nil {
+			return err
+		}
+		_, err := q.ExecContext(t.Context(), "UPDATE accounts SET id = ?", Person.ID)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	return s
+}
+
+// Join invites somebody, who chooses Password, and answers them and their
+// session.
+func Join(t testing.TB, s *inbox.Service, email, role string, inboxes ...string) (a inbox.Actor, session string) {
+	t.Helper()
+	v, err := s.Invite(t.Context(), Person, email, role, inboxes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, token, _ := strings.Cut(v.URL, "#")
+	if session, err = s.UseLink(t.Context(), token, Password); err != nil {
+		t.Fatal(err)
+	}
+	if a, err = s.BySession(t.Context(), session); err != nil {
+		t.Fatal(err)
+	}
+	return a, session
 }

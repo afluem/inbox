@@ -7,6 +7,7 @@ import type {
   Inbox,
   Instance,
   Message,
+  Person,
   Sending,
   SendingTest,
   Summary,
@@ -19,6 +20,7 @@ const AT = "2026-12-23T15:44:00Z";
 
 const instance: Instance = {
   email: "ana@example.com",
+  role: "admin",
   version: "test",
   hostname: "inbox.example.com",
   public_url: "https://inbox.example.com",
@@ -1193,3 +1195,196 @@ test("the agents page says when one connects", async () => {
     await screen.findByText("Claude Code is connected", undefined, { timeout: 5000 }),
   ).toBeTruthy();
 }, 10_000);
+
+const marina: Person = {
+  id: "acc_2",
+  email: "marina@example.com",
+  role: "approver",
+  inboxes: [inbox.id],
+  you: false,
+  created_at: AT,
+};
+
+const ana: Person = {
+  ...marina,
+  id: "acc_1",
+  email: instance.email,
+  role: "admin",
+  inboxes: [],
+  you: true,
+};
+
+const FUTURE = "2099-01-01T00:00:00Z";
+
+test("an administrator invites somebody to one inbox and gets the link", async () => {
+  replies["GET /v1/people"] = page(ana);
+  replies["GET /v1/invitations"] = page();
+  replies["POST /v1/invitations"] = {
+    id: "inv_1",
+    email: marina.email,
+    role: "approver",
+    inboxes: [inbox.id],
+    invited_by: ana.email,
+    created_at: AT,
+    expires_at: FUTURE,
+    link: "https://inbox.example.com/join#ibx_join_test",
+    mailed: false,
+  };
+  open("/people");
+  await screen.findByText("Last here");
+  press("Invite");
+  const dialog = await screen.findByRole("dialog");
+  type("Email", marina.email);
+  fireEvent.click(within(dialog).getByLabelText("Only some"));
+  fireEvent.click(await within(dialog).findByLabelText(inbox.address));
+  fireEvent.submit(dialog.querySelector("form") as HTMLFormElement);
+  expect(await screen.findByText("https://inbox.example.com/join#ibx_join_test")).toBeTruthy();
+  expect(bodyOf("POST /v1/invitations")).toEqual({
+    email: marina.email,
+    role: "approver",
+    inboxes: [inbox.id],
+  });
+  press("Done");
+  expect(await screen.findByText("Close without the link?")).toBeTruthy();
+});
+
+test("an administrator sees every inbox, so the choice of some goes away", async () => {
+  replies["GET /v1/people"] = page(ana, marina);
+  replies["GET /v1/invitations"] = page();
+  replies["PATCH /v1/people/acc_2"] = { ...marina, role: "admin", inboxes: [] };
+  open("/people");
+  fireEvent.click(await screen.findByRole("button", { name: "Actions for marina@example.com" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Change access" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByLabelText("Only some")).toHaveProperty("checked", true);
+  fireEvent.click(within(dialog).getByLabelText(/Administrator/));
+  expect(within(dialog).queryByLabelText("Only some")).toBeNull();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Save access" }));
+  await waitFor(() =>
+    expect(bodyOf("PATCH /v1/people/acc_2")).toEqual({ role: "admin", inboxes: [] }),
+  );
+});
+
+test("a search without a result does not give a person every inbox", async () => {
+  const more = Array.from({ length: 11 }, (_, n) => ({
+    ...inbox,
+    id: `inb_more${n}`,
+    address: `more${n}@inbox.example.com`,
+  }));
+  replies["GET /v1/people"] = page(ana, { ...marina, inboxes: ["inb_more9"] });
+  replies["GET /v1/invitations"] = page();
+  replies["GET /v1/inboxes"] = page(...more);
+  open("/people");
+  fireEvent.click(await screen.findByRole("button", { name: "Actions for marina@example.com" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Change access" }));
+  const dialog = await screen.findByRole("dialog");
+  const boxes = await within(dialog).findAllByRole("checkbox");
+  expect(boxes[0]).toBe(within(dialog).getByLabelText("more9@inbox.example.com"));
+  fireEvent.click(boxes[0] as HTMLElement);
+  replies["GET /v1/inboxes"] = page();
+  type("Search inboxes", "nobody");
+  expect(await within(dialog).findByText("No inbox matches")).toBeTruthy();
+  expect((dialog.querySelector("form") as HTMLFormElement).checkValidity()).toBe(false);
+});
+
+test("the only administrator is neither removed nor changed", async () => {
+  replies["GET /v1/people"] = page(ana, marina);
+  replies["GET /v1/invitations"] = page();
+  open("/people");
+  fireEvent.click(await screen.findByRole("button", { name: "Actions for ana@example.com" }));
+  expect(await screen.findByText("The only administrator")).toBeTruthy();
+  for (const name of ["Change access", "Remove"])
+    expect(screen.getByRole("menuitem", { name }).getAttribute("aria-disabled")).toBe("true");
+});
+
+test("who was invited chooses a password and is in", async () => {
+  replies["POST /v1/links/open"] = {
+    kind: "invitation",
+    email: marina.email,
+    role: "approver",
+    created_by: ana.email,
+    hostname: instance.hostname,
+    expires_at: FUTURE,
+  };
+  replies["POST /v1/links/use"] = new Response(null, { status: 204 });
+  const router = open("/join#ibx_join_test");
+  await screen.findByRole("heading", { name: "Join inbox.example.com" });
+  expect(bodyOf("POST /v1/links/open")).toEqual({ token: "ibx_join_test" });
+  expect(screen.getByDisplayValue(marina.email)).toHaveProperty("readOnly", true);
+  type("Password", "correct horse battery");
+  press("Join");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/inboxes"));
+  expect(bodyOf("POST /v1/links/use")).toEqual({
+    token: "ibx_join_test",
+    password: "correct horse battery",
+  });
+});
+
+test("a link that ended says so and leads to Log in", async () => {
+  replies["POST /v1/links/open"] = () => problem(410, "link_ended", "this link was used");
+  open("/password#ibx_pass_old");
+  expect(await screen.findByText("This link was used.")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Log in" }).getAttribute("href")).toBe("/login");
+});
+
+test("a reader reads what waits and has nothing to press", async () => {
+  replies["GET /v1/instance"] = { ...instance, role: "reader" };
+  open("/threads/thr_1");
+  await screen.findByText("I sent two new ones.");
+  expect(await screen.findByRole("link", { name: "Rules" })).toBeTruthy();
+  for (const name of ["Approve and send", "Reject", "Compose", "Send reply"])
+    expect(screen.queryByRole("button", { name })).toBeNull();
+  fireEvent.click(screen.getAllByRole("button", { name: "More actions" })[0] as HTMLElement);
+  expect(await screen.findByRole("menuitem", { name: "Download original" })).toBeTruthy();
+  expect(screen.queryByRole("menuitem", { name: "Delete message" })).toBeNull();
+});
+
+test("an approver decides and writes, and opens no page of an administrator", async () => {
+  replies["GET /v1/instance"] = { ...instance, role: "approver" };
+  const router = open("/threads/thr_1");
+  expect(await screen.findByRole("button", { name: "Approve and send" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Compose" })).toBeTruthy();
+  await router.navigate({ to: "/people" });
+  expect(await screen.findByText("Only administrators open this page.")).toBeTruthy();
+  expect(calls.some((c) => c.route === "GET /v1/people")).toBe(false);
+  expect(screen.queryByRole("link", { name: "API keys" })).toBeNull();
+  await router.navigate({ to: "/inboxes" });
+  await screen.findByRole("heading", { name: /Inboxes/ });
+  expect(screen.queryByRole("button", { name: "Create inbox" })).toBeNull();
+});
+
+test("who does not manage an inbox reads its rules", async () => {
+  replies["GET /v1/instance"] = { ...instance, role: "reader" };
+  open("/inboxes/support@inbox.example.com?tab=rules");
+  expect(await screen.findByText("After approval")).toBeTruthy();
+  expect(screen.getByText("100 messages")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Save rules" })).toBeNull();
+});
+
+test("a message somebody else decided says who, and shows it as it is", async () => {
+  replies["POST /v1/messages/msg_2/approve"] = () => {
+    replies["GET /v1/threads/thr_1"] = {
+      id: "thr_1",
+      data: [received, { ...waiting, status: "sent", decided_by: marina.email }],
+    };
+    return problem(409, "not_waiting", "marina@example.com already approved this message");
+  };
+  open("/threads/thr_1");
+  await screen.findByText("I sent two new ones.");
+  press("Approve and send");
+  expect(
+    await screen.findAllByText("marina@example.com already approved this message."),
+  ).not.toHaveLength(0);
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Approve and send" })).toBeNull(),
+  );
+});
+
+test("only an administrator connects an agent", async () => {
+  replies["GET /v1/instance"] = { ...instance, role: "approver" };
+  open(
+    "/authorize?client_id=c&redirect_uri=http%3A%2F%2F127.0.0.1%2Fcb&code_challenge=x&code_challenge_method=S256",
+  );
+  expect(await screen.findByText(/Only an administrator connects an agent/)).toBeTruthy();
+  expect(calls.some((c) => c.route === "GET /v1/consent")).toBe(false);
+});

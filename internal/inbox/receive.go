@@ -381,7 +381,7 @@ func clean(s string) string {
 // and the reason it was held, and its history says who released it, when,
 // and with which note.
 func (s *Service) Release(ctx context.Context, a Actor, ref, note string) (store.Message, error) {
-	if err := a.RequirePerson(); err != nil {
+	if err := a.RequireRole(store.RoleApprover); err != nil {
 		return store.Message{}, err
 	}
 	note, err := noted(note)
@@ -391,11 +391,11 @@ func (s *Service) Release(ctx context.Context, a Actor, ref, note string) (store
 	var m store.Message
 	err = s.DB.Write(ctx, func(q store.Q) error {
 		var err error
-		if m, err = foundMessage(store.GetMessage(ctx, q, ref)); err != nil {
+		if m, err = a.message(store.GetMessage(ctx, q, ref)); err != nil {
 			return err
 		}
 		if m.Status != store.Held {
-			return refuse(http.StatusConflict, "not_held", "this message is %s, not held", m.Status)
+			return refuse(http.StatusConflict, "not_held", "%s", decided(m, "this message is "+strings.ReplaceAll(m.Status, "_", " ")+", not held"))
 		}
 		m.Status, m.DecidedBy, m.DecidedAt = store.Received, a.Name, s.Now()
 		if err := store.MoveLast(ctx, q, &m); err != nil {

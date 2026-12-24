@@ -1,6 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useState } from "react";
-import { ApiError, ask, client } from "../api.ts";
-import { Alert, Button, CopyValue, Field, FORM, Input } from "../kit/index.ts";
+import { ApiError, ask, client, errorText } from "../api.ts";
+import { ROLE } from "../format.ts";
+import { A, Alert, Button, CopyValue, Field, FORM, Input, KeyValue } from "../kit/index.ts";
+import { LOGIN } from "../paths.ts";
 import { Mark } from "../shell.tsx";
 import { FormError, useAction, useTitle } from "../ui.tsx";
 
@@ -76,6 +79,86 @@ export function SetupPage({ code: known, onDone }: { code: string; onDone: () =>
   );
 }
 
+/** Where an invitation or a password link goes: a person chooses a password and is logged in. */
+export function LinkPage({
+  kind,
+  token,
+  onDone,
+}: {
+  /** What the address says the link is for; the instance has the last word. */
+  kind: "invitation" | "password";
+  token: string;
+  onDone: () => void;
+}) {
+  const [password, setPassword] = useState("");
+  const link = useQuery({
+    queryKey: ["link", token],
+    queryFn: () => ask(client.POST("/v1/links/open", { body: { token } })),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const use = useAction({
+    run: () => ask(client.POST("/v1/links/use", { body: { token, password } })),
+    onDone,
+  });
+  const joins = (link.data?.kind ?? kind) === "invitation";
+  useTitle(joins ? "Join" : "Choose a new password");
+  if (link.isError)
+    return (
+      <Frame title={joins ? "Join" : "Choose a new password"}>
+        <Alert tone="fail" title={errorText(link.error)} />
+        <Button render={<A href={LOGIN} />}>Log in</Button>
+      </Frame>
+    );
+  if (!link.data) return null;
+  const { email, role, hostname, created_by } = link.data;
+  return (
+    <Frame title={joins ? `Join ${hostname}` : "Choose a new password"}>
+      {joins ? (
+        <KeyValue
+          items={[
+            { label: "Invited by", value: created_by },
+            {
+              label: "Role",
+              value: (
+                <>
+                  {ROLE[role].label}
+                  <span className="block text-muted text-sm">{ROLE[role].hint}</span>
+                </>
+              ),
+            },
+          ]}
+        />
+      ) : null}
+      <form
+        className={FORM}
+        onSubmit={(event) => {
+          event.preventDefault();
+          use.mutate();
+        }}
+      >
+        <FormError title="The password was not saved." error={use.error} />
+        <Field label="Email">
+          <Input readOnly type="email" autoComplete="username" value={email} />
+        </Field>
+        <Field label="Password" help="At least 12 characters">
+          <Input
+            required
+            autoFocus
+            type="password"
+            minLength={12}
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.currentTarget.value)}
+          />
+        </Field>
+        <Button variant="primary" type="submit" loading={use.isPending}>
+          {joins ? "Join" : "Save password"}
+        </Button>
+      </form>
+    </Frame>
+  );
+}
+
 export function LoginPage({ onDone }: { onDone: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -115,7 +198,7 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
           Log in
         </Button>
         {lost ? (
-          <Alert title="Set a new password on the server.">
+          <Alert title="Ask an administrator for a password link, or set a new one on the server.">
             <CopyValue mono>{`inbox reset-password ${email || "EMAIL"}`}</CopyValue>
           </Alert>
         ) : (

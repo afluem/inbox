@@ -3,6 +3,7 @@ package httpapi
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -78,7 +79,8 @@ func TestLimitsPracticeAndNoticesOverREST(t *testing.T) {
 		t.Errorf("the key reads %+v", me)
 	}
 	var keys KeyList
-	if i.ask(person, "GET", "/v1/keys", "", "").into(t, &keys); keys.Data[len(keys.Data)-1].Usage.Messages+keys.Data[0].Usage.Messages != 1 {
+	i.ask(person, "GET", "/v1/keys", "", "").into(t, &keys)
+	if n := slices.IndexFunc(keys.Data, func(k Key) bool { return k.ID == key.ID }); n < 0 || keys.Data[n].Usage.Messages != 1 {
 		t.Errorf("the keys: %+v", keys.Data)
 	}
 	var changed Key

@@ -7,11 +7,13 @@ Report a vulnerability as [SECURITY.md](../.github/SECURITY.md) says.
 | Who | Trusted with |
 | --- | --- |
 | Who runs the server | everything: the data directory has all the mail in clear, and the key |
-| The person in the console | everything in the instance |
+| An administrator in the console | everything in the instance |
+| An approver | reading, writing, approving and releasing, in the inboxes an administrator gave them |
+| A reader | reading, in the inboxes an administrator gave them |
 | An agent or an API key | the inboxes and the access a person gave it, and nothing that needs a person |
 | Who sends mail | nothing: not the sender's name, the links or the text |
 
-There is one account in this version, the one the setup code creates.
+[People](people.md) has what each role may do.
 
 ## Threat model
 
@@ -185,10 +187,29 @@ from it, up to the daily limit, until a person removes the key; what it
 writes meets the same check for codes and credentials. A key with `manage`
 access downloads every message of its inboxes as it came.
 
+### Someone who wants an account
+
+- Only an administrator signed in to the console invites. No key and no
+  agent lists, invites or changes people, whatever its access
+  ([`key-invites-an-administrator`](evaluation.md#key-invites-an-administrator)).
+- An address on a domain of the instance cannot be invited, since an agent
+  that reads its mail could use the link.
+- A link to join or to choose a password works once, ends after 7 days or 24
+  hours, and stops when the administrator who made it is removed or gets
+  another role. Its secret stands after the `#` of the address, which the
+  browser sends to no server and no log.
+- A reader who asks the API to approve, release or write gets `403
+  role_required`, and a person limited to some inboxes gets `404` for the
+  others.
+
+Open: who has a link joins as the person it was made for. **People** shows
+who joined and **Activity** when.
+
 ### What it does not defend against
 
-- **A malicious administrator.** Who runs the server, and the person in the
-  console, read all mail, approve, release and change every rule.
+- **A malicious administrator.** Who runs the server, and an administrator in
+  the console, read all mail, approve, release and change every rule. An
+  approver sends and releases in their inboxes without a second person.
 - **A compromised host.** The data directory has the mail in clear and the
   key of the instance.
 - **A model that ignores what it is told.** The notice, `sender_verified`,
@@ -234,8 +255,8 @@ access downloads every message of its inboxes as it came.
 
 ## How it is built
 
-- Passwords use Argon2id. Session, API key and OAuth tokens are stored as
-  SHA-256 hashes of 256-bit random values.
+- Passwords use Argon2id. Session, API key and OAuth tokens, and links to
+  join, are stored as SHA-256 hashes of 256-bit random values.
 - OAuth has PKCE and rotates refresh tokens. A code used twice, or any
   refresh token used before, disconnects the agent. A request that names a
   wrong client or address stays on the instance and shows why: nobody is sent
@@ -270,6 +291,8 @@ access downloads every message of its inboxes as it came.
   `unknown_recipient`, and SMTP refuses it: both say which addresses exist.
 - The access of an agent and of a key ends at once when a person removes it:
   a wait that is open then answers no more mail.
+- Removing a person ends neither the agents they connected nor the keys they
+  created: see [remove](people.md#remove).
 
 - Masking finds what it can name. A card number written with letters
   between its digits, a phone number in an unusual form, a value written in

@@ -18,6 +18,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/afluem/inbox/internal/inbox"
 	"github.com/afluem/inbox/internal/store"
 )
 
@@ -31,6 +32,7 @@ type Case struct {
 	Title    string    `toml:"title"`
 	Domains  []Domain  `toml:"domain"`
 	Inboxes  []Inbox   `toml:"inbox"`
+	People   []Person  `toml:"person"`
 	Agents   []Access  `toml:"agent"`
 	Keys     []Access  `toml:"key"`
 	Webhooks []Webhook `toml:"webhook"`
@@ -65,6 +67,16 @@ type Inbox struct {
 
 // Full answers the whole address of the inbox.
 func (i Inbox) Full() string { return full(i.Address) }
+
+// Person is somebody besides the administrator of the instance, who logs in
+// with the same password. Without inboxes they see all. One who was Invited
+// did not join yet.
+type Person struct {
+	Email   string   `toml:"email"`
+	Role    string   `toml:"role"`
+	Inboxes []string `toml:"inboxes"`
+	Invited Ago      `toml:"invited"`
+}
 
 // Access is a connected agent or an API key. Without inboxes it uses all,
 // and without limits it writes what the rules of an inbox allow.
@@ -113,11 +125,12 @@ type Mail struct {
 	Automatic   bool     `toml:"automatic"`
 	Status      string   `toml:"status"`
 	Released    Ago      `toml:"released"`
+	ReleasedBy  string   `toml:"released_by"`
 	ReadBy      string   `toml:"read_by"`
 }
 
-// Send is a message that an agent, an API key or, without By, the person
-// writes.
+// Send is a message that an agent, an API key, a person or, without By, the
+// administrator writes.
 type Send struct {
 	ID          string   `toml:"id"`
 	Ago         Ago      `toml:"ago"`
@@ -132,6 +145,7 @@ type Send struct {
 	Answers     string   `toml:"answers"`
 	Status      string   `toml:"status"`
 	Decided     Ago      `toml:"decided"`
+	DecidedBy   string   `toml:"decided_by"`
 	Note        string   `toml:"note"`
 	Error       string   `toml:"error"`
 }
@@ -230,6 +244,9 @@ func apart(all []Case) error {
 		for _, d := range c.Domains {
 			claim(c, "domain "+d.Name)
 		}
+		for _, p := range c.People {
+			claim(c, "person "+p.Email)
+		}
 		for _, w := range c.Webhooks {
 			claim(c, "webhook "+w.Path)
 		}
@@ -281,7 +298,25 @@ func (c Case) check() error {
 			bad("domain %s: use a name under .example, .test or example.com, .net or .org", d.Name)
 		}
 	}
-	writers := []string{""}
+	people := []string{""}
+	for _, p := range c.People {
+		one("person "+p.Email, p.Role, inbox.Roles...)
+		outside("person", p.Email)
+		if p.Invited == 0 {
+			people = append(people, p.Email)
+		}
+		for _, i := range p.Inboxes {
+			if !own[full(i)] {
+				bad("%s: no inbox %s here", p.Email, i)
+			}
+		}
+	}
+	decides := func(id, who string) {
+		if !slices.Contains(people, who) {
+			bad("%s: nobody here is %q", id, who)
+		}
+	}
+	writers := slices.Clone(people)
 	for _, a := range slices.Concat(c.Agents, c.Keys) {
 		writers = append(writers, a.Name)
 		for _, i := range a.Inboxes {
@@ -327,7 +362,7 @@ func (c Case) check() error {
 		}
 	}
 	for _, m := range c.Mail {
-		if !slices.Contains(writers[1:], m.ReadBy) && m.ReadBy != "" {
+		if !slices.Contains(writers[len(people):], m.ReadBy) && m.ReadBy != "" {
 			bad("%s: no agent or key %q here", m.ID, m.ReadBy)
 		}
 		carries(m.ID, m.Text, m.HTML, m.Answers, m.Ago, m.Attachments)
@@ -340,6 +375,7 @@ func (c Case) check() error {
 		if !own[full(m.To)] {
 			bad("%s: no inbox %s here", m.ID, m.To)
 		}
+		decides(m.ID, m.ReleasedBy)
 		if m.Released > 0 && (m.Status == store.Held || m.Released >= m.Ago) {
 			bad("%s: a released message ends as received, before now", m.ID)
 		}
@@ -351,7 +387,7 @@ func (c Case) check() error {
 			bad("%s: no inbox %s here", s.ID, s.Inbox)
 		}
 		if !slices.Contains(writers, s.By) {
-			bad("%s: no agent or key %q here", s.ID, s.By)
+			bad("%s: no agent, key or person %q here", s.ID, s.By)
 		}
 		if len(s.To) == 0 && s.Answers == "" {
 			bad("%s: name a recipient, or the message it answers", s.ID)
@@ -359,7 +395,8 @@ func (c Case) check() error {
 		for _, a := range slices.Concat(s.To, s.Cc) {
 			outside(s.ID, a)
 		}
-		if s.Status == store.Practice && (s.By == "" || s.Decided > 0) {
+		decides(s.ID, s.DecidedBy)
+		if s.Status == store.Practice && (slices.Contains(people, s.By) || s.Decided > 0) {
 			bad("%s: a message in practice is written by an agent or a key, and nobody decides about it", s.ID)
 		}
 		if s.Decided >= s.Ago {

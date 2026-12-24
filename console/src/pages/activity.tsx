@@ -22,7 +22,7 @@ const KIND: Record<ActivityEntry["actor_kind"], { word: string; icon: LucideIcon
 };
 
 const ACTION: Record<string, string> = {
-  "account.created": "Created the account",
+  "account.created": "Joined",
   "account.logged_in": "Logged in",
   "account.password_reset": "Set a new password",
   "agent.changed": "Changed the limits of an agent",
@@ -44,6 +44,11 @@ const ACTION: Record<string, string> = {
   "notice.failed": "Could not send a notice to",
   "notice.sent": "Sent a notice to",
   "notices.changed": "Changed where notices go",
+  "person.changed": "Changed the access of",
+  "person.invited": "Invited",
+  "person.password_link": "Made a password link for",
+  "person.removed": "Removed",
+  "person.uninvited": "Withdrew the invitation of",
   "sending.changed": "Changed sending",
   "sending.stopped": "Turned sending off",
   "webhook.changed": "Changed a webhook",

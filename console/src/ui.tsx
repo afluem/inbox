@@ -13,7 +13,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { ApiError, errorText, fieldError } from "./api.ts";
+import { ApiError, errorText, fieldError, type Role, reaches } from "./api.ts";
 import { plural } from "./format.ts";
 import {
   A,
@@ -29,7 +29,7 @@ import {
   useToast,
 } from "./kit/index.ts";
 import { INBOXES } from "./paths.ts";
-import { inboxesQuery } from "./queries.ts";
+import { inboxesQuery, instanceQuery } from "./queries.ts";
 
 /** Names the page in the tab of the browser; `undefined` leaves that to another part of it. */
 export function useTitle(title: string | undefined) {
@@ -37,6 +37,10 @@ export function useTitle(title: string | undefined) {
     if (title) document.title = `${title} - Inbox`;
   }, [title]);
 }
+
+/** Whether the person who is signed in has a role, or one that does more. */
+export const useRole = (needs: Role) =>
+  reaches(useQuery({ ...instanceQuery(), enabled: false }).data?.role, needs);
 
 /** Command and Enter, or Control and Enter, send what a person writes. */
 export function submitKeys(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -110,6 +114,7 @@ export function useAction<Input = void, Output = unknown>({
       void queryClient.invalidateQueries();
     },
     onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) void queryClient.invalidateQueries();
       if (failed) toast.add({ kind: "fail", title: failed, description: errorText(error) });
     },
   });
@@ -172,7 +177,7 @@ export function Confirm({
   );
 }
 
-/** The inboxes a key, an agent or a webhook reaches; an empty list is every inbox. */
+/** The inboxes a person, a key, an agent or a webhook reaches; an empty list is every inbox. */
 export function InboxScope({
   value,
   onValueChange,
@@ -182,8 +187,13 @@ export function InboxScope({
 }) {
   const [some, setSome] = useState(value.length > 0);
   const [q, setQ] = useState("");
+  const [first] = useState(value);
   const every = useQuery(inboxesQuery()).data?.data ?? [];
-  const inboxes = useQuery(inboxesQuery(q)).data?.data ?? [];
+  const found = useQuery(inboxesQuery(q)).data?.data ?? [];
+  const inboxes = [
+    ...found.filter((i) => first.includes(i.id)),
+    ...found.filter((i) => !first.includes(i.id)),
+  ];
   return (
     <>
       <RadioGroup
@@ -212,6 +222,18 @@ export function InboxScope({
           className="scroll-quiet relative -mt-2 max-h-52 overflow-y-auto rounded-lg border border-line px-3.5 py-1.5"
           aria-label="Which inboxes"
         >
+          {inboxes.length === 0 ? (
+            <p className="py-1.5 text-muted">
+              No inbox matches
+              <input
+                type="checkbox"
+                className="absolute opacity-0"
+                aria-label="Choose an inbox"
+                tabIndex={-1}
+                required={value.length === 0}
+              />
+            </p>
+          ) : null}
           {inboxes.map((inbox) => (
             <Checkbox
               key={inbox.id}
@@ -233,7 +255,7 @@ export function InboxScope({
   );
 }
 
-/** Names the inboxes of a key, an agent or a webhook. */
+/** Names the inboxes of a person, a key, an agent or a webhook. */
 function useScope() {
   const list = useQuery(inboxesQuery()).data;
   return (ids: string[]) => {

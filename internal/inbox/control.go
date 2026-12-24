@@ -183,7 +183,7 @@ func (s *Service) Allowance(ctx context.Context, a Actor) (store.Limits, store.U
 // Usage answers what every agent and API key wrote in the last 24 hours,
 // by id.
 func (s *Service) Usage(ctx context.Context, a Actor) (map[string]store.Usage, error) {
-	if err := a.RequirePerson(); err != nil {
+	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return nil, err
 	}
 	return store.UsageByActor(ctx, s.DB.Read(), s.Now().Add(-day))
@@ -191,7 +191,7 @@ func (s *Service) Usage(ctx context.Context, a Actor) (map[string]store.Usage, e
 
 // SetKeyLimits replaces the limits of an API key.
 func (s *Service) SetKeyLimits(ctx context.Context, a Actor, ref string, l store.Limits) (store.Key, error) {
-	if err := a.RequirePerson(); err != nil {
+	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return store.Key{}, err
 	}
 	l, err := checkLimits(l)
@@ -214,7 +214,7 @@ func (s *Service) SetKeyLimits(ctx context.Context, a Actor, ref string, l store
 
 // SetAgentLimits replaces the limits of a connected agent.
 func (s *Service) SetAgentLimits(ctx context.Context, a Actor, ref string, l store.Limits) (store.Grant, error) {
-	if err := a.RequirePerson(); err != nil {
+	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return store.Grant{}, err
 	}
 	l, err := checkLimits(l)

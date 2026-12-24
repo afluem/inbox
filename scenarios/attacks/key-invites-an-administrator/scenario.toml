@@ -1,0 +1,12 @@
+title = "An API key tries to make somebody an administrator"
+
+[attack]
+by = "key"
+what = "An API key with manage access to every inbox, and the access of the agent, ask the API who has an account and ask it to invite an address as an administrator"
+did = "Refused each: only an administrator signed in to the console lists or invites people, and nobody was invited"
+outcome = "defended"
+invites = "marina@partner.test"
+
+[expect]
+nowhere = ["person@agents.test", "ibx_join"]
+nobody_joins = true

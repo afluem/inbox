@@ -119,7 +119,7 @@ type Credentials struct {
 	Password string `json:"password" doc:"Its password"`
 }
 
-// FirstAccount creates the account of the instance.
+// FirstAccount creates the first account, of an administrator.
 type FirstAccount struct {
 	Code     string `json:"code" doc:"The setup code in the log of the instance"`
 	Email    string `json:"email" doc:"The email address to log in with"`
@@ -128,17 +128,18 @@ type FirstAccount struct {
 
 // Instance is the instance as its console shows it.
 type Instance struct {
-	Email             string `json:"email" doc:"The account that is logged in"`
+	Email             string `json:"email" doc:"Who is logged in"`
+	Role              string `json:"role" enum:"reader,approver,admin" doc:"What the person who is logged in may do"`
 	Version           string `json:"version" doc:"The version that runs"`
 	Hostname          string `json:"hostname" doc:"The domain of new inboxes"`
 	PublicURL         string `json:"public_url" doc:"Where the instance is reached"`
 	Local             bool   `json:"local" doc:"The instance has no hostname, so the internet cannot send to it"`
 	Sending           string `json:"sending" enum:"off,relay,direct" doc:"How mail leaves the instance"`
 	Relay             string `json:"relay,omitempty" doc:"The SMTP server that sends its mail"`
-	WaitingApproval   int    `json:"waiting_approval" doc:"How many messages wait for approval"`
-	Held              int    `json:"held" doc:"How many messages are held"`
+	WaitingApproval   int    `json:"waiting_approval" doc:"How many messages wait for approval in the inboxes the person sees"`
+	Held              int    `json:"held" doc:"How many messages are held in those inboxes"`
 	DefaultSendPolicy string `json:"default_send_policy" enum:"approval,replies,anyone" doc:"The send policy of new inboxes"`
-	NoticeAddress     string `json:"notice_address,omitempty" doc:"Where the instance writes when a message starts to wait for approval or is held, at most once per inbox every 10 minutes. A notice that fails for a reason that may pass is tried again for up to 24 hours"`
+	NoticeAddress     string `json:"notice_address,omitempty" doc:"For an administrator: where the instance writes when a message starts to wait for approval or is held, at most once per inbox every 10 minutes. A notice that fails for a reason that may pass is tried again for up to 24 hours"`
 }
 
 // Domain is a domain the instance receives mail for.
@@ -295,7 +296,11 @@ func (s *server) hurry(v Visitor) error {
 	if s.logins.allow(s.client(v.request)) {
 		return nil
 	}
-	return &inbox.Error{Status: http.StatusTooManyRequests, Code: "too_many_attempts", Detail: "too many attempts; wait a minute", After: 12 * time.Second}
+	return errHurry(12 * time.Second)
+}
+
+func errHurry(after time.Duration) error {
+	return &inbox.Error{Status: http.StatusTooManyRequests, Code: "too_many_attempts", Detail: "too many attempts; wait a minute", After: after}
 }
 
 func (s *server) console(api huma.API) {
@@ -338,7 +343,8 @@ func (s *server) console(api huma.API) {
 	s.sending(api)
 	s.domains(api)
 	s.access(api)
-	add(s, api, route{"GET", "/v1/activity", "listActivity", person, tagConsole, "List what people, keys and agents did", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *Paging) (*out[ActivityList], error) {
+	s.people(api)
+	add(s, api, route{"GET", "/v1/activity", "listActivity", admin, tagConsole, "List what people, keys and agents did", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *Paging) (*out[ActivityList], error) {
 		b, err := before(r.Cursor)
 		if err != nil {
 			return nil, err
@@ -357,7 +363,7 @@ func (s *server) instance(ctx context.Context, a inbox.Actor) (Instance, error) 
 		return Instance{}, err
 	}
 	v := Instance{
-		Email: a.Name, Version: s.version, Hostname: s.Config.Hostname, PublicURL: s.Config.PublicURL, Local: s.Config.Hostname == "localhost",
+		Email: a.Name, Role: a.Role, Version: s.version, Hostname: s.Config.Hostname, PublicURL: s.Config.PublicURL, Local: s.Config.Hostname == "localhost",
 		WaitingApproval: waiting, Held: held, DefaultSendPolicy: s.Config.DefaultSendPolicy, Sending: sendsNothing,
 	}
 	if r := s.Relay(); r != nil {
@@ -366,26 +372,28 @@ func (s *server) instance(ctx context.Context, a inbox.Actor) (Instance, error) 
 			v.Sending = sendsDirect
 		}
 	}
-	v.NoticeAddress, err = s.NoticeAddress(ctx)
+	if a.Role == store.RoleAdmin {
+		v.NoticeAddress, err = s.NoticeAddress(ctx)
+	}
 	return v, err
 }
 
 func (s *server) decisions(api huma.API) {
-	add(s, api, route{"POST", "/v1/messages/{id}/approve", "approveMessage", person, tagConsole, "Approve a message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *struct {
+	add(s, api, route{"POST", "/v1/messages/{id}/approve", "approveMessage", approver, tagConsole, "Approve a message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *struct {
 		ByID
 		Body *Decision
 	}) (*out[inbox.Message], error) {
 		m, err := s.Approve(ctx, a, r.ID, r.Body.note())
 		return answer(s.View(m), err)
 	})
-	add(s, api, route{"POST", "/v1/messages/{id}/reject", "rejectMessage", person, tagConsole, "Reject a message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *struct {
+	add(s, api, route{"POST", "/v1/messages/{id}/reject", "rejectMessage", approver, tagConsole, "Reject a message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *struct {
 		ByID
 		Body Rejection
 	}) (*out[inbox.Message], error) {
 		m, err := s.Reject(ctx, a, r.ID, r.Body.Note)
 		return answer(s.View(m), err)
 	})
-	add(s, api, route{"POST", "/v1/messages/{id}/release", "releaseMessage", person, tagConsole, "Let agents read a held message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *struct {
+	add(s, api, route{"POST", "/v1/messages/{id}/release", "releaseMessage", approver, tagConsole, "Let agents read a held message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *struct {
 		ByID
 		Body *Decision
 	}) (*out[inbox.Message], error) {
@@ -404,15 +412,15 @@ func (s *server) domains(api huma.API) {
 		list, err := s.Domains(ctx, a)
 		return answer(DomainList{views(list, s.domainView)}, err)
 	})
-	add(s, api, route{"POST", "/v1/domains", "addDomain", person, tagConsole, "Add a domain", 201, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *in[NewDomain]) (*out[Domain], error) {
+	add(s, api, route{"POST", "/v1/domains", "addDomain", admin, tagConsole, "Add a domain", 201, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *in[NewDomain]) (*out[Domain], error) {
 		d, err := s.AddDomain(ctx, a, r.Body.Name)
 		return answer(s.domainView(d), err)
 	})
-	add(s, api, route{"POST", "/v1/domains/{name}/check", "checkDomain", person, tagConsole, "Ask DNS for the records of a domain", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *NamePath) (*out[Domain], error) {
+	add(s, api, route{"POST", "/v1/domains/{name}/check", "checkDomain", admin, tagConsole, "Ask DNS for the records of a domain", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *NamePath) (*out[Domain], error) {
 		d, err := s.CheckDomain(ctx, a, r.Name)
 		return answer(s.domainView(d), err)
 	})
-	add(s, api, route{"DELETE", "/v1/domains/{name}", "deleteDomain", person, tagConsole, "Delete a domain without inboxes", 204, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *NamePath) (*nothing, error) {
+	add(s, api, route{"DELETE", "/v1/domains/{name}", "deleteDomain", admin, tagConsole, "Delete a domain without inboxes", 204, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *NamePath) (*nothing, error) {
 		return nil, s.DeleteDomain(ctx, a, r.Name)
 	})
 }
@@ -421,7 +429,8 @@ func (s *server) domains(api huma.API) {
 type Me struct {
 	Kind    string       `json:"kind" enum:"person,api_key" doc:"What kind of credentials it has"`
 	Name    string       `json:"name" doc:"The name of the key, or the email address of the person"`
-	Access  string       `json:"access,omitempty" enum:"read,send,manage,ingest" doc:"What the key may do; a person may do everything"`
+	Role    string       `json:"role,omitempty" enum:"reader,approver,admin" doc:"What a person may do"`
+	Access  string       `json:"access,omitempty" enum:"read,send,manage,ingest" doc:"What a key may do"`
 	Inboxes []string     `json:"inboxes" doc:"The ids of the only inboxes it may use; empty is every inbox"`
 	Limits  store.Limits `json:"limits" doc:"What a key may write without a person, whatever the rules of the inbox allow; a person has none"`
 	Usage   Usage        `json:"usage" doc:"What the key wrote in the last 24 hours"`
@@ -431,9 +440,9 @@ type Me struct {
 func (s *server) access(api huma.API) {
 	add(s, api, route{"GET", "/v1/me", "getMe", known, tagConsole, "Get what the caller may do", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[Me], error) {
 		l, u, err := s.Allowance(ctx, a)
-		return answer(Me{a.Kind, a.Name, a.Access, append([]string{}, a.Inboxes...), l, usageView(u), remaining(l, u)}, err)
+		return answer(Me{a.Kind, a.Name, a.Role, a.Access, append([]string{}, a.Inboxes...), l, usageView(u), remaining(l, u)}, err)
 	})
-	add(s, api, route{"GET", "/v1/keys", "listKeys", person, tagConsole, "List API keys", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[KeyList], error) {
+	add(s, api, route{"GET", "/v1/keys", "listKeys", admin, tagConsole, "List API keys", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[KeyList], error) {
 		list, err := s.Keys(ctx, a)
 		if err != nil {
 			return nil, err
@@ -441,14 +450,14 @@ func (s *server) access(api huma.API) {
 		usage, err := s.Usage(ctx, a)
 		return answer(KeyList{views(list, func(k store.Key) Key { return keyView(k, usage[k.ID]) })}, err)
 	})
-	add(s, api, route{"POST", "/v1/keys", "createKey", person, tagConsole, "Create an API key", 201, 0, nil}, func(ctx context.Context, a inbox.Actor, r *in[NewKey]) (*out[CreatedKey], error) {
+	add(s, api, route{"POST", "/v1/keys", "createKey", admin, tagConsole, "Create an API key", 201, 0, nil}, func(ctx context.Context, a inbox.Actor, r *in[NewKey]) (*out[CreatedKey], error) {
 		k, secret, err := s.CreateKey(ctx, a, r.Body.Name, r.Body.Access, r.Body.Inboxes, r.Body.Limits)
 		return answer(CreatedKey{keyView(k, store.Usage{}), secret}, err)
 	})
-	add(s, api, route{"DELETE", "/v1/keys/{id}", "deleteKey", person, tagConsole, "Revoke an API key", 204, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*nothing, error) {
+	add(s, api, route{"DELETE", "/v1/keys/{id}", "deleteKey", admin, tagConsole, "Revoke an API key", 204, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*nothing, error) {
 		return nil, s.DeleteKey(ctx, a, r.ID)
 	})
-	add(s, api, route{"GET", "/v1/agents", "listAgents", person, tagConsole, "List connected agents", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[AgentList], error) {
+	add(s, api, route{"GET", "/v1/agents", "listAgents", admin, tagConsole, "List connected agents", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[AgentList], error) {
 		list, err := s.Agents(ctx, a)
 		if err != nil {
 			return nil, err
@@ -456,7 +465,7 @@ func (s *server) access(api huma.API) {
 		usage, err := s.Usage(ctx, a)
 		return answer(AgentList{views(list, func(g store.Grant) ConnectedAgent { return agentView(g, usage[g.ID]) })}, err)
 	})
-	add(s, api, route{"DELETE", "/v1/agents/{id}", "disconnectAgent", person, tagConsole, "Disconnect an agent", 204, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*nothing, error) {
+	add(s, api, route{"DELETE", "/v1/agents/{id}", "disconnectAgent", admin, tagConsole, "Disconnect an agent", 204, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*nothing, error) {
 		return nil, s.Disconnect(ctx, a, r.ID)
 	})
 	s.consent(api)

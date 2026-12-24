@@ -142,7 +142,7 @@ func (s *Service) CreateWebhook(ctx context.Context, a Actor, n NewWebhook) (sto
 		return w, err
 	}
 	if n.Originals {
-		if err := a.RequirePerson(); err != nil {
+		if err := a.RequireRole(store.RoleAdmin); err != nil {
 			return w, err
 		}
 	}
@@ -205,7 +205,7 @@ func (s *Service) UpdateWebhook(ctx context.Context, a Actor, ref string, c Webh
 		return w, err
 	}
 	if (c.Originals != nil && *c.Originals != w.Originals) || (w.Originals && (c.URL != nil || c.Inboxes != nil)) {
-		if err := a.RequirePerson(); err != nil {
+		if err := a.RequireRole(store.RoleAdmin); err != nil {
 			return w, err
 		}
 	}
@@ -386,7 +386,7 @@ func (s *Service) DeleteWebhook(ctx context.Context, a Actor, ref string) error 
 
 // Activity answers the audit log.
 func (s *Service) Activity(ctx context.Context, a Actor, before int64, limit int) ([]store.Activity, error) {
-	if err := a.RequirePerson(); err != nil {
+	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return nil, err
 	}
 	return store.ListActivity(ctx, s.DB.Read(), before, limit)

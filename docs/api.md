@@ -12,8 +12,9 @@ curl -s -H "Authorization: Bearer $INBOX_API_KEY" https://inbox.example.com/v1/i
 
 A person creates keys in **API keys**, with the access of an
 [agent](agents.md#access) or **Hand in mail**, for every inbox or some. The key is
-shown once. Approving, releasing, rules, keys, domains, agents and activity
-need a person: a key gets `403 person_required`. `GET /v1/me` says what a
+shown once. Approving, releasing, rules, keys, domains, agents, people and
+activity need a person: a key gets `403 person_required`, and a person whose
+[role](people.md) does not reach gets `403 role_required`. `GET /v1/me` says what a
 key may do, with its `limits`, its `usage` in the last 24 hours and what is
 `left`.
 
@@ -180,7 +181,9 @@ them as data.
 
 Events are written with the change they describe, are never changed, and go
 with their message when that is deleted; **Activity** keeps who deleted it.
-A message that came before the instance kept histories has no events.
+A message that came before the instance kept histories has no events. A
+person is named by the address they log in with, also after they were
+removed.
 
 A released message keeps the `created_at` of its arrival and says why it was
 held in `held_reason`; `decided_at` is when a person released, approved or

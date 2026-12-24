@@ -85,7 +85,7 @@ export function ConsentPage({
           },
         }),
       ),
-    enabled: Boolean(request && me.data),
+    enabled: Boolean(request && me.data?.role === "admin"),
   });
   const existing = useQuery({ ...inboxesQuery(), enabled: Boolean(me.data) }).data?.data ?? [];
   const [chosen, setAccess] = useState<AgentAccess>();
@@ -115,6 +115,10 @@ export function ConsentPage({
   if (!request) return <Refused>A part of it is missing. Connect again from the agent.</Refused>;
   if (consent.isError) return <Refused>{errorText(consent.error)}</Refused>;
   if (signedOut) return <ToLogin from={href} />;
+  if (me.data && me.data.role !== "admin")
+    return (
+      <Refused>{`Only an administrator connects an agent, and ${me.data.email} is not one.`}</Refused>
+    );
   if (!consent.data) return null;
   return (
     <Frame title={`Connect ${name}?`}>

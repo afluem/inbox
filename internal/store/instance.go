@@ -21,15 +21,22 @@ func SetSetting(ctx context.Context, q Q, key, v string) error {
 	return err
 }
 
-// Account is a person who signs in to the console.
+// Account is a person who signs in to the console. Inboxes are the ids of
+// the only ones the person sees; empty is every one.
 type Account struct {
 	ID           string
 	Email        string
 	PasswordHash string
+	Role         string
+	Inboxes      []string
+	CreatedAt    time.Time
+	LastSeenAt   time.Time
 }
 
+const accountColumns = "a.id, a.email, a.password_hash, a.role, a.inboxes, a.created_at, a.last_seen_at"
+
 func scanAccount(s scanner) (a Account, err error) {
-	err = s.Scan(&a.ID, &a.Email, &a.PasswordHash)
+	err = s.Scan(&a.ID, &a.Email, &a.PasswordHash, &a.Role, asJSON[[]string]{&a.Inboxes}, millis{&a.CreatedAt}, millis{&a.LastSeenAt})
 	return a, err
 }
 
@@ -39,14 +46,15 @@ func CountAccounts(ctx context.Context, q Q) (int, error) {
 }
 
 // InsertAccount adds an account.
-func InsertAccount(ctx context.Context, q Q, a Account, now time.Time) error {
-	_, err := exec(ctx, q, "INSERT INTO accounts (id, email, password_hash, created_at) VALUES (?, ?, ?, ?)", a.ID, a.Email, a.PasswordHash, ms(now))
+func InsertAccount(ctx context.Context, q Q, a Account) error {
+	_, err := exec(ctx, q, "INSERT INTO accounts (id, email, password_hash, role, inboxes, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+		a.ID, a.Email, a.PasswordHash, a.Role, toJSON(a.Inboxes), ms(a.CreatedAt))
 	return err
 }
 
 // AccountByEmail answers the account of an email address.
 func AccountByEmail(ctx context.Context, q Q, email string) (Account, error) {
-	return one(ctx, q, scanAccount, "SELECT id, email, password_hash FROM accounts WHERE email = ?", email)
+	return one(ctx, q, scanAccount, "SELECT "+accountColumns+" FROM accounts a WHERE a.email = ?", email)
 }
 
 // SetPassword replaces a password and signs the account out everywhere.
@@ -69,7 +77,7 @@ func InsertSession(ctx context.Context, q Q, hash []byte, account string, expire
 
 // SessionAccount answers the account of a session that has not expired.
 func SessionAccount(ctx context.Context, q Q, hash []byte, now time.Time) (Account, error) {
-	return one(ctx, q, scanAccount, `SELECT a.id, a.email, a.password_hash FROM sessions s JOIN accounts a ON a.id = s.account_id
+	return one(ctx, q, scanAccount, "SELECT "+accountColumns+` FROM sessions s JOIN accounts a ON a.id = s.account_id
 		WHERE s.token_hash = ? AND s.expires_at > ?`, hash, ms(now))
 }
 
@@ -259,8 +267,8 @@ func ListActivity(ctx context.Context, q Q, before int64, limit int) ([]Activity
 	}, "SELECT seq, at, actor_kind, actor_name, action, subject, detail FROM activity WHERE (? = 0 OR seq < ?) ORDER BY seq DESC LIMIT ?", before, before, limit)
 }
 
-// Expire deletes what is past its use: sessions, authorization codes that
-// were never exchanged, spent refresh tokens after 60 days, idempotency
+// Expire deletes what is past its use: sessions, links nobody used some
+// time after their end, authorization codes that were never exchanged, spent refresh tokens after 60 days, idempotency
 // keys and what counts for the daily limit after a day, webhook deliveries
 // after a week, also the ones that still wait for an endpoint that is off,
 // and clients nobody allowed within a day.
@@ -271,6 +279,7 @@ func Expire(ctx context.Context, q Q, now time.Time) error {
 		at    time.Time
 	}{
 		{"DELETE FROM sessions WHERE expires_at < ?", now},
+		{"DELETE FROM links WHERE expires_at < ?", now.Add(-KeptLinks)},
 		{"DELETE FROM oauth_grants WHERE access_hash IS NULL AND code_expires_at < ?", now},
 		{"DELETE FROM oauth_grants WHERE refresh_expires_at > 0 AND refresh_expires_at < ?", now},
 		{"DELETE FROM oauth_clients WHERE created_at < ? AND id NOT IN (SELECT client_id FROM oauth_grants)", day},

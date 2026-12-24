@@ -76,7 +76,7 @@ func sameLoopback(registered, asked string) bool {
 // Allow stores what a person allowed a client, with the limits of what
 // it writes, and answers its authorization code.
 func (s *Service) Allow(ctx context.Context, a Actor, c store.Client, redirect, challenge, access string, inboxes []string, limits store.Limits) (string, error) {
-	if err := a.RequirePerson(); err != nil {
+	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return "", err
 	}
 	if !slices.Contains([]string{store.AccessRead, store.AccessSend, store.AccessManage}, access) {
@@ -221,7 +221,7 @@ func (s *Service) Revoke(ctx context.Context, token, clientID string) error {
 
 // Agents answers the connected agents.
 func (s *Service) Agents(ctx context.Context, a Actor) ([]store.Grant, error) {
-	if err := a.RequirePerson(); err != nil {
+	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return nil, err
 	}
 	return store.ListGrants(ctx, s.DB.Read())
@@ -229,7 +229,7 @@ func (s *Service) Agents(ctx context.Context, a Actor) ([]store.Grant, error) {
 
 // Disconnect ends the access of an agent.
 func (s *Service) Disconnect(ctx context.Context, a Actor, ref string) error {
-	if err := a.RequirePerson(); err != nil {
+	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return err
 	}
 	return s.DB.Write(ctx, func(q store.Q) error {

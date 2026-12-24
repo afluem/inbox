@@ -1,12 +1,15 @@
 import { useState } from "react";
 import { ask, client, type Inbox, type InboxChanges } from "../api.ts";
+import { plural } from "../format.ts";
 import {
   Alert,
   Button,
+  Card,
   Checkbox,
   Field,
   FORM,
   Input,
+  KeyValue,
   Legend,
   RadioGroup,
   Reveal,
@@ -49,6 +52,39 @@ const MASKS: { value: Mask; label: string; hint?: string }[] = [
     hint: "A code from a verified sender stays, so that an agent can sign up.",
   },
 ];
+
+const labelOf = <Value extends string>(
+  options: { value: Value; label: string }[],
+  value: Value,
+): string => options.find((o) => o.value === value)?.label ?? value;
+
+/** The rules of an inbox as somebody reads them who does not change them. */
+export function RulesInForce({ inbox }: { inbox: Inbox }) {
+  const { kinds, patterns } = inbox.redactions;
+  const masks = [
+    ...kinds.map((kind) => labelOf(MASKS, kind)),
+    ...(patterns.length ? ["Listed words"] : []),
+  ];
+  return (
+    <Card flush>
+      <KeyValue
+        divided
+        items={[
+          { label: "Sends", value: labelOf(SEND, inbox.send_policy) },
+          { label: "Receives", value: labelOf(RECEIVE, inbox.receive_policy) },
+          {
+            label: "Mail with a warning",
+            value: inbox.hold_warnings ? "Held for a person" : "Agents read it",
+          },
+          { label: "Trusted", value: inbox.trusted.join(", ") || "Nobody" },
+          { label: "Daily limit", value: plural(inbox.daily_limit, "message") },
+          { label: "Practice", value: inbox.practice ? "On" : "Off" },
+          { label: "Masked for agents", value: masks.join(", ") || "Nothing" },
+        ]}
+      />
+    </Card>
+  );
+}
 
 /** What an inbox may send and receive without a person. */
 export function Rules({ inbox }: { inbox: Inbox }) {
@@ -180,7 +216,7 @@ export function Rules({ inbox }: { inbox: Inbox }) {
       </fieldset>
       <Field
         label="Words to mask"
-        help="One per line, in any case. * stands for characters that are not spaces, as in ACC-*. You and API keys with manage access read the original"
+        help="One per line, in any case. * stands for characters that are not spaces, as in ACC-*. People and API keys with manage access read the original"
         optional
       >
         <Textarea
@@ -196,7 +232,7 @@ export function Rules({ inbox }: { inbox: Inbox }) {
           <Legend>Files that cannot be masked</Legend>
           <Checkbox
             label="Agents get them as they came"
-            hint="Images, PDFs and other files that are not plain text. Otherwise an agent reads the name and the size, and only you open the file."
+            hint="Images, PDFs and other files that are not plain text. Otherwise an agent reads the name and the size, and only people open the file."
             checked={draft.unmasked_files}
             onChange={(e) => set({ unmasked_files: e.currentTarget.checked })}
           />

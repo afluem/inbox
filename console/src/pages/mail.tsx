@@ -19,9 +19,9 @@ import {
 import { INBOXES, inboxPath, type Place, reviewPath, threadPath, type View } from "../paths.ts";
 import { inboxesQuery, inboxQuery, messagesQuery } from "../queries.ts";
 import { AccountMenu, Mark, PANEL } from "../shell.tsx";
-import { Confirm, LoadFailed, useAction, usePhone, useTitle, useWide } from "../ui.tsx";
+import { Confirm, LoadFailed, useAction, usePhone, useRole, useTitle, useWide } from "../ui.tsx";
 import { MailList, useEntries, waitingFilter } from "./mail-list.tsx";
-import { Rules } from "./rules.tsx";
+import { Rules, RulesInForce } from "./rules.tsx";
 import { ThreadView, useThread } from "./thread.tsx";
 import { Compose } from "./write.tsx";
 
@@ -156,6 +156,7 @@ function InboxMenu({
   go: Go;
 }) {
   const [deleting, setDeleting] = useState(false);
+  const admin = useRole("admin");
   const toast = useToast();
   const remove = useAction({
     run: () => ask(client.DELETE("/v1/inboxes/{inbox}", { params: { path: { inbox: address } } })),
@@ -191,11 +192,15 @@ function InboxMenu({
               Copy address
             </Menu.Item>
           ) : null}
-          <Menu.Item onClick={onTest}>Send test message</Menu.Item>
-          <Menu.Separator />
-          <Menu.Item variant="danger" onClick={() => setDeleting(true)}>
-            Delete inbox
-          </Menu.Item>
+          {admin ? (
+            <>
+              <Menu.Item onClick={onTest}>Send test message</Menu.Item>
+              <Menu.Separator />
+              <Menu.Item variant="danger" onClick={() => setDeleting(true)}>
+                Delete inbox
+              </Menu.Item>
+            </>
+          ) : null}
         </Menu.Popup>
       </Menu.Root>
       <Confirm
@@ -233,6 +238,8 @@ function InboxFrame({
   children: ReactNode;
 }) {
   const phone = usePhone();
+  const admin = useRole("admin");
+  const writes = useRole("approver");
   return (
     <div className="grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] md:grid-cols-[56px_minmax(0,1fr)] md:grid-rows-[52px_minmax(0,1fr)]">
       <Rail address={address} inbox={inbox} view={view} email={instance.email} hidden={reading} />
@@ -271,12 +278,14 @@ function InboxFrame({
           {inbox ? (
             <>
               {phone ? null : <CopyButton value={address} label="Copy address" />}
-              <InboxMenu address={address} copies={phone} onTest={onTest} go={go} />
+              {admin || phone ? (
+                <InboxMenu address={address} copies={phone} onTest={onTest} go={go} />
+              ) : null}
             </>
           ) : null}
         </div>
         <div className="flex shrink-0 justify-end">
-          {inbox ? <Compose key={address} from={address} onNavigate={go} /> : null}
+          {inbox && writes ? <Compose key={address} from={address} onNavigate={go} /> : null}
         </div>
       </header>
       <div className="row-start-3 flex min-h-0 min-w-0 md:col-start-2 md:row-start-2 md:pr-2 md:pb-2">
@@ -311,6 +320,7 @@ export function MailPage({
   const { place, thread, anchor } = at;
   const queryClient = useQueryClient();
   const wide = useWide();
+  const admin = useRole("admin");
   const opened = useThread(thread);
   const known = useRef("");
   const address = at.inbox ?? opened.data?.pages[0]?.data[0]?.inbox ?? known.current;
@@ -372,9 +382,11 @@ export function MailPage({
           split={split}
           onSearch={onSearch}
           action={
-            <Button loading={test.isPending} onClick={() => test.mutate()}>
-              Send test message
-            </Button>
+            admin ? (
+              <Button loading={test.isPending} onClick={() => test.mutate()}>
+                Send test message
+              </Button>
+            ) : undefined
           }
         />
       ) : null}
@@ -411,7 +423,8 @@ export function MailPage({
         <main className="scroll-quiet relative min-h-0 flex-1 overflow-y-auto [view-transition-name:page]">
           <div className="mx-auto flex max-w-[600px] flex-col gap-6 px-4 pt-6 pb-16 sm:pt-10">
             <h1 className="font-medium text-2xl">Rules</h1>
-            {inbox.data ? <Rules key={inbox.data.id} inbox={inbox.data} /> : null}
+            {inbox.data && admin ? <Rules key={inbox.data.id} inbox={inbox.data} /> : null}
+            {inbox.data && !admin ? <RulesInForce inbox={inbox.data} /> : null}
           </div>
         </main>
       ) : (

@@ -82,7 +82,7 @@ func (s *Service) Setup(ctx context.Context, code, email, password string) (toke
 	if err != nil {
 		return "", err
 	}
-	account := store.Account{ID: id.New("acc"), Email: strings.ToLower(p.Address), PasswordHash: hash}
+	account := store.Account{ID: id.New("acc"), Email: strings.ToLower(p.Address), PasswordHash: hash, Role: store.RoleAdmin, Inboxes: []string{}, CreatedAt: s.Now()}
 	err = s.DB.Write(ctx, func(q store.Q) error {
 		n, err := store.CountAccounts(ctx, q)
 		if err != nil {
@@ -91,7 +91,7 @@ func (s *Service) Setup(ctx context.Context, code, email, password string) (toke
 		if n > 0 {
 			return refuse(http.StatusConflict, "already_set_up", "this instance has an account; log in")
 		}
-		if err := store.InsertAccount(ctx, q, account, s.Now()); err != nil {
+		if err := store.InsertAccount(ctx, q, account); err != nil {
 			return err
 		}
 		return s.log(ctx, q, person(account), "account.created", account.Email, "")
@@ -102,7 +102,9 @@ func (s *Service) Setup(ctx context.Context, code, email, password string) (toke
 	return s.session(ctx, account)
 }
 
-func person(a store.Account) Actor { return Actor{Kind: Person, ID: a.ID, Name: a.Email} }
+func person(a store.Account) Actor {
+	return Actor{Kind: Person, ID: a.ID, Name: a.Email, Role: a.Role, Inboxes: only(a.Inboxes)}
+}
 
 func (s *Service) session(ctx context.Context, a store.Account) (string, error) {
 	token := id.Secret("")
@@ -198,7 +200,15 @@ func (s *Service) BySession(ctx context.Context, token string) (Actor, error) {
 	if errors.Is(err, store.ErrNotFound) {
 		return Actor{}, errUnauthorized
 	}
-	return person(a), err
+	if err != nil {
+		return Actor{}, err
+	}
+	if now := s.Now(); now.Sub(a.LastSeenAt) > touchInterval {
+		if err := s.DB.Write(ctx, func(q store.Q) error { return store.TouchAccount(ctx, q, a.ID, now) }); err != nil {
+			return Actor{}, err
+		}
+	}
+	return person(a), nil
 }
 
 func only(inboxes []string) []string {
@@ -237,10 +247,14 @@ func grantActor(g store.Grant) Actor {
 }
 
 // Current answers an actor as it is now, for a request that took a while:
-// its key may be revoked since.
+// its key may be revoked since, or the person removed.
 func (s *Service) Current(ctx context.Context, a Actor) (Actor, error) {
 	var err error
 	switch a.Kind {
+	case Person:
+		var p store.Account
+		p, err = store.GetAccount(ctx, s.DB.Read(), a.ID)
+		a = person(p)
 	case APIKey:
 		var k store.Key
 		k, err = store.GetKey(ctx, s.DB.Read(), a.ID)
@@ -258,7 +272,7 @@ func (s *Service) Current(ctx context.Context, a Actor) (Actor, error) {
 
 // Keys answers the API keys, without their secrets.
 func (s *Service) Keys(ctx context.Context, a Actor) ([]store.Key, error) {
-	if err := a.RequirePerson(); err != nil {
+	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return nil, err
 	}
 	return store.ListKeys(ctx, s.DB.Read())
@@ -268,7 +282,7 @@ func (s *Service) Keys(ctx context.Context, a Actor) ([]store.Key, error) {
 // The limits hold for the messages the key writes.
 func (s *Service) CreateKey(ctx context.Context, a Actor, name, access string, inboxes []string, limits store.Limits) (store.Key, string, error) {
 	k := store.Key{ID: id.New("key"), Name: mail.Line(name), Access: access, CreatedAt: s.Now()}
-	if err := a.RequirePerson(); err != nil {
+	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return k, "", err
 	}
 	if n := utf8.RuneCountInString(k.Name); n == 0 || n > 100 {
@@ -297,7 +311,7 @@ func (s *Service) CreateKey(ctx context.Context, a Actor, name, access string, i
 
 // DeleteKey revokes an API key.
 func (s *Service) DeleteKey(ctx context.Context, a Actor, ref string) error {
-	if err := a.RequirePerson(); err != nil {
+	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return err
 	}
 	return s.DB.Write(ctx, func(q store.Q) error {

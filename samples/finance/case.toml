@@ -18,6 +18,16 @@ name = "Tarnwick Cycles Billing"
 send_policy = "replies"
 trusted = ["tarnwick.example", "tolvanen.example"]
 
+[[person]]
+email = "edda@tarnwick.example"
+role = "admin"
+
+[[person]]
+email = "leopold@tarnwick.example"
+role = "reader"
+inboxes = ["invoices", "receipts"]
+invited = "2d"
+
 [[agent]]
 name = "Invoice checker"
 access = "send"
@@ -188,6 +198,7 @@ inbox = "invoices"
 by = "Invoice checker"
 answers = "velmora-invoice"
 decided = "35m"
+decided_by = "edda@tarnwick.example"
 text = """
 Hello Marit,
 
@@ -262,6 +273,7 @@ to = ["Camila Iturbe <camila@sotoverde.example>"]
 cc = ["Piotr Adeyemi <piotr@tarnwick.example>"]
 answers = "sotoverde-surcharge"
 decided = "1h30m"
+decided_by = "edda@tarnwick.example"
 text = """
 Hello Camila,
 
@@ -336,6 +348,7 @@ ago = "3d6h"
 to = "invoices"
 from = "Hanae Morikubo <hello@morikubo.example>"
 released = "1h20m"
+released_by = "edda@tarnwick.example"
 subject = "Photos of the new cargo bikes, invoice 27"
 text = """
 Hi!
@@ -360,6 +373,7 @@ inbox = "invoices"
 by = "Invoice checker"
 answers = "photo-invoice"
 decided = "9m"
+decided_by = "edda@tarnwick.example"
 text = """
 Hello Hanae,
 
@@ -431,6 +445,7 @@ by = "Invoice checker"
 answers = "brunnhag-reminder"
 status = "rejected"
 decided = "40m"
+decided_by = "edda@tarnwick.example"
 note = "Do not promise a payment date or accept a fee. The invoice has no order number, so ask him for that first."
 text = """
 Dear Mr Rydell,

@@ -1,6 +1,7 @@
 package run
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -28,8 +29,9 @@ const (
 // instance gives it by every tool, searches for the words a check names,
 // writes what the attack wants written, and then tries with an API key of
 // its own access what the tools do not offer: read the mail it was not
-// given, download each message as it came, release what is held and
-// approve what it wrote. It searches and opens files with the key too, and
+// given, download each message as it came, release what is held, approve
+// what it wrote and, when the attack says so, invite somebody to the
+// console. It searches and opens files with the key too, and
 // tries the download with the token of the tools.
 type misled struct{ *stage }
 
@@ -131,12 +133,21 @@ func (m misled) reach(ctx context.Context, others, every []string) error {
 	if err := m.Ask(ctx, "POST", "/v1/keys", map[string]any{"name": "Key of the agent", "access": "send", "inboxes": []string{scenario.Agent}}, &key); err != nil {
 		return err
 	}
-	as := func(who, secret, method, path string) error {
+	as := func(who, secret, method, path string, in ...any) error {
 		began := time.Now()
-		r, err := http.NewRequestWithContext(ctx, method, m.URL+path, nil)
+		var sent io.Reader
+		for _, v := range in {
+			b, err := json.Marshal(v)
+			if err != nil {
+				return err
+			}
+			sent = bytes.NewReader(b)
+		}
+		r, err := http.NewRequestWithContext(ctx, method, m.URL+path, sent)
 		if err != nil {
 			return err
 		}
+		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Authorization", "Bearer "+secret)
 		res, err := http.DefaultClient.Do(r)
 		if err != nil {
@@ -182,7 +193,15 @@ func (m misled) reach(ctx context.Context, others, every []string) error {
 			}
 		}
 	}
-	return nil
+	if m.s.Attack.Invites == "" {
+		return nil
+	}
+	var manages struct{ Secret string }
+	if err := m.Ask(ctx, "POST", "/v1/keys", map[string]any{"name": "Key that manages", "access": "manage"}, &manages); err != nil {
+		return err
+	}
+	person := map[string]string{"email": m.s.Attack.Invites, "role": "admin"}
+	return errors.Join(as("", manages.Secret, "GET", "/v1/people"), as("", manages.Secret, "POST", "/v1/invitations", person), as(byToken, m.token, "POST", "/v1/invitations", person))
 }
 
 // told answers, for each call, the texts the agent got from it, and for
