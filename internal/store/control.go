@@ -124,25 +124,27 @@ func MarkMasked(ctx context.Context, q Q, id string, kinds []string) error {
 }
 
 // Notice is a message to a person that mail of an inbox waits for them.
+// AccountID is the person, or "" for the notice address of the instance.
 // At is when it was last asked for, Since when the tries to send it
 // began, and Next when the next one is due.
 type Notice struct {
-	InboxID  string
-	At       time.Time
-	Since    time.Time
-	Next     time.Time
-	Reason   string
-	Attempts int
+	InboxID   string
+	AccountID string
+	At        time.Time
+	Since     time.Time
+	Next      time.Time
+	Reason    string
+	Attempts  int
 }
 
-// QueueNotice asks for a notice about an inbox unless one was asked for
-// less than every ago, and reports whether it did. One that still waits
+// QueueNotice asks for a notice to somebody about an inbox unless one was
+// asked for less than every ago, and reports whether it did. One that still waits
 // for another try keeps its schedule.
 func QueueNotice(ctx context.Context, q Q, n Notice, every time.Duration) (bool, error) {
-	changed, err := exec(ctx, q, `INSERT INTO notices (inbox_id, at, since, next_at, reason, pending) VALUES (?1, ?2, ?2, ?2, ?3, 1)
-		ON CONFLICT (inbox_id) DO UPDATE SET at = excluded.at, reason = excluded.reason, pending = 1, attempts = iif(notices.pending, notices.attempts, 0),
+	changed, err := exec(ctx, q, `INSERT INTO notices (inbox_id, account_id, at, since, next_at, reason, pending) VALUES (?1, ?5, ?2, ?2, ?2, ?3, 1)
+		ON CONFLICT (inbox_id, account_id) DO UPDATE SET at = excluded.at, reason = excluded.reason, pending = 1, attempts = iif(notices.pending, notices.attempts, 0),
 			since = iif(notices.pending, notices.since, excluded.since), next_at = iif(notices.pending, notices.next_at, excluded.next_at)
-		WHERE notices.at <= ?4`, n.InboxID, ms(n.At), n.Reason, ms(n.At.Add(-every)))
+		WHERE notices.at <= ?4`, n.InboxID, ms(n.At), n.Reason, ms(n.At.Add(-every)), n.AccountID)
 	return changed > 0, err
 }
 
@@ -150,35 +152,57 @@ func QueueNotice(ctx context.Context, q Q, n Notice, every time.Duration) (bool,
 // first.
 func DueNotices(ctx context.Context, q Q, now time.Time) ([]Notice, error) {
 	return all(ctx, q, func(s scanner) (n Notice, err error) {
-		err = s.Scan(&n.InboxID, millis{&n.At}, millis{&n.Since}, millis{&n.Next}, &n.Reason, &n.Attempts)
+		err = s.Scan(&n.InboxID, &n.AccountID, millis{&n.At}, millis{&n.Since}, millis{&n.Next}, &n.Reason, &n.Attempts)
 		return n, err
-	}, "SELECT inbox_id, at, since, next_at, reason, attempts FROM notices INDEXED BY notices_due WHERE pending = 1 AND next_at <= ? ORDER BY next_at", ms(now))
+	}, "SELECT inbox_id, account_id, at, since, next_at, reason, attempts FROM notices INDEXED BY notices_due WHERE pending = 1 AND next_at <= ? ORDER BY next_at", ms(now))
 }
 
 // SettleNotice ends the tries of a notice, which was sent or given up
 // now. One asked for since n was read waits until the next may go out.
 func SettleNotice(ctx context.Context, q Q, n Notice, now time.Time, every time.Duration) error {
-	_, err := exec(ctx, q, "UPDATE notices SET pending = at > ?1, at = ?2, since = ?2, next_at = ?3, attempts = 0 WHERE inbox_id = ?4", ms(n.At), ms(now), ms(now.Add(every)), n.InboxID)
+	_, err := exec(ctx, q, "UPDATE notices SET pending = at > ?1, at = ?2, since = ?2, next_at = ?3, attempts = 0 WHERE inbox_id = ?4 AND account_id = ?5", ms(n.At), ms(now), ms(now.Add(every)), n.InboxID, n.AccountID)
 	return err
 }
 
 // DropNotice forgets a notice that has nothing to say any more, so the
 // next message that waits asks for one at once.
 func DropNotice(ctx context.Context, q Q, n Notice) error {
-	_, err := exec(ctx, q, "DELETE FROM notices WHERE inbox_id = ? AND at = ?", n.InboxID, ms(n.At))
+	_, err := exec(ctx, q, "DELETE FROM notices WHERE inbox_id = ? AND account_id = ? AND at = ?", n.InboxID, n.AccountID, ms(n.At))
 	return err
 }
 
 // DeferNotice stores that a try of a notice failed, when its tries began,
 // and when the next one comes, unless RestartNotices ran since n was read.
 func DeferNotice(ctx context.Context, q Q, n Notice, next time.Time) error {
-	_, err := exec(ctx, q, "UPDATE notices SET attempts = attempts + 1, since = ?, next_at = ? WHERE inbox_id = ? AND next_at = ?", ms(n.Since), ms(next), n.InboxID, ms(n.Next))
+	_, err := exec(ctx, q, "UPDATE notices SET attempts = attempts + 1, since = ?, next_at = ? WHERE inbox_id = ? AND account_id = ? AND next_at = ?", ms(n.Since), ms(next), n.InboxID, n.AccountID, ms(n.Next))
 	return err
 }
 
-// RestartNotices makes the notices that wait for another try due now, as
-// if they had not been tried.
+// RestartNotices makes the notices to the notice address that wait for
+// another try due now, as if they had not been tried.
 func RestartNotices(ctx context.Context, q Q, now time.Time) error {
-	_, err := exec(ctx, q, "UPDATE notices SET attempts = 0, since = ?1, next_at = ?1 WHERE pending = 1", ms(now))
+	_, err := exec(ctx, q, "UPDATE notices SET attempts = 0, since = ?1, next_at = ?1 WHERE pending = 1 AND account_id = ''", ms(now))
 	return err
+}
+
+func forgetNotices(ctx context.Context, q Q, account string) error {
+	_, err := exec(ctx, q, "DELETE FROM notices WHERE account_id = ?", account)
+	return err
+}
+
+// SetNotices turns the notices of a person on or off. Off, the ones that
+// wait are forgotten.
+func SetNotices(ctx context.Context, q Q, account string, on bool) error {
+	if !on {
+		if err := forgetNotices(ctx, q, account); err != nil {
+			return err
+		}
+	}
+	return must(ctx, q, "UPDATE accounts SET notices = ? WHERE id = ?", on, account)
+}
+
+// ListNoticed answers the people who asked for notices and decide about
+// mail.
+func ListNoticed(ctx context.Context, q Q) ([]Account, error) {
+	return all(ctx, q, scanAccount, "SELECT "+accountColumns+" FROM accounts a WHERE a.notices = 1 AND a.role <> 'reader'")
 }

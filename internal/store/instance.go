@@ -32,14 +32,17 @@ type Account struct {
 	CreatedAt    time.Time
 	LastSeenAt   time.Time
 
+	// Notices says that the person asked for a mail when mail waits.
+	Notices bool
+
 	// Passkeys is how many the person has, in the list of people only.
 	Passkeys int
 }
 
-const accountColumns = "a.id, a.email, a.password_hash, a.role, a.inboxes, a.created_at, a.last_seen_at"
+const accountColumns = "a.id, a.email, a.password_hash, a.role, a.inboxes, a.created_at, a.last_seen_at, a.notices"
 
 func (a *Account) fields() []any {
-	return []any{&a.ID, &a.Email, &a.PasswordHash, &a.Role, asJSON[[]string]{&a.Inboxes}, millis{&a.CreatedAt}, millis{&a.LastSeenAt}}
+	return []any{&a.ID, &a.Email, &a.PasswordHash, &a.Role, asJSON[[]string]{&a.Inboxes}, millis{&a.CreatedAt}, millis{&a.LastSeenAt}, &a.Notices}
 }
 
 func scanAccount(s scanner) (a Account, err error) {

@@ -78,7 +78,7 @@ func TestMasksOfAnOlderDatabase(t *testing.T) {
 		t.Errorf("once indexed a word is found %d times and the card %d", found, hidden)
 	}
 	due, err := DueNotices(ctx, db.Read(), time.Now())
-	if err != nil || len(due) != 1 || due[0].InboxID != "inb_masked" || due[0].Attempts != 0 || due[0].Reason != "why" {
+	if err != nil || len(due) != 1 || due[0].InboxID != "inb_masked" || due[0].AccountID != "" || due[0].Attempts != 0 || due[0].Reason != "why" {
 		t.Errorf("the notices due are %+v, %v", due, err)
 	}
 	hooks, err := ListWebhooks(ctx, db.Read())

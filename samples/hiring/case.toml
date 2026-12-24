@@ -23,6 +23,7 @@ daily_limit = 20
 [[person]]
 email = "tove@pellworth.example"
 role = "approver"
+notices = true
 inboxes = ["jobs", "interviews", "talent@careers.example.net"]
 
 [[person]]

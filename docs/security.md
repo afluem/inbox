@@ -268,7 +268,8 @@ who joined and **Activity** when.
 - **Notices.** The message that tells a person that mail waits has the
   inbox, the reason and a count, and nothing a sender or an agent wrote in
   the message. It has no link that approves: deciding takes the console and
-  its session.
+  its session. A person gets notices only about inboxes they see, which is
+  checked again when one leaves.
 - **Record.** **Activity** shows what each person, key and agent did. It has
   no end date. Every message has a [history](api.md#history): the sender
   checks when it came, why it was held and who released it, who wrote it, why

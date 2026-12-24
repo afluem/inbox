@@ -13,6 +13,7 @@ administrators, invites the others.
 | Approves and rejects what agents write | | yes | yes |
 | Releases held mail, and deletes it | | yes | yes |
 | Creates inboxes, changes their rules, deletes them and other mail | | | yes |
+| Gets an email when mail waits, once they turn it on | | yes | yes |
 | Agents, API keys, webhooks, domains, sending, activity, people | | | yes |
 
 A reader and an approver see every inbox, or only the ones an administrator
@@ -67,6 +68,15 @@ password when the login was more than 15 minutes ago: inviting, a password
 link, more access for a person, an API key, an agent, a webhook, sending, and
 removing a passkey. Who has a passkey and does not know the password logs out
 and in again instead.
+
+## Notices
+
+An approver or an administrator turns on **Email me when mail waits**, in
+**Settings**: the instance writes to them when a message starts to wait for
+approval or is held in an inbox they see. A [notice](api.md#notices) says which
+inbox, why and how much waits, and nothing of the message itself. Each person
+gets their own mail, and gets none about an inbox they do not see any more or
+once they only read.
 
 ## Lost password or passkey
 

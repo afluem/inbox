@@ -131,6 +131,7 @@ func TestPlans(t *testing.T) {
 		"usage of all":        {"SCAN actor_sends USING COVERING INDEX actor_sends_actor", "USE TEMP B-TREE FOR count(DISTINCT)"},
 		"known senders":       {"SCAN a VIRTUAL TABLE INDEX 0:"},
 		"people":              {"SCAN a USING INDEX sqlite_autoindex_accounts_2"},
+		"people with notices": {"SCAN a"},
 		"other administrator": {"SCAN accounts"},
 
 		"restart notices": {"SCAN notices USING INDEX notices_due"},
@@ -175,6 +176,8 @@ func TestPlans(t *testing.T) {
 		"pending":                func(q Q) error { _, _, err := Pending(ctx, q, nil); return err },
 		"pending in two":         func(q Q) error { _, _, err := Pending(ctx, q, two); return err },
 		"people":                 func(q Q) error { _, err := ListAccounts(ctx, q, "x"); return err },
+		"people with notices":    func(q Q) error { _, err := ListNoticed(ctx, q); return err },
+		"forget notices":         func(q Q) error { return forgetNotices(ctx, q, "acc_x") },
 		"person":                 func(q Q) error { _, err := GetAccount(ctx, q, "acc_x"); return err },
 		"person of a session":    func(q Q) error { _, err := SessionAccount(ctx, q, []byte("x"), now); return err },
 		"other administrator":    func(q Q) error { _, err := OtherAdmin(ctx, q, "acc_x"); return err },

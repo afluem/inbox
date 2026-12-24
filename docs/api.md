@@ -264,6 +264,12 @@ minutes and 1, 3, 6 and 12 hours, for up to 24 hours, also after a restart,
 and says what waits at that moment. It is dropped when nothing waits any
 more. **Activity** records the outcome as `notice.sent` or
 `notice.failed`, and not each try. An empty address stops the notices.
+
+A person who decides about mail gets their own notices with
+`PATCH /v1/account` and `notices`, about the inboxes they see. Each goes out
+and is tried again apart from the others, with the same limits. Somebody whose
+address is also the notice address gets one, not two.
+
 Approving and releasing stay in the console, signed in: a notice has no link
 that decides.
 

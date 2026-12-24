@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fingerprint, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { type Account, ask, client, fieldError, type Instance, type Passkey } from "../api.ts";
@@ -7,6 +7,7 @@ import {
   applyTheme,
   Button,
   Card,
+  Checkbox,
   Dialog,
   Field,
   Input,
@@ -15,8 +16,8 @@ import {
   useTheme,
 } from "../kit/index.ts";
 import { hasPasskeys, makePasskey, thisBrowser } from "../passkey.ts";
-import { accountQuery } from "../queries.ts";
-import { Confirm, FormError, Proof, useAction } from "../ui.tsx";
+import { accountQuery, instanceQuery } from "../queries.ts";
+import { Confirm, FormError, Proof, useAction, useRole } from "../ui.tsx";
 
 /** A button and the dialog it opens, whose form starts empty each time. */
 function Ask({
@@ -258,7 +259,62 @@ function Elsewhere({ browsers }: { browsers: number }) {
   );
 }
 
-/** The person who is logged in: how they log in, and where. */
+const NOTICES = "Email me when mail waits";
+
+function useNotices() {
+  const queryClient = useQueryClient();
+  return useAction({
+    run: (notices: boolean) => ask(client.PATCH("/v1/account", { body: { notices } })),
+    done: ({ notices, email }) => (notices ? `Notices go to ${email}` : "You get no more notices"),
+    failed: "Your notices did not change.",
+    onDone: (account) => queryClient.setQueryData(accountQuery().queryKey, account),
+  });
+}
+
+function OwnNotices({ account, instance }: { account: Account; instance: Instance }) {
+  const save = useNotices();
+  if (instance.notice_address === account.email)
+    return <span className="text-muted">The notice address is yours</span>;
+  const on = save.isPending ? save.variables : account.notices;
+  const off = instance.sending === "off";
+  return (
+    <Checkbox
+      label={NOTICES}
+      hint={
+        off
+          ? "The instance does not send mail yet"
+          : "At most one per inbox every 10 minutes, without the message itself"
+      }
+      checked={on}
+      disabled={off && !on}
+      onChange={(event) => save.mutate(event.currentTarget.checked)}
+    />
+  );
+}
+
+/** What an empty Review offers somebody who decides: a mail once it is not empty. */
+export function NoticesOffer() {
+  const decides = useRole("approver");
+  const account = useQuery({ ...accountQuery(), enabled: decides }).data;
+  const instance = useQuery({ ...instanceQuery(), enabled: false }).data;
+  const save = useNotices();
+  if (
+    !decides ||
+    !account ||
+    account.notices ||
+    !instance ||
+    instance.sending === "off" ||
+    instance.notice_address === account.email
+  )
+    return null;
+  return (
+    <Button loading={save.isPending} onClick={() => save.mutate(true)}>
+      {NOTICES}
+    </Button>
+  );
+}
+
+/** The person who is logged in: how they log in, where, and what they are told. */
 export function AccountCard({ instance }: { instance: Instance }) {
   const account = useQuery(accountQuery()).data;
   const theme = useTheme();
@@ -282,6 +338,14 @@ export function AccountCard({ instance }: { instance: Instance }) {
             label: "Logged in",
             value: account ? <Elsewhere browsers={account.elsewhere} /> : null,
           },
+          ...(account && account.role !== "reader"
+            ? [
+                {
+                  label: "Notices",
+                  value: <OwnNotices account={account} instance={instance} />,
+                },
+              ]
+            : []),
           {
             label: "Appearance",
             value: (

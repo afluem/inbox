@@ -69,12 +69,13 @@ type Inbox struct {
 func (i Inbox) Full() string { return full(i.Address) }
 
 // Person is somebody besides the administrator of the instance, who logs in
-// with the same password. Without inboxes they see all. One who was Invited
-// did not join yet.
+// with the same password. Without inboxes they see all, and with Notices
+// they get a mail when mail waits. One who was Invited did not join yet.
 type Person struct {
 	Email   string   `toml:"email"`
 	Role    string   `toml:"role"`
 	Inboxes []string `toml:"inboxes"`
+	Notices bool     `toml:"notices"`
 	Invited Ago      `toml:"invited"`
 }
 

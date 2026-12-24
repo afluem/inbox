@@ -65,19 +65,77 @@ func (s *Service) SetNoticeAddress(ctx context.Context, a Actor, address string)
 	})
 }
 
+// SetNotices turns on or off that the instance writes to the person who
+// asks when mail starts to wait in an inbox they see.
+func (s *Service) SetNotices(ctx context.Context, a Actor, on bool) error {
+	if err := a.RequireRole(store.RoleApprover); err != nil {
+		return err
+	}
+	return s.write(ctx, a, func(q store.Q) error {
+		p, err := foundPerson(store.GetAccount(ctx, q, a.ID))
+		if err != nil || p.Notices == on {
+			return err
+		}
+		if err := store.SetNotices(ctx, q, p.ID, on); err != nil {
+			return err
+		}
+		action := "account.notices_off"
+		if on {
+			action = "account.notices_on"
+		}
+		return s.log(ctx, q, a, action, p.Email, "")
+	})
+}
+
 // notice asks, in the write that makes a message of an inbox wait for a
-// person, for a notice about it, unless one was asked for within
-// NoticeEvery or nobody set an address.
+// person, for a notice about it to the notice address and to each person
+// who wants one and sees the inbox, unless one was asked for within
+// NoticeEvery.
 func (s *Service) notice(ctx context.Context, q store.Q, inbox store.Inbox, reason string) error {
-	to, err := store.Setting(ctx, q, noticeSetting)
-	if err != nil || to == "" {
+	address, err := store.Setting(ctx, q, noticeSetting)
+	if err != nil {
 		return err
 	}
-	if _, err := store.QueueNotice(ctx, q, store.Notice{InboxID: inbox.ID, At: s.Now(), Reason: reason}, NoticeEvery); err != nil {
+	people, err := store.ListNoticed(ctx, q)
+	if err != nil {
 		return err
 	}
-	wake(s.Notices)
+	var accounts []string
+	if address != "" {
+		accounts = append(accounts, "")
+	}
+	for _, p := range people {
+		if p.Email != address && person(p).sees(inbox.ID) {
+			accounts = append(accounts, p.ID)
+		}
+	}
+	for _, account := range accounts {
+		if _, err := store.QueueNotice(ctx, q, store.Notice{InboxID: inbox.ID, AccountID: account, At: s.Now(), Reason: reason}, NoticeEvery); err != nil {
+			return err
+		}
+	}
+	if len(accounts) > 0 {
+		wake(s.Notices)
+	}
 	return nil
+}
+
+// noticed answers the address a notice goes to, or "" when nobody wants
+// it any more or the person may not see the inbox now.
+func (s *Service) noticed(ctx context.Context, n store.Notice) (string, error) {
+	if n.AccountID == "" {
+		return s.NoticeAddress(ctx)
+	}
+	p, err := store.GetAccount(ctx, s.DB.Read(), n.AccountID)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return "", nil
+	case err != nil:
+		return "", err
+	case !p.Notices || person(p).RequireRole(store.RoleApprover) != nil || !person(p).sees(n.InboxID):
+		return "", nil
+	}
+	return p.Email, nil
 }
 
 // kept asks for a notice about a received message that is held. A notice
@@ -107,8 +165,8 @@ func (s *Service) Notify(ctx context.Context, every time.Duration) {
 	}
 }
 
-// SendNotices writes to the notice address about each inbox with a notice
-// due: which inbox, why its mail waits, how much of it waits, and where a
+// SendNotices writes to the notice address and to the people who want
+// notices about each inbox with one due: which inbox, why its mail waits, how much of it waits, and where a
 // person decides. It says nothing of what a message has in it. A notice
 // that nothing waits for any more is dropped.
 func (s *Service) SendNotices(ctx context.Context) error {
@@ -116,11 +174,11 @@ func (s *Service) SendNotices(ctx context.Context) error {
 	if err != nil || len(due) == 0 {
 		return err
 	}
-	to, err := s.NoticeAddress(ctx)
-	if err != nil {
-		return err
-	}
 	for _, n := range due {
+		to, err := s.noticed(ctx, n)
+		if err != nil {
+			return err
+		}
 		inbox, err := store.GetInbox(ctx, s.DB.Read(), n.InboxID)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err
@@ -143,7 +201,7 @@ func (s *Service) SendNotices(ctx context.Context) error {
 // first try. Activity records what became of it in the end, and not each try.
 func (s *Service) tryNotice(ctx context.Context, to string, inbox store.Inbox, n store.Notice) error {
 	trying, cancel := context.WithTimeout(ctx, noticeTimeout)
-	failure := s.sendNotice(trying, to, inbox, n.Reason)
+	failure := s.sendNotice(trying, to, inbox, n)
 	cancel()
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -206,7 +264,7 @@ func waiting(i store.Inbox) string {
 	return strings.Join(parts, ", ")
 }
 
-func (s *Service) sendNotice(ctx context.Context, to string, inbox store.Inbox, reason string) error {
+func (s *Service) sendNotice(ctx context.Context, to string, inbox store.Inbox, n store.Notice) error {
 	review := s.Config.PublicURL + "/review"
 	if inbox.Waiting == 0 {
 		review += "?tab=held"
@@ -217,11 +275,15 @@ func (s *Service) sendNotice(ctx context.Context, to string, inbox store.Inbox, 
 	} else {
 		subject += " wait for you"
 	}
+	end := "\n"
+	if n.AccountID != "" {
+		end = "\n\nYou turned these notices on. Turn them off in Settings: " + s.Config.PublicURL + "/settings\n"
+	}
 	raw, err := mail.Compose(mail.Outgoing{
 		From: store.Address{Name: "Inbox", Address: s.noticeFrom()}, To: []store.Address{{Address: to}}, Subject: subject,
 		MessageID: id.New("notice") + "@" + s.Config.Hostname, Date: s.Now(),
-		Text: "Mail in " + inbox.Address + " waits for a person.\n\nWhy: " + reason + "\nWaiting: " + waiting(inbox) + "\n\nReview: " + review +
-			"\n\nApproving and releasing happen in the console, signed in. This notice has nothing of the messages themselves, and nobody reads an answer to it.\n",
+		Text: "Mail in " + inbox.Address + " waits for a person.\n\nWhy: " + n.Reason + "\nWaiting: " + waiting(inbox) + "\n\nReview: " + review +
+			"\n\nApproving and releasing happen in the console, signed in. This notice has nothing of the messages themselves, and nobody reads an answer to it." + end,
 	})
 	if err != nil {
 		return err

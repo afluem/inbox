@@ -13,6 +13,10 @@
             "description": "The email address they log in with",
             "type": "string"
           },
+          "notices": {
+            "description": "The instance writes to them when a message starts to wait for approval or is held in an inbox they see, at most once per inbox every 10 minutes",
+            "type": "boolean"
+          },
           "passkeys": {
             "description": "The passkeys they log in with. With one, the password alone does not log them in",
             "items": {
@@ -34,8 +38,19 @@
           "email",
           "role",
           "passkeys",
-          "elsewhere"
+          "elsewhere",
+          "notices"
         ],
+        "type": "object"
+      },
+      "AccountChanges": {
+        "additionalProperties": false,
+        "properties": {
+          "notices": {
+            "description": "Whether the instance writes to them when mail waits. A reader, who does not decide about mail, gets role_required",
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "ActivityEntry": {
@@ -3479,6 +3494,111 @@
           }
         ],
         "summary": "Get your own account",
+        "tags": [
+          "Console"
+        ]
+      },
+      "patch": {
+        "description": "For a person logged in to the console; an API key gets 403 person_required.",
+        "operationId": "updateAccount",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountChanges"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Turn your own notices on or off",
         "tags": [
           "Console"
         ]
