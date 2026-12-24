@@ -118,6 +118,7 @@ type Detail struct {
 	Masked         []string       `json:"masked,omitempty"`
 	CreatedBy      string         `json:"created_by,omitempty"`
 	DecidedBy      string         `json:"decided_by,omitempty"`
+	Approvals      []Approval     `json:"approvals,omitempty"`
 	Note           string         `json:"note,omitempty"`
 	Error          string         `json:"error,omitempty"`
 	Done           []string       `json:"done,omitempty"`
@@ -125,11 +126,19 @@ type Detail struct {
 	Size           int            `json:"size"`
 }
 
+// Approval is what one person said yes to, by the id and the name of their
+// account.
+type Approval struct {
+	ID string    `json:"id"`
+	By string    `json:"by"`
+	At time.Time `json:"at"`
+}
+
 // Message is one message of an inbox, received or sent. In a list, Text is
 // empty unless the filter asks for it. Relayed are the names the relay gave
 // it, which SaveMessage stores and nothing reads back. DecidedAt is when a
-// person released, approved or rejected it. Masks are the redactions of
-// its inbox, and Redacted the kinds of content that were masked in this
+// person released, approved or rejected it. Needed is how many people its
+// inbox wants to approve what waits. Masks are the redactions of its inbox, and Redacted the kinds of content that were masked in this
 // copy of it, which is not stored. QuotedCodes are the codes it repeats of
 // a message in its thread whose sender could not be verified.
 type Message struct {
@@ -152,6 +161,7 @@ type Message struct {
 	CreatedAt time.Time
 	SentAt    time.Time
 	DecidedAt time.Time
+	Needed    int
 	Masks     Redactions
 	Redacted  []string
 	Detail
@@ -165,6 +175,7 @@ type Inbox struct {
 	Name          string
 	ReceivePolicy string
 	SendPolicy    string
+	Approvals     int
 	Trusted       []string
 	DailyLimit    int
 	Practice      bool

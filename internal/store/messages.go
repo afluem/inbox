@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	briefColumns   = `m.seq, m.id, m.inbox_id, i.address, m.thread_id, m.direction, m.status, m.from_address, m.subject, m.preview, m.header_id, m.digest, m.attempts, m.next_attempt_at, m.created_at, m.sent_at, m.decided_at, m.detail, i.redactions, `
+	briefColumns   = `m.seq, m.id, m.inbox_id, i.address, m.thread_id, m.direction, m.status, m.from_address, m.subject, m.preview, m.header_id, m.digest, m.attempts, m.next_attempt_at, m.created_at, m.sent_at, m.decided_at, m.detail, i.approvals, i.redactions, `
 	messageColumns = briefColumns + "m.text"
 	listedColumns  = briefColumns + "''"
 )
@@ -21,7 +21,7 @@ const messageFrom = ` FROM messages m JOIN inboxes i ON i.id = m.inbox_id `
 func scanMessage(s scanner) (Message, error) {
 	var m Message
 	err := s.Scan(&m.Seq, &m.ID, &m.InboxID, &m.Inbox, &m.ThreadID, &m.Direction, &m.Status, &m.From, &m.Subject, &m.Preview,
-		&m.HeaderID, &m.Digest, &m.Attempts, millis{&m.Next}, millis{&m.CreatedAt}, millis{&m.SentAt}, millis{&m.DecidedAt}, asJSON[Detail]{&m.Detail}, asJSON[Redactions]{&m.Masks}, &m.Text)
+		&m.HeaderID, &m.Digest, &m.Attempts, millis{&m.Next}, millis{&m.CreatedAt}, millis{&m.SentAt}, millis{&m.DecidedAt}, asJSON[Detail]{&m.Detail}, &m.Needed, asJSON[Redactions]{&m.Masks}, &m.Text)
 	return m, err
 }
 
@@ -537,18 +537,28 @@ func SettledMessages(ctx context.Context, q Q, before int64, n int) ([]Message, 
 }
 
 // Pending counts what waits for a person in some inboxes; nil is every
-// one.
-func Pending(ctx context.Context, q Q, inboxes []string) (waiting, held int, err error) {
+// one. What waits for somebody else's approval after their own is left out.
+func Pending(ctx context.Context, q Q, inboxes []string, account string) (waiting, held int, err error) {
 	var args []any
 	of := ""
 	if inboxes != nil {
 		of = " AND " + in("inbox_id", inboxes, &args)
 	}
-	if waiting, err = one(ctx, q, value[int], "SELECT count(*) FROM messages WHERE status = 'waiting_approval'"+of, args...); err != nil {
+	if waiting, err = one(ctx, q, value[int], `SELECT count(*) FROM messages m WHERE status = 'waiting_approval'`+of+`
+		AND NOT ((SELECT approvals FROM inboxes WHERE id = m.inbox_id) > 1 AND EXISTS (SELECT 1 FROM json_each(m.detail, '$.approvals') WHERE value ->> 'id' = ?))`, append(slices.Clone(args), account)...); err != nil {
 		return 0, 0, err
 	}
 	held, err = one(ctx, q, value[int], "SELECT count(*) FROM messages WHERE status = 'held'"+of, args...)
 	return waiting, held, err
+}
+
+// Withdraw takes back what a person approved from the messages that still
+// wait.
+func Withdraw(ctx context.Context, q Q, account string) error {
+	_, err := exec(ctx, q, `UPDATE messages SET detail = json_set(detail, '$.approvals',
+			json((SELECT json_group_array(json(value)) FROM json_each(detail, '$.approvals') WHERE value ->> 'id' <> ?)))
+		WHERE status = 'waiting_approval' AND EXISTS (SELECT 1 FROM json_each(detail, '$.approvals') WHERE value ->> 'id' = ?)`, account, account)
+	return err
 }
 
 // Idempotent answers the message an earlier request with key created, and

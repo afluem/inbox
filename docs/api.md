@@ -103,6 +103,17 @@ The statuses of a message:
 | `bounced` | it came back |
 | `practice` | the inbox is in practice: the message was kept and never leaves; `would_have` is `sent` or `waited`, with the `reason` and the `limit` |
 
+### Two approvals
+
+`"approvals": 2` in `PATCH /v1/inboxes/{inbox}`, by an administrator, makes
+what waits in an inbox leave after [two people
+approve](people.md#two-people-approve). While a message waits, `approvals` says
+who approved it so far and `approvals_needed` how many people it takes. The
+first `POST /v1/messages/{id}/approve` answers the message, still
+`waiting_approval`, and the second one of the same person `409
+already_approved`. With fewer than two people who can approve in the inbox, the
+rule answers `409 too_few_people`.
+
 ### Practice
 
 `PATCH /v1/inboxes/{inbox}` with `"practice": true`, by a person, puts an
@@ -165,9 +176,9 @@ inboxes gets `404`, and a held message is for a person. Each event has
 | `held` | it was kept for a person | `reason`, `authentication`, `receive_policy`, `hold_warnings`, `hidden_text`, `hidden_text_possible`, `misleading_link`, `lookalike_of` |
 | `released` | a person let agents read it | the `note` of the person, and the `reason` it had been held |
 | `written` | a person, an agent or a key wrote a message | `to`, `answers`, and the `status` it got |
-| `waiting_approval` | the rules made it wait | `reason`, `send_policy`, `to`, `answers`, `answers_automatic` |
+| `waiting_approval` | the rules made it wait | `reason`, `send_policy`, `to`, `answers`, `answers_automatic`, and `approvals` of `approvals_needed` where two people approve |
 | `practice` | it was written while its inbox was in practice | `would_have` (`sent` or `waited`), `reason`, `limit`, `send_policy`, `to` |
-| `approved`, `rejected` | a person decided | `note` |
+| `approved`, `rejected` | a person decided | `note`, the `status` it got, and on `approved` the `approvals` of `approvals_needed` where two people approve |
 | `handed` | the sending service took it | `through`, `attempt`, `replies` |
 | `delivered` | the server of the recipients took it, or an inbox of the instance | `through`, `attempt`, `replies` |
 | `deferred` | an attempt failed and another follows | `reason`, `replies`, `attempt`, `next_attempt_at` |
@@ -310,7 +321,7 @@ want all of them. The answer has the `secret`, which is shown once. `PATCH
 | --- | --- |
 | `message.received` | a message arrived, or a person released one |
 | `message.held` | a message is held for a person |
-| `message.waiting_approval` | an agent wrote a message that needs approval |
+| `message.waiting_approval` | a message that somebody wrote needs approval |
 | `message.rejected` | a person rejected it |
 | `message.sent` | the server that sends took it, or an inbox of the instance did |
 | `message.failed` | it could not be sent |

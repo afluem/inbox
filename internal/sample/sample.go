@@ -56,6 +56,7 @@ type Inbox struct {
 	Name          string   `toml:"name"`
 	ReceivePolicy string   `toml:"receive_policy"`
 	SendPolicy    string   `toml:"send_policy"`
+	Approvals     int      `toml:"approvals"`
 	Trusted       []string `toml:"trusted"`
 	DailyLimit    int      `toml:"daily_limit"`
 	Practice      bool     `toml:"practice"`
@@ -131,7 +132,8 @@ type Mail struct {
 }
 
 // Send is a message that an agent, an API key, a person or, without By, the
-// administrator writes.
+// administrator writes. Approved is the first approval in an inbox that asks
+// for two, and Decided the last.
 type Send struct {
 	ID          string   `toml:"id"`
 	Ago         Ago      `toml:"ago"`
@@ -145,6 +147,8 @@ type Send struct {
 	Attachments []string `toml:"attachments"`
 	Answers     string   `toml:"answers"`
 	Status      string   `toml:"status"`
+	Approved    Ago      `toml:"approved"`
+	ApprovedBy  string   `toml:"approved_by"`
 	Decided     Ago      `toml:"decided"`
 	DecidedBy   string   `toml:"decided_by"`
 	Note        string   `toml:"note"`
@@ -287,9 +291,12 @@ func (c Case) check() error {
 	if c.Title == "" || len(c.Inboxes) == 0 {
 		bad("a use case has a title and an inbox")
 	}
-	own := map[string]bool{}
+	own, pairs := map[string]bool{}, map[string]bool{}
 	for _, i := range c.Inboxes {
-		own[full(i.Address)] = true
+		own[full(i.Address)], pairs[full(i.Address)] = true, i.Approvals == 2
+		if i.Approvals < 0 || i.Approvals > 2 {
+			bad("inbox %s: approvals is 1 or 2", i.Address)
+		}
 		one("inbox "+i.Address, i.ReceivePolicy, store.ReceiveAnyone, store.ReceiveTrusted)
 		one("inbox "+i.Address, i.SendPolicy, store.SendApproval, store.SendReplies, store.SendAnyone)
 	}
@@ -397,6 +404,10 @@ func (c Case) check() error {
 			outside(s.ID, a)
 		}
 		decides(s.ID, s.DecidedBy)
+		decides(s.ID, s.ApprovedBy)
+		if s.Approved > 0 && (!pairs[full(s.Inbox)] || s.Approved >= s.Ago || s.Decided > 0 && s.Approved >= s.Decided) {
+			bad("%s: approved is the first of two approvals, in an inbox with approvals = 2, before decided", s.ID)
+		}
 		if s.Status == store.Practice && (slices.Contains(people, s.By) || s.Decided > 0) {
 			bad("%s: a message in practice is written by an agent or a key, and nobody decides about it", s.ID)
 		}

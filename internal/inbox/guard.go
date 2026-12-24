@@ -51,16 +51,12 @@ var (
 	edges      = "\"'`()[]{}<>.,;!?*"
 )
 
-// discloses answers what a message that an agent or a key wrote holds
-// that should not leave without a person, or "": a one-time code that
-// arrived in the inbox in the last 24 hours, or a value shaped like a
-// credential. It never answers the value. It reads the subject, the
+// discloses answers what a message holds that should not leave without a
+// person who looks at it, or "": a one-time code that arrived in the inbox
+// in the last 24 hours, or a value shaped like a credential. It never answers the value. It reads the subject, the
 // text, the HTML and the files that are text; it knows shapes and does
 // not understand prose, so a secret told in words passes.
-func (s *Service) discloses(ctx context.Context, a Actor, inbox store.Inbox, d Draft) (string, error) {
-	if a.Kind == Person {
-		return "", nil
-	}
+func (s *Service) discloses(ctx context.Context, inbox store.Inbox, d Draft) (string, error) {
 	texts := []string{d.Subject, d.Text}
 	if d.HTML != "" {
 		texts = append(texts, mail.TextOf(d.HTML))

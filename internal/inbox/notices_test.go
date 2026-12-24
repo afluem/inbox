@@ -277,6 +277,41 @@ func TestNoticesOfPeople(t *testing.T) {
 	want("nobody wants them", n.inbox)
 }
 
+func TestNoNoticeForWhoWrites(t *testing.T) {
+	ctx := t.Context()
+	n := notifies(t)
+	tove, _ := inboxtest.Join(t, n.s, "tove@example.com", store.RoleApprover)
+	helena, _ := inboxtest.Join(t, n.s, "helena@example.com", store.RoleApprover)
+	for _, a := range []inbox.Actor{tove, helena} {
+		if err := n.s.SetNotices(ctx, a, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(t, n.s, n.inbox, inbox.Rules{Approvals: new(2)})
+	writes := func(a inbox.Actor) {
+		t.Helper()
+		n.now = n.now.Add(inbox.NoticeEvery)
+		if _, err := n.s.Send(ctx, a, inbox.Draft{Inbox: n.inbox.ID, To: []string{"x@new.example"}, Text: "x"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writes(tove)
+	if got := n.to(); !slices.Equal(got, []string{"bia@example.com", "helena@example.com"}) {
+		t.Errorf("tove writes: notices go to %v", got)
+	}
+	writes(helena)
+	if got := n.to(); !slices.Equal(got, []string{"bia@example.com", "tove@example.com"}) {
+		t.Errorf("helena writes, and one of tove waits for her: notices go to %v", got)
+	}
+	if _, err := n.s.SetNoticeAddress(ctx, person, tove.Name); err != nil {
+		t.Fatal(err)
+	}
+	writes(tove)
+	if got := n.to(); !slices.Equal(got, []string{"helena@example.com"}) {
+		t.Errorf("tove has the notice address and writes: notices go to %v", got)
+	}
+}
+
 func TestNoticesOfPeopleAreTriedApart(t *testing.T) {
 	n := notifies(t)
 	tove, _ := inboxtest.Join(t, n.s, "tove@example.com", store.RoleApprover)

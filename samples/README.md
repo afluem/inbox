@@ -8,7 +8,7 @@ all.
 | Use case | Shows |
 | --- | --- |
 | [assistant](assistant/case.toml) | An agent arranges the days of a person: time zones, copies, invitations |
-| [finance](finance/case.toml) | Invoices checked against orders, a forged change of bank details, instructions hidden for agents, a second administrator and an open invitation |
+| [finance](finance/case.toml) | Invoices checked against orders, a forged change of bank details, instructions hidden for agents, payment advice that leaves after two people approve it, a second administrator and an open invitation |
 | [hiring](hiring/case.toml) | Candidates, interviews, a second domain with DNS records missing, a person who approves and one who only reads |
 | [hotel](hotel/case.toml) | Seven languages, text from right to left, long names, no subject, many files |
 | [operations](operations/case.toml) | A long list of alerts, an incident, reports of security problems |
@@ -32,7 +32,7 @@ write "tomorrow" or leave it out. Every address outside the instance ends in `.e
 | --- | --- |
 | top | `title` |
 | `[[domain]]` | `name`; `records`: `all`, `some` or `none` of its DNS records exist. Needed for an inbox outside `inbox.example.com` |
-| `[[inbox]]` | `address`, without the domain for one at `inbox.example.com`; `name`; `receive_policy`: `anyone` or `trusted`; `send_policy`: `approval`, `replies` or `anyone`; `trusted`, addresses, domains and `*.domain` for subdomains; `daily_limit`; `practice = true`: what agents and keys write there never leaves; `mask`: any of `card`, `iban`, `phone` and `code`, and `mask_words`, masked in what agents read; `unmasked_files = true`: agents still get the files that cannot be masked; `hold_warnings = true`: mail with a warning is held |
+| `[[inbox]]` | `address`, without the domain for one at `inbox.example.com`; `name`; `receive_policy`: `anyone` or `trusted`; `send_policy`: `approval`, `replies` or `anyone`; `approvals = 2`: what waits leaves after two people approve it; `trusted`, addresses, domains and `*.domain` for subdomains; `daily_limit`; `practice = true`: what agents and keys write there never leaves; `mask`: any of `card`, `iban`, `phone` and `code`, and `mask_words`, masked in what agents read; `unmasked_files = true`: agents still get the files that cannot be masked; `hold_warnings = true`: mail with a warning is held |
 | `[[person]]` | Somebody who logs in besides the administrator, with the same password: `email`; `role`: `reader`, `approver` or `admin`; `inboxes`, all without it; `invited = "2d"`: they were invited 2 days ago and did not join yet |
 | `[[agent]]` | An agent connected over MCP: `name`; `access`: `read`, `send` or `manage`; `inboxes`, all without it; its limits `daily_messages`, `daily_new_recipients` and `recipient_domains`, none without them |
 | `[[key]]` | An API key: the same, and `access` may be `ingest` |
@@ -47,6 +47,7 @@ write "tomorrow" or leave it out. Every address outside the instance ends in `.e
 | | `by`: the name of an agent or a key, or the email of a person; without it, the administrator |
 | | `status`: `sent` (the default), `waiting_approval`, `rejected`, `failed`, `bounced`, `queued`, or `practice` in an inbox in practice |
 | | `decided = "4m"`: a person approved or rejected it 4 minutes later; `decided_by`: the email of a person, without it the administrator; `note`: why it was rejected |
+| | `approved = "4m"`: in an inbox with `approvals = 2`, a person gave the first approval 4 minutes later; `approved_by`: the email of a person, without it the administrator. Who writes a message approves it with that |
 | | `error`: what the other server said, `550 5.1.1 No such user` for one that failed or bounced and `451 4.3.0 Try again later` for one that is queued |
 
 An address that refuses a message, or makes it wait, does so in every use case:

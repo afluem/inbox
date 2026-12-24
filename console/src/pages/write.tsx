@@ -11,7 +11,7 @@ import { sendingPath } from "./sending-model.ts";
 const LINE = "flex items-center gap-3 border-line border-b px-5";
 const INNER = "h-11 w-full min-w-0 bg-transparent text-ink outline-none pointer-coarse:text-[16px]";
 
-/** A new message from an inbox. A person wrote it, so nobody approves it. */
+/** A new message from an inbox. It leaves at once, unless two people approve what the inbox sends. */
 export function Compose({
   from,
   onNavigate,
@@ -38,7 +38,10 @@ export function Compose({
           },
         }),
       ),
-    done: (m) => `Sending to ${m.to.map((a) => a.address).join(", ")}`,
+    done: (m) =>
+      m.status === "waiting_approval"
+        ? "Another person approves it before it leaves"
+        : `Sending to ${m.to.map((a) => a.address).join(", ")}`,
     onDone: (m) => {
       setOpen(false);
       setDraft({ to: "", subject: "", text: "" });

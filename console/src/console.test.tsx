@@ -42,6 +42,7 @@ const inbox: Inbox = {
   created_at: AT,
   created_by: "ana@example.com",
   send_policy: "approval",
+  approvals: 1,
   receive_policy: "anyone",
   hold_warnings: false,
   trusted: [],
@@ -98,6 +99,8 @@ const summary = (m: Message): Summary => ({
   preview: m.text,
   attachments: 0,
   created_at: m.created_at,
+  ...(m.approvals ? { approvals: m.approvals } : {}),
+  ...(m.approvals_needed ? { approvals_needed: m.approvals_needed } : {}),
 });
 
 const page = <T,>(...data: T[]) => ({ data });
@@ -245,6 +248,145 @@ test("the look of the console is kept", async () => {
   expect(localStorage.getItem("inbox.theme")).toBe("dark");
   fireEvent.click(await screen.findByRole("menuitemradio", { name: "Same as the device" }));
   expect(document.documentElement.dataset.theme).toBeUndefined();
+});
+
+const twice: Message = {
+  ...waiting,
+  approvals_needed: 2,
+  reason: "This inbox sends only after two people approve",
+};
+const mine = [{ by: instance.email, at: AT }];
+
+test("the first of two approvals keeps the message, and Review goes on to one still to approve", async () => {
+  const other = { ...twice, id: "msg_3", thread_id: "thr_2", subject: "Invoice 2214" };
+  replies["GET /v1/messages"] = page(summary(twice), summary(other));
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [twice] };
+  replies["GET /v1/threads/thr_2"] = { id: "thr_2", data: [other] };
+  replies["POST /v1/messages/msg_2/approve"] = () => {
+    replies["GET /v1/messages"] = page(summary({ ...twice, approvals: mine }), summary(other));
+    return { ...twice, approvals: mine };
+  };
+  const router = open("/review");
+  fireEvent.click(await screen.findByRole("link", { name: /Order 4821/ }));
+  expect(await screen.findByText("Another person approves it after you.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Approve and send" })).toBeNull();
+  press("Approve");
+  expect(await screen.findAllByText("Approved. It waits for another person")).not.toHaveLength(0);
+  await waitFor(() => expect(router.state.location.pathname).toBe("/threads/thr_2"));
+});
+
+test("who approved a message sees that it waits for somebody else, and may still reject it", async () => {
+  const approved = { ...twice, approvals: mine };
+  replies["GET /v1/messages"] = page(summary(approved));
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [approved] };
+  open("/review");
+  const row = await screen.findByRole("link", { name: /Order 4821/ });
+  expect(within(row).getByText("Approved by you")).toBeTruthy();
+  fireEvent.click(row);
+  expect(await screen.findByText("You approved it. Another person has to.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "Reject" })).toBeTruthy();
+});
+
+test("the second of two approvals sends the message", async () => {
+  const half = { ...twice, approvals: [{ by: "marina@example.com", at: AT }] };
+  replies["GET /v1/messages"] = page(summary(half));
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [half] };
+  replies["POST /v1/messages/msg_2/approve"] = { ...half, status: "queued" };
+  open("/review");
+  const row = await screen.findByRole("link", { name: /Order 4821/ });
+  expect(within(row).getByText("1 of 2 approved")).toBeTruthy();
+  fireEvent.click(row);
+  expect(await screen.findByText("marina@example.com approved it.")).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "Approve and send" }));
+  expect(await screen.findAllByText("Approved the message")).not.toHaveLength(0);
+});
+
+test("a message of a person that waits says that somebody else approves it", async () => {
+  replies["POST /v1/messages"] = { ...twice, approvals: mine };
+  open("/inboxes/support@inbox.example.com");
+  fireEvent.click(await screen.findByRole("button", { name: "Compose" }));
+  type("To", "tiago@example.org");
+  type("Subject", "Order 4821");
+  type("Message", "It left today.");
+  press("Send message");
+  expect(
+    await screen.findAllByText("Another person approves it before it leaves"),
+  ).not.toHaveLength(0);
+});
+
+test("two people approve what an inbox sends once a rule says so", async () => {
+  replies["PATCH /v1/inboxes/inb_1"] = () =>
+    problem(
+      409,
+      "too_few_people",
+      "1 person can approve in this inbox; invite another approver, who joins first",
+    );
+  open("/inboxes/support@inbox.example.com?tab=rules");
+  fireEvent.click(await screen.findByLabelText(/By two people/));
+  press("Save rules");
+  await waitFor(() => expect(bodyOf("PATCH /v1/inboxes/inb_1")).toMatchObject({ approvals: 2 }));
+  expect(await screen.findByText(/invite another approver, who joins first/)).toBeTruthy();
+});
+
+test("a form opened before two people approve does not lift the rule", async () => {
+  replies["PATCH /v1/inboxes/inb_1"] = inbox;
+  open("/inboxes/support@inbox.example.com?tab=rules");
+  const two = await screen.findByLabelText<HTMLInputElement>(/By two people/);
+  expect(two.checked).toBe(false);
+  replies["GET /v1/inboxes/support%40inbox.example.com"] = { ...inbox, approvals: 2 };
+  press("Save rules");
+  await waitFor(() => expect(two.checked).toBe(true));
+  type(/^Name/, "Help");
+  press("Save rules");
+  const saved = () => calls.filter((c) => c.route === "PATCH /v1/inboxes/inb_1");
+  await waitFor(() => expect(saved()).toHaveLength(2));
+  expect(saved()[1]?.body).toMatchObject({ name: "Help" });
+  for (const { body } of saved()) expect(body).not.toHaveProperty("approvals");
+});
+
+test("the rules of an inbox where two people approve change after the password", async () => {
+  const two = { ...inbox, approvals: 2 };
+  replies["GET /v1/inboxes/support%40inbox.example.com"] = two;
+  wantsProof("PATCH /v1/inboxes/inb_1", inbox);
+  open("/inboxes/support@inbox.example.com?tab=rules");
+  fireEvent.click(await screen.findByLabelText(/By two people/));
+  press("Save rules");
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText("Password"), {
+    target: { value: "correct horse battery" },
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
+  expect(await screen.findAllByText("Saved the rules")).not.toHaveLength(0);
+});
+
+test("the details of a message name everybody who approved it", async () => {
+  const sent: Message = {
+    ...waiting,
+    status: "sent",
+    approvals: [{ by: "marina@example.com", at: AT }, ...mine],
+    decided_by: instance.email,
+    decided_at: AT,
+  };
+  const approval = (actor: string, approvals: number): HistoryEvent => ({
+    at: AT,
+    kind: "approved",
+    actor_kind: "person",
+    actor,
+    evidence: { approvals, approvals_needed: 2 },
+  });
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [sent] };
+  replies["GET /v1/messages/msg_2/history"] = page(
+    approval("marina@example.com", 1),
+    approval(instance.email, 2),
+  );
+  open("/threads/thr_1");
+  await screen.findByText("I sent two new ones.");
+  press(/Details/);
+  expect(await screen.findByText("marina@example.com, ana@example.com")).toBeTruthy();
+  expect(screen.queryByText("Decided by")).toBeNull();
+  expect(await screen.findByText("1 of 2 people")).toBeTruthy();
+  expect(screen.getByText("2 of 2 people")).toBeTruthy();
 });
 
 test("a rejection carries the note to the agent", async () => {

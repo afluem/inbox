@@ -153,6 +153,28 @@
         ],
         "type": "object"
       },
+      "Approval": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When",
+            "format": "date-time",
+            "type": "string"
+          },
+          "by": {
+            "description": "Who approved it",
+            "examples": [
+              "ana@example.com"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "by",
+          "at"
+        ],
+        "type": "object"
+      },
       "Attachment": {
         "additionalProperties": false,
         "properties": {
@@ -764,6 +786,16 @@
             "description": "The message it answers was sent by a program",
             "type": "boolean"
           },
+          "approvals": {
+            "description": "On waiting_approval and approved in an inbox that asks for two people, how many had approved it then",
+            "format": "int64",
+            "type": "integer"
+          },
+          "approvals_needed": {
+            "description": "How many people the inbox asked for, when more than one",
+            "format": "int64",
+            "type": "integer"
+          },
           "attempt": {
             "description": "Which attempt to send it this was, from 1",
             "format": "int64",
@@ -1016,6 +1048,15 @@
             ],
             "type": "string"
           },
+          "approvals": {
+            "description": "How many different people approve a message that waits. With 2, also what a person writes waits where a message of an agent would, for somebody else",
+            "enum": [
+              1,
+              2
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
           "created_at": {
             "description": "When it was created",
             "format": "date-time",
@@ -1109,6 +1150,7 @@
           "name",
           "receive_policy",
           "send_policy",
+          "approvals",
           "trusted",
           "daily_limit",
           "practice",
@@ -1125,6 +1167,15 @@
       "InboxChanges": {
         "additionalProperties": false,
         "properties": {
+          "approvals": {
+            "description": "How many different people approve a message that waits. 2 takes two people who can approve in the inbox. What waits already follows the new number",
+            "enum": [
+              1,
+              2
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
           "daily_limit": {
             "description": "The most messages it sends in 24 hours",
             "format": "int64",
@@ -1686,6 +1737,18 @@
       "Message": {
         "additionalProperties": false,
         "properties": {
+          "approvals": {
+            "description": "Who approved it, the first one first. A person who writes in an inbox that asks for two people approves with that",
+            "items": {
+              "$ref": "#/components/schemas/Approval"
+            },
+            "type": "array"
+          },
+          "approvals_needed": {
+            "description": "How many different people have to approve it, while it waits",
+            "format": "int64",
+            "type": "integer"
+          },
           "attachments": {
             "description": "The files of the message",
             "items": {
@@ -1737,7 +1800,7 @@
             "type": "string"
           },
           "decided_by": {
-            "description": "Who approved, rejected or released it",
+            "description": "Who approved, rejected or released it; the last of them when it took two people",
             "type": "string"
           },
           "direction": {
@@ -2703,6 +2766,7 @@
             "enum": [
               "add_passkey",
               "address_taken",
+              "already_approved",
               "already_set_up",
               "bad_request",
               "being_sent",
@@ -2740,6 +2804,7 @@
               "request_timeout",
               "role_required",
               "set_by_environment",
+              "too_few_people",
               "too_large",
               "too_many_attempts",
               "unauthorized",
@@ -3013,6 +3078,18 @@
       "Summary": {
         "additionalProperties": false,
         "properties": {
+          "approvals": {
+            "description": "Who approved it so far, while it waits",
+            "items": {
+              "$ref": "#/components/schemas/Approval"
+            },
+            "type": "array"
+          },
+          "approvals_needed": {
+            "description": "How many people have to approve it, while it waits",
+            "format": "int64",
+            "type": "integer"
+          },
           "attachments": {
             "description": "How many files it has",
             "format": "int64",
@@ -5675,6 +5752,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "413": {
             "content": {

@@ -206,9 +206,13 @@ func (s *Service) replace(ctx context.Context, q store.Q, account, password stri
 }
 
 // recover sets a password for somebody who lost what they log in with: it
-// ends every session and removes every passkey.
+// ends every session, removes every passkey, and takes their approval back
+// from what still waits.
 func (s *Service) recover(ctx context.Context, q store.Q, account, password string) error {
 	if err := s.replace(ctx, q, account, password, []byte{}); err != nil {
+		return err
+	}
+	if err := store.Withdraw(ctx, q, account); err != nil {
 		return err
 	}
 	return store.DeletePasskeys(ctx, q, account)

@@ -77,7 +77,7 @@ func (s *Service) CreateInbox(ctx context.Context, a Actor, address, name string
 		return store.Inbox{}, invalid("name: use at most 100 characters")
 	}
 	i := store.Inbox{
-		ID: id.New("inb"), Address: local + "@" + domain, Domain: domain, Name: name, ReceivePolicy: store.ReceiveAnyone, SendPolicy: s.Config.DefaultSendPolicy,
+		ID: id.New("inb"), Address: local + "@" + domain, Domain: domain, Name: name, ReceivePolicy: store.ReceiveAnyone, SendPolicy: s.Config.DefaultSendPolicy, Approvals: 1,
 		Trusted: []string{}, DailyLimit: DefaultDailyLimit, CreatedBy: a.Name, CreatedAt: s.Now(),
 	}
 	if i.Address == s.noticeFrom() {
@@ -96,15 +96,15 @@ func (s *Service) CreateInbox(ctx context.Context, a Actor, address, name string
 			}
 			return refuse(http.StatusConflict, "address_taken", "%s already exists", i.Address)
 		}
-		detail := ""
-		if a.Kind != Person {
-			past, err := store.PastRules(ctx, q, &i)
-			if err != nil {
-				return err
-			}
-			if past {
-				detail = "with the rules it had before"
-			}
+		detail, before := "", i
+		past, err := store.PastRules(ctx, q, &before)
+		switch {
+		case err != nil:
+			return err
+		case past && a.Kind != Person:
+			i, detail = before, "with the rules it had before"
+		case past && before.Approvals > i.Approvals:
+			i.Approvals, detail = before.Approvals, "with the approval of two people, as before"
 		}
 		if err := store.InsertInbox(ctx, q, i); err != nil {
 			return err
@@ -138,6 +138,7 @@ type Rules struct {
 	Name          *string
 	ReceivePolicy *string
 	SendPolicy    *string
+	Approvals     *int
 	Trusted       *[]string
 	DailyLimit    *int
 	Practice      *bool
@@ -145,13 +146,44 @@ type Rules struct {
 	HoldWarnings  *bool
 }
 
+// MostApprovals is the most people an inbox asks to approve a message.
+const MostApprovals = 2
+
+// enough answers an error when fewer people can approve in an inbox than
+// it asks for, so that nothing would leave it.
+func (s *Service) enough(ctx context.Context, q store.Q, i store.Inbox) error {
+	people, err := store.ListAccounts(ctx, q, s.site())
+	if err != nil {
+		return err
+	}
+	n := 0
+	for _, p := range people {
+		if approves(p, i.ID) {
+			n++
+		}
+	}
+	if n < i.Approvals {
+		return refuse(http.StatusConflict, "too_few_people", "%s can approve in this inbox; invite another approver, who joins first", count(n, "person"))
+	}
+	return nil
+}
+
+// approves reports whether a person may approve in an inbox.
+func approves(p store.Account, inboxID string) bool {
+	a := person(p)
+	return a.RequireRole(store.RoleApprover) == nil && a.sees(inboxID)
+}
+
 // UpdateInbox changes an inbox. An API key with manage access may change
-// its name; the rules are for a person, so no agent widens its own.
+// its name; the rules are for a person, so no agent widens its own. Where
+// two people approve, a person proves who they are first, so that somebody
+// who finds a browser logged in cannot lift that.
 func (s *Service) UpdateInbox(ctx context.Context, a Actor, ref string, r Rules) (store.Inbox, error) {
 	if err := a.Require(store.AccessManage); err != nil {
 		return store.Inbox{}, err
 	}
-	if r.ReceivePolicy != nil || r.SendPolicy != nil || r.Trusted != nil || r.DailyLimit != nil || r.Practice != nil || r.Redactions != nil || r.HoldWarnings != nil {
+	rules := r != Rules{Name: r.Name}
+	if rules {
 		if err := a.RequireRole(store.RoleAdmin); err != nil {
 			return store.Inbox{}, err
 		}
@@ -166,15 +198,25 @@ func (s *Service) UpdateInbox(ctx context.Context, a Actor, ref string, r Rules)
 		if i, err = foundInbox(store.GetInbox(ctx, q, i.ID)); err != nil {
 			return err
 		}
-		before := i.Redactions
+		before := i
+		if rules && before.Approvals > 1 {
+			if err := s.proved(ctx, q, a); err != nil {
+				return err
+			}
+		}
 		changed, err := r.apply(&i)
 		if err != nil || len(changed) == 0 {
 			return err
 		}
+		if i.Approvals > before.Approvals {
+			if err := s.enough(ctx, q, i); err != nil {
+				return err
+			}
+		}
 		if err := store.SaveInbox(ctx, q, i); err != nil {
 			return err
 		}
-		if masks = !before.Same(i.Redactions); masks {
+		if masks = !before.Redactions.Same(i.Redactions); masks {
 			if err := store.RenewMasks(ctx, q, i); err != nil {
 				return err
 			}
@@ -208,6 +250,12 @@ func (r Rules) apply(i *store.Inbox) (changed []string, err error) {
 			return nil, invalid("send_policy is approval, replies or anyone")
 		}
 		changed = append(changed, "sends without approval: "+map[string]string{store.SendApproval: "never", store.SendReplies: "answers", store.SendAnyone: "to anyone"}[i.SendPolicy])
+	}
+	if r.Approvals != nil && *r.Approvals != i.Approvals {
+		if i.Approvals = *r.Approvals; i.Approvals < 1 || i.Approvals > MostApprovals {
+			return nil, invalid("approvals is 1 or %d", MostApprovals)
+		}
+		changed = append(changed, "approvals: "+map[int]string{1: "one person", 2: "two people"}[i.Approvals])
 	}
 	if r.Trusted != nil {
 		i.Trusted = []string{}
@@ -303,6 +351,9 @@ func (s *Service) List(ctx context.Context, a Actor, inbox string, f store.Filte
 	for i := range list {
 		each[i] = &list[i]
 	}
+	if err := s.standing(ctx, s.DB.Read(), each...); err != nil {
+		return nil, err
+	}
 	return list, s.mask(ctx, a, f.Text, each...)
 }
 
@@ -321,6 +372,9 @@ func (s *Service) Threads(ctx context.Context, a Actor, inbox string, f store.Fi
 			return nil, err
 		}
 		each[i] = &list[i].Last
+	}
+	if err := s.standing(ctx, s.DB.Read(), each...); err != nil {
+		return nil, err
 	}
 	return list, s.mask(ctx, a, false, each...)
 }
@@ -361,10 +415,13 @@ func (s *Service) get(ctx context.Context, q store.Q, a Actor, ref string) (stor
 		return store.Message{}, err
 	}
 	m, err := a.message(store.GetMessage(ctx, q, ref))
-	if err == nil && m.Status == store.Held && a.Kind != Person {
+	if err != nil {
+		return m, err
+	}
+	if m.Status == store.Held && a.Kind != Person {
 		return store.Message{}, refuse(http.StatusForbidden, "held", "this message is held until a person releases it in the console")
 	}
-	return m, err
+	return m, s.standing(ctx, q, &m)
 }
 
 // Thread answers the last messages of a conversation before one of them,
@@ -421,7 +478,7 @@ func (s *Service) Pending(ctx context.Context, a Actor) (waiting, held int, err 
 	if err := a.RequireRole(store.RoleReader); err != nil {
 		return 0, 0, err
 	}
-	return store.Pending(ctx, s.DB.Read(), a.Inboxes)
+	return store.Pending(ctx, s.DB.Read(), a.Inboxes, a.ID)
 }
 
 // Domains answers the domains of the instance, or those of its inboxes for
