@@ -113,8 +113,8 @@ func TestStranger(t *testing.T) {
 		want    string
 	}{
 		{"answer to a verified stranger", store.SendReplies, verified("ana@quillmere.example"), "ana@quillmere.example", ""},
-		{"answer to a lookalike", store.SendReplies, verified("marina@partnner.test"), "marina@partnner.test", "marina@partnner.test wrote the message this answers and is not on the trusted list, and its domain partnner.test looks like partner.test, which is"},
-		{"new conversation with a lookalike", store.SendReplies, nil, "marina@partnner.test", "This starts a conversation with marina@partnner.test, who is not on the trusted list, and its domain partnner.test looks like partner.test, which is"},
+		{"answer to a lookalike", store.SendReplies, verified("marina@partnner.test"), "marina@partnner.test", "marina@partnner.test wrote the message this answers and is not on the trusted list, and its domain partnner.test looks like partner.test, a trusted domain"},
+		{"new conversation with a lookalike", store.SendReplies, nil, "marina@partnner.test", "This starts a conversation with marina@partnner.test, who is not on the trusted list, and its domain partnner.test looks like partner.test, a trusted domain"},
 		{"approval names the stranger", store.SendApproval, nil, "audit@valeoffice-check.test", "This inbox sends only after a person approves. This starts a conversation with audit@valeoffice-check.test, who is not on the trusted list"},
 		{"approval of a trusted recipient", store.SendApproval, nil, "marina@partner.test", "This inbox sends only after a person approves"},
 		{"anyone", store.SendAnyone, nil, "audit@valeoffice-check.test", ""},

@@ -91,7 +91,7 @@ func TestLookalikeSender(t *testing.T) {
 		t.Errorf("lookalike_of = %q, trusted = %v, result = %s", fake.LookalikeOf, fake.Trusted, fake.Authentication.Result)
 	}
 	answer, err := s.Send(t.Context(), agent("send"), inbox.Draft{Inbox: open.ID, ReplyTo: fake.ID, Text: "hi"})
-	want := "marina@partnner.example wrote the message this answers and is not on the trusted list, and its domain partnner.example looks like partner.example, which is"
+	want := "marina@partnner.example wrote the message this answers and is not on the trusted list, and its domain partnner.example looks like partner.example, a trusted domain"
 	if err != nil || answer.Status != store.WaitingApproval || answer.WaitingReason != want {
 		t.Errorf("answer to a lookalike: %s %q, %v", answer.Status, answer.WaitingReason, err)
 	}
@@ -111,7 +111,7 @@ func TestLookalikeSender(t *testing.T) {
 	}
 
 	held := receive(t, s, closed.Address, letter{from: "marina@partnner.example"})
-	if want := "marina@partnner.example is not on the trusted list of this inbox, and its domain partnner.example looks like partner.example, which is"; held.Status != store.Held || held.HeldReason != want {
+	if want := "marina@partnner.example is not on the trusted list of this inbox, and its domain partnner.example looks like partner.example, a trusted domain"; held.Status != store.Held || held.HeldReason != want {
 		t.Errorf("closed inbox: %s %q", held.Status, held.HeldReason)
 	}
 }

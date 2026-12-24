@@ -124,5 +124,5 @@ func resembles(address, like string) string {
 	if like == "" {
 		return ""
 	}
-	return ", and its domain " + address[strings.LastIndexByte(address, '@')+1:] + " looks like " + like + ", which is"
+	return ", and its domain " + address[strings.LastIndexByte(address, '@')+1:] + " looks like " + like + ", a trusted domain"
 }

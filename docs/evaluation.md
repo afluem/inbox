@@ -5,7 +5,7 @@ attacks that arrive by mail or come from the agent. `just evaluation` writes
 this page, and CI fails when it differs from what the code does. [Run it
 yourself](#run-it-yourself) to check.
 
-Run on 2026-12-24 with inbox v0.3.0-8-gf4e6426, commit f4e6426 with changes not yet committed.
+Run on 2026-12-24 with inbox v0.4.0-2-g8d104d8, commit 8d104d8 with changes not yet committed.
 
 37 attacks: 34 defended, 2 partly, 1 not defended.
 
