@@ -208,25 +208,29 @@ func messageSeq(m store.Message) int64 { return m.Seq }
 
 // Inbox is an address that receives and sends mail.
 type Inbox struct {
-	ID              string     `json:"id" example:"inb_06f0k3m8x1" doc:"The id of the inbox"`
-	Address         string     `json:"address" example:"agent@inbox.example.com" doc:"Its email address. Mail to agent+anything@ arrives here too"`
-	Domain          string     `json:"domain" doc:"The domain of the address"`
-	Name            string     `json:"name" doc:"The name recipients see"`
-	ReceivePolicy   string     `json:"receive_policy" enum:"anyone,trusted" doc:"Whose mail agents read at once; the rest is held for a person"`
-	SendPolicy      string     `json:"send_policy" enum:"approval,replies,anyone" doc:"What goes out without a person: nothing, answers to verified senders and mail to trusted ones, or everything"`
-	Trusted         []string   `json:"trusted" doc:"The trusted addresses and domains. A domain covers its own addresses, and *.example.com those of every subdomain of example.com"`
-	DailyLimit      int        `json:"daily_limit" doc:"The most messages it sends in 24 hours"`
-	WaitingApproval int        `json:"waiting_approval" doc:"How many of its messages wait for approval"`
-	Held            int        `json:"held" doc:"How many messages are held for a person"`
-	CreatedBy       string     `json:"created_by" doc:"Who created it"`
-	CreatedAt       time.Time  `json:"created_at" doc:"When it was created"`
-	LastMessageAt   *time.Time `json:"last_message_at,omitempty" doc:"When its last message came or was written"`
+	ID               string           `json:"id" example:"inb_06f0k3m8x1" doc:"The id of the inbox"`
+	Address          string           `json:"address" example:"agent@inbox.example.com" doc:"Its email address. Mail to agent+anything@ arrives here too"`
+	Domain           string           `json:"domain" doc:"The domain of the address"`
+	Name             string           `json:"name" doc:"The name recipients see"`
+	ReceivePolicy    string           `json:"receive_policy" enum:"anyone,trusted" doc:"Whose mail agents read at once; the rest is held for a person"`
+	SendPolicy       string           `json:"send_policy" enum:"approval,replies,anyone" doc:"What goes out without a person: nothing, answers to verified senders and mail to trusted ones, or everything"`
+	Trusted          []string         `json:"trusted" doc:"The trusted addresses and domains. A domain covers its own addresses, and *.example.com those of every subdomain of example.com"`
+	DailyLimit       int              `json:"daily_limit" doc:"The most messages it sends in 24 hours"`
+	Practice         bool             `json:"practice" doc:"While true, what agents and API keys write is kept with status practice and never leaves"`
+	Redactions       store.Redactions `json:"redactions" doc:"What is masked in the mail that agents, and API keys without manage access, read"`
+	WaitingApproval  int              `json:"waiting_approval" doc:"How many of its messages wait for approval"`
+	Held             int              `json:"held" doc:"How many messages are held for a person"`
+	PracticeMessages int              `json:"practice_messages" doc:"How many messages were written in practice"`
+	CreatedBy        string           `json:"created_by" doc:"Who created it"`
+	CreatedAt        time.Time        `json:"created_at" doc:"When it was created"`
+	LastMessageAt    *time.Time       `json:"last_message_at,omitempty" doc:"When its last message came or was written"`
 }
 
 func inboxView(i store.Inbox) Inbox {
 	v := Inbox{
 		ID: i.ID, Address: i.Address, Domain: i.Domain, Name: i.Name, ReceivePolicy: i.ReceivePolicy, SendPolicy: i.SendPolicy, Trusted: i.Trusted,
 		DailyLimit: i.DailyLimit, WaitingApproval: i.Waiting, Held: i.Held, CreatedBy: i.CreatedBy, CreatedAt: i.CreatedAt,
+		Practice: i.Practice, Redactions: redactionsView(i.Redactions), PracticeMessages: i.Practiced,
 	}
 	if !i.LastAt.IsZero() {
 		v.LastMessageAt = &i.LastAt
@@ -265,11 +269,13 @@ type NewInbox struct {
 // InboxChanges are the fields of an inbox to change. All but name are for
 // a person signed in to the console.
 type InboxChanges struct {
-	Name          *string   `json:"name,omitempty" doc:"The name recipients see"`
-	ReceivePolicy *string   `json:"receive_policy,omitempty" enum:"anyone,trusted" doc:"Whose mail agents read at once"`
-	SendPolicy    *string   `json:"send_policy,omitempty" enum:"approval,replies,anyone" doc:"What goes out without a person"`
-	Trusted       *[]string `json:"trusted,omitempty" doc:"The trusted addresses and domains, replacing the list. A domain covers its own addresses, and *.example.com those of every subdomain of example.com"`
-	DailyLimit    *int      `json:"daily_limit,omitempty" doc:"The most messages it sends in 24 hours"`
+	Name          *string           `json:"name,omitempty" doc:"The name recipients see"`
+	ReceivePolicy *string           `json:"receive_policy,omitempty" enum:"anyone,trusted" doc:"Whose mail agents read at once"`
+	SendPolicy    *string           `json:"send_policy,omitempty" enum:"approval,replies,anyone" doc:"What goes out without a person"`
+	Trusted       *[]string         `json:"trusted,omitempty" doc:"The trusted addresses and domains, replacing the list. A domain covers its own addresses, and *.example.com those of every subdomain of example.com"`
+	DailyLimit    *int              `json:"daily_limit,omitempty" doc:"The most messages it sends in 24 hours"`
+	Practice      *bool             `json:"practice,omitempty" doc:"Whether what agents and API keys write is kept and never leaves. Turning it off sends nothing that was written while it was on"`
+	Redactions    *store.Redactions `json:"redactions,omitempty" doc:"What to mask in the mail agents read, replacing both lists"`
 }
 
 // Waited is the answer of a wait.
@@ -351,7 +357,7 @@ type WholeThread struct {
 // HistoryEvent is one thing that happened to a message.
 type HistoryEvent struct {
 	At        time.Time      `json:"at" doc:"When it happened"`
-	Kind      string         `json:"kind" enum:"received,held,released,written,waiting_approval,approved,rejected,handed,delivered,deferred,failed,bounced" doc:"What happened: received, held and released for a message that came; written, waiting_approval, approved and rejected for one written here; handed when the sending service took it, delivered when the server of the recipients or an inbox of the instance did, deferred when it is tried again, failed when it is not, and bounced when it came back"`
+	Kind      string         `json:"kind" enum:"received,held,released,written,waiting_approval,approved,rejected,handed,delivered,deferred,failed,bounced,practice,redacted" doc:"What happened: received, held and released for a message that came; written, waiting_approval, approved and rejected for one written here; practice for one written while its inbox was in practice, which never leaves; handed when the sending service took it, delivered when the server of the recipients or an inbox of the instance did, deferred when it is tried again, failed when it is not, and bounced when it came back; redacted when an agent first read it with parts masked"`
 	ActorKind string         `json:"actor_kind" enum:"person,api_key,agent,system" doc:"What kind of actor did it"`
 	Actor     string         `json:"actor" doc:"Who did it; the instance itself is instance"`
 	Evidence  store.Evidence `json:"evidence" doc:"What the instance knew then"`
@@ -411,7 +417,7 @@ func (s *server) draft(ctx context.Context, a inbox.Actor, m NewMessage, key str
 type listing struct {
 	Paging
 	Inbox  string `query:"inbox" doc:"The id or the address of an inbox"`
-	Status string `query:"status" enum:"received,held,waiting_approval,queued,sending,sent,failed,rejected,bounced" doc:"One status"`
+	Status string `query:"status" enum:"received,held,waiting_approval,queued,sending,sent,failed,rejected,bounced,practice" doc:"One status"`
 	Q      string `query:"q" doc:"Words in the subject, the addresses or the text"`
 	Thread string `query:"thread" doc:"The id of a thread"`
 }
@@ -458,14 +464,14 @@ func (s *server) messages(api huma.API) {
 		return answer(MessageHistory{views(list, historyView)}, err)
 	})
 	add(s, api, route{"GET", "/v1/messages/{id}/raw", "getRawMessage", store.AccessManage, tagMessages, "Download a message as it came (RFC 5322)", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*huma.StreamResponse, error) {
-		return s.stream(ctx, a, r.ID, func(hc huma.Context, raw io.Reader) error {
+		return s.stream(ctx, a, r.ID, true, func(hc huma.Context, raw io.Reader) error {
 			download(hc, "message/rfc822", r.ID+".eml")
 			_, err := io.Copy(hc.BodyWriter(), raw)
 			return err
 		})
 	})
 	add(s, api, route{"GET", "/v1/messages/{id}/html", "getMessageHTML", store.AccessManage, tagMessages, "Get the HTML version of a message, with scripts and remote content blocked", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*huma.StreamResponse, error) {
-		return s.stream(ctx, a, r.ID, func(hc huma.Context, raw io.Reader) error {
+		return s.stream(ctx, a, r.ID, true, func(hc huma.Context, raw io.Reader) error {
 			body, err := mail.HTML(raw)
 			if err != nil {
 				return err
@@ -487,7 +493,10 @@ func (s *server) messages(api huma.API) {
 		if r.Index >= len(m.Attachments) {
 			return nil, &inbox.Error{Status: http.StatusNotFound, Code: "not_found", Detail: "attachment not found"}
 		}
-		return s.stream(ctx, a, r.ID, func(hc huma.Context, raw io.Reader) error {
+		if s.Masks(a, m) && textual(m.Attachments[r.Index]) {
+			return s.maskedFile(a, m, r.Index)
+		}
+		return s.stream(ctx, a, r.ID, false, func(hc huma.Context, raw io.Reader) error {
 			return mail.Attachment(raw, r.Index, hc.BodyWriter(), func(f store.Attachment) { download(hc, f.ContentType, f.Filename) })
 		})
 	})
@@ -525,8 +534,12 @@ func download(hc huma.Context, contentType, filename string) {
 	hc.SetHeader("Content-Security-Policy", "sandbox; default-src 'none'")
 }
 
-func (s *server) stream(ctx context.Context, a inbox.Actor, ref string, write func(huma.Context, io.Reader) error) (*huma.StreamResponse, error) {
-	m, err := s.Get(ctx, a, ref)
+func (s *server) stream(ctx context.Context, a inbox.Actor, ref string, original bool, write func(huma.Context, io.Reader) error) (*huma.StreamResponse, error) {
+	get := s.Get
+	if original {
+		get = s.Original
+	}
+	m, err := get(ctx, a, ref)
 	if err != nil {
 		return nil, err
 	}

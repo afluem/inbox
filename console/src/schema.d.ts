@@ -61,7 +61,11 @@ export interface paths {
         delete: operations["disconnectAgent"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change the limits of a connected agent
+         * @description For a person logged in to the console; an API key gets 403 person_required.
+         */
+        patch: operations["updateAgent"];
         trace?: never;
     };
     "/v1/consent": {
@@ -281,7 +285,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change the settings of the instance
+         * @description For a person logged in to the console; an API key gets 403 person_required.
+         */
+        patch: operations["updateInstance"];
         trace?: never;
     };
     "/v1/keys": {
@@ -325,7 +333,11 @@ export interface paths {
         delete: operations["deleteKey"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change the limits of an API key
+         * @description For a person logged in to the console; an API key gets 403 person_required.
+         */
+        patch: operations["updateKey"];
         trace?: never;
     };
     "/v1/login": {
@@ -1020,8 +1032,12 @@ export interface components {
              * @description When it last asked for something
              */
             last_used_at?: string;
+            /** @description What it may write without a person, whatever the rules of the inbox allow */
+            limits: components["schemas"]["Limits"];
             /** @description The name the client gave */
             name: string;
+            /** @description What it wrote in the last 24 hours */
+            usage: components["schemas"]["Usage"];
         };
         Consent: {
             /** @description Where it goes after the answer: a host, or this device */
@@ -1045,6 +1061,8 @@ export interface components {
             code_challenge_method: string;
             /** @description The ids of its inboxes; without it, all */
             inboxes?: string[];
+            /** @description What it may write without a person; without it, what the rules of each inbox allow */
+            limits?: components["schemas"]["Limits"];
             /** @description Where the browser goes next */
             redirect_uri: string;
             /** @description The MCP server */
@@ -1080,10 +1098,14 @@ export interface components {
              * @description When it was last used
              */
             last_used_at?: string;
+            /** @description What it may write without a person, whatever the rules of the inbox allow */
+            limits: components["schemas"]["Limits"];
             /** @description What it is for */
             name: string;
             /** @description The key, shown once */
             secret: string;
+            /** @description What it wrote in the last 24 hours */
+            usage: components["schemas"]["Usage"];
         };
         CreatedWebhook: {
             /**
@@ -1188,6 +1210,11 @@ export interface components {
             hidden_text?: boolean;
             /** @description A style sheet of the message hides text in a way the instance does not follow */
             hidden_text_possible?: boolean;
+            /**
+             * @description The limit of the agent or the API key that made it wait, or would have
+             * @enum {string}
+             */
+            limit?: "daily_messages" | "daily_new_recipients" | "recipient_domains";
             /** @description The domain on the trusted list that the domain of the sender looks like */
             lookalike_of?: string;
             /** @description A link of the message shows the address of one site and goes to another */
@@ -1201,10 +1228,14 @@ export interface components {
             note?: string;
             /** @description The id of the received message that reported the bounce */
             notification?: string;
+            /** @description On redacted, the agent or the API key that read it so first */
+            reader?: string;
             /** @description Why it was held, waits for approval, is tried again or failed; on released, why it had been held */
             reason?: string;
             /** @description The receive policy the inbox had */
             receive_policy?: string;
+            /** @description On redacted, the kinds of content that were masked */
+            redacted?: ("card" | "iban" | "phone" | "code" | "custom")[];
             /** @description What the other servers answered */
             replies?: components["schemas"]["Reply"][];
             /** @description The send policy the inbox had */
@@ -1222,6 +1253,11 @@ export interface components {
              * @enum {string}
              */
             via?: "smtp" | "ingest" | "local" | "test";
+            /**
+             * @description On practice, what the rules would have done with it: sent it, or made it wait for the reason
+             * @enum {string}
+             */
+            would_have?: "sent" | "waited";
         };
         FirstAccount: {
             /** @description The setup code in the log of the instance */
@@ -1261,10 +1297,10 @@ export interface components {
             /** @description What the instance knew then */
             evidence: components["schemas"]["Evidence"];
             /**
-             * @description What happened: received, held and released for a message that came; written, waiting_approval, approved and rejected for one written here; handed when the sending service took it, delivered when the server of the recipients or an inbox of the instance did, deferred when it is tried again, failed when it is not, and bounced when it came back
+             * @description What happened: received, held and released for a message that came; written, waiting_approval, approved and rejected for one written here; practice for one written while its inbox was in practice, which never leaves; handed when the sending service took it, delivered when the server of the recipients or an inbox of the instance did, deferred when it is tried again, failed when it is not, and bounced when it came back; redacted when an agent first read it with parts masked
              * @enum {string}
              */
-            kind: "received" | "held" | "released" | "written" | "waiting_approval" | "approved" | "rejected" | "handed" | "delivered" | "deferred" | "failed" | "bounced";
+            kind: "received" | "held" | "released" | "written" | "waiting_approval" | "approved" | "rejected" | "handed" | "delivered" | "deferred" | "failed" | "bounced" | "practice" | "redacted";
         };
         Inbox: {
             /**
@@ -1303,11 +1339,20 @@ export interface components {
             last_message_at?: string;
             /** @description The name recipients see */
             name: string;
+            /** @description While true, what agents and API keys write is kept with status practice and never leaves */
+            practice: boolean;
+            /**
+             * Format: int64
+             * @description How many messages were written in practice
+             */
+            practice_messages: number;
             /**
              * @description Whose mail agents read at once; the rest is held for a person
              * @enum {string}
              */
             receive_policy: "anyone" | "trusted";
+            /** @description What is masked in the mail that agents, and API keys without manage access, read */
+            redactions: components["schemas"]["Redactions"];
             /**
              * @description What goes out without a person: nothing, answers to verified senders and mail to trusted ones, or everything
              * @enum {string}
@@ -1329,11 +1374,15 @@ export interface components {
             daily_limit?: number;
             /** @description The name recipients see */
             name?: string;
+            /** @description Whether what agents and API keys write is kept and never leaves. Turning it off sends nothing that was written while it was on */
+            practice?: boolean;
             /**
              * @description Whose mail agents read at once
              * @enum {string}
              */
             receive_policy?: "anyone" | "trusted";
+            /** @description What to mask in the mail agents read, replacing both lists */
+            redactions?: components["schemas"]["Redactions"];
             /**
              * @description What goes out without a person
              * @enum {string}
@@ -1369,6 +1418,8 @@ export interface components {
             hostname: string;
             /** @description The instance has no hostname, so the internet cannot send to it */
             local: boolean;
+            /** @description Where the instance writes when a message starts to wait for approval or is held, at most once per inbox every 10 minutes */
+            notice_address?: string;
             /** @description Where the instance is reached */
             public_url: string;
             /** @description The SMTP server that sends its mail */
@@ -1385,6 +1436,10 @@ export interface components {
              * @description How many messages wait for approval
              */
             waiting_approval: number;
+        };
+        InstanceChanges: {
+            /** @description Where the instance writes when a message starts to wait for approval or is held; empty stops the notices */
+            notice_address?: string;
         };
         Key: {
             /**
@@ -1408,12 +1463,34 @@ export interface components {
              * @description When it was last used
              */
             last_used_at?: string;
+            /** @description What it may write without a person, whatever the rules of the inbox allow */
+            limits: components["schemas"]["Limits"];
             /** @description What it is for */
             name: string;
+            /** @description What it wrote in the last 24 hours */
+            usage: components["schemas"]["Usage"];
         };
         KeyList: {
             /** @description The keys, newest first */
             data: components["schemas"]["Key"][];
+        };
+        LimitChanges: {
+            /** @description All its limits; one that is absent is lifted */
+            limits: components["schemas"]["Limits"];
+        };
+        Limits: {
+            /**
+             * Format: int64
+             * @description The most messages it writes in 24 hours before a person approves each; absent is no limit
+             */
+            daily_messages?: number;
+            /**
+             * Format: int64
+             * @description The most addresses that never wrote to the inbox it writes to in 24 hours before a person approves each message; absent is no limit
+             */
+            daily_new_recipients?: number;
+            /** @description The only domains it writes to without a person, as example.com or *.example.com for the subdomains of one; absent is every domain */
+            recipient_domains?: string[];
         };
         Link: {
             /**
@@ -1439,8 +1516,14 @@ export interface components {
              * @enum {string}
              */
             kind: "person" | "api_key";
+            /** @description What its limits leave it for now */
+            left: components["schemas"]["Remaining"];
+            /** @description What a key may write without a person, whatever the rules of the inbox allow; a person has none */
+            limits: components["schemas"]["Limits"];
             /** @description The name of the key, or the email address of the person */
             name: string;
+            /** @description What the key wrote in the last 24 hours */
+            usage: components["schemas"]["Usage"];
         };
         Message: {
             /** @description The files of the message */
@@ -1496,6 +1579,11 @@ export interface components {
             inbox: string;
             /** @description The id of the inbox */
             inbox_id: string;
+            /**
+             * @description The limit of the agent or the API key that makes it wait, or would have in practice
+             * @enum {string}
+             */
+            limit?: "daily_messages" | "daily_new_recipients" | "recipient_domains";
             /** @description The links of the message */
             links?: components["schemas"]["Link"][];
             /**
@@ -1507,8 +1595,10 @@ export interface components {
             misleading_link?: boolean;
             /** @description What the person who rejected the message wrote */
             note?: string;
-            /** @description Why the message is held, waits for approval, is tried again, failed or bounced, or which recipients the relay refused */
+            /** @description Why the message is held, waits for approval, is tried again, failed or bounced, which recipients the relay refused, or why one written in practice would have waited */
             reason?: string;
+            /** @description The kinds of content the inbox masks for the caller that were replaced in this message, by words such as [card number removed]. A person in the console reads the original */
+            redacted?: ("card" | "iban" | "phone" | "code" | "custom")[];
             /** @description Where the sender asks for answers */
             reply_to?: string;
             /**
@@ -1522,10 +1612,10 @@ export interface components {
              */
             size: number;
             /**
-             * @description held waits for a person to release it; waiting_approval waits for a person to approve it
+             * @description held waits for a person to release it; waiting_approval waits for a person to approve it; practice was written while the inbox was in practice, and never leaves
              * @enum {string}
              */
-            status: "received" | "held" | "waiting_approval" | "queued" | "sending" | "sent" | "failed" | "rejected" | "bounced";
+            status: "received" | "held" | "waiting_approval" | "queued" | "sending" | "sent" | "failed" | "rejected" | "bounced" | "practice";
             /** @description The subject */
             subject: string;
             /** @description The instance wrote it to try the inbox, and nobody reads an answer */
@@ -1544,6 +1634,11 @@ export interface components {
             trusted?: boolean;
             /** @description Where a person reads it in the console, and approves or releases it */
             url: string;
+            /**
+             * @description What the rules would have done with a message written in practice: sent it, or made it wait for the reason
+             * @enum {string}
+             */
+            would_have?: "sent" | "waited";
         };
         MessageEvent: {
             /** @description The message as it was then */
@@ -1607,6 +1702,8 @@ export interface components {
             access: "read" | "send" | "manage" | "ingest";
             /** @description The ids or addresses of its inboxes; without it, all */
             inboxes?: string[];
+            /** @description What it may write without a person; without it, what the rules of each inbox allow */
+            limits?: components["schemas"]["Limits"];
             /**
              * @description What it is for
              * @example Production
@@ -1730,7 +1827,7 @@ export interface components {
              * @example not_found
              * @enum {string}
              */
-            code: "address_taken" | "already_set_up" | "bad_request" | "being_sent" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_relay" | "not_acceptable" | "not_found" | "not_held" | "not_waiting" | "person_required" | "relay_refused" | "request_timeout" | "set_by_environment" | "too_large" | "too_many_attempts" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
+            code: "address_taken" | "already_set_up" | "bad_request" | "being_sent" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_relay" | "not_acceptable" | "not_found" | "not_held" | "not_waiting" | "person_required" | "redacted" | "relay_refused" | "request_timeout" | "set_by_environment" | "too_large" | "too_many_attempts" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
             /** @description What happened and what to do about it */
             detail: string;
             /** @description The fields that are wrong */
@@ -1743,9 +1840,27 @@ export interface components {
             /** @description The kind of problem */
             title: string;
         };
+        Redactions: {
+            /** @description What is masked: card numbers that pass the Luhn check, IBANs that pass their check, phone numbers, and the one-time codes of senders that could not be verified */
+            kinds: ("card" | "iban" | "phone" | "code")[];
+            /** @description Words to mask, in any case. A * stands for any characters that are not spaces */
+            patterns: string[];
+        };
         Rejection: {
             /** @description What the agent should do instead; it reads this */
             note?: string;
+        };
+        Remaining: {
+            /**
+             * Format: int64
+             * @description How many more messages go out without waiting for its daily_messages limit; absent without that limit
+             */
+            messages?: number;
+            /**
+             * Format: int64
+             * @description How many more new recipients it may write to; absent without that limit
+             */
+            new_recipients?: number;
         };
         Reply: {
             /**
@@ -1857,17 +1972,24 @@ export interface components {
             inbox: string;
             /** @description The first characters of the text */
             preview: string;
+            /** @description The kinds of content masked in the subject and the preview for the caller */
+            redacted?: ("card" | "iban" | "phone" | "code" | "custom")[];
             /**
-             * @description held waits for a person to release it; waiting_approval waits for a person to approve it
+             * @description held waits for a person to release it; waiting_approval waits for a person to approve it; practice was written while the inbox was in practice, and never leaves
              * @enum {string}
              */
-            status: "received" | "held" | "waiting_approval" | "queued" | "sending" | "sent" | "failed" | "rejected" | "bounced";
+            status: "received" | "held" | "waiting_approval" | "queued" | "sending" | "sent" | "failed" | "rejected" | "bounced" | "practice";
             /** @description The subject */
             subject: string;
             /** @description The conversation it belongs to */
             thread_id: string;
             /** @description Who it is for */
             to: string[];
+            /**
+             * @description What the rules would have done with a message written in practice
+             * @enum {string}
+             */
+            would_have?: "sent" | "waited";
         };
         Thread: {
             /** @description Who wrote its last received message, absent without one */
@@ -1889,6 +2011,18 @@ export interface components {
             data: components["schemas"]["Thread"][];
             /** @description The cursor of the next page, absent on the last */
             next_cursor?: string;
+        };
+        Usage: {
+            /**
+             * Format: int64
+             * @description The messages it wrote, without those a person rejected
+             */
+            messages: number;
+            /**
+             * Format: int64
+             * @description The addresses it wrote to that never wrote to the inbox
+             */
+            new_recipients: number;
         };
         Waited: {
             /** @description The after of the next wait, which then sees only what comes later */
@@ -2147,6 +2281,105 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updateAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LimitChanges"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectedAgent"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3310,6 +3543,93 @@ export interface operations {
             };
         };
     };
+    updateInstance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstanceChanges"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Instance"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listKeys: {
         parameters: {
             query?: never;
@@ -3519,6 +3839,105 @@ export interface operations {
             };
         };
     };
+    updateKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LimitChanges"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Key"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     logIn: {
         parameters: {
             query?: never;
@@ -3701,7 +4120,7 @@ export interface operations {
                 /** @description The id or the address of an inbox */
                 inbox?: string;
                 /** @description One status */
-                status?: "received" | "held" | "waiting_approval" | "queued" | "sending" | "sent" | "failed" | "rejected" | "bounced";
+                status?: "received" | "held" | "waiting_approval" | "queued" | "sending" | "sent" | "failed" | "rejected" | "bounced" | "practice";
                 /** @description Words in the subject, the addresses or the text */
                 q?: string;
                 /** @description The id of a thread */
@@ -5088,7 +5507,7 @@ export interface operations {
                 /** @description The id or the address of an inbox */
                 inbox?: string;
                 /** @description One status */
-                status?: "received" | "held" | "waiting_approval" | "queued" | "sending" | "sent" | "failed" | "rejected" | "bounced";
+                status?: "received" | "held" | "waiting_approval" | "queued" | "sending" | "sent" | "failed" | "rejected" | "bounced" | "practice";
                 /** @description Words in the subject, the addresses or the text */
                 q?: string;
                 /** @description The id of a thread */

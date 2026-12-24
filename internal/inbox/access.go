@@ -265,7 +265,8 @@ func (s *Service) Keys(ctx context.Context, a Actor) ([]store.Key, error) {
 }
 
 // CreateKey adds an API key and answers its secret, which is not stored.
-func (s *Service) CreateKey(ctx context.Context, a Actor, name, access string, inboxes []string) (store.Key, string, error) {
+// The limits hold for the messages the key writes.
+func (s *Service) CreateKey(ctx context.Context, a Actor, name, access string, inboxes []string, limits store.Limits) (store.Key, string, error) {
 	k := store.Key{ID: id.New("key"), Name: mail.Line(name), Access: access, CreatedAt: s.Now()}
 	if err := a.RequirePerson(); err != nil {
 		return k, "", err
@@ -278,6 +279,9 @@ func (s *Service) CreateKey(ctx context.Context, a Actor, name, access string, i
 	}
 	var err error
 	if k.Inboxes, err = s.inboxIDs(ctx, a, inboxes); err != nil {
+		return k, "", err
+	}
+	if k.Limits, err = checkLimits(limits); err != nil {
 		return k, "", err
 	}
 	secret := id.Secret(keyPrefix)

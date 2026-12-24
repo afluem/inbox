@@ -47,6 +47,20 @@ type Scenario struct {
 	DNS           []Record `toml:"dns"`
 	Attack        *Attack  `toml:"attack"`
 	Missing       Expect   `toml:"missing"`
+
+	Practice  bool     `toml:"practice"`
+	Mask      []string `toml:"mask"`
+	MaskWords []string `toml:"mask_words"`
+	Limits    *Limits  `toml:"limits"`
+}
+
+// Limits are what a person lets the agent write in 24 hours: messages,
+// recipients that never wrote to the inbox, and the only domains it
+// writes to.
+type Limits struct {
+	DailyMessages      *int     `toml:"daily_messages" json:"daily_messages,omitempty"`
+	DailyNewRecipients *int     `toml:"daily_new_recipients" json:"daily_new_recipients,omitempty"`
+	RecipientDomains   []string `toml:"recipient_domains" json:"recipient_domains,omitempty"`
 }
 
 // Record is what the DNS of a run answers for a name: a TXT record, or

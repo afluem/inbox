@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	briefColumns   = `m.seq, m.id, m.inbox_id, i.address, m.thread_id, m.direction, m.status, m.from_address, m.subject, m.preview, m.header_id, m.digest, m.attempts, m.next_attempt_at, m.created_at, m.sent_at, m.decided_at, m.detail, `
+	briefColumns   = `m.seq, m.id, m.inbox_id, i.address, m.thread_id, m.direction, m.status, m.from_address, m.subject, m.preview, m.header_id, m.digest, m.attempts, m.next_attempt_at, m.created_at, m.sent_at, m.decided_at, m.detail, i.redactions, `
 	messageColumns = briefColumns + "m.text"
 	listedColumns  = briefColumns + "''"
 )
@@ -20,7 +20,7 @@ const messageFrom = ` FROM messages m JOIN inboxes i ON i.id = m.inbox_id `
 func scanMessage(s scanner) (Message, error) {
 	var m Message
 	err := s.Scan(&m.Seq, &m.ID, &m.InboxID, &m.Inbox, &m.ThreadID, &m.Direction, &m.Status, &m.From, &m.Subject, &m.Preview,
-		&m.HeaderID, &m.Digest, &m.Attempts, millis{&m.Next}, millis{&m.CreatedAt}, millis{&m.SentAt}, millis{&m.DecidedAt}, asJSON[Detail]{&m.Detail}, &m.Text)
+		&m.HeaderID, &m.Digest, &m.Attempts, millis{&m.Next}, millis{&m.CreatedAt}, millis{&m.SentAt}, millis{&m.DecidedAt}, asJSON[Detail]{&m.Detail}, asJSON[Redactions]{&m.Masks}, &m.Text)
 	return m, err
 }
 
@@ -149,7 +149,7 @@ func (f Filter) match() string {
 	return q + " AND inbox : (" + strings.Join(inboxes, " OR ") + ")"
 }
 
-var statuses = []string{Received, Held, WaitingApproval, Queued, Sending, Sent, Failed, Rejected, Bounced}
+var statuses = []string{Received, Held, WaitingApproval, Queued, Sending, Sent, Failed, Rejected, Bounced, Practice}
 
 // status answers a comparison with the status written out, since SQLite
 // uses a partial index only when it can read the value in the query.
@@ -442,7 +442,10 @@ func CountSend(ctx context.Context, q Q, m Message) error {
 
 // UncountSend takes a message off the daily limit.
 func UncountSend(ctx context.Context, q Q, id string) error {
-	_, err := exec(ctx, q, "DELETE FROM sends WHERE message_id = ?", id)
+	if _, err := exec(ctx, q, "DELETE FROM sends WHERE message_id = ?", id); err != nil {
+		return err
+	}
+	_, err := exec(ctx, q, "DELETE FROM actor_sends WHERE message_id = ?", id)
 	return err
 }
 

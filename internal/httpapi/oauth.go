@@ -16,6 +16,7 @@ import (
 	"github.com/afluem/inbox/internal/config"
 	"github.com/afluem/inbox/internal/inbox"
 	"github.com/afluem/inbox/internal/mail"
+	"github.com/afluem/inbox/internal/store"
 )
 
 const (
@@ -195,9 +196,10 @@ type Consent struct {
 // ConsentAnswer is what a person decides about a client.
 type ConsentAnswer struct {
 	Authorization
-	Allow   bool     `json:"allow" doc:"Whether to connect it"`
-	Access  string   `json:"access,omitempty" enum:"read,send,manage" doc:"What it may do"`
-	Inboxes []string `json:"inboxes,omitempty" doc:"The ids of its inboxes; without it, all"`
+	Allow   bool         `json:"allow" doc:"Whether to connect it"`
+	Access  string       `json:"access,omitempty" enum:"read,send,manage" doc:"What it may do"`
+	Inboxes []string     `json:"inboxes,omitempty" doc:"The ids of its inboxes; without it, all"`
+	Limits  store.Limits `json:"limits,omitempty" doc:"What it may write without a person; without it, what the rules of each inbox allow"`
 }
 
 // ConsentResult is where the browser goes next.
@@ -235,7 +237,7 @@ func (s *server) consent(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		code, err := s.Allow(ctx, a, c, b.RedirectURI, b.Challenge, b.Access, b.Inboxes)
+		code, err := s.Allow(ctx, a, c, b.RedirectURI, b.Challenge, b.Access, b.Inboxes, b.Limits)
 		return answer(ConsentResult{s.back(b.Authorization, url.Values{"code": {code}})}, err)
 	})
 }

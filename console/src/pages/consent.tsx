@@ -8,8 +8,9 @@ import { LOGIN, rememberReturn } from "../paths.ts";
 import { inboxesQuery, instanceQuery } from "../queries.ts";
 import { FormError, InboxScope, useAction, useTitle } from "../ui.tsx";
 import { Frame } from "./auth.tsx";
+import { LimitChoice, type LimitDraft, limitsOf } from "./limits.tsx";
 
-type Request = Omit<ConsentAnswer, "allow" | "access" | "inboxes">;
+type Request = Omit<ConsentAnswer, "allow" | "access" | "inboxes" | "limits">;
 type AgentAccess = NonNullable<ConsentAnswer["access"]>;
 
 const LEVELS: AgentAccess[] = ["read", "send", "manage"];
@@ -90,10 +91,19 @@ export function ConsentPage({
   const [chosen, setAccess] = useState<AgentAccess>();
   const access = chosen ?? (existing.length > 0 ? "send" : "manage");
   const [inboxes, setInboxes] = useState<string[]>([]);
+  const [limits, setLimits] = useState<LimitDraft>();
   const answer = useAction({
     run: (allow: boolean) =>
       ask(
-        client.POST("/v1/consent", { body: { ...(request as Request), allow, access, inboxes } }),
+        client.POST("/v1/consent", {
+          body: {
+            ...(request as Request),
+            allow,
+            access,
+            inboxes,
+            ...(allow && access !== "read" && limits ? { limits: limitsOf(limits) } : {}),
+          },
+        }),
       ),
     onDone: (result) => onLeave(result.redirect_to),
   });
@@ -129,6 +139,7 @@ export function ConsentPage({
           options={LEVELS.map((value) => ({ value, ...ACCESS[value] }))}
         />
         <InboxScope value={inboxes} onValueChange={setInboxes} />
+        {access === "read" ? null : <LimitChoice value={limits} onValueChange={setLimits} />}
         <Button
           variant="primary"
           type="submit"

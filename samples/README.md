@@ -11,6 +11,7 @@ machine, and Ctrl-C removes it all.
 | [hiring](hiring/case.toml) | Candidates, interviews, a second domain with DNS records missing |
 | [hotel](hotel/case.toml) | Seven languages, text from right to left, long names, no subject, many files |
 | [operations](operations/case.toml) | A long list of alerts, an incident, reports of security problems |
+| [pilot](pilot/case.toml) | An agent on trial: an inbox in practice, limits per agent and per key, card numbers and codes masked for the agent |
 | [partners](partners/case.toml) | Mail that goes out first: refused, returned and queued messages, a webhook that is down |
 | [shop](shop/case.toml) | Customers whose every answer waits for a person, and mail with words that only an agent would read |
 | [signups](signups/case.toml) | One-time codes and links, a forged code, a link that names another site, a sender whose domain looks like a trusted one, answers that wait for the code or the password in them, tests of a sign-up |
@@ -30,8 +31,8 @@ write "tomorrow" or leave it out. Every address outside the instance ends in `.e
 | --- | --- |
 | top | `title` |
 | `[[domain]]` | `name`; `records`: `all`, `some` or `none` of its DNS records exist. Needed for an inbox outside `inbox.example.com` |
-| `[[inbox]]` | `address`, without the domain for one at `inbox.example.com`; `name`; `receive_policy`: `anyone` or `trusted`; `send_policy`: `approval`, `replies` or `anyone`; `trusted`, addresses, domains and `*.domain` for subdomains; `daily_limit` |
-| `[[agent]]` | An agent connected over MCP: `name`; `access`: `read`, `send` or `manage`; `inboxes`, all without it |
+| `[[inbox]]` | `address`, without the domain for one at `inbox.example.com`; `name`; `receive_policy`: `anyone` or `trusted`; `send_policy`: `approval`, `replies` or `anyone`; `trusted`, addresses, domains and `*.domain` for subdomains; `daily_limit`; `practice = true`: what agents and keys write there never leaves; `mask`: any of `card`, `iban`, `phone` and `code`, and `mask_words`, masked in what agents read |
+| `[[agent]]` | An agent connected over MCP: `name`; `access`: `read`, `send` or `manage`; `inboxes`, all without it; its limits `daily_messages`, `daily_new_recipients` and `recipient_domains`, none without them |
 | `[[key]]` | An API key: the same, and `access` may be `ingest` |
 | `[[webhook]]` | `path`, on this machine, where one that starts with `down` answers 503; `events`; `inboxes` |
 | `[[mail]]` | A message that arrives: `id`, `ago`, `to`, `from`, `cc`, `subject`, `text`, `html` and `attachments` |
@@ -39,9 +40,10 @@ write "tomorrow" or leave it out. Every address outside the instance ends in `.e
 | | `sender`: `verified` (the default), `unverified`, or `forged`, which is held |
 | | `automatic = true`: a program wrote it |
 | | `status`: `received` (the default) or `held`; `released = "5m"`: it was held, and a person released it 5 minutes later |
+| | `read_by`: the name of an agent or a key that reads it, which its history shows when the inbox masks a part of it |
 | `[[send]]` | A message that goes out: `id`, `ago`, `inbox`, `to`, `cc`, `subject`, `text`, `html`, `attachments` and `answers`, which stands for `to` and `subject` |
 | | `by`: the name of an agent or a key; without it, the person |
-| | `status`: `sent` (the default), `waiting_approval`, `rejected`, `failed`, `bounced` or `queued` |
+| | `status`: `sent` (the default), `waiting_approval`, `rejected`, `failed`, `bounced`, `queued`, or `practice` in an inbox in practice |
 | | `decided = "4m"`: a person approved or rejected it 4 minutes later; `note`: why it was rejected |
 | | `error`: what the other server said, `550 5.1.1 No such user` for one that failed or bounced and `451 4.3.0 Try again later` for one that is queued |
 

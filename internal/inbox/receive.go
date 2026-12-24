@@ -183,6 +183,9 @@ func (s *Service) put(ctx context.Context, inbox store.Inbox, m store.Message, t
 		if err := s.arrived(ctx, q, inbox, m); err != nil {
 			return err
 		}
+		if err := s.kept(ctx, q, inbox, m); err != nil {
+			return err
+		}
 		added = true
 		event := EventReceived
 		if m.Status == store.Held {
@@ -454,7 +457,7 @@ func (s *Service) Wait(ctx context.Context, a Actor, w Waited) (m *store.Message
 			return nil, "", err
 		}
 		if len(list) > 0 {
-			return &list[0], Cursor(list[0].Seq), nil
+			return &list[0], Cursor(list[0].Seq), s.mask(ctx, a, true, &list[0])
 		}
 		f.After = max(f.After, newest)
 		select {

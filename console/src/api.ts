@@ -16,6 +16,7 @@ export type Inbox = Schemas["Inbox"];
 export type InboxChanges = Schemas["InboxChanges"];
 export type Instance = Schemas["Instance"];
 export type Key = Schemas["Key"];
+export type Limits = Schemas["Limits"];
 export type Message = Schemas["Message"];
 export type NewSending = Schemas["NewSending"];
 export type Sending = Schemas["Sending"];
@@ -23,6 +24,7 @@ export type SendingTest = Schemas["SendingTest"];
 export type MessageStatus = Message["status"];
 export type Summary = Schemas["Summary"];
 export type Thread = Schemas["Thread"];
+export type Usage = Schemas["Usage"];
 export type Webhook = Schemas["Webhook"];
 export type WebhookEvent = NonNullable<Schemas["NewWebhook"]["events"]>[number];
 

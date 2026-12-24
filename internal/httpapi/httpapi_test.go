@@ -61,7 +61,7 @@ func startWith(t *testing.T, cfg config.Config) instance {
 
 func (i instance) key(access string, inboxes ...string) string {
 	i.t.Helper()
-	_, secret, err := i.s.CreateKey(i.t.Context(), inboxtest.Person, "test", access, inboxes)
+	_, secret, err := i.s.CreateKey(i.t.Context(), inboxtest.Person, "test", access, inboxes, store.Limits{})
 	if err != nil {
 		i.t.Fatal(err)
 	}
@@ -439,7 +439,7 @@ func (i instance) connect(c *http.Client, access string, inboxes ...string) map[
 	if r.into(i.t, &consent); consent.Name != "Claude Code" || consent.Host != "this device" {
 		i.t.Fatalf("consent: %s", r.body)
 	}
-	body, _ := json.Marshal(ConsentAnswer{Authorization{client.ID, redirect, q.Get("code_challenge"), "S256", "mcp", i.url + "/mcp", "s"}, true, access, inboxes})
+	body, _ := json.Marshal(ConsentAnswer{Authorization{client.ID, redirect, q.Get("code_challenge"), "S256", "mcp", i.url + "/mcp", "s"}, true, access, inboxes, store.Limits{}})
 	var result ConsentResult
 	r = i.ask(c, "POST", "/v1/consent", "", string(body))
 	r.into(i.t, &result)
@@ -506,7 +506,7 @@ func TestMCP(t *testing.T) {
 	}
 	defer c.Close()
 	list, err := c.ListTools(t.Context(), nil)
-	if err != nil || len(list.Tools) != 10 {
+	if err != nil || len(list.Tools) != 11 {
 		t.Fatalf("%d tools, %v", len(list.Tools), err)
 	}
 	if v, _ := call(t, c, "list_inboxes", nil); len(v["inboxes"].([]any)) != 1 { //nolint:errcheck,forcetypeassert // a panic fails the test

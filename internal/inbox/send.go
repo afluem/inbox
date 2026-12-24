@@ -68,7 +68,7 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 	d.Text, d.HTML = mail.Shown(d.Text), mail.Shown(d.HTML)
 	var replied *store.Message
 	if d.ReplyTo != "" {
-		r, err := s.Get(ctx, a, d.ReplyTo)
+		r, err := s.get(ctx, a, d.ReplyTo)
 		if err != nil {
 			return m, err
 		}
@@ -145,10 +145,16 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 		if m.WaitingReason = withFound(waits(a, inbox, replied, m.Recipients()), found); m.WaitingReason != "" {
 			m.Status = store.WaitingApproval
 		}
+		if err := s.control(ctx, q, a, inbox, &m); err != nil {
+			return err
+		}
 		if err := store.InsertMessage(ctx, q, m); err != nil {
 			return err
 		}
 		if err := s.wrote(ctx, q, a, inbox, m, replied); err != nil {
+			return err
+		}
+		if err := s.rehearsed(ctx, q, inbox, m); err != nil {
 			return err
 		}
 		if d.Key != "" {
@@ -361,7 +367,7 @@ func (s *Service) wrote(ctx context.Context, q store.Q, a Actor, inbox store.Inb
 	if err := s.happened(ctx, q, m, store.KindWritten, a, e); err != nil || m.Status != store.WaitingApproval {
 		return err
 	}
-	e.Reason, e.SendPolicy = m.WaitingReason, inbox.SendPolicy
+	e.Reason, e.SendPolicy, e.Limit = m.WaitingReason, inbox.SendPolicy, m.Limit
 	return s.happened(ctx, q, m, store.KindWaiting, itself, e)
 }
 

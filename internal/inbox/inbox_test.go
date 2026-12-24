@@ -323,7 +323,7 @@ func TestAgentCannotWidenItself(t *testing.T) {
 	}
 	for name, err := range map[string]error{
 		"webhook": second(s.CreateWebhook(t.Context(), a, "https://example.com", nil, nil)),
-		"key":     third(s.CreateKey(t.Context(), a, "x", "manage", nil)),
+		"key":     third(s.CreateKey(t.Context(), a, "x", "manage", nil, store.Limits{})),
 		"domain":  second(s.AddDomain(t.Context(), a, "evil.example")),
 		"log":     second(s.Activity(t.Context(), a, 0, 1)),
 	} {
@@ -349,7 +349,7 @@ func TestAgentCannotWidenItself(t *testing.T) {
 
 func key(t *testing.T, s *inbox.Service, access string, inboxes ...string) inbox.Actor {
 	t.Helper()
-	_, secret, err := s.CreateKey(t.Context(), person, "test", access, inboxes)
+	_, secret, err := s.CreateKey(t.Context(), person, "test", access, inboxes, store.Limits{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -812,7 +812,7 @@ func TestAccounts(t *testing.T) {
 func TestKeys(t *testing.T) {
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
-	k, secret, err := s.CreateKey(t.Context(), person, "CI", "manage", []string{i.Address})
+	k, secret, err := s.CreateKey(t.Context(), person, "CI", "manage", []string{i.Address}, store.Limits{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -858,13 +858,13 @@ func TestConnect(t *testing.T) {
 		}
 	}
 	allow := func() string {
-		code, err := s.Allow(ctx, person, c, redirect, challenge, "send", nil)
+		code, err := s.Allow(ctx, person, c, redirect, challenge, "send", nil, store.Limits{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return code
 	}
-	if _, err := s.Allow(ctx, agent("manage"), c, redirect, challenge, "send", nil); code(err) != "person_required" {
+	if _, err := s.Allow(ctx, agent("manage"), c, redirect, challenge, "send", nil, store.Limits{}); code(err) != "person_required" {
 		t.Errorf("an agent connected another: %v", err)
 	}
 	if _, err := s.Exchange(ctx, allow(), c.ID, redirect, strings.Repeat("x", 43)); !errors.Is(err, inbox.ErrInvalidGrant) {
@@ -923,7 +923,7 @@ func TestUnusedClientsAreDropped(t *testing.T) {
 		return c
 	}
 	used, unused := register(), register()
-	if _, err := s.Allow(t.Context(), person, used, redirect, strings.Repeat("x", 43), "read", nil); err != nil {
+	if _, err := s.Allow(t.Context(), person, used, redirect, strings.Repeat("x", 43), "read", nil, store.Limits{}); err != nil {
 		t.Fatal(err)
 	}
 	err := s.DB.Write(t.Context(), func(q store.Q) error {

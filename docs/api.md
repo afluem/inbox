@@ -14,7 +14,30 @@ A person creates keys in **API keys**, with the access of an
 [agent](agents.md#access) or **Hand in mail**, for every inbox or some. The key is
 shown once. Approving, releasing, rules, keys, domains, agents and activity
 need a person: a key gets `403 person_required`. `GET /v1/me` says what a
-key may do.
+key may do, with its `limits`, its `usage` in the last 24 hours and what is
+`left`.
+
+### Limits of a key or an agent
+
+A person may give a key (`limits` in `POST /v1/keys`, `PATCH /v1/keys/{id}`)
+or a connected agent (the consent page, `PATCH /v1/agents/{id}`) limits of
+its own, beside the rules of the inboxes. `PATCH` replaces all three: one
+that is absent is lifted.
+
+| Limit | Means |
+| --- | --- |
+| `daily_messages` | the most messages it writes in 24 hours, 0 to 100000 |
+| `daily_new_recipients` | the most addresses it writes to in 24 hours that never wrote to the inbox, counted once each |
+| `recipient_domains` | the only domains it writes to, up to 100, as `example.com` or `*.example.com` for the subdomains of one |
+
+A message past a limit is not refused and not dropped: it gets
+`waiting_approval`, a `reason` that names the limit, and `limit` with its
+name, and a person approves or rejects it. When the rule of the inbox or
+what the message holds makes it wait as well, the `reason` has each as a
+sentence. Such a message does not count
+against the limit, and neither does one a person rejected. A message the
+person writes in the console has no limit. Without limits, absent, a key
+writes what the rules of each inbox allow.
 
 ## Wait for a message
 
@@ -74,6 +97,18 @@ The statuses of a message:
 | `rejected` | a person refused it; `note` says what to do instead |
 | `failed` | the server that sends refused it, or did not take it in 46 hours; `reason` has its answer |
 | `bounced` | it came back |
+| `practice` | the inbox is in practice: the message was kept and never leaves; `would_have` is `sent` or `waited`, with the `reason` and the `limit` |
+
+### Practice
+
+`PATCH /v1/inboxes/{inbox}` with `"practice": true`, by a person, puts an
+inbox in practice. An agent or a key works as usual there: it reads, waits
+and writes, the rules and the limits are applied and counted, and every
+message it writes ends with status `practice` instead of leaving or waiting.
+`GET /v1/messages?status=practice` lists them. Nothing sends such a message
+later: not turning practice off, and not `approve`, which answers `409
+not_waiting`. A message the person writes in the console still leaves. No
+webhook event says that a message was written in practice.
 
 Received messages are `received`, or `held`, which only a person sees.
 
@@ -126,12 +161,16 @@ inboxes gets `404`, and a held message is for a person. Each event has
 | `released` | a person let agents read it | the `note` of the person, and the `reason` it had been held |
 | `written` | a person, an agent or a key wrote a message | `to`, `answers`, and the `status` it got |
 | `waiting_approval` | the rules made it wait | `reason`, `send_policy`, `to`, `answers`, `answers_automatic` |
+| `practice` | it was written while its inbox was in practice | `would_have` (`sent` or `waited`), `reason`, `limit`, `send_policy`, `to` |
 | `approved`, `rejected` | a person decided | `note` |
 | `handed` | the sending service took it | `through`, `attempt`, `replies` |
 | `delivered` | the server of the recipients took it, or an inbox of the instance | `through`, `attempt`, `replies` |
 | `deferred` | an attempt failed and another follows | `reason`, `replies`, `attempt`, `next_attempt_at` |
 | `failed` | it was not sent | `reason`, `replies`, `attempt` |
 | `bounced` | it came back | `replies`, `through` (the server that reported), `notification` (the message that carries the report) |
+| `redacted` | an agent or a key first read it with parts masked | `redacted` (the kinds), `reader` |
+
+A `waiting_approval` event that a limit caused has `limit` too.
 
 A reply has the `code` and the `enhanced_code` of the other server, its
 `text`, and the `recipient` it is about, such as `550`, `5.1.1` and `No such
@@ -147,6 +186,47 @@ held in `held_reason`; `decided_at` is when a person released, approved or
 rejected a message, and `sent_at` when it left. `POST
 /v1/messages/{id}/approve` and `/release` take an optional `note`, which
 only the history shows.
+
+## Masked mail
+
+A person may list, per inbox, what agents do not read: `redactions` in
+`PATCH /v1/inboxes/{inbox}`, with `kinds` and `patterns`, each replacing its
+list.
+
+| Kind | Masks | Reads as |
+| --- | --- | --- |
+| `card` | 13 to 19 digits, in one piece or in groups, that pass the Luhn check | `[card number removed]` |
+| `iban` | an IBAN that passes its check | `[IBAN removed]` |
+| `phone` | a number with `+`, with an area code in parentheses, one that starts with 0, or three, three and four digits | `[phone number removed]` |
+| `code` | the one-time codes of a message whose sender is not verified | `[code removed]`, and no `codes` |
+| a pattern | a word or a phrase in any case; `*` stands for characters that are not spaces, as in `ACC-*` | `[text removed]` |
+
+There are up to 50 patterns of up to 100 characters, each with at least 3
+beside its `*`. A pattern is not a regular expression, and masking takes
+time in proportion to the text.
+
+The masks apply to every connected agent, and to keys with `read` or `send`
+access: in the subject, the preview, the text, the links and the text
+attachments of a message, received or written. Such a message has
+`redacted` with the kinds that were replaced, and its history gets one
+`redacted` event. The person in the console and a key with `manage` access
+read the original. `/raw` and `/html` are for them alone, and a text
+attachment over 100 KB answers `403 redacted` to a caller that reads
+masked. Images and other
+files that are not text are not masked, webhooks carry the original, and
+`q` still finds a message by a word that is masked in it.
+
+## Notices
+
+`PATCH /v1/instance` with `notice_address`, by a person, names where the
+instance writes when a message starts to wait for approval or is held: the
+inbox, the reason, how many messages wait in it, and the address of Review
+in the console. It never has anything of the message itself. There is at
+most one notice for an inbox every 10 minutes. It goes out as other mail
+does, through the sending service or to an inbox of the instance, is tried
+once, and **Activity** records it as `notice.sent` or `notice.failed`. An
+empty address stops the notices. Approving and releasing stay in the
+console, signed in: a notice has no link that decides.
 
 ## Lists
 

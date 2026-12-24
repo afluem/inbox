@@ -12,7 +12,7 @@ export const LOGIN = "/login";
 export const CONSENT = "/authorize";
 
 /** What a person sees of an inbox; "rules" is the one that is not a list. */
-export type View = "threads" | "approve" | "held" | "rules";
+export type View = "threads" | "approve" | "held" | "practice" | "rules";
 
 /** What waits for a person, in every inbox. */
 export type Queue = "approve" | "held";
@@ -46,7 +46,7 @@ export const threadPath = (id: string, message?: string, place?: Partial<Place>)
   `/threads/${id}${place?.review ? queryOf({ review: place.review }) : viewQuery(place ?? {})}${message ? `#${message}` : ""}`;
 
 const viewOf = (tab: unknown): View =>
-  tab === "approve" || tab === "held" || tab === "rules" ? tab : "threads";
+  tab === "approve" || tab === "held" || tab === "practice" || tab === "rules" ? tab : "threads";
 
 /** Reads a place from the query of a URL. */
 export function placeOf(search: Record<string, unknown>): Place {

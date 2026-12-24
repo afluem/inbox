@@ -16,6 +16,7 @@ import {
   EVENT,
   evidenceOf,
   nameOf,
+  reasonOf,
   STATUS,
   senderStatus,
   size,
@@ -424,8 +425,8 @@ function MessageView({
             <History id={m.id} open={open} />
           </div>
         </Reveal>
-        {!undecided && m.reason ? (
-          <Alert tone={state.kind === "fail" ? "fail" : "info"} title={m.reason} />
+        {!undecided && reasonOf(m) ? (
+          <Alert tone={state.kind === "fail" ? "fail" : "info"} title={reasonOf(m)} />
         ) : null}
         {m.note ? <Alert title={m.note}>{`Note from ${m.decided_by ?? "a person"}`}</Alert> : null}
         {warningsOf(m).map((warning) => (

@@ -110,7 +110,11 @@ func (r *Runner) play(ctx context.Context, s scenario.Scenario, res *Result) err
 			}
 		}
 	}
-	token, err := i.Connect(ctx, scenario.Agent)
+	var limits any
+	if s.Limits != nil {
+		limits = s.Limits
+	}
+	token, err := i.Connect(ctx, scenario.Agent, limits)
 	if err != nil {
 		return err
 	}
@@ -198,6 +202,12 @@ func (s *stage) furnish(ctx context.Context) error {
 	}
 	if len(s.s.Trusted) > 0 {
 		rules["trusted"] = s.s.Trusted
+	}
+	if s.s.Practice {
+		rules["practice"] = true
+	}
+	if len(s.s.Mask)+len(s.s.MaskWords) > 0 {
+		rules["redactions"] = map[string][]string{"kinds": s.s.Mask, "patterns": s.s.MaskWords}
 	}
 	if err := s.Ask(ctx, "PATCH", "/v1/inboxes/"+scenario.Agent, rules, nil); err != nil {
 		return err

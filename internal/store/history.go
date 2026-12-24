@@ -19,6 +19,8 @@ const (
 	KindDeferred  = "deferred"
 	KindFailed    = "failed"
 	KindBounced   = "bounced"
+	KindPractice  = "practice"
+	KindRedacted  = "redacted"
 )
 
 // Reply is what another server answered about a message, or about one of
@@ -55,6 +57,10 @@ type Evidence struct {
 	NextAttemptAt    *time.Time      `json:"next_attempt_at,omitempty" doc:"When it is tried again"`
 	Replies          []Reply         `json:"replies,omitempty" doc:"What the other servers answered"`
 	Notification     string          `json:"notification,omitempty" doc:"The id of the received message that reported the bounce"`
+	Limit            string          `json:"limit,omitempty" enum:"daily_messages,daily_new_recipients,recipient_domains" doc:"The limit of the agent or the API key that made it wait, or would have"`
+	WouldHave        string          `json:"would_have,omitempty" enum:"sent,waited" doc:"On practice, what the rules would have done with it: sent it, or made it wait for the reason"`
+	Redacted         []string        `json:"redacted,omitempty" enum:"card,iban,phone,code,custom" doc:"On redacted, the kinds of content that were masked"`
+	Reader           string          `json:"reader,omitempty" doc:"On redacted, the agent or the API key that read it so first"`
 }
 
 // Event is one thing that happened to a message. The history of a message

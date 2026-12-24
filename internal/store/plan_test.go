@@ -113,16 +113,20 @@ func TestPlans(t *testing.T) {
 		return func(q Q) error { _, err := ListThreads(ctx, q, f); return err }
 	}
 	expected := map[string][]string{
-		"messages":     {"SCAN m"},
-		"threads":      {"SCAN m"},
-		"activity":     {"SCAN activity"},
-		"oldest since": {"SCAN messages"},
-		"pending":      {"SCAN messages USING COVERING INDEX messages_waiting", "SCAN messages USING COVERING INDEX messages_held"},
-		"domains":      {"SCAN d USING INDEX sqlite_autoindex_domains_1"},
-		"webhooks":     {"SCAN webhooks", "SCAN w USING COVERING INDEX sqlite_autoindex_webhooks_1", "USE TEMP B-TREE FOR ORDER BY", "USE TEMP B-TREE FOR LAST TERM OF ORDER BY"},
-		"due":          {"SCAN w", "USE TEMP B-TREE FOR ORDER BY"},
-		"asked about":  {"SCAN r", "SCAN t VIRTUAL TABLE INDEX 1:"},
-		"move last":    {"SCAN sqlite_sequence"},
+		"messages":      {"SCAN m"},
+		"threads":       {"SCAN m"},
+		"activity":      {"SCAN activity"},
+		"oldest since":  {"SCAN messages"},
+		"pending":       {"SCAN messages USING COVERING INDEX messages_waiting", "SCAN messages USING COVERING INDEX messages_held"},
+		"domains":       {"SCAN d USING INDEX sqlite_autoindex_domains_1"},
+		"webhooks":      {"SCAN webhooks", "SCAN w USING COVERING INDEX sqlite_autoindex_webhooks_1", "USE TEMP B-TREE FOR ORDER BY", "USE TEMP B-TREE FOR LAST TERM OF ORDER BY"},
+		"due":           {"SCAN w", "USE TEMP B-TREE FOR ORDER BY"},
+		"asked about":   {"SCAN r", "SCAN t VIRTUAL TABLE INDEX 1:"},
+		"move last":     {"SCAN sqlite_sequence"},
+		"usage":         {"USE TEMP B-TREE FOR count(DISTINCT)"},
+		"usage of all":  {"SCAN actor_sends USING COVERING INDEX actor_sends_actor", "USE TEMP B-TREE FOR count(DISTINCT)"},
+		"notices":       {"SCAN notices USING INDEX notices_pending"},
+		"known senders": {"SCAN a VIRTUAL TABLE INDEX 0:"},
 	}
 	for name, run := range map[string]func(Q) error{
 		"messages":               list(Filter{}),
@@ -171,6 +175,27 @@ func TestPlans(t *testing.T) {
 		"add to history":         func(q Q) error { return InsertEvent(ctx, q, Event{MessageID: "msg_0_0", Kind: KindReceived}) },
 		"delete message":         func(q Q) error { return DeleteMessage(ctx, q, Message{ID: "msg_0_1", Seq: 2}) },
 		"move last":              func(q Q) error { return MoveLast(ctx, q, &Message{ID: "msg_0_2", Seq: 3, InboxID: "inb_0"}) },
+		"messages in practice":   list(Filter{Inboxes: one, Status: Practice}),
+		"known senders": func(q Q) error {
+			_, err := KnownSenders(ctx, q, "inb_0", []string{"ana@example.com", "x@new.example"})
+			return err
+		},
+		"usage":        func(q Q) error { _, _, err := ActorUsage(ctx, q, "key_x", now, []string{"x@new.example"}); return err },
+		"usage of all": func(q Q) error { _, err := UsageByActor(ctx, q, now); return err },
+		"count for an actor": func(q Q) error {
+			return CountActorSend(ctx, q, "key_x", Message{ID: "msg_0_3", CreatedAt: now}, []string{"x@new.example"})
+		},
+		"uncount":            func(q Q) error { return UncountSend(ctx, q, "msg_0_3") },
+		"limits of a key":    func(q Q) error { _, err := SetKeyLimits(ctx, q, "key_x", Limits{}); return err },
+		"limits of an agent": func(q Q) error { return SetGrantLimits(ctx, q, "agt_x", Limits{}) },
+		"start of text":      func(q Q) error { _, err := StartOfText(ctx, q, []string{"msg_0_3", "msg_0_4"}, 100); return err },
+		"mark masked":        func(q Q) error { return MarkMasked(ctx, q, "msg_0_3", []string{"card"}) },
+		"ask for a notice": func(q Q) error {
+			_, err := QueueNotice(ctx, q, Notice{InboxID: "inb_0", At: now, Reason: "x"}, time.Minute)
+			return err
+		},
+		"notices":         func(q Q) error { _, err := PendingNotices(ctx, q); return err },
+		"settle a notice": func(q Q) error { return SettleNotice(ctx, q, "inb_0") },
 	} {
 		e := &explained{t: t}
 		if err := db.Write(ctx, func(q Q) error { e.Q = q; return run(e) }); err != nil && !errors.Is(err, ErrNotFound) {

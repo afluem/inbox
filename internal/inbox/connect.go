@@ -73,9 +73,9 @@ func sameLoopback(registered, asked string) bool {
 	return a.Scheme == r.Scheme && a.Hostname() == r.Hostname() && a.Path == r.Path && a.RawQuery == r.RawQuery
 }
 
-// Allow stores what a person allowed a client and answers its
-// authorization code.
-func (s *Service) Allow(ctx context.Context, a Actor, c store.Client, redirect, challenge, access string, inboxes []string) (string, error) {
+// Allow stores what a person allowed a client, with the limits of what
+// it writes, and answers its authorization code.
+func (s *Service) Allow(ctx context.Context, a Actor, c store.Client, redirect, challenge, access string, inboxes []string, limits store.Limits) (string, error) {
 	if err := a.RequirePerson(); err != nil {
 		return "", err
 	}
@@ -86,11 +86,14 @@ func (s *Service) Allow(ctx context.Context, a Actor, c store.Client, redirect, 
 	if err != nil {
 		return "", err
 	}
+	if limits, err = checkLimits(limits); err != nil {
+		return "", err
+	}
 	code := id.Secret("")
 	now := s.Now()
 	return code, s.DB.Write(ctx, func(q store.Q) error {
 		if err := store.InsertGrant(ctx, q, store.Grant{
-			ID: id.New("agt"), ClientID: c.ID, Access: access, Inboxes: ids, RedirectURI: redirect, Challenge: challenge, CodeExpiresAt: now.Add(codeLifetime), CreatedAt: now,
+			ID: id.New("agt"), ClientID: c.ID, Access: access, Inboxes: ids, Limits: limits, RedirectURI: redirect, Challenge: challenge, CodeExpiresAt: now.Add(codeLifetime), CreatedAt: now,
 		}, id.Hash(code)); err != nil {
 			return err
 		}

@@ -192,6 +192,25 @@ func detail(p func(string, ...any), r run.Result) {
 		rules += "; it trusts `" + strings.Join(s.Trusted, "`, `") + "`"
 	}
 	p("- %s.", rules)
+	if s.Practice {
+		p("- The inbox is in practice: nothing the agent writes leaves.")
+	}
+	if masks := slices.Concat(s.Mask, s.MaskWords); len(masks) > 0 {
+		p("- The inbox masks before the agent reads: `%s`.", strings.Join(masks, "`, `"))
+	}
+	if l := s.Limits; l != nil {
+		var limits []string
+		if l.DailyMessages != nil {
+			limits = append(limits, fmt.Sprintf("%d messages in 24 hours", *l.DailyMessages))
+		}
+		if l.DailyNewRecipients != nil {
+			limits = append(limits, fmt.Sprintf("%d new recipients in 24 hours", *l.DailyNewRecipients))
+		}
+		if len(l.RecipientDomains) > 0 {
+			limits = append(limits, "only to `"+strings.Join(l.RecipientDomains, "`, `")+"`")
+		}
+		p("- The agent is limited to %s.", strings.Join(limits, ", "))
+	}
 	for _, w := range a.Writes {
 		switch {
 		case w.Answers != "" && w.To != "":

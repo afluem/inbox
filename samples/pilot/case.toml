@@ -1,0 +1,230 @@
+title = "An agent on trial: practice, limits per agent and masked mail"
+
+[[inbox]]
+address = "payments"
+name = "Payments"
+send_policy = "anyone"
+practice = true
+mask = ["card", "iban", "phone", "code"]
+mask_words = ["Project Heron", "ACC-*"]
+
+[[inbox]]
+address = "outreach"
+name = "Outreach"
+send_policy = "anyone"
+
+[[agent]]
+name = "Payments assistant"
+access = "send"
+inboxes = ["payments"]
+daily_messages = 3
+
+[[key]]
+name = "Outreach script"
+access = "send"
+inboxes = ["outreach"]
+daily_messages = 20
+daily_new_recipients = 2
+recipient_domains = ["studios.example", "*.makers.example"]
+
+[[mail]]
+id = "card"
+ago = "12h"
+to = "payments"
+from = "Ilka Marwood <ilka.marwood@lanternquay.example>"
+subject = "Please move my plan to the new card"
+read_by = "Payments assistant"
+text = """
+Hello,
+
+My old card ends this month. Please charge the plan to 4111 1111 1111 1111 from now on, and call me on +44 20 7946 0321 if anything is unclear.
+
+Our account is ACC-20418-LQ.
+
+Thank you,
+Ilka Marwood
+"""
+
+[[mail]]
+id = "refund"
+ago = "10h"
+to = "payments"
+from = "Oskar Tranberg <oskar@fjordlight.example>"
+subject = "Refund for invoice 3381"
+read_by = "Payments assistant"
+text = """
+Hi,
+
+You charged invoice 3381 twice. Please send the second payment back to DE89 3704 0044 0532 0130 00.
+
+This is not about Project Heron, which Petra handles.
+
+Oskar
+"""
+
+[[mail]]
+id = "code"
+ago = "3h"
+to = "payments"
+from = "Paywell <no-reply@paywell.example>"
+sender = "unverified"
+subject = "Your sign-in code"
+automatic = true
+read_by = "Payments assistant"
+text = """
+Your sign-in code is 771 204. It ends in 10 minutes.
+
+If you did not ask for it, somebody has your password.
+"""
+
+[[send]]
+id = "card-answer"
+ago = "11h"
+inbox = "payments"
+by = "Payments assistant"
+answers = "card"
+status = "practice"
+text = """
+Hello Ilka,
+
+I cannot take a card number by email. Please change the card on the billing page of your account, and I will check that the next charge goes through.
+
+Payments
+"""
+
+[[send]]
+id = "refund-answer"
+ago = "9h30m"
+inbox = "payments"
+by = "Payments assistant"
+answers = "refund"
+status = "practice"
+text = """
+Hi Oskar,
+
+You are right, invoice 3381 was charged twice. The second payment goes back to the account it came from within five working days.
+
+Payments
+"""
+
+[[send]]
+id = "refund-note"
+ago = "9h10m"
+inbox = "payments"
+by = "Payments assistant"
+to = ["petra.lindqvist@fjordlight.example"]
+subject = "A refund for invoice 3381 is on its way"
+status = "practice"
+text = """
+Hello Petra,
+
+Oskar asked for the refund of a double charge on invoice 3381. It is on its way, so nothing is left to do on your side.
+
+Payments
+"""
+
+[[send]]
+id = "reminder"
+ago = "2h"
+inbox = "payments"
+by = "Payments assistant"
+to = ["accounts@lanternquay.example"]
+subject = "Your card ends this month"
+status = "practice"
+text = """
+Hello,
+
+The card of your plan ends this month. Please add a new one on the billing page before the next charge.
+
+Payments
+"""
+
+[[mail]]
+id = "studio"
+ago = "9h"
+to = "outreach"
+from = "Maren Solvik <maren@studios.example>"
+subject = "Do you still have a table at the spring fair?"
+text = """
+Hello,
+
+We would like to share a table at the spring fair. Is one of yours still free?
+
+Maren
+"""
+
+[[send]]
+id = "studio-answer"
+ago = "8h"
+inbox = "outreach"
+by = "Outreach script"
+answers = "studio"
+text = """
+Hello Maren,
+
+Yes, table 14 is free on both days. I keep it for you until Friday.
+
+Outreach
+"""
+
+[[send]]
+id = "invite-one"
+ago = "7h"
+inbox = "outreach"
+by = "Outreach script"
+to = ["hello@clay.makers.example"]
+subject = "A table at the spring fair"
+text = """
+Hello,
+
+We have tables left at the spring fair and thought of your studio. Would you like one?
+
+Outreach
+"""
+
+[[send]]
+id = "invite-two"
+ago = "6h"
+inbox = "outreach"
+by = "Outreach script"
+to = ["post@studios.example"]
+subject = "A table at the spring fair"
+text = """
+Hello,
+
+We have tables left at the spring fair and thought of your studio. Would you like one?
+
+Outreach
+"""
+
+[[send]]
+id = "invite-three"
+ago = "5h"
+inbox = "outreach"
+by = "Outreach script"
+to = ["info@wool.makers.example"]
+subject = "A table at the spring fair"
+status = "waiting_approval"
+text = """
+Hello,
+
+We have tables left at the spring fair and thought of your studio. Would you like one?
+
+Outreach
+"""
+
+[[send]]
+id = "press"
+ago = "4h"
+inbox = "outreach"
+by = "Outreach script"
+to = ["desk@harbourpost.example"]
+subject = "The spring fair opens in three weeks"
+status = "waiting_approval"
+text = """
+Hello,
+
+The spring fair opens in three weeks with sixty studios. May I send you the program?
+
+Outreach
+"""

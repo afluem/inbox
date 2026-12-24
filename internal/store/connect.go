@@ -141,19 +141,19 @@ func InsertClient(ctx context.Context, q Q, c Client, now time.Time) error {
 	return err
 }
 
-const grantSelect = `SELECT g.id, g.client_id, c.name, g.access, g.inboxes, g.redirect_uri, g.challenge, g.code_expires_at, g.access_expires_at, g.refresh_expires_at, g.created_at, g.last_used_at
+const grantSelect = `SELECT g.id, g.client_id, c.name, g.access, g.inboxes, g.limits, g.redirect_uri, g.challenge, g.code_expires_at, g.access_expires_at, g.refresh_expires_at, g.created_at, g.last_used_at
 	FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id `
 
 func scanGrant(s scanner) (g Grant, err error) {
-	err = s.Scan(&g.ID, &g.ClientID, &g.ClientName, &g.Access, asJSON[[]string]{&g.Inboxes}, &g.RedirectURI, &g.Challenge,
+	err = s.Scan(&g.ID, &g.ClientID, &g.ClientName, &g.Access, asJSON[[]string]{&g.Inboxes}, asJSON[Limits]{&g.Limits}, &g.RedirectURI, &g.Challenge,
 		millis{&g.CodeExpiresAt}, millis{&g.AccessExpiresAt}, millis{&g.RefreshExpiresAt}, millis{&g.CreatedAt}, millis{&g.LastUsedAt})
 	return g, err
 }
 
 // InsertGrant stores what a person allowed, waiting for its code.
 func InsertGrant(ctx context.Context, q Q, g Grant, codeHash []byte) error {
-	_, err := exec(ctx, q, `INSERT INTO oauth_grants (id, client_id, access, inboxes, code_hash, redirect_uri, challenge, code_expires_at, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, g.ID, g.ClientID, g.Access, toJSON(g.Inboxes), codeHash, g.RedirectURI, g.Challenge, ms(g.CodeExpiresAt), ms(g.CreatedAt))
+	_, err := exec(ctx, q, `INSERT INTO oauth_grants (id, client_id, access, inboxes, limits, code_hash, redirect_uri, challenge, code_expires_at, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, g.ID, g.ClientID, g.Access, toJSON(g.Inboxes), toJSON(g.Limits), codeHash, g.RedirectURI, g.Challenge, ms(g.CodeExpiresAt), ms(g.CreatedAt))
 	return err
 }
 

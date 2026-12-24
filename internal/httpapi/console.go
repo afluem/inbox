@@ -135,6 +135,7 @@ type Instance struct {
 	WaitingApproval   int    `json:"waiting_approval" doc:"How many messages wait for approval"`
 	Held              int    `json:"held" doc:"How many messages are held"`
 	DefaultSendPolicy string `json:"default_send_policy" enum:"approval,replies,anyone" doc:"The send policy of new inboxes"`
+	NoticeAddress     string `json:"notice_address,omitempty" doc:"Where the instance writes when a message starts to wait for approval or is held, at most once per inbox every 10 minutes"`
 }
 
 // Domain is a domain the instance receives mail for.
@@ -173,13 +174,15 @@ type NewDomain struct {
 
 // Key is an API key without its secret.
 type Key struct {
-	ID         string     `json:"id" doc:"The id of the key"`
-	Name       string     `json:"name" doc:"What it is for"`
-	Hint       string     `json:"hint" doc:"Its last four characters"`
-	Access     string     `json:"access" enum:"read,send,manage,ingest" doc:"What it may do. send includes read, and manage includes both"`
-	Inboxes    []string   `json:"inboxes" doc:"The ids of its inboxes; empty is every inbox"`
-	CreatedAt  time.Time  `json:"created_at" doc:"When it was created"`
-	LastUsedAt *time.Time `json:"last_used_at,omitempty" doc:"When it was last used"`
+	ID         string       `json:"id" doc:"The id of the key"`
+	Name       string       `json:"name" doc:"What it is for"`
+	Hint       string       `json:"hint" doc:"Its last four characters"`
+	Access     string       `json:"access" enum:"read,send,manage,ingest" doc:"What it may do. send includes read, and manage includes both"`
+	Inboxes    []string     `json:"inboxes" doc:"The ids of its inboxes; empty is every inbox"`
+	Limits     store.Limits `json:"limits" doc:"What it may write without a person, whatever the rules of the inbox allow"`
+	Usage      Usage        `json:"usage" doc:"What it wrote in the last 24 hours"`
+	CreatedAt  time.Time    `json:"created_at" doc:"When it was created"`
+	LastUsedAt *time.Time   `json:"last_used_at,omitempty" doc:"When it was last used"`
 }
 
 func used(t time.Time) *time.Time {
@@ -189,8 +192,8 @@ func used(t time.Time) *time.Time {
 	return &t
 }
 
-func keyView(k store.Key) Key {
-	return Key{k.ID, k.Name, k.Hint, k.Access, k.Inboxes, k.CreatedAt, used(k.LastUsedAt)}
+func keyView(k store.Key, u store.Usage) Key {
+	return Key{k.ID, k.Name, k.Hint, k.Access, k.Inboxes, k.Limits, usageView(u), k.CreatedAt, used(k.LastUsedAt)}
 }
 
 // KeyList is every API key.
@@ -200,9 +203,10 @@ type KeyList struct {
 
 // NewKey is an API key to create.
 type NewKey struct {
-	Name    string   `json:"name" minLength:"1" maxLength:"100" example:"Production" doc:"What it is for"`
-	Access  string   `json:"access" enum:"read,send,manage,ingest" doc:"What it may do"`
-	Inboxes []string `json:"inboxes,omitempty" doc:"The ids or addresses of its inboxes; without it, all"`
+	Name    string       `json:"name" minLength:"1" maxLength:"100" example:"Production" doc:"What it is for"`
+	Access  string       `json:"access" enum:"read,send,manage,ingest" doc:"What it may do"`
+	Inboxes []string     `json:"inboxes,omitempty" doc:"The ids or addresses of its inboxes; without it, all"`
+	Limits  store.Limits `json:"limits,omitempty" doc:"What it may write without a person; without it, what the rules of each inbox allow"`
 }
 
 // CreatedKey is a new API key with its secret.
@@ -213,12 +217,14 @@ type CreatedKey struct {
 
 // ConnectedAgent is an MCP client a person connected.
 type ConnectedAgent struct {
-	ID         string     `json:"id" doc:"The id of the connection"`
-	Name       string     `json:"name" doc:"The name the client gave"`
-	Access     string     `json:"access" enum:"read,send,manage" doc:"What it may do"`
-	Inboxes    []string   `json:"inboxes" doc:"The ids of its inboxes; empty is every inbox"`
-	CreatedAt  time.Time  `json:"created_at" doc:"When it was connected"`
-	LastUsedAt *time.Time `json:"last_used_at,omitempty" doc:"When it last asked for something"`
+	ID         string       `json:"id" doc:"The id of the connection"`
+	Name       string       `json:"name" doc:"The name the client gave"`
+	Access     string       `json:"access" enum:"read,send,manage" doc:"What it may do"`
+	Inboxes    []string     `json:"inboxes" doc:"The ids of its inboxes; empty is every inbox"`
+	Limits     store.Limits `json:"limits" doc:"What it may write without a person, whatever the rules of the inbox allow"`
+	Usage      Usage        `json:"usage" doc:"What it wrote in the last 24 hours"`
+	CreatedAt  time.Time    `json:"created_at" doc:"When it was connected"`
+	LastUsedAt *time.Time   `json:"last_used_at,omitempty" doc:"When it last asked for something"`
 }
 
 // AgentList is every connected agent.
@@ -322,19 +328,9 @@ func (s *server) console(api huma.API) {
 		return s.cookie(""), s.Logout(ctx, c.Value)
 	})
 	add(s, api, route{"GET", "/v1/instance", "getInstance", person, tagConsole, "Get the instance", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[Instance], error) {
-		waiting, held, err := s.Pending(ctx, a)
-		v := Instance{
-			Email: a.Name, Version: s.version, Hostname: s.Config.Hostname, PublicURL: s.Config.PublicURL, Local: s.Config.Hostname == "localhost",
-			WaitingApproval: waiting, Held: held, DefaultSendPolicy: s.Config.DefaultSendPolicy, Sending: sendsNothing,
-		}
-		if r := s.Relay(); r != nil {
-			v.Sending, v.Relay = sendsByRelay, r.Addr
-			if r.Direct {
-				v.Sending = sendsDirect
-			}
-		}
-		return answer(v, err)
+		return answer(s.instance(ctx, a))
 	})
+	s.control(api)
 	s.decisions(api)
 	s.sending(api)
 	s.domains(api)
@@ -350,6 +346,25 @@ func (s *server) console(api huma.API) {
 			return ActivityEntry{e.At, e.ActorKind, e.ActorName, e.Action, e.Subject, e.Detail}
 		}), next}, err)
 	})
+}
+
+func (s *server) instance(ctx context.Context, a inbox.Actor) (Instance, error) {
+	waiting, held, err := s.Pending(ctx, a)
+	if err != nil {
+		return Instance{}, err
+	}
+	v := Instance{
+		Email: a.Name, Version: s.version, Hostname: s.Config.Hostname, PublicURL: s.Config.PublicURL, Local: s.Config.Hostname == "localhost",
+		WaitingApproval: waiting, Held: held, DefaultSendPolicy: s.Config.DefaultSendPolicy, Sending: sendsNothing,
+	}
+	if r := s.Relay(); r != nil {
+		v.Sending, v.Relay = sendsByRelay, r.Addr
+		if r.Direct {
+			v.Sending = sendsDirect
+		}
+	}
+	v.NoticeAddress, err = s.NoticeAddress(ctx)
+	return v, err
 }
 
 func (s *server) decisions(api huma.API) {
@@ -401,32 +416,42 @@ func (s *server) domains(api huma.API) {
 
 // Me is who a request comes from.
 type Me struct {
-	Kind    string   `json:"kind" enum:"person,api_key" doc:"What kind of credentials it has"`
-	Name    string   `json:"name" doc:"The name of the key, or the email address of the person"`
-	Access  string   `json:"access,omitempty" enum:"read,send,manage,ingest" doc:"What the key may do; a person may do everything"`
-	Inboxes []string `json:"inboxes" doc:"The ids of the only inboxes it may use; empty is every inbox"`
+	Kind    string       `json:"kind" enum:"person,api_key" doc:"What kind of credentials it has"`
+	Name    string       `json:"name" doc:"The name of the key, or the email address of the person"`
+	Access  string       `json:"access,omitempty" enum:"read,send,manage,ingest" doc:"What the key may do; a person may do everything"`
+	Inboxes []string     `json:"inboxes" doc:"The ids of the only inboxes it may use; empty is every inbox"`
+	Limits  store.Limits `json:"limits" doc:"What a key may write without a person, whatever the rules of the inbox allow; a person has none"`
+	Usage   Usage        `json:"usage" doc:"What the key wrote in the last 24 hours"`
+	Left    Remaining    `json:"left" doc:"What its limits leave it for now"`
 }
 
 func (s *server) access(api huma.API) {
-	add(s, api, route{"GET", "/v1/me", "getMe", known, tagConsole, "Get what the caller may do", 200, 0, nil}, func(_ context.Context, a inbox.Actor, _ *nothing) (*out[Me], error) {
-		return answer(Me{a.Kind, a.Name, a.Access, append([]string{}, a.Inboxes...)}, nil)
+	add(s, api, route{"GET", "/v1/me", "getMe", known, tagConsole, "Get what the caller may do", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[Me], error) {
+		l, u, err := s.Allowance(ctx, a)
+		return answer(Me{a.Kind, a.Name, a.Access, append([]string{}, a.Inboxes...), l, usageView(u), remaining(l, u)}, err)
 	})
 	add(s, api, route{"GET", "/v1/keys", "listKeys", person, tagConsole, "List API keys", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[KeyList], error) {
 		list, err := s.Keys(ctx, a)
-		return answer(KeyList{views(list, keyView)}, err)
+		if err != nil {
+			return nil, err
+		}
+		usage, err := s.Usage(ctx, a)
+		return answer(KeyList{views(list, func(k store.Key) Key { return keyView(k, usage[k.ID]) })}, err)
 	})
 	add(s, api, route{"POST", "/v1/keys", "createKey", person, tagConsole, "Create an API key", 201, 0, nil}, func(ctx context.Context, a inbox.Actor, r *in[NewKey]) (*out[CreatedKey], error) {
-		k, secret, err := s.CreateKey(ctx, a, r.Body.Name, r.Body.Access, r.Body.Inboxes)
-		return answer(CreatedKey{keyView(k), secret}, err)
+		k, secret, err := s.CreateKey(ctx, a, r.Body.Name, r.Body.Access, r.Body.Inboxes, r.Body.Limits)
+		return answer(CreatedKey{keyView(k, store.Usage{}), secret}, err)
 	})
 	add(s, api, route{"DELETE", "/v1/keys/{id}", "deleteKey", person, tagConsole, "Revoke an API key", 204, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*nothing, error) {
 		return nil, s.DeleteKey(ctx, a, r.ID)
 	})
 	add(s, api, route{"GET", "/v1/agents", "listAgents", person, tagConsole, "List connected agents", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[AgentList], error) {
 		list, err := s.Agents(ctx, a)
-		return answer(AgentList{views(list, func(g store.Grant) ConnectedAgent {
-			return ConnectedAgent{g.ID, g.ClientName, g.Access, g.Inboxes, g.CreatedAt, used(g.LastUsedAt)}
-		})}, err)
+		if err != nil {
+			return nil, err
+		}
+		usage, err := s.Usage(ctx, a)
+		return answer(AgentList{views(list, func(g store.Grant) ConnectedAgent { return agentView(g, usage[g.ID]) })}, err)
 	})
 	add(s, api, route{"DELETE", "/v1/agents/{id}", "disconnectAgent", person, tagConsole, "Disconnect an agent", 204, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*nothing, error) {
 		return nil, s.Disconnect(ctx, a, r.ID)

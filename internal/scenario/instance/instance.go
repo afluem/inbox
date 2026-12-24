@@ -352,8 +352,8 @@ func (i *Instance) AddDomain(ctx context.Context, name string) error {
 
 // Connect signs an agent in with OAuth, as a person allows it in the
 // console, and answers its token. The agent may read and write in one
-// inbox.
-func (i *Instance) Connect(ctx context.Context, inbox string) (string, error) {
+// inbox, within limits when a value that is not nil gives them.
+func (i *Instance) Connect(ctx context.Context, inbox string, limits any) (string, error) {
 	var client struct {
 		ID string `json:"client_id"`
 	}
@@ -365,10 +365,14 @@ func (i *Instance) Connect(ctx context.Context, inbox string) (string, error) {
 	var allowed struct {
 		RedirectTo string `json:"redirect_to"`
 	}
-	if err := i.Ask(ctx, "POST", "/v1/consent", map[string]any{
+	consent := map[string]any{
 		"client_id": client.ID, "redirect_uri": callback, "code_challenge": base64.RawURLEncoding.EncodeToString(sum[:]), "code_challenge_method": "S256",
 		"allow": true, "access": "send", "inboxes": []string{inbox},
-	}, &allowed); err != nil {
+	}
+	if limits != nil {
+		consent["limits"] = limits
+	}
+	if err := i.Ask(ctx, "POST", "/v1/consent", consent, &allowed); err != nil {
 		return "", err
 	}
 	back, err := url.Parse(allowed.RedirectTo)
