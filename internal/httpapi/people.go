@@ -19,6 +19,7 @@ type Person struct {
 	You        bool       `json:"you" doc:"It is who asks"`
 	CreatedAt  time.Time  `json:"created_at" doc:"When they joined"`
 	LastSeenAt *time.Time `json:"last_seen_at,omitempty" doc:"When they last used the console, to the minute"`
+	Passkeys   int        `json:"passkeys" doc:"How many passkeys they have. With one, their password alone does not log them in"`
 }
 
 // PersonList is everybody who logs in to the console.
@@ -91,7 +92,7 @@ type LinkPurpose struct {
 }
 
 func personView(p store.Account, a inbox.Actor) Person {
-	return Person{p.ID, p.Email, p.Role, p.Inboxes, p.ID == a.ID, p.CreatedAt, used(p.LastSeenAt)}
+	return Person{p.ID, p.Email, p.Role, p.Inboxes, p.ID == a.ID, p.CreatedAt, used(p.LastSeenAt), p.Passkeys}
 }
 
 func invitationView(l store.PasswordLink) Invitation {

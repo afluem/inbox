@@ -160,7 +160,7 @@ func TestFill(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	people, err := store.ListAccounts(t.Context(), db.Read())
+	people, err := store.ListAccounts(t.Context(), db.Read(), "")
 	if err != nil || len(people) != 2 || people[1].Email != "rosa@one.example" || people[1].Role != store.RoleApprover || now.Sub(people[1].LastSeenAt).Round(time.Hour) != 69*time.Hour {
 		t.Errorf("the people are %+v, %v", people, err)
 	}

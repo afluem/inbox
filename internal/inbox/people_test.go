@@ -424,7 +424,7 @@ func TestLoginWhileThePasswordChanges(t *testing.T) {
 	s := inboxtest.New(t, config.Config{}, zone)
 	err := during(t, s, func() error { return second(s.Login(t.Context(), person.Name, inboxtest.Password)) },
 		func(q store.Q) error {
-			return store.SetPassword(t.Context(), q, person.Name, "$argon2id$v=19$m=19456,t=2,p=1$AAAA$none")
+			return store.SetPassword(t.Context(), q, person.ID, "$argon2id$v=19$m=19456,t=2,p=1$AAAA$none")
 		})
 	if code(err) != "wrong_credentials" {
 		t.Errorf("the old password logs in: %v", err)

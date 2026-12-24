@@ -38,12 +38,35 @@ nobody gets an inbox at `notices@` the hostname of the instance, which
 invitations come from and return to. An instance that has one from an earlier
 version does not mail invitations.
 
-## Forgotten password
+## Passkeys
 
-**Password link**, in the menu of a person, makes a link with which they
-choose a new password. It works once, for 24 hours, and using it logs the
-person out everywhere else. The instance does not mail it. When nobody can
-log in, the server sets a password:
+In **Settings**, a person adds a passkey: a fingerprint, a face, the PIN of a
+device or a security key, kept by the device or a password manager. From then
+on it logs them in without a password, and the password alone does not log
+them in any more. A page that imitates the console may learn a password and
+still not get in: a browser offers a passkey only at the address it was made
+for.
+
+Adding one asks for the password, so that somebody who finds a browser logged
+in cannot. **People** shows who has one. Without any left, the password alone
+logs the person in again.
+
+Browsers have passkeys at an address with `https` and a name, and at
+`localhost`. They belong to the host of `INBOX_PUBLIC_URL`: when that changes,
+the earlier ones do not count any more, passwords log in, and people add new
+ones.
+
+**Settings** also changes the password, which asks for the current one, and
+logs out the other browsers.
+
+## Lost password or passkey
+
+**New password link**, in the menu of a person, makes a link with which they
+choose a new password. It works once, for 24 hours, and using it removes their
+passkeys and logs them out everywhere else. The instance does not mail it.
+Whoever has the link can log in as that person, so give it to them in person or
+in a channel you trust. When no administrator can log in, the server sets a
+password, with the same effect:
 
 ```
 inbox reset-password ana@example.com

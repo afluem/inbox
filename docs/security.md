@@ -203,6 +203,9 @@ access downloads every message of its inboxes as it came.
   hours, and stops when the administrator who made it is removed or gets
   another role. Its secret stands after the `#` of the address, which the
   browser sends to no server and no log.
+- A link to choose a password is as good as the passkeys it removes: an
+  administrator who makes one can log in as that person, and **Activity** shows
+  that they made it.
 - A reader who asks the API to approve, release or write gets `403
   role_required`, and a person limited to some inboxes gets `404` for the
   others.
@@ -262,12 +265,18 @@ who joined and **Activity** when.
 
 - Passwords use Argon2id. Session, API key and OAuth tokens, and links to
   join, are stored as SHA-256 hashes of 256-bit random values.
+- A person with a [passkey](people.md#passkeys) does not log in with the
+  password alone. The server checks the address of the page, the host, that the
+  device verified the person, and the signature (ES256, Ed25519 or RS256), and
+  takes each challenge once, within 5 minutes. It asks for no attestation, so
+  it does not know the make of the device.
+- Adding a passkey and changing a password ask for the current password.
 - OAuth has PKCE and rotates refresh tokens. A code used twice, or any
   refresh token used before, disconnects the agent. A request that names a
   wrong client or address stays on the instance and shows why: nobody is sent
   on to an address the client did not register.
-- Log in takes 5 tries in a row from an address and then one every 12
-  seconds. An address stands for its /64 network in IPv6.
+- A password can be tried 5 times in a row from an address and then once every
+  12 seconds. An address stands for its /64 network in IPv6.
 - The password of the sending service is stored with AES-256-GCM under a key
   that comes from the one of the instance, goes only to an encrypted
   connection or to the same machine, and is in no answer. It stays only while
@@ -321,6 +330,8 @@ who joined and **Activity** when.
   message that is really from its sender is malicious.
 - It does not stop an agent from doing harm with its other tools: see
   [prompt injection](agents.md#prompt-injection).
-- A second factor for the console is not there yet. Put the console behind
-  a VPN or an access proxy if you need one; agents need `/mcp`, `/oauth/`,
-  `/v1/` and `/.well-known/`.
+- It does not make people add a passkey: who has none logs in with a password.
+  **People** shows who has one.
+- It does not limit where the console is reached from. Put it behind a VPN or
+  an access proxy if you need that; agents need `/mcp`, `/oauth/`, `/v1/` and
+  `/.well-known/`.

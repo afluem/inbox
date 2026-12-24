@@ -29,8 +29,8 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
   and backup.
 - `internal/inbox`: every rule. `send.go` decides what waits (`waits`),
   `sending.go` how mail leaves, `receive.go` what is held (`admit`), `service.go` who may do what
-  (`Actor`), `people.go` accounts, roles and invitations, `connect.go`
-  OAuth grants, `hooks.go` events.
+  (`Actor`), `people.go` roles and invitations, `account.go` the
+  account of one person and passkeys, `connect.go` OAuth grants, `hooks.go` events.
 - `internal/httpapi`: REST (`api.go` for keys and people, `console.go` for
   people only), `mcp.go`, `oauth.go` and `guide.go` (`/llms.txt`). It
   translates and decides nothing.
@@ -40,6 +40,7 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
   DKIM and DMARC; `internal/smtpd`: port 25; `internal/transport`: hands a message
   to an SMTP server or delivers it; `internal/relay` and `internal/webhook`:
   the two workers.
+- `internal/passkey`: checks what a browser answers for a passkey.
 - `internal/blob`: raw messages as files; `internal/config`: settings.
 - `cmd/inbox-scenarios`, `internal/scenario` and `scenarios/`: a second program
   that tests agents against the built server ([docs](docs/scenarios.md)). It uses

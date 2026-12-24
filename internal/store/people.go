@@ -22,9 +22,13 @@ type PasswordLink struct {
 	ExpiresAt time.Time
 }
 
-// ListAccounts answers every person, by email address.
-func ListAccounts(ctx context.Context, q Q) ([]Account, error) {
-	return all(ctx, q, scanAccount, "SELECT "+accountColumns+" FROM accounts a ORDER BY a.email")
+// ListAccounts answers every person, by email address, and how many
+// passkeys each has at a site.
+func ListAccounts(ctx context.Context, q Q, site string) ([]Account, error) {
+	return all(ctx, q, func(s scanner) (a Account, err error) {
+		return a, s.Scan(append(a.fields(), &a.Passkeys)...)
+	}, "SELECT "+accountColumns+`, (SELECT count(*) FROM passkeys p WHERE p.account_id = a.id AND p.site = ?)
+		FROM accounts a ORDER BY a.email`, site)
 }
 
 // GetAccount answers the person with an id.
@@ -93,6 +97,13 @@ func DeleteInvitation(ctx context.Context, q Q, id string) (string, error) {
 // DeleteLinksBy removes the links a person made that nobody used.
 func DeleteLinksBy(ctx context.Context, q Q, email string) error {
 	_, err := exec(ctx, q, "DELETE FROM links WHERE created_by = ?", email)
+	return err
+}
+
+// DeletePasswordLinks removes the links with which somebody would set the
+// password of an account.
+func DeletePasswordLinks(ctx context.Context, q Q, account string) error {
+	_, err := exec(ctx, q, "DELETE FROM links WHERE account_id = ?", account)
 	return err
 }
 

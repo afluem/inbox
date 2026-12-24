@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Ellipsis, Plus } from "lucide-react";
+import { Ellipsis, Fingerprint, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import {
   ask,
@@ -287,7 +287,7 @@ function PersonMenu({ person, only }: { person: Person; only: boolean }) {
       >
         {link.data ? (
           <p className="text-muted text-sm">
-            {`Send it to them. It works once, until ${stamp(link.data.expires_at)}. Their old password works until they choose a new one.`}
+            {`Send it to them. It works once, until ${stamp(link.data.expires_at)}. Their old password works until they choose a new one${person.passkeys > 0 ? ", which also removes their passkeys" : ""}.`}
           </p>
         ) : null}
       </SecretDialog>
@@ -377,6 +377,14 @@ export function PeoplePage() {
           </span>
           <span className="truncate">{p.email}</span>
           {p.you ? <span className="shrink-0 font-normal text-faint">You</span> : null}
+          {p.passkeys > 0 ? (
+            <Fingerprint
+              size={14}
+              role="img"
+              aria-label="Logs in with a passkey"
+              className="shrink-0 text-faint"
+            />
+          ) : null}
         </span>
       ),
       brief,

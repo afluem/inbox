@@ -42,7 +42,7 @@ func (s *Service) People(ctx context.Context, a Actor) ([]store.Account, error) 
 	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return nil, err
 	}
-	return store.ListAccounts(ctx, s.DB.Read())
+	return store.ListAccounts(ctx, s.DB.Read(), s.site())
 }
 
 // Invitations answers who was invited and did not join yet.
@@ -278,6 +278,9 @@ func (s *Service) ChangePerson(ctx context.Context, a Actor, ref string, role *s
 		}
 		return s.log(ctx, q, a, "person.changed", p.Email, s.described(ctx, q, p.Role, p.Inboxes))
 	})
+	if err == nil {
+		p.Passkeys, err = store.CountPasskeys(ctx, s.DB.Read(), p.ID, s.site())
+	}
 	return p, err
 }
 
@@ -341,7 +344,7 @@ func (s *Service) Link(ctx context.Context, token string) (store.PasswordLink, e
 
 // UseLink sets the password that who has a link chose, which ends the
 // link, and logs them in. An invitation makes their account; a new
-// password logs them out everywhere else.
+// password logs them out everywhere else and removes their passkeys.
 func (s *Service) UseLink(ctx context.Context, token, password string) (session string, err error) {
 	if _, err := s.Link(ctx, token); err != nil {
 		return "", err
@@ -355,11 +358,8 @@ func (s *Service) UseLink(ctx context.Context, token, password string) (session 
 		if err != nil {
 			return err
 		}
-		if err := store.DeleteLink(ctx, q, l.ID); err != nil {
-			return err
-		}
 		if l.AccountID != "" {
-			if err := store.SetPassword(ctx, q, l.Email, hash); err != nil {
+			if err := s.recover(ctx, q, l.AccountID, hash); err != nil {
 				return err
 			}
 			p, err := store.GetAccount(ctx, q, l.AccountID)
@@ -370,6 +370,9 @@ func (s *Service) UseLink(ctx context.Context, token, password string) (session 
 				return err
 			}
 			return s.log(ctx, q, person(p), "account.password_reset", p.Email, "")
+		}
+		if err := store.DeleteLink(ctx, q, l.ID); err != nil {
+			return err
 		}
 		p := store.Account{ID: id.New("acc"), Email: l.Email, PasswordHash: hash, Role: l.Role, Inboxes: l.Inboxes, CreatedAt: s.Now()}
 		if err := store.InsertAccount(ctx, q, p); err != nil {

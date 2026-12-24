@@ -7,6 +7,7 @@ import {
   queryOptions,
 } from "@tanstack/react-query";
 import { ApiError, ask, client, isSignedOut, type MessageStatus } from "./api.ts";
+import { CHALLENGE_FRESH, hasPasskeys } from "./passkey.ts";
 
 export const PAGE_SIZE = 25;
 
@@ -34,6 +35,19 @@ export function createQueryClient() {
 
 export const stateQuery = () =>
   queryOptions({ queryKey: ["state"], queryFn: () => ask(client.GET("/v1/state")) });
+
+/** What a browser needs to log in with a passkey. A challenge ends, so it is asked for again in time. */
+export const passkeyLoginQuery = () =>
+  queryOptions({
+    queryKey: ["passkey-login"],
+    queryFn: () => ask(client.POST("/v1/login/passkey/challenge")),
+    enabled: hasPasskeys(),
+    staleTime: CHALLENGE_FRESH,
+    refetchInterval: CHALLENGE_FRESH,
+  });
+
+export const accountQuery = () =>
+  queryOptions({ queryKey: ["account"], queryFn: () => ask(client.GET("/v1/account")) });
 
 /** The instance as the signed-in person sees it; a 401 means nobody is signed in. */
 export const instanceQuery = () =>

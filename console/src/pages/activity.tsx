@@ -24,6 +24,10 @@ const KIND: Record<ActivityEntry["actor_kind"], { word: string; icon: LucideIcon
 const ACTION: Record<string, string> = {
   "account.created": "Joined",
   "account.logged_in": "Logged in",
+  "account.logged_out_elsewhere": "Logged out elsewhere",
+  "account.password_changed": "Changed their password",
+  "passkey.added": "Added a passkey",
+  "passkey.removed": "Removed a passkey",
   "account.password_reset": "Set a new password",
   "agent.changed": "Changed the limits of an agent",
   "agent.connected": "Connected an agent",
