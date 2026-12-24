@@ -16,7 +16,8 @@ shown once. Approving, releasing, rules, keys, domains, agents, people and
 activity need a person: a key gets `403 person_required`, and a person whose
 [role](people.md) does not reach gets `403 role_required`. A person who
 lets somebody in a while after they logged in gets `403 proof_required` until
-`POST /v1/account/proof` takes their password. `GET /v1/me` says what a
+`POST /v1/account/proof` takes their password, and one who has yet to [add a
+passkey](people.md#ask-everyone-for-a-passkey) gets `403 add_passkey`. `GET /v1/me` says what a
 key may do, with its `limits`, its `usage` in the last 24 hours and what is
 `left`.
 

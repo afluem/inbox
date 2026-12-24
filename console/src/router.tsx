@@ -12,7 +12,7 @@ import {
 } from "@tanstack/react-router";
 import { CloudOff, Lock } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { errorText, type Instance, isSignedOut, type Role } from "./api.ts";
+import { errorText, type Instance, isSignedOut, needsPasskey, type Role } from "./api.ts";
 import {
   Button,
   type Command,
@@ -25,7 +25,7 @@ import {
 import { ActivityPage } from "./pages/activity.tsx";
 import { AgentsPage } from "./pages/agents.tsx";
 import { agentClientOf } from "./pages/agents-model.ts";
-import { LinkPage, LoginPage, SetupPage } from "./pages/auth.tsx";
+import { LinkPage, LoginPage, PasskeyPage, SetupPage } from "./pages/auth.tsx";
 import { ConsentPage } from "./pages/consent.tsx";
 import { DomainPage, DomainsPage } from "./pages/domains.tsx";
 import { InboxesPage } from "./pages/inboxes.tsx";
@@ -85,6 +85,7 @@ function SignedIn() {
   const state = useQuery({ ...stateQuery(), enabled: signedOut });
   if (signedOut)
     return state.data ? <Leave to={state.data.setup_required ? SETUP : LOGIN} /> : null;
+  if (needsPasskey(instance.error)) return <PasskeyPage />;
   if (instance.data) return <Frame instance={instance.data} />;
   if (instance.isError)
     return (

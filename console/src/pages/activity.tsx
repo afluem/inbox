@@ -30,6 +30,8 @@ const ACTION: Record<string, string> = {
   "account.password_changed": "Changed their password",
   "passkey.added": "Added a passkey",
   "passkey.removed": "Removed a passkey",
+  "passkeys.optional": "Made passkeys optional at",
+  "passkeys.required": "Asked everyone for a passkey at",
   "account.password_reset": "Set a new password",
   "agent.changed": "Changed the limits of an agent",
   "agent.connected": "Connected an agent",

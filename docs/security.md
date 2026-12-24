@@ -219,16 +219,29 @@ access downloads every message of its inboxes as it came.
 - What would last longer than the session needs the password, or a login less
   than 15 minutes ago: an invitation, a link to choose a password, more access
   for a person, an API key, an agent, a webhook or a new address for one,
-  another way to send mail, and removing a passkey. The API answers `403
-  proof_required` until then.
-- Adding a passkey and changing the password ask for the password each time.
-  Nobody makes a password link for themselves.
+  another way to send mail, removing a passkey, and whether everyone needs one.
+  The API answers `403 proof_required` until then.
+- Adding a passkey and changing the password ask for the password each time,
+  but for the first passkey of somebody who [has to add
+  one](people.md#ask-everyone-for-a-passkey) and just logged in. Nobody makes a
+  password link for themselves.
 - A new password ends the other sessions of the person and the links they
   made. Their passkeys, and the API keys and agents they connected, stay:
   whoever knew the old password may have added one, so look at them too.
 
+### Someone who has the password of a person
+
+- With a [passkey](people.md#passkeys) on the account, the password alone does
+  not log in, also on a page that imitates the console.
+- An administrator can [ask everyone for a
+  passkey](people.md#ask-everyone-for-a-passkey). A login without one then reads
+  and changes nothing.
+
 Open: who has a link joins as the person it was made for. **People** shows
-who joined and **Activity** when.
+who joined and **Activity** when. Until a person adds their first passkey,
+whoever has their password can add one in their place, also when everyone needs
+one: that logs the person out and shows in **Activity**. Have people add it when
+they join.
 
 ### What it does not defend against
 
@@ -348,8 +361,6 @@ who joined and **Activity** when.
   message that is really from its sender is malicious.
 - It does not stop an agent from doing harm with its other tools: see
   [prompt injection](agents.md#prompt-injection).
-- It does not make people add a passkey: who has none logs in with a password.
-  **People** shows who has one.
 - It does not limit where the console is reached from. Put it behind a VPN or
   an access proxy if you need that; agents need `/mcp`, `/oauth/`, `/v1/` and
   `/.well-known/`.

@@ -61,6 +61,13 @@ func (s *Service) Start(ctx context.Context) (setupCode string, err error) {
 	if err != nil {
 		return "", err
 	}
+	required, err := s.PasskeysRequired(ctx)
+	if err != nil {
+		return "", err
+	}
+	if required && s.Passkeys == nil {
+		s.Log.WarnContext(ctx, "this instance asks everyone for a passkey, and browsers have none at its address, so nobody gets in; set INBOX_PUBLIC_URL to an https address with a name, or to one on localhost", "url", s.Config.PublicURL)
+	}
 	return setupCode, s.startSending(ctx)
 }
 
@@ -229,7 +236,8 @@ func (s *Service) BySession(ctx context.Context, token string) (Actor, error) {
 	}
 	p := person(a)
 	p.session = hash
-	return p, nil
+	p.bare, err = s.bare(ctx, s.DB.Read(), a.ID)
+	return p, err
 }
 
 func only(inboxes []string) []string {
@@ -285,6 +293,9 @@ func (s *Service) current(ctx context.Context, q store.Q, a Actor) (Actor, error
 			p, err = store.SessionAccount(ctx, q, session, s.Now())
 			a = person(p)
 			a.session = session
+			if err == nil {
+				a.bare, err = s.bare(ctx, q, p.ID)
+			}
 		} else {
 			p, err = store.GetAccount(ctx, q, a.ID)
 			a = person(p)

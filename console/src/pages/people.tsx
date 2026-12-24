@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ellipsis, Fingerprint, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import {
@@ -10,11 +10,13 @@ import {
   type Person,
   type Role,
 } from "../api.ts";
-import { ROLE, stamp, when } from "../format.ts";
+import { plural, ROLE, stamp, when } from "../format.ts";
 import {
   Alert,
   Avatar,
   Button,
+  Card,
+  Checkbox,
   type Column,
   DataTable,
   Dialog,
@@ -28,7 +30,7 @@ import {
   Status,
   Timestamp,
 } from "../kit/index.ts";
-import { invitationsQuery, peopleQuery } from "../queries.ts";
+import { instanceQuery, invitationsQuery, peopleQuery } from "../queries.ts";
 import {
   Confirm,
   FormError,
@@ -355,6 +357,40 @@ function InvitationMenu({ invitation }: { invitation: Invitation }) {
   );
 }
 
+/** Whether everyone needs a passkey. The rule holds at once, so it says whom it stops. */
+function PasskeyRule({ people, required }: { people: Person[]; required: boolean }) {
+  const queryClient = useQueryClient();
+  const save = useAction({
+    run: (passkeys_required: boolean) =>
+      ask(client.PATCH("/v1/instance", { body: { passkeys_required } })),
+    done: (saved) =>
+      saved.passkeys_required ? "Everyone needs a passkey" : "Passkeys are optional",
+    failed: "The rule did not change.",
+    onDone: (saved) => queryClient.setQueryData(instanceQuery().queryKey, saved),
+  });
+  const without = people.filter((p) => p.passkeys === 0);
+  const own = without.some((p) => p.you);
+  const stopped = `${plural(without.length, "person has", "people have")} none, and ${without.length === 1 ? "adds" : "add"} one before anything else.`;
+  return (
+    <>
+      <Checkbox
+        label="Everyone needs a passkey"
+        hint={
+          own && !required
+            ? "Add one to your own account first, in Settings."
+            : without.length
+              ? stopped
+              : "Everyone has one. Who joins later adds one first."
+        }
+        checked={save.isPending ? save.variables : required}
+        disabled={own && !required}
+        onChange={(event) => save.mutate(event.currentTarget.checked)}
+      />
+      <Proof before={save} />
+    </>
+  );
+}
+
 /** What a role reaches, as the second line of a row. */
 const Reach = ({ role, inboxes }: Access) =>
   role === "admin" ? "Every inbox" : <Scope ids={inboxes} />;
@@ -362,6 +398,8 @@ const Reach = ({ role, inboxes }: Access) =>
 export function PeoplePage() {
   const people = useQuery(peopleQuery());
   const invitations = useQuery(invitationsQuery()).data?.data ?? [];
+  const required =
+    useQuery({ ...instanceQuery(), enabled: false }).data?.passkeys_required ?? false;
   const scope = useScopeText();
   useTitle("People");
   const brief = ({ role, inboxes }: Access) =>
@@ -393,10 +431,14 @@ export function PeoplePage() {
               aria-label="Logs in with a passkey"
               className="shrink-0 text-faint"
             />
+          ) : required ? (
+            <span className="shrink-0 font-normal text-muted text-sm @max-[599px]:hidden">
+              No passkey yet
+            </span>
           ) : null}
         </span>
       ),
-      brief,
+      brief: (p) => (required && !p.passkeys ? `No passkey yet · ${brief(p)}` : brief(p)),
     },
     access,
     {
@@ -476,6 +518,13 @@ export function PeoplePage() {
             rowKey={(i) => i.email}
             empty={null}
           />
+        </Section>
+      ) : null}
+      {people.data ? (
+        <Section title="Log in">
+          <Card>
+            <PasskeyRule people={people.data.data} required={required} />
+          </Card>
         </Section>
       ) : null}
     </>

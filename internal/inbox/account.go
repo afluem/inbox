@@ -1,6 +1,7 @@
 package inbox
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -18,12 +19,15 @@ const (
 	// password, a person changes who gets in without giving it again.
 	ProofLasts = 15 * time.Minute
 
-	passkeyLogin = "log in"
-	mostPasskeys = 20
+	passkeyLogin    = "log in"
+	mostPasskeys    = 20
+	passkeysSetting = "passkeys_required"
 )
 
 var (
 	errProof        = refuse(http.StatusForbidden, "proof_required", "this needs your password, since you logged in more than 15 minutes ago; give it with POST /v1/account/proof, or log in again")
+	errAddPasskey   = refuse(http.StatusForbidden, "add_passkey", "this instance asks everyone for a passkey, and you have none here; log in to the console to add one")
+	errLastPasskey  = refuse(http.StatusConflict, "last_passkey", "this instance asks everyone for a passkey, and this is your only one here; add another first")
 	errManyPasskeys = invalid("an account has at most %d passkeys; remove one first", mostPasskeys)
 )
 
@@ -52,6 +56,67 @@ func (s *Service) site() string {
 		return ""
 	}
 	return s.Passkeys.Host
+}
+
+func passkeysRequired(ctx context.Context, q store.Q) (bool, error) {
+	v, err := store.Setting(ctx, q, passkeysSetting)
+	return v != "", err
+}
+
+// PasskeysRequired reports whether the instance asks everyone for a
+// passkey.
+func (s *Service) PasskeysRequired(ctx context.Context) (bool, error) {
+	return passkeysRequired(ctx, s.DB.Read())
+}
+
+// bare reports whether the instance asks everyone for a passkey and a
+// person has none where it is reached now. That holds also at an address
+// where browsers have no passkeys, so a change of address does not turn
+// the rule off.
+func (s *Service) bare(ctx context.Context, q store.Q, account string) (bool, error) {
+	required, err := passkeysRequired(ctx, q)
+	if err != nil || !required {
+		return false, err
+	}
+	n, err := store.CountPasskeys(ctx, q, account, s.site())
+	return n == 0, err
+}
+
+func (s *Service) noPasskeys() error {
+	return refuse(http.StatusConflict, "no_passkeys", "browsers have no passkeys at %s; they need https and a name instead of a number", s.Config.PublicURL)
+}
+
+// RequirePasskeys sets whether the instance asks everyone for a passkey.
+// From then on a person without one, logged in or not, can do nothing but
+// add it. The administrator who asks for it has one already, so somebody
+// gets in.
+func (s *Service) RequirePasskeys(ctx context.Context, a Actor, on bool) error {
+	if err := a.RequireRole(store.RoleAdmin); err != nil {
+		return err
+	}
+	if on && s.Passkeys == nil {
+		return s.noPasskeys()
+	}
+	return s.open(ctx, a, func(q store.Q) error {
+		if was, err := passkeysRequired(ctx, q); err != nil || was == on {
+			return err
+		}
+		value, action := "", "passkeys.optional"
+		if on {
+			n, err := store.CountPasskeys(ctx, q, a.ID, s.site())
+			if err != nil {
+				return err
+			}
+			if n == 0 {
+				return refuse(http.StatusConflict, "add_passkey", "add a passkey to your own account first, so that you are not the first one it stops")
+			}
+			value, action = "everyone", "passkeys.required"
+		}
+		if err := store.SetSetting(ctx, q, passkeysSetting, value); err != nil {
+			return err
+		}
+		return s.log(ctx, q, a, action, s.site(), "")
+	})
 }
 
 // Account answers the account of the person who asks.
@@ -165,13 +230,20 @@ func (s *Service) LogoutElsewhere(ctx context.Context, a Actor) (n int64, err er
 }
 
 // StartPasskey answers what a browser needs to make a passkey for a person
-// who knows their password.
+// who knows their password. A person who just gave it to log in, and can do
+// nothing before they add a passkey, does not give it twice.
 func (s *Service) StartPasskey(ctx context.Context, a Actor, password string) (NewPasskey, error) {
-	if err := s.proves(ctx, a, "password", password); err != nil {
+	var err error
+	if a.bare && password == "" {
+		err = s.proved(ctx, s.DB.Read(), a)
+	} else {
+		err = s.proves(ctx, a, "password", password)
+	}
+	if err != nil {
 		return NewPasskey{}, err
 	}
 	if s.Passkeys == nil {
-		return NewPasskey{}, refuse(http.StatusConflict, "no_passkeys", "browsers have no passkeys at %s; they need https and a name instead of a number", s.Config.PublicURL)
+		return NewPasskey{}, s.noPasskeys()
 	}
 	has, err := store.ListPasskeys(ctx, s.DB.Read(), a.ID, s.site())
 	if err != nil {
@@ -236,7 +308,8 @@ func (s *Service) AddPasskey(ctx context.Context, a Actor, name string, answer p
 }
 
 // RemovePasskey removes a passkey of the person who asks. Without any
-// left, the password logs them in again.
+// left, the password logs them in again, so the last one stays while the
+// instance asks everyone for a passkey.
 func (s *Service) RemovePasskey(ctx context.Context, a Actor, ref string) error {
 	if err := a.RequirePerson(); err != nil {
 		return err
@@ -246,6 +319,9 @@ func (s *Service) RemovePasskey(ctx context.Context, a Actor, ref string) error 
 		if err != nil {
 			_, err := found(0, err, "passkey")
 			return err
+		}
+		if bare, err := s.bare(ctx, q, a.ID); err != nil || bare {
+			return cmp.Or(err, errLastPasskey)
 		}
 		return s.log(ctx, q, a, "passkey.removed", name, "")
 	})

@@ -1,14 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { Fingerprint } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { ApiError, ask, client, errorText, type PasskeyProof } from "../api.ts";
+import { ApiError, ask, client, errorText, fieldError, type PasskeyProof } from "../api.ts";
 import { ROLE } from "../format.ts";
 import { A, Alert, Button, CopyValue, Field, FORM, Input, KeyValue } from "../kit/index.ts";
-import { askPasskey, hasPasskeys } from "../passkey.ts";
+import { askPasskey, hasPasskeys, thisBrowser } from "../passkey.ts";
 import { LOGIN } from "../paths.ts";
-import { passkeyLoginQuery } from "../queries.ts";
+import { accountQuery, passkeyLoginQuery } from "../queries.ts";
 import { Mark } from "../shell.tsx";
 import { FormError, useAction, useTitle } from "../ui.tsx";
+import { addPasskey } from "./account.tsx";
 
 export function Frame({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -162,6 +163,72 @@ export function LinkPage({
         </Field>
         <Button variant="primary" type="submit" loading={use.isPending}>
           {joins ? "Join" : "Save password"}
+        </Button>
+      </form>
+    </Frame>
+  );
+}
+
+/** All that somebody without a passkey sees while the instance asks everyone for one. Who logged in a while ago gives the password again. */
+export function PasskeyPage() {
+  const account = useQuery(accountQuery()).data;
+  const [password, setPassword] = useState("");
+  const [asks, setAsks] = useState(false);
+  const add = useAction({
+    run: () => addPasskey(account?.email ?? "", thisBrowser(), password),
+    done: (passkey) => `Added ${passkey.name}`,
+  });
+  const leave = useAction({
+    run: () => ask(client.POST("/v1/logout")),
+    failed: "You were not logged out.",
+  });
+  if (!asks && add.error instanceof ApiError && add.error.code === "proof_required") setAsks(true);
+  useTitle("Add a passkey");
+  return (
+    <Frame title="Add a passkey">
+      <p className="text-muted">
+        Everyone needs one here. After this, your password alone does not log you in.
+      </p>
+      <form
+        className={FORM}
+        onSubmit={(event) => {
+          event.preventDefault();
+          add.mutate();
+        }}
+      >
+        <FormError title="The passkey was not added." error={add.error} fields={["password"]} />
+        <Field label="Email">
+          <Input readOnly type="email" autoComplete="username" value={account?.email ?? ""} />
+        </Field>
+        {asks ? (
+          <Field label="Password" error={fieldError(add.error, "password")}>
+            <Input
+              required
+              autoFocus
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.currentTarget.value)}
+            />
+          </Field>
+        ) : null}
+        {hasPasskeys() ? (
+          <Button variant="primary" type="submit" disabled={!account} loading={add.isPending}>
+            <Fingerprint size={16} aria-hidden />
+            Add passkey
+          </Button>
+        ) : (
+          <Alert
+            tone="warn"
+            title={
+              window.isSecureContext
+                ? "This browser has no passkeys. Log in with another one."
+                : "Browsers have passkeys only over https."
+            }
+          />
+        )}
+        <Button variant="ghost" loading={leave.isPending} onClick={() => leave.mutate()}>
+          Log out
         </Button>
       </form>
     </Frame>
