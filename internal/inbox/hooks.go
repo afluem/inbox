@@ -70,11 +70,12 @@ func (s *Service) emit(ctx context.Context, q store.Q, event string, m store.Mes
 	if m, err = store.GetMessage(ctx, q, m.ID); err != nil {
 		return err
 	}
-	var shown, original any = s.View(covered(m, "")), nil
+	safe := covered(withhold(m, ""))
+	var shown, original any = s.View(safe), nil
 	switch {
 	case m.Status == store.Held:
 		shown = Notice{m.ID, m.ThreadID, m.InboxID, m.Inbox, m.Status, m.CreatedAt, s.page(m)}
-	case !m.Masks.Empty():
+	case !m.Masks.Empty() || slices.ContainsFunc(safe.Links, func(l store.Link) bool { return l.Withheld }):
 		original = s.View(m)
 	}
 	for _, h := range hooks {

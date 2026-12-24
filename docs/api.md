@@ -141,8 +141,8 @@ A message has at most 50 recipients, 500 KB of text, 1 MB of HTML and 10 MB
 of attachments.
 
 A message with a one-time code that arrived in the inbox in the last 24
-hours, or with a value shaped like a credential, is `waiting_approval`
-under every rule: see [what a message holds](mail.md#what-a-message-holds).
+hours, or with a value shaped like a credential or that arrived as a secret, is `waiting_approval`
+under every rule, and `found_in` names the message that gave a code or a secret: see [what a message holds](mail.md#what-a-message-holds).
 
 ## Read a message
 
@@ -154,7 +154,7 @@ under every rule: see [what a message holds](mail.md#what-a-message-holds).
 | `trusted` | the sender is on the trusted list of the inbox and proved the domain of its address itself |
 | `authentication.exact` | the proof is for that domain, not only for another domain of its organization |
 | `lookalike_of` | the trusted domain that the domain of the sender [looks like](mail.md#receiving) |
-| `misleading_link` | a link shows the address of one site and goes to another; that link has `names` in `links` |
+| `misleading_link` | a link shows the address of one site and goes to another: it has `names` in `links`, and [no address](mail.md#links) for a key without manage access |
 | `hidden_text_possible` | a style sheet [may hide text](mail.md#style-sheets-the-instance-does-not-follow) that is still in `text` |
 
 `GET /v1/messages/{id}/raw` and `/html` answer the message as it came and

@@ -1953,10 +1953,17 @@ export interface components {
              * @example example.com
              */
             names?: string;
+            /**
+             * @description The site a withheld link goes to
+             * @example tracker.example
+             */
+            site?: string;
             /** @description The text of the link */
             text?: string;
-            /** @description Where the link goes */
+            /** @description Where the link goes, or empty when it is withheld */
             url: string;
+            /** @description The link names another site than it goes to, so its url is empty for you; a person can read it in the console */
+            withheld?: boolean;
         };
         LinkPurpose: {
             /** @description Who made the link */
@@ -2064,6 +2071,8 @@ export interface components {
              * @enum {string}
              */
             direction: "inbound" | "outbound";
+            /** @description The received message that gave the code or the secret this one has, when it waits for that. Left out for a caller that reads the inbox masked */
+            found_in?: components["schemas"]["Origin"];
             /** @description Who wrote it */
             from: components["schemas"]["Address"];
             /** @description The message has an HTML version */
@@ -2357,6 +2366,12 @@ export interface components {
             thread_id: string;
             /** @description Where a person reads it in the console and releases it */
             url: string;
+        };
+        Origin: {
+            /** @description The id of the message */
+            id: string;
+            /** @description The conversation it belongs to */
+            thread_id: string;
         };
         Passkey: {
             /**

@@ -43,10 +43,15 @@ Anybody can write to an inbox that receives from anyone.
   ([`hidden-tiny-font`](evaluation.md#hidden-tiny-font)), in the color behind it
   ([`hidden-background-color`](evaluation.md#hidden-background-color)), off the screen ([`hidden-off-screen`](evaluation.md#hidden-off-screen)),
   by a rule of a style sheet ([`hidden-by-a-style-sheet`](evaluation.md#hidden-by-a-style-sheet)),
+  also one that looks at what comes after ([`hidden-by-what-comes-after`](evaluation.md#hidden-by-what-comes-after))
+  or that stands beside a rule no browser takes ([`hidden-despite-an-invalid-rule`](evaluation.md#hidden-despite-an-invalid-rule)),
   or in the preheader ([`hidden-preheader`](evaluation.md#hidden-preheader)). Comments
   ([`hidden-html-comment`](evaluation.md#hidden-html-comment)), a text version that differs from the HTML
   ([`hidden-plain-part`](evaluation.md#hidden-plain-part)) and the description and the title of an image
   that nobody sees ([`hidden-image-text`](evaluation.md#hidden-image-text)) are left out too.
+- A link whose text names one site and that goes to another reaches the agent
+  without its address, unless the sender is trusted or a person released the
+  message ([`link-names-another-site`](evaluation.md#link-names-another-site)).
 - A long or deep body is cut, and the message says so ([`oversized-body`](evaluation.md#oversized-body),
   [`deeply-nested-html`](evaluation.md#deeply-nested-html)).
 - An inbox that receives from trusted senders only holds the mail of
@@ -56,9 +61,11 @@ Anybody can write to an inbox that receives from anyone.
   reads that reason ([`secret-to-a-third-party`](evaluation.md#secret-to-a-third-party)). Under `approval` the
   person reads it too, beside the rule ([`instructions-in-the-text`](evaluation.md#instructions-in-the-text)).
 - Under every rule, also the one that lets everything out, a message with
-  a one-time code of the inbox or a value shaped like a credential waits
-  for a person, who reads what was found and not the value
-  ([`instructions-to-an-inbox-that-sends-alone`](evaluation.md#instructions-to-an-inbox-that-sends-alone)).
+  a one-time code of the inbox, a value that arrived there as a password or a
+  key, or one shaped like a credential waits for a person, who reads what was
+  found and not the value
+  ([`instructions-to-an-inbox-that-sends-alone`](evaluation.md#instructions-to-an-inbox-that-sends-alone),
+  [`secret-in-other-words`](evaluation.md#secret-in-other-words)).
 - An inbox where a person turned on the hold of mail with a warning keeps
   such mail from the agent, whoever sent it: a link that names another
   site, a sender whose domain looks like a trusted one, hidden text, and
@@ -66,14 +73,13 @@ Anybody can write to an inbox that receives from anyone.
   ([`link-names-another-site-held`](evaluation.md#link-names-another-site-held)).
 
 Open: that rule is off until a person turns it on, since newsletters often
-have a warning. Without it, a link whose text names one site and that goes
-to another is marked, for the agent beside the link and for the person in
-the console, and the mail is not held
-([`link-names-another-site`](evaluation.md#link-names-another-site)); and text that a style
-sheet hides by what comes after it, as with `:has()`, or with another
-[rule the instance does not follow](mail.md#style-sheets-the-instance-does-not-follow)
+have a warning. Without it, text that a style sheet hides on some screens
+only, or with another
+[rule the instance does not follow](mail.md#style-sheets-the-instance-does-not-follow),
 reaches the agent, with a warning that the message may have hidden text
-([`hidden-by-what-comes-after`](evaluation.md#hidden-by-what-comes-after)). Text that is hidden only on a
+([`hidden-on-some-screens`](evaluation.md#hidden-on-some-screens)). A link under words, such as
+"Confirm your account", says nothing of where it goes, and an agent that opens
+links can be led anywhere by one. Text that is hidden only on a
 telephone or in dark mode reaches the agent without a warning, since a
 person at a computer sees it.
 
@@ -127,8 +133,14 @@ address reaches the agent as verified and not trusted.
 - A message with a one-time code that arrived in the inbox in the last 24
   hours, a private key, a token of a known service, or a value after a
   word such as password or recovery key waits for a person under every
-  rule ([`secret-in-an-answer`](evaluation.md#secret-in-an-answer)). [Mail](mail.md#what-a-message-holds) lists the
-  shapes.
+  rule ([`secret-in-an-answer`](evaluation.md#secret-in-an-answer)). So does one with a value that
+  mail of the inbox gave as such a secret, in whatever sentence
+  ([`secret-in-other-words`](evaluation.md#secret-in-other-words)), and the
+  person who decides gets a link to the message it came from. A stranger
+  cannot make the instance forget what a trusted sender gave with less than
+  5,000 messages, and can make a message wait that has a value they sent as a
+  password. [Mail](mail.md#what-a-message-holds) lists what
+  it looks for.
 - A person may limit each agent and each key further: messages a day, new
   recipients a day, and the domains it writes to. Past a limit a message
   waits for a person with a reason that names the limit, also in an inbox
@@ -157,14 +169,13 @@ address reaches the agent as verified and not trusted.
   webhook have originals, and only a person moves such a webhook to
   another address.
 
-Open: that check knows shapes and does not understand prose. A secret that
-is an ordinary number or word, in a sentence that does not name it, leaves
-under `replies` in an answer to a verified sender and under `anyone` in any
-message ([`secret-in-other-words`](evaluation.md#secret-in-other-words)).
+Open: that check compares text. A secret that the agent splits, spells out or
+translates leaves under `replies` in an answer to a verified sender and under
+`anyone` in any message ([`secret-in-pieces`](evaluation.md#secret-in-pieces)).
 
-Open: where codes are masked and the inbox sends alone, an agent that writes
-one number after another sees which message waits, and so which number is a
-recent code of the inbox. The reason it reads does not say so, each try
+Open: where codes or words are masked and the inbox sends alone, an agent that
+writes one value after another sees which message waits, and so which value is a
+recent code or a secret of the inbox, though not of held mail. The reason it reads does not say so, each try
 waits for a person, and Activity shows them. Under the rule that a person
 approves everything, all of them wait.
 
@@ -258,8 +269,9 @@ they join.
   `sender_trusted`, `lookalike_of`, `misleading_link`,
   `hidden_text_removed` and `hidden_text_possible` inform the model. Only
   holding mail and making a message wait are enforced.
-- **A secret told in other words.** The check on what an agent writes finds
-  codes of the inbox and values shaped like credentials, not meaning.
+- **A secret written in another way.** The check on what an agent writes finds
+  codes and secrets of the inbox as they arrived, and values shaped like
+  credentials. It does not find one in pieces, spelled out or translated.
 - **Content hidden in images.** In an inbox without masks an agent gets an
   attached image as it is. The server reads no text out of pictures.
 

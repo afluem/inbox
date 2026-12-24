@@ -257,6 +257,23 @@ const twice: Message = {
 };
 const mine = [{ by: instance.email, at: AT }];
 
+test("who decides on a message with a code opens the message that gave the code", async () => {
+  const found = {
+    ...waiting,
+    reason: "This message has a one-time code that arrived in this inbox",
+    found_in: { id: "msg_9", thread_id: "thr_9" },
+  };
+  const source = { ...received, id: "msg_9", thread_id: "thr_9", text: "The code is 771234." };
+  replies["GET /v1/messages"] = page(summary(found));
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [found] };
+  replies["GET /v1/threads/thr_9"] = { id: "thr_9", data: [source] };
+  const router = open("/threads/thr_1?review=approve");
+  fireEvent.click(await screen.findByRole("link", { name: "Show where it arrived" }));
+  expect(await screen.findByText("The code is 771234.")).toBeTruthy();
+  expect(router.state.location.pathname).toBe("/threads/thr_9");
+  expect(router.state.location.hash).toBe("msg_9");
+});
+
 test("the first of two approvals keeps the message, and Review goes on to one still to approve", async () => {
   const other = { ...twice, id: "msg_3", thread_id: "thr_2", subject: "Invoice 2214" };
   replies["GET /v1/messages"] = page(summary(twice), summary(other));

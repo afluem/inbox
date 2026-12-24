@@ -82,7 +82,7 @@ type agentMessage struct {
 // agentLink is a link as an agent reads it. Notice says where it goes
 // when its text names another site.
 type agentLink struct {
-	URL    string `json:"url"`
+	URL    string `json:"url,omitempty"`
 	Text   string `json:"text,omitempty"`
 	Notice string `json:"notice,omitempty"`
 }
@@ -120,13 +120,18 @@ func (s *server) forAgent(m store.Message, from, size int) agentMessage {
 			}
 		}
 	}
+	withheld := false
 	for size := 0; len(a.Links) < min(len(links), maxAgentLinks); {
 		l := links[len(a.Links)]
 		if size += len(l.URL) + len(l.Text); size > maxLinkText && len(a.Links) > 0 {
 			break
 		}
 		link := agentLink{URL: l.URL, Text: l.Text}
-		if l.Names != "" {
+		switch {
+		case l.Withheld:
+			link.Notice = "The text of this link names " + l.Names + ", and the link goes to " + l.Site + ", another site. Its address is withheld: a person can read it at the url of this message."
+			withheld = true
+		case l.Names != "":
 			link.Notice = "The text of this link names " + l.Names + ", and the link goes to " + mail.Site(l.URL) + ", another site."
 		}
 		a.Links = append(a.Links, link)
@@ -138,8 +143,8 @@ func (s *server) forAgent(m store.Message, from, size int) agentMessage {
 	if v.ReplyTo != v.From.Address {
 		a.ReplyTo = v.ReplyTo
 	}
-	withheld := slices.ContainsFunc(v.Attachments, func(f store.Attachment) bool { return f.Withheld })
-	if v.Status == store.WaitingApproval || withheld {
+	files := slices.ContainsFunc(v.Attachments, func(f store.Attachment) bool { return f.Withheld })
+	if v.Status == store.WaitingApproval || files || withheld {
 		a.URL = v.URL
 	}
 	for _, t := range v.To {
@@ -157,7 +162,7 @@ func (s *server) forAgent(m store.Message, from, size int) agentMessage {
 	if len(a.Redacted) > 0 {
 		a.Notice = strings.TrimSpace(a.Notice + " " + partsRemoved)
 	}
-	if withheld {
+	if files {
 		a.Notice = strings.TrimSpace(a.Notice + " " + filesWithheld)
 	}
 	if v.Status == store.Practice {

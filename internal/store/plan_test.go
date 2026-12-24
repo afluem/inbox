@@ -257,6 +257,7 @@ func TestPlans(t *testing.T) {
 		"index masked": func(q Q) error {
 			return IndexMasked(ctx, q, MaskedInbox{ID: "inb_0", Masks: Redactions{Kinds: []string{"card"}}}, []MaskedEntry{{seq: 1, id: "msg_0_0"}}, 0)
 		},
+		"secrets":          func(q Q) error { _, err := Secrets(ctx, q, "inb_0", 9); return err },
 		"unverified codes": func(q Q) error { _, err := UnverifiedCodes(ctx, q, "thr_0_0"); return err },
 	} {
 		e := &explained{t: t}

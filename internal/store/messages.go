@@ -3,8 +3,10 @@ package store
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -320,6 +322,60 @@ func Newest(ctx context.Context, q Q, inboxID string) (int64, error) {
 // short way.
 func NewestBefore(ctx context.Context, q Q, inboxID string, t time.Time) (int64, error) {
 	return one(ctx, q, value[int64], "SELECT coalesce((SELECT seq FROM messages WHERE inbox_id = ? AND max(created_at, decided_at) < ? ORDER BY seq DESC LIMIT 1), 0)", inboxID, ms(t))
+}
+
+// Kept is a value that a received message gave as a secret.
+type Kept struct {
+	Value string
+	From  Origin
+}
+
+const (
+	keptMessages = 5000
+	keptOfDomain = 100
+)
+
+// Secrets answers the values that the mail of an inbox gave as secrets, of
+// its last keptMessages messages that gave one. Those of trusted senders
+// come first, then those of verified ones, and each domain has its
+// keptOfDomain newest ones, so that no sender can push out what another one
+// gave. Mail that is held or was rejected counts for nothing.
+func Secrets(ctx context.Context, q Q, inboxID string, limit int) ([]Kept, error) {
+	type given struct {
+		from     Origin
+		domain   string
+		standing int
+		values   []string
+	}
+	scan := func(s scanner) (given, error) {
+		var g given
+		var values []byte
+		if err := s.Scan(&g.from.ID, &g.from.ThreadID, &g.domain, &g.standing, &values); err != nil {
+			return g, err
+		}
+		return g, json.Unmarshal(values, &g.values)
+	}
+	list, err := all(ctx, q, scan, `SELECT id, thread_id, substr(from_address, instr(from_address, '@')),
+			CASE WHEN detail ->> '$.trusted' THEN 2 WHEN detail ->> '$.authentication.result' = 'pass' THEN 1 ELSE 0 END, detail -> '$.secrets'
+		FROM messages WHERE inbox_id = ? AND detail ->> '$.secrets' IS NOT NULL AND status = 'received' ORDER BY seq DESC LIMIT ?`, inboxID, keptMessages)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortStableFunc(list, func(a, b given) int { return b.standing - a.standing })
+	var out []Kept
+	taken := map[string]int{}
+	for _, g := range list {
+		for _, value := range g.values {
+			from := strconv.Itoa(g.standing) + g.domain
+			if len(out) == limit {
+				return out, nil
+			}
+			if taken[from]++; g.standing == 2 || taken[from] <= keptOfDomain {
+				out = append(out, Kept{value, g.from})
+			}
+		}
+	}
+	return out, nil
 }
 
 // Thread is a conversation of an inbox, as its last message. From wrote

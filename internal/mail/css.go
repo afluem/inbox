@@ -32,10 +32,12 @@ const (
 )
 
 type token struct {
-	kind  kind
-	named bool
-	text  string
-	size  float64
+	kind   kind
+	named  bool
+	signed bool
+	whole  bool
+	text   string
+	size   float64
 }
 
 func (t token) is(text string) bool { return t.kind == tokSign && t.text == text }
@@ -43,9 +45,10 @@ func (t token) is(text string) bool { return t.kind == tokSign && t.text == text
 func (t token) says(name string) bool { return t.kind == tokWord && strings.EqualFold(t.text, name) }
 
 type scanner struct {
-	rest string
-	held []token
-	full bool
+	rest    string
+	held    []token
+	full    bool
+	layered bool
 }
 
 func isBlank(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' }
@@ -227,23 +230,26 @@ func (s *scanner) number() token {
 			end++
 		}
 	}
-	if s.rest[0] == '+' || s.rest[0] == '-' {
+	signed, whole := s.rest[0] == '+' || s.rest[0] == '-', true
+	if signed {
 		end++
 	}
 	digits()
 	if end+1 < len(s.rest) && s.rest[end] == '.' && isDigit(s.rest[end+1]) {
 		end++
+		whole = false
 		digits()
 	}
 	if power := s.rest[end:]; power != "" && power[0]|0x20 == 'e' && startsNumber(power[1:]) && !strings.HasPrefix(strings.TrimLeft(power[1:], "+-"), ".") {
 		end += 2
+		whole = false
 		digits()
 	}
 	size, _ := strconv.ParseFloat(s.rest[:end], 64)
 	if math.Abs(size) < 1e-6 {
 		size = 0
 	}
-	t := token{kind: tokNumber, size: max(-1e9, min(size, 1e9))}
+	t := token{kind: tokNumber, signed: signed, whole: whole, size: max(-1e9, min(size, 1e9))}
 	s.rest = s.rest[end:]
 	if strings.HasPrefix(s.rest, "%") {
 		t.text, s.rest = "%", s.rest[1:]
@@ -294,12 +300,14 @@ func isCustom(tokens []token) bool {
 	return len(tokens) > 1 && tokens[0].kind == tokWord && strings.HasPrefix(tokens[0].text, "--") && trim(tokens[1:min(3, len(tokens))])[0].is(":")
 }
 
+// skip passes over a block, and notes whether it names a layer.
 func (s *scanner) skip() {
 	for closers := []byte{'}'}; len(closers) > 0; {
 		t := s.next()
 		if t.kind == tokEOF {
 			return
 		}
+		s.layered = s.layered || t.kind == tokAt && t.text == "layer"
 		closers = nest(closers, t)
 	}
 }

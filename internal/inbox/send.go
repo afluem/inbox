@@ -90,7 +90,7 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 	if !titled && a.masked() {
 		d.Subject = replyTitle(*replied, slices.Concat(to, cc, bcc))
 	}
-	found, err := s.discloses(ctx, inbox, d)
+	holds, err := s.discloses(ctx, inbox, d)
 	if err != nil {
 		return m, err
 	}
@@ -149,9 +149,10 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 			return err
 		}
 		if a.Kind == Person && inbox.Approvals < 2 {
-			found = ""
+			holds = disclosure{}
 		}
-		if m.WaitingReason = withFound(waits(a, inbox, replied, m.Recipients()), found); m.WaitingReason != "" {
+		m.FoundIn = holds.from
+		if m.WaitingReason = withFound(waits(a, inbox, replied, m.Recipients()), holds.found); m.WaitingReason != "" {
 			m.Status = store.WaitingApproval
 			if a.Kind == Person {
 				m.Approvals = []store.Approval{{ID: a.ID, By: a.Name, At: now}}

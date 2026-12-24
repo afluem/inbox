@@ -1,9 +1,12 @@
 package inbox
 
 import (
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/afluem/inbox/internal/mail"
 	"github.com/afluem/inbox/internal/store"
 )
 
@@ -43,6 +46,81 @@ func TestCredential(t *testing.T) {
 	}
 }
 
+func TestSecretsOfAMessage(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string][]string{
+		"Password: 482913": {"482913"},
+		"Your password is 482913, and the code is 771204.":          {"482913"},
+		"Your password reset code is 739164.":                       nil,
+		"Your temporary password for the portal is: Summer24":       {"Summer24"},
+		"The password for the guest network is 12345678":            {"12345678"},
+		"The recovery key of the vault is 48291357. Keep it here.":  {"48291357"},
+		"Your password was reset. Ticket: TCK-12345":                nil,
+		"About the password of order: ORD-10045":                    nil,
+		"Lost your password? Phone: +1-800-555-0199":                nil,
+		"The secret budget is 1200000":                              nil,
+		"password: a1b2c3d4\npassword: a1b2c3d4\ntoken: z9y8x7w6v5": {"a1b2c3d4", "z9y8x7w6v5"},
+	} {
+		m := mail.Message{Text: text, Codes: mail.Codes("", text)}
+		if got := secrets(m); !slices.Equal(got, want) {
+			t.Errorf("secrets(%q) = %q, want %q", text, got, want)
+		}
+	}
+}
+
+// TestSecretsOfALongText has texts that say a word for a secret again and
+// again. One that is four times as long takes about four times as long.
+func TestSecretsOfALongText(t *testing.T) {
+	const size, growth, most, tries = 1 << 15, 4, 8, 8
+	for name, text := range map[string]func(n int) string{
+		"one word":       func(n int) string { return strings.Repeat("password,", n/9) },
+		"with a colon":   func(n int) string { return strings.Repeat("password: ", n/10) },
+		"in lines":       func(n int) string { return strings.Repeat("password\n", n/9) },
+		"before blanks":  func(n int) string { return strings.Repeat("password", n/16) + strings.Repeat(" ", n/2) },
+		"before commas":  func(n int) string { return strings.Repeat("password ", n/18) + strings.Repeat(",", n/2) },
+		"without a stop": func(n int) string { return "password: " + strings.Repeat("a1", n/2) },
+	} {
+		took := func(n int, least time.Duration) time.Duration {
+			m := mail.Message{Text: text(n)}
+			start := time.Now()
+			secrets(m)
+			return min(least, time.Since(start))
+		}
+		short, long := time.Hour, time.Hour
+		for try := 0; try < tries && (try < 3 || long > most*max(short, time.Millisecond)); try++ {
+			short, long = took(size, short), took(growth*size, long)
+		}
+		if long > most*max(short, time.Millisecond) {
+			t.Errorf("%s: %v for a text, and %v for one %d times as long", name, short, long, growth)
+		}
+	}
+}
+
+func TestOwned(t *testing.T) {
+	t.Parallel()
+	links := []store.Link{{URL: "https://clicks.example/7", Names: "shop.example"}, {URL: "https://clicks.example/8", Names: "login.shop.example"}}
+	for _, tc := range []struct {
+		name, from string
+		named      []string
+		left       int
+		misleading bool
+	}{
+		{"its own site", "news@shop.example", []string{"shop.example", "login.shop.example"}, 0, false},
+		{"another site", "news@other.example", []string{"shop.example", "login.shop.example"}, 2, true},
+		{"one more link than the list has", "news@shop.example", []string{"shop.example", "login.shop.example", "bank.example"}, 0, true},
+	} {
+		list, misleading := owned(links, tc.named, tc.from)
+		if left := len(slices.DeleteFunc(list, func(l store.Link) bool { return l.Names == "" })); left != tc.left || misleading != tc.misleading {
+			t.Errorf("%s: %d links name another site, misleading = %v", tc.name, left, misleading)
+		}
+	}
+	for _, domain := range []string{"gmail.com", "yahoo.co.uk", "uol.com.br"} {
+		if _, misleading := owned([]store.Link{{URL: "https://evil.example/", Names: "login." + domain}}, []string{"login." + domain}, "x@"+domain); !misleading {
+			t.Errorf("anyone at %s speaks for its sites", domain)
+		}
+	}
+}
+
 func TestCarries(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -58,7 +136,7 @@ func TestCarries(t *testing.T) {
 		{"ref A482913B", "482913", false},
 		{"nothing here", "482913", false},
 	} {
-		if got := carries(tc.text, tc.code); got != tc.want {
+		if got := writtenIn(tc.text).carries(tc.code); got != tc.want {
 			t.Errorf("carries(%q, %q) = %v, want %v", tc.text, tc.code, got, tc.want)
 		}
 	}

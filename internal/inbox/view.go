@@ -63,6 +63,7 @@ type Message struct {
 	HasHTML         bool                  `json:"has_html,omitempty" doc:"The message has an HTML version"`
 	TextDiffers     bool                  `json:"text_differs,omitempty" doc:"The text and the HTML of a message written here have different words, and a recipient sees one or the other"`
 	Reason          string                `json:"reason,omitempty" doc:"Why the message is held, waits for approval, is tried again, failed or bounced, which recipients the relay refused, or why one written in practice would have waited"`
+	FoundIn         *store.Origin         `json:"found_in,omitempty" doc:"The received message that gave the code or the secret this one has, when it waits for that. Left out for a caller that reads the inbox masked"`
 	Limit           string                `json:"limit,omitempty" enum:"daily_messages,daily_new_recipients,recipient_domains" doc:"The limit of the agent or the API key that makes it wait, or would have in practice"`
 	WouldHave       string                `json:"would_have,omitempty" enum:"sent,waited" doc:"What the rules would have done with a message written in practice: sent it, or made it wait for the reason"`
 	Redacted        []string              `json:"redacted,omitempty" enum:"card,iban,phone,code,custom" doc:"The kinds of content the inbox masks for the caller that were replaced in this message, by words such as [card number removed]. A person in the console reads the original"`
@@ -148,7 +149,7 @@ func (s *Service) View(m store.Message) Message {
 	case store.Held:
 		v.Reason = m.HeldReason
 	case store.WaitingApproval, store.Practice:
-		v.Reason, v.Limit = m.WaitingReason, m.Limit
+		v.Reason, v.Limit, v.FoundIn = m.WaitingReason, m.Limit, m.FoundIn
 	default:
 		v.Reason = m.Error
 		if m.Direction == store.Inbound {

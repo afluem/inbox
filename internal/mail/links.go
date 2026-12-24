@@ -61,3 +61,67 @@ func Site(target string) string {
 	}
 	return site(u.Hostname())
 }
+
+// written matches what a text may have as the address of a page, with or
+// without "https://" before it.
+var written = regexp.MustCompile(`(?i)(?:https?://)?[\pL\pN%][\pL\pN%.-]*\.[\pL\pN%-]{2,}\.?(?::\d+)?(?:[/?#][^\s<>"'\x60{}|\\^]*)?`)
+
+// Unlink puts with in the place of each address in a text that leads to the
+// site of one of the targets, however it is written. One that is no more
+// than the name of a site stays, unless a target leads to its start.
+func Unlink(text, with string, targets ...string) string {
+	starts := map[string]bool{}
+	for _, target := range targets {
+		if host, path := destination(target); host != "" {
+			starts[host] = starts[host] || path == ""
+		}
+	}
+	text = written.ReplaceAllStringFunc(text, func(found string) string {
+		host, path := destination(found)
+		if start, ok := starts[host]; !ok || path == "" && !start {
+			return found
+		}
+		return with
+	})
+	for _, target := range targets {
+		text = strings.ReplaceAll(text, target, with)
+	}
+	return text
+}
+
+// SamePlace reports whether two links lead to one address, whatever the
+// ways they are written in.
+func SamePlace(a, b string) bool {
+	host, path := destination(a)
+	other, under := destination(b)
+	return host != "" && host == other && path == under
+}
+
+// destination answers the site of an address, and what follows it but a
+// fragment, which a site does not get.
+func destination(address string) (host, path string) {
+	address = strings.TrimSpace(address)
+	if low := strings.ToLower(address); !strings.HasPrefix(low, "http://") && !strings.HasPrefix(low, "https://") {
+		address = "https://" + address
+	}
+	scheme, rest, _ := strings.Cut(address, "://")
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		end = len(rest)
+	}
+	if host, err := url.PathUnescape(rest[:end]); err == nil {
+		address = scheme + "://" + host + rest[end:]
+	}
+	u, err := url.Parse(address)
+	if err != nil {
+		return "", ""
+	}
+	if path = strings.TrimSuffix(u.Path, "/"); u.RawQuery != "" {
+		query, err := url.QueryUnescape(u.RawQuery)
+		if err != nil {
+			query = u.RawQuery
+		}
+		path += "?" + query
+	}
+	return site(u.Hostname()), path
+}

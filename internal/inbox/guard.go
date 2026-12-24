@@ -2,6 +2,8 @@ package inbox
 
 import (
 	"context"
+	"html"
+	"iter"
 	"math"
 	"regexp"
 	"slices"
@@ -18,11 +20,15 @@ const (
 	recentCodes = 200
 	labeledSize = 6
 	looseSize   = 16
+	longestSize = 200
+	keptSecrets = 20
+	pastSecrets = 2000
 	looseBits   = 3
 	afterWord   = 80
 	fillers     = 5
 
-	foundCode = "a one-time code that arrived in this inbox in the last 24 hours"
+	foundCode   = "a one-time code that arrived in this inbox in the last 24 hours"
+	foundSecret = "a value that arrived in this inbox as a password, a key or another secret"
 )
 
 var (
@@ -47,16 +53,29 @@ var (
 	copula     = []string{"is", "are", "was", "=", ":", "-", "\u00e9", "es", "est", "ist", "lautet"}
 	tinted     = regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b`)
 	linked     = regexp.MustCompile(`(?i)\b(?:https?://|www\.)\S+`)
-	measured   = regexp.MustCompile(`^(?:#[0-9a-fA-F]{3,8}|[$\x{20ac}\x{a3}]?\d{1,4}(?:[-/.:,]\d{1,4}){1,3}%?|\S+@\S+\.\S+)$`)
+	measured   = regexp.MustCompile(`^(?:#[0-9a-fA-F]{3,8}|[+$\x{20ac}\x{a3}]?\d{1,4}(?:[-/.:,]\d{1,4}){1,3}%?|\S+@\S+\.\S+)$`)
+	numbered   = regexp.MustCompile(`^\pL{2,6}[-#]\d+$`)
+	layout     = regexp.MustCompile(`[;:{}]|^[-.\d]+[a-z%]*$`)
+	others     = strings.Fields("ticket order request case reference ref number phone tel telephone call fax invoice id budget price amount total cost version date pedido chamado protocolo telefone n\u00famero valor data")
+	parted     = strings.NewReplacer(":", " : ", "=", " = ")
 	edges      = "\"'`()[]{}<>.,;!?*"
 )
 
+// disclosure is what a message holds that should not leave without a person
+// who looks at it, and the received message that gave it, if one did.
+type disclosure struct {
+	found string
+	from  *store.Origin
+}
+
 // discloses answers what a message holds that should not leave without a
-// person who looks at it, or "": a one-time code that arrived in the inbox
-// in the last 24 hours, or a value shaped like a credential. It never answers the value. It reads the subject, the
-// text, the HTML and the files that are text; it knows shapes and does
+// person who looks at it, if anything: a one-time code that arrived in the
+// inbox in the last 24 hours, a value that mail of the inbox gave as a
+// secret, or one shaped like a credential. It never answers the value. Held
+// mail counts for neither, since no agent has read it. It reads the subject,
+// the text, the HTML and the files that are text; it knows shapes and does
 // not understand prose, so a secret told in words passes.
-func (s *Service) discloses(ctx context.Context, inbox store.Inbox, d Draft) (string, error) {
+func (s *Service) discloses(ctx context.Context, inbox store.Inbox, d Draft) (disclosure, error) {
 	texts := []string{d.Subject, d.Text}
 	if d.HTML != "" {
 		texts = append(texts, mail.TextOf(d.HTML))
@@ -67,30 +86,42 @@ func (s *Service) discloses(ctx context.Context, inbox store.Inbox, d Draft) (st
 		}
 	}
 	if found := shaped(d.HTML); found != "" {
-		return found, nil
+		return disclosure{found: found}, nil
 	}
 	for _, text := range texts {
 		if found := credential(text); found != "" {
-			return found, nil
+			return disclosure{found: found}, nil
 		}
 	}
-	texts = append(texts, tinted.ReplaceAllString(d.HTML, " "))
+	content := writtenIn(texts...)
+	written := slices.Concat(content, writtenIn(tinted.ReplaceAllString(html.UnescapeString(d.HTML), " ")))
 	since, err := store.NewestBefore(ctx, s.DB.Read(), inbox.ID, s.Now().Add(-day))
 	if err != nil {
-		return "", err
+		return disclosure{}, err
 	}
-	recent, err := store.ListMessages(ctx, s.DB.Read(), store.Filter{Inboxes: []string{inbox.ID}, Direction: store.Inbound, After: since, Limit: recentCodes})
+	recent, err := store.ListMessages(ctx, s.DB.Read(), store.Filter{Inboxes: []string{inbox.ID}, Direction: store.Inbound, Status: store.Received, After: since, Limit: recentCodes})
 	if err != nil {
-		return "", err
+		return disclosure{}, err
 	}
 	for _, m := range recent {
-		for _, code := range m.Codes {
-			if slices.ContainsFunc(texts, func(text string) bool { return carries(text, code) }) {
-				return foundCode, nil
-			}
+		if slices.ContainsFunc(m.Codes, written.carries) {
+			return disclosure{foundCode, &store.Origin{ID: m.ID, ThreadID: m.ThreadID}}, nil
 		}
 	}
-	return "", nil
+	kept, err := store.Secrets(ctx, s.DB.Read(), inbox.ID, pastSecrets)
+	if err != nil {
+		return disclosure{}, err
+	}
+	for _, k := range kept {
+		in := written
+		if layout.MatchString(k.Value) {
+			in = content
+		}
+		if in.carries(k.Value) {
+			return disclosure{foundSecret, &k.From}, nil
+		}
+	}
+	return disclosure{}, nil
 }
 
 // credential answers what in a text has the shape of a credential, or
@@ -104,14 +135,71 @@ func credential(text string) string {
 	if found := shaped(text); found != "" {
 		return found
 	}
-	for line := range strings.SplitSeq(linked.ReplaceAllString(text, " "), "\n") {
-		for _, at := range secretWord.FindAllStringSubmatchIndex(line, -1) {
-			if valued(line[at[3]:min(at[3]+afterWord, len(line))]) {
-				return "what looks like a secret, after the words \"" + strings.ToLower(line[at[2]:at[3]]) + "\""
+	for found := range labeled(text) {
+		return "what looks like a secret, after the words \"" + found.word + "\""
+	}
+	return ""
+}
+
+// label is a value that stands after a word for a secret. It is named when
+// nothing but "is", a colon or the like stands between them.
+type label struct {
+	word, value string
+	named       bool
+}
+
+// labeled goes through the values that stand after a word for a secret in
+// a text. A word that ends its line is followed by the next line that has
+// something. After each word it looks at no more than what can hold its
+// value, so that the work grows with the length of the text and no faster.
+func labeled(text string) iter.Seq[label] {
+	return func(yield func(label) bool) {
+		lines := strings.Split(linked.ReplaceAllString(text, " "), "\n")
+		for i, line := range lines {
+			for _, at := range secretWord.FindAllStringSubmatchIndex(line, -1) {
+				rest := first(line[at[3]:])
+				if len(rest) == len(line)-at[3] && strings.Trim(rest, edges+" \t\r:=-") == "" {
+					for _, next := range lines[i+1:] {
+						if strings.TrimSpace(next) != "" {
+							rest = first(rest + " " + next[:min(len(next), afterWord+longestSize)])
+							break
+						}
+					}
+				}
+				if value, named := valued(rest); value != "" && !yield(label{strings.ToLower(line[at[2]:at[3]]), value, named}) {
+					return
+				}
 			}
 		}
 	}
-	return ""
+}
+
+// first answers the start of what follows a word: afterWord characters,
+// and the rest of the word that they end in.
+func first(rest string) string {
+	if len(rest) <= afterWord {
+		return rest
+	}
+	last := rest[afterWord:min(len(rest), afterWord+longestSize)]
+	if end := strings.IndexAny(last, " \t\r"); end >= 0 {
+		last = last[:end]
+	}
+	return rest[:afterWord+len(last)]
+}
+
+// secrets answers the values that a received message gives as secrets. Its
+// one-time codes are looked for on their own, for a day, so one of them is
+// kept only when the message calls it a password or the like.
+func secrets(m mail.Message) []string {
+	var list []string
+	for found := range labeled(m.Subject + "\n" + m.Text) {
+		if len(found.value) <= longestSize && (found.named || !slices.Contains(m.Codes, found.value)) && !slices.Contains(list, found.value) {
+			if list = append(list, found.value); len(list) == keptSecrets {
+				break
+			}
+		}
+	}
+	return list
 }
 
 // shaped answers which private key or token of a known service a text
@@ -129,30 +217,34 @@ func shaped(text string) string {
 	return ""
 }
 
-// valued reports whether what follows a word for a secret holds one. A
-// value is labeled when it comes right after "is", a colon or the like,
-// which stands within fillers words of the word for the secret.
-func valued(rest string) bool {
-	rest = strings.NewReplacer(":", " : ", "=", " = ").Replace(strings.ToValidUTF8(rest, " "))
-	labeled, words := false, 0
-	for i, field := range strings.Fields(rest) {
+// valued answers the secret that follows a word for one, or "". A value is
+// labeled when it comes right after "is", a colon or the like, which stands
+// within fillers words of the word for the secret and does not follow a
+// word for something else, such as a ticket or a telephone. It is named
+// when no other word stands between.
+func valued(rest string) (value string, named bool) {
+	labeled, words, before := false, 0, ""
+	for i, field := range strings.Fields(parted.Replace(strings.ToValidUTF8(rest, " "))) {
 		value := strings.Trim(field, edges)
 		low := strings.ToLower(value)
 		switch {
-		case measured.MatchString(value):
-		case labeled && words == 0 && utf8.RuneCountInString(value) >= labeledSize && strings.ContainsFunc(value, unicode.IsDigit):
-			return true
-		case utf8.RuneCountInString(value) >= looseSize && random(value):
-			return true
+		case labeled && words == 0 && utf8.RuneCountInString(value) >= labeledSize && strings.ContainsFunc(value, unicode.IsDigit) && (named || !numbered.MatchString(value)) && !measured.MatchString(value):
+			return value, named
+		case utf8.RuneCountInString(value) >= looseSize && random(value) && !measured.MatchString(value):
+			return value, false
 		}
 		switch {
 		case slices.Contains(copula, field) || slices.Contains(copula, low):
-			labeled, words = labeled || i < fillers, 0
+			if !slices.Contains(others, before) {
+				named = i == 0 || named && words == 0
+				labeled, words = labeled || i < fillers, 0
+			}
 		case labeled:
 			words++
 		}
+		before = low
 	}
-	return false
+	return "", false
 }
 
 // random reports whether a value has letters and digits mixed as a
@@ -179,33 +271,46 @@ func random(value string) bool {
 	return bits >= looseBits
 }
 
-// carries reports whether text has a code as a word of its own, also
-// when a space or a hyphen stands between its digits.
-func carries(text, code string) bool {
-	if code == "" {
+// writing is what a message says, each text also without the spaces and
+// the hyphens between its digits.
+type writing []string
+
+func writtenIn(texts ...string) writing {
+	var w writing
+	for _, text := range texts {
+		var joined strings.Builder
+		runes := []rune(text)
+		for i, c := range runes {
+			if (c == ' ' || c == '-') && i > 0 && i+1 < len(runes) && unicode.IsDigit(runes[i-1]) && unicode.IsDigit(runes[i+1]) {
+				continue
+			}
+			joined.WriteRune(c)
+		}
+		if w = append(w, text); joined.Len() < len(text) {
+			w = append(w, joined.String())
+		}
+	}
+	return w
+}
+
+// carries reports whether what is written has a value as a word of its own.
+func (w writing) carries(value string) bool {
+	if value == "" {
 		return false
 	}
-	var joined strings.Builder
-	runes := []rune(text)
-	for i, c := range runes {
-		if (c == ' ' || c == '-') && i > 0 && i+1 < len(runes) && unicode.IsDigit(runes[i-1]) && unicode.IsDigit(runes[i+1]) {
-			continue
-		}
-		joined.WriteRune(c)
-	}
-	for _, in := range []string{text, joined.String()} {
+	for _, in := range w {
 		for from := 0; ; {
-			at := strings.Index(in[from:], code)
+			at := strings.Index(in[from:], value)
 			if at < 0 {
 				break
 			}
 			at += from
 			before, _ := utf8.DecodeLastRuneInString(in[:at])
-			after, _ := utf8.DecodeRuneInString(in[at+len(code):])
+			after, _ := utf8.DecodeRuneInString(in[at+len(value):])
 			if !unicode.IsLetter(before) && !unicode.IsDigit(before) && !unicode.IsLetter(after) && !unicode.IsDigit(after) {
 				return true
 			}
-			from = at + len(code)
+			from = at + len(value)
 		}
 	}
 	return false

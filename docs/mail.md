@@ -71,15 +71,28 @@ their own. The text has at most 200 KB and the list at most 50 links;
 
 When the whole text of a link is an address or a host name, and the link
 goes to another site, the link has `names` with the site its text shows
-and the message says `misleading_link`. An agent reads the link with a
-notice that says where it goes, before the other links, and the console
-warns the person. The link goes to the same site when its host is the one
-shown or a subdomain of it, with or without `www.`: `example.com` over a
-link to `click.example.com` says nothing. A link whose text is words, as
-most tracked links are, says nothing either, and a name that ends like a
-file, such as `report.pdf`, is no host. The instance compares names; it
-opens and scans no link, and does not know that two different domains
-belong to one company.
+and the message says `misleading_link`. The console warns the person.
+Agents, webhooks and API keys without manage access get that link without its
+address: `url` is empty, `withheld` is true and `site` has the host it goes
+to. So does every other link of the message to the same place, and where the
+subject, the text, the preview or the name of the sender has the address, in
+whatever spelling, it reads `[link withheld]`. They get the address from a
+sender on the trusted list, and of a held message that a person released.
+
+These links are not misleading:
+
+- one that goes to the host shown or to a subdomain of it, with or without
+  `www.`: `example.com` over a link to `click.example.com`;
+- one that shows the domain of the sender, or a host under it, when the
+  sender proved that domain: who writes for a site chose the service that
+  counts its clicks. This leaves out mailbox providers such as `gmail.com`,
+  where anyone gets an address;
+- one whose text is words, as most tracked links are, or a name that ends
+  like a file, such as `report.pdf`.
+
+The instance compares names. It opens and scans no link, does not know that
+two different domains belong to one company, and says nothing about a link
+under words such as "Confirm your account".
 
 ### Hidden text
 
@@ -183,14 +196,18 @@ What the instance does not catch:
 The instance reads every `<style>` of the page, wherever it stands, and
 weighs its rules as a browser does: `!important`, then the `style` of the
 element, then the more specific selector, then the later rule. A rule that
-shows a text again wins over one that hid it, and a value that no browser
-takes counts for nothing.
+shows a text again wins over one that hid it. A selector, a condition or a
+value that no browser takes counts for nothing, as far as the instance
+knows the grammar.
 
 | Part of a style sheet | Followed |
 | --- | --- |
 | Selectors | a tag, `*`, a class, an id, attributes (`[a]`, `=`, `~=`, `\|=`, `^=`, `$=`, `*=`, with `i`), and all of them together, as in `p.note[title]` |
 | Between selectors | descendant (`div p`), child (`td > p`), next (`h1 + p`) and later (`h1 ~ p`) elements |
-| Pseudo-classes | `:not()`, `:is()` and `:where()` without a relation inside, `:first-child`, `:root`, `:link`, `:checked`, and `:empty` at the end of a selector |
+| Pseudo-classes | `:not()`, `:is()`, `:where()` and `:has()`, also with a relation inside, such as `:is(td p)`; `:first-child`, `:last-child`, `:only-child`, `:nth-child()`, `:nth-last-child()` and the same with `-of-type`; `:empty`, `:root`, `:link` and `:checked` |
+| Rules inside a rule | with and without `&` |
+| `@layer` | up to 64 layers, in the order the page names them, and none inside another |
+| `@supports` | a condition on `display` or on a variable, which every browser answers alike |
 | `var()` | on any element, with its fallback, for every property that can hide text |
 | `@media` | types, widths, heights, orientation, color scheme, pointer and the like, with `and`, `or` and `not` |
 
@@ -210,26 +227,28 @@ page.
 ### Style sheets the instance does not follow
 
 A message says `hidden_text_possible` when a rule that the instance does
-not follow could hide a text that stays in what the agent reads. The
+not follow could hide a text that stays in what the agent reads, and when
+the only rule that shows a text again, after another one hid it, is written
+in a way that newsletters do not use. The
 console warns the person, the agent reads the same field, and nothing is
 taken out for it. The rule must fit the element as far as the instance can
 tell, win over what the instance knows of it, and hide it by the rules
 above. Those rules have
 
-- a pseudo-class that depends on what comes after: `:has()`,
-  `:last-child`, `:only-child`, `:nth-last-child()` and the like. The
-  instance reads a page once, from start to end, and has passed the text on
-  before it knows. This stays so by design;
-- another pseudo-class, such as `:nth-child()` or `:first-of-type`, or a
-  list with a relation inside, such as `:is(td p)`;
-- a rule inside another rule, or inside `@supports`, `@layer`,
-  `@container` or `@scope`;
+- another pseudo-class, such as `:lang()` or `:disabled`, a list inside
+  `:nth-child()`, as in `:nth-child(2 of .note)`, or `:has()` inside
+  `:has()`;
+- a layer inside another, or `@container`, `@scope` or another condition of
+  `@supports` around them;
+- a way to hide that the instance does not weigh, such as `clip-path`,
+  `mask`, `filter`, `transform` or an animation, or a value that it cannot
+  work out, such as `revert-layer`, `env()` or `attr()`;
 - a condition of `@media` that differs between screens, such as
   `(min-resolution: 2dppx)`, or that the instance does not know.
 
 The message says it too when text in a table and outside its cells would be
-hidden in front of the table, where a browser puts it, when tags that end
-in the wrong order may have hidden a text already read, when an
+hidden in front of the table, where a browser puts it, when tags end in the
+wrong order in a way the instance does not follow, when an
 `@import` carries a style sheet in its own address (`data:`), and when
 the page passes one of these limits:
 
@@ -240,6 +259,7 @@ the page passes one of these limits:
 | Conditions on one part, as the three in `p.note[title]` | 32 |
 | Lists inside each other, as in `:not(:is())` | 4 |
 | Blocks inside each other | 8 |
+| Layers | 64 |
 | Words and signs in one selector list or one value | 50,000 |
 | `var()` inside `var()` | 16 deep, 1,000 words and signs |
 | Comparisons of an element with a selector, for the whole page | 5,000,000 |
@@ -290,8 +310,16 @@ rule:
 Under every rule, a message that an agent or a key writes waits for a
 person when its subject, its text, its HTML or a file that is text has
 
-- a one-time code that arrived in the same inbox in the last 24 hours,
-  held mail included, also with a space or a hyphen between its digits;
+- a one-time code that arrived in the same inbox in the last 24 hours, also
+  with a space or a hyphen between its digits;
+- a value that arrived in the same inbox as a secret, at any time: the subject
+  or the text of a received message had it after a word such as password, as
+  below. The message must still be in the inbox. The instance keeps up to 20
+  such values of a message and has none of mail from before version 0.8.0. It
+  compares 2,000 values of the last 5,000 messages that have any: those of
+  trusted senders first, then of verified ones, then the others, and of
+  senders who are not trusted at most 100 from one domain. Other mail pushes
+  out what a trusted sender gave only after 5,000 messages with such values;
 - a private key (`-----BEGIN ... PRIVATE KEY-----`);
 - a token with the start its service gives it: AWS (`AKIA`), GitHub
   (`ghp_`, `github_pat_`), GitLab (`glpat-`), Slack (`xox.-`), Stripe
@@ -305,16 +333,22 @@ person when its subject, its text, its HTML or a file that is text has
   mixed as a generated value has them.
 
 `reason` says what was found and never the value: "This message has what
-looks like a GitHub token, so a person decides". A link, an email address,
-a date, an amount, a color and words joined by hyphens are no value, so an
+looks like a GitHub token, so a person decides". For a code or a secret that
+arrived, `found_in` names the message that gave it, and the console links to
+it. A caller that reads the inbox masked does not get that field. Held mail
+gives neither codes nor secrets until a person releases it: otherwise what
+waits would tell an agent what a held message says.
+
+A link, an email address, a date, an amount, a color and words joined by hyphens are no value, so an
 order number, a tracking code or a link with a token in it does not make a
 message wait. In the source of the HTML only keys, tokens and codes are
 looked for.
 
-This check knows shapes and does not understand prose. A secret that is an
-ordinary word or number, in a sentence that does not call it a password or
-a key, leaves, and so does one that is spelled out, encoded or split. It
-does not replace the rule that a person approves everything.
+This check compares text and does not understand prose. A secret that is
+spelled out, translated, encoded or split leaves, and so does one that reached
+the agent in another way than by mail, in a sentence that does not call it a
+password or a key. It does not replace the rule that a person approves
+everything.
 
 Under **After approval**, `reason` also says which recipient the rule for
 answers would stop: one that never wrote the message the agent answers, or

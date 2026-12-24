@@ -127,12 +127,12 @@ what those can do:
   not be verified says `sender_verified: false`. Every received message
   says `sender_trusted`, and `lookalike_of` when the domain of its sender
   imitates a trusted one; a link whose text names another site than it
-  goes to has a notice, and `hidden_text_removed` and
+  goes to comes [without its address](mail.md#links), and `hidden_text_removed` and
   `hidden_text_possible` say that the page had text for the agent alone.
   An inbox can [hold such mail](api.md#mail-with-a-warning) for a person;
 - what the agent sends waits for a person, by default, and under every
-  rule when it has a one-time code of the inbox or what looks like a
-  credential.
+  rule when it has a one-time code of the inbox, a secret that arrived there or
+  what looks like a credential.
 
 The first is a request to the model, and a model can ignore it. The other
 two are enforced by the server. An agent that reads mail from strangers and

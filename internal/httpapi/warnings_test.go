@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -51,7 +52,7 @@ func TestWarningsReachTheAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	var page strings.Builder
-	page.WriteString("<style>p:has(a) { display: none }</style>")
+	page.WriteString("<style>@media (min-resolution: 1.5dppx) { p { display: none } }</style>")
 	for range 20 {
 		page.WriteString(`<a href="https://example.com/a">News</a> `)
 	}
@@ -75,15 +76,25 @@ func TestWarningsReachTheAgent(t *testing.T) {
 	}
 	links, _ := v["links"].([]any)
 	first, _ := links[0].(map[string]any)
+	if want := "The text of this link names harborbooks.example, and the link goes to harborbooks-login.example, another site. Its address is withheld: a person can read it at the url of this message."; first["url"] != nil || first["notice"] != want || !strings.HasSuffix(fmt.Sprint(v["url"]), "#"+id) {
+		t.Errorf("the link that names another site comes first, without its address, at %v: %v", v["url"], links)
+	}
+	if _, err := i.s.UpdateInbox(t.Context(), inboxtest.Person, mine.ID, inbox.Rules{Trusted: &[]string{"example.com"}}); err != nil {
+		t.Fatal(err)
+	}
+	trusted := i.receive("agent@inbox.example", "ana@example.com", "Subject: Hi again\r\nContent-Type: text/html\r\n\r\n"+page.String())
+	v, _ = call(t, c, "get_message", map[string]any{"message_id": trusted})
+	now, _ := v["links"].([]any)
+	first, _ = now[0].(map[string]any)
 	if want := "The text of this link names harborbooks.example, and the link goes to harborbooks-login.example, another site."; first["url"] != "https://harborbooks-login.example/c" || first["notice"] != want {
-		t.Errorf("the link that names another site comes first, with a notice: %v", links)
+		t.Errorf("a trusted sender: %v", now)
 	}
 	second, _ := links[1].(map[string]any)
 	if _, has := second["notice"]; has || len(links) != maxAgentLinks {
 		t.Errorf("an ordinary link has no notice: %v", links)
 	}
 	plain := i.receive("agent@inbox.example", "ana@example.com", "Subject: Plain\r\n\r\nHello")
-	if v, _ := call(t, c, "get_message", map[string]any{"message_id": plain}); v["misleading_link"] != nil || v["hidden_text_possible"] != nil || v["sender_trusted"] != false {
+	if v, _ := call(t, c, "get_message", map[string]any{"message_id": plain}); v["misleading_link"] != nil || v["hidden_text_possible"] != nil || v["sender_trusted"] != true {
 		t.Errorf("a plain message: %v", v)
 	}
 }

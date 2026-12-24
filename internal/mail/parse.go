@@ -62,6 +62,10 @@ type Message struct {
 	HiddenPossible bool
 	MisleadingLink bool
 	Automatic      bool
+
+	// Named has the sites that the misleading links name, also those of
+	// links that Links has no room for.
+	Named []string
 }
 
 // Parse reads a message. It refuses one without exactly one author, which
@@ -152,7 +156,7 @@ func (m *Message) body(e *message.Entity) error {
 	if m.HTML {
 		page := fromHTML(rich.String(), m.Subject)
 		m.Links, m.HiddenText, m.Truncated = page.links, page.hidden, m.Truncated || page.cut
-		m.HiddenPossible, m.MisleadingLink = page.veiled, page.misleading
+		m.HiddenPossible, m.MisleadingLink, m.Named = page.veiled, len(page.named) > 0, page.named
 		if page.text != "" {
 			text = page.text
 		}
