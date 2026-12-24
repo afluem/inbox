@@ -82,9 +82,27 @@ done < <(env -0)
 grep -q '^INBOX_HOSTNAME=' "$settings" ||
   fail "set the name of the server: sudo INBOX_HOSTNAME=inbox.example.com ./install.sh"
 
-if ! systemctl is-active --quiet inbox && ! grep -q '^INBOX_SMTP_ADDR=' "$settings"; then
-  busy="$(ss -Hltn 'sport = :25' 2> /dev/null | head -n 1)" || true
-  [ -z "$busy" ] || fail "another mail server uses port 25; stop it, or set INBOX_SMTP_ADDR"
+# The program that listens on a port, if one does.
+holder() {
+  local line
+  line="$(ss -Hltnp "sport = :$1" 2> /dev/null | head -n 1)" || true
+  case "$line" in
+    "") ;;
+    *'(("'*) line="${line#*\(\(\"}"; echo "${line%%\"*}" ;;
+    *) echo "another program" ;;
+  esac
+}
+if ! systemctl is-active --quiet inbox; then
+  if ! grep -q '^INBOX_SMTP_ADDR=' "$settings"; then
+    by="$(holder 25)"
+    [ -z "$by" ] || fail "$by uses port 25; stop it, or set INBOX_SMTP_ADDR"
+  fi
+  if ! grep -q '^INBOX_TLS="off"' "$settings"; then
+    for port in 80 443; do
+      by="$(holder "$port")"
+      [ -z "$by" ] || fail "$by uses port $port; stop it, or let it pass requests to inbox: $repository/blob/main/docs/install.md#behind-a-proxy"
+    done
+  fi
 fi
 
 id inbox > /dev/null 2>&1 ||
