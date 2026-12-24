@@ -174,7 +174,7 @@ func TestReceiveOnce(t *testing.T) {
 func TestSendPolicies(t *testing.T) {
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
-	set(t, s, i, inbox.Rules{Trusted: &[]string{"example.org"}})
+	set(t, s, i, inbox.Rules{Trusted: &[]string{"friends.example"}})
 	verified := receive(t, s, i.Address, letter{from: "ana@example.com"})
 	unverified := receive(t, s, i.Address, letter{from: "x@plain.example", ip: bad})
 	robot := receive(t, s, i.Address, letter{from: "bot@example.com", head: "Auto-Submitted: auto-replied\r\n"})
@@ -193,7 +193,9 @@ func TestSendPolicies(t *testing.T) {
 		reason       string
 	}{
 		{store.SendApproval, "answer", agent("send"), inbox.Draft{ReplyTo: verified.ID}, true, "This inbox sends only after a person approves"},
-		{store.SendApproval, "trusted", agent("send"), inbox.Draft{To: []string{"x@example.org"}}, true, "This inbox sends only after a person approves"},
+		{store.SendApproval, "trusted", agent("send"), inbox.Draft{To: []string{"x@friends.example"}}, true, "This inbox sends only after a person approves"},
+		{store.SendApproval, "new", agent("send"), inbox.Draft{To: []string{"x@new.example"}}, true, "This inbox sends only after a person approves. This starts a conversation with x@new.example, who is not on the trusted list"},
+		{store.SendApproval, "answer to someone else", agent("send"), inbox.Draft{ReplyTo: verified.ID, To: []string{"x@new.example"}}, true, "This inbox sends only after a person approves. x@new.example did not write the message this answers and is not on the trusted list"},
 		{store.SendApproval, "person", person, inbox.Draft{To: []string{"x@new.example"}}, false, ""},
 		{store.SendReplies, "answer", agent("send"), inbox.Draft{ReplyTo: verified.ID}, false, ""},
 		{store.SendReplies, "answer with a copy", agent("send"), inbox.Draft{ReplyTo: verified.ID, Cc: []string{"x@new.example"}}, true, "x@new.example did not write the message this answers and is not on the trusted list"},
@@ -202,7 +204,7 @@ func TestSendPolicies(t *testing.T) {
 		{store.SendReplies, "answer to an unverified sender", agent("send"), inbox.Draft{ReplyTo: unverified.ID}, true, "x@plain.example may not have written the message this answers: its sender could not be verified"},
 		{store.SendReplies, "answer where Reply-To points", agent("send"), inbox.Draft{ReplyTo: diverted.ID}, true, "other@plain.example did not write the message this answers and is not on the trusted list"},
 		{store.SendReplies, "new", agent("send"), inbox.Draft{To: []string{"x@new.example"}}, true, "This starts a conversation with x@new.example, who is not on the trusted list"},
-		{store.SendReplies, "trusted", agent("send"), inbox.Draft{To: []string{"x@example.org"}}, false, ""},
+		{store.SendReplies, "trusted", agent("send"), inbox.Draft{To: []string{"x@friends.example"}}, false, ""},
 		{store.SendAnyone, "new", agent("send"), inbox.Draft{To: []string{"x@new.example"}}, false, ""},
 		{store.SendAnyone, "answer to a program", agent("send"), inbox.Draft{ReplyTo: robot.ID}, true, "This answers a message that a program sent, so a person decides"},
 		{store.SendAnyone, "answer to an inbox of the instance", agent("send"), inbox.Draft{ReplyTo: local.ID}, false, ""},

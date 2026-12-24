@@ -17,10 +17,12 @@ import (
 )
 
 type page struct {
-	text   string
-	links  []store.Link
-	hidden bool
-	cut    bool
+	text       string
+	links      []store.Link
+	hidden     bool
+	cut        bool
+	misleading bool
+	veiled     bool
 }
 
 const (
@@ -56,6 +58,8 @@ var (
 	}
 	holders = []atom.Atom{atom.Table, atom.Ul, atom.Ol, atom.Dl}
 )
+
+var speck = regexp.MustCompile(`(?i)^\s*0*[01](?:\.0+)?(?:px)?\s*$|(?:^|[;\s])(?:max-)?(?:width|height)\s*:\s*0*1(?:\.0+)?(?:px)?\s*(?:!important\s*)?(?:;|$)`)
 
 var hiding = regexp.MustCompile(`(?i)display\s*:\s*none|visibility\s*:\s*hidden|mso-hide\s*:\s*all|(?:^|[;\s])(?:(?:max-height|max-width|height|width)\s*:\s*0*(?:\.0+)?(?:px|pt|em|rem|%)?|opacity\s*:\s*0*(?:\.0\d*)?%?)\s*(?:!important\s*)?(?:;|$)|color\s*:\s*transparent|text-indent\s*:\s*-\d{3,}|(?:^|[;\s])(?:left|top|margin-left|margin-top)\s*:\s*-\d{4,}`)
 
@@ -295,6 +299,7 @@ var (
 	hslColor = regexp.MustCompile(`^hsla?\(\s*(-?[\d.]+)(deg|grad|rad|turn)?\s*[,\s]\s*([\d.]+)%\s*[,\s]\s*([\d.]+)%\s*(?:[,/]\s*([\d.]+%?)\s*)?\)$`)
 	turns    = map[string]float64{"": 360, "deg": 360, "grad": 400, "rad": 2 * math.Pi, "turn": 1}
 	passing  = regexp.MustCompile(`(?i):(?:hover|active|focus|visited)`)
+	wrappers = regexp.MustCompile(`(?i)^\s*(?:\.ExternalClass|\.ReadMsgBody|\.yshortcuts|#outlook|#MessageViewBody|#MessageWebViewDiv|\.gmail_|img\.g-img|u\s*[+~])`)
 	colors   = map[string]uint32{
 		"aliceblue": 0xf0f8ff, "antiquewhite": 0xfaebd7, "aqua": 0x00ffff, "aquamarine": 0x7fffd4, "azure": 0xf0ffff, "beige": 0xf5f5dc,
 		"bisque": 0xffe4c4, "black": 0x000000, "blanchedalmond": 0xffebcd, "blue": 0x0000ff, "blueviolet": 0x8a2be2, "brown": 0xa52a2a,
@@ -587,11 +592,14 @@ type reader struct {
 	grounded map[string]ground
 	inks     []paint
 	grounds  []paint
+	pale     []color
+	shades   []color
 	lead     string
 	doubt    string
 	led      bool
 	seen     bool
 	unsure   bool
+	pictured bool
 	faded    bool
 	started  int
 	covered  int
@@ -640,6 +648,9 @@ func (r *reader) finish(subject string) page {
 	if r.lead != "" && !r.hidden {
 		r.hidden = !r.seen || apart(r.lead, subject+"\n"+shown)
 	}
+	r.veiled = r.veiled || !r.unsure && !r.pictured && slices.ContainsFunc(r.pale, func(ink color) bool {
+		return contrast(ink.over(paper), paper) < minContrast && !slices.ContainsFunc(r.shades, func(g color) bool { return contrast(ink.over(g), g) >= minContrast })
+	})
 	r.links = mergeLinks(r.links)
 	r.text = tidy(shown)
 	return r.page
@@ -727,6 +738,10 @@ func (r *reader) lay(g ground, id int) (paint, bool) {
 	}
 	p.id = id
 	own := g.state == known && g.a == 1
+	if own && len(r.shades) < maxShades {
+		r.shades = append(r.shades, g.color)
+	}
+	r.pictured = r.pictured || g.layer == picture || g.layer == gradient
 	switch {
 	case own:
 		p.color, p.stops, p.doubt = g.color, nil, false
@@ -893,6 +908,7 @@ func (r *reader) learn(sheet string) {
 			name := selector.FindStringSubmatch(strings.TrimSpace(s))
 			if name == nil {
 				r.unsure = r.unsure || ground.set() && !passing.MatchString(s)
+				r.distrust(s, covers || size == illegible, ink)
 				continue
 			}
 			key := name[1] + strings.ToLower(name[2])
@@ -910,6 +926,26 @@ func (r *reader) learn(sheet string) {
 	}
 }
 
+// distrust notes a rule of a style sheet whose selector the reader does
+// not follow, when it could take text from the eyes of a person: it does
+// not display it, makes it too small, moves it away, or gives it a color.
+// A color counts at the end of the page, when it is almost white and
+// almost every background the page declares, since white titles over a
+// dark block are in every other newsletter; over a page with a picture
+// or a gradient behind something, or with a background the reader does
+// not follow, no color counts. What applies only while a
+// pointer is over an element does not count, and neither does a rule for
+// the wrapper that a mail program puts around the page.
+func (r *reader) distrust(selector string, covers bool, ink color) {
+	if passing.MatchString(selector) || wrappers.MatchString(selector) {
+		return
+	}
+	r.veiled = r.veiled || covers
+	if ink.state == known && ink.a > 0 && len(r.pale) < maxShades {
+		r.pale = append(r.pale, ink)
+	}
+}
+
 func (r *reader) start(t html.Token) {
 	name := t.DataAtom
 	if s := siblings[name]; s != nil {
@@ -923,6 +959,10 @@ func (r *reader) start(t html.Token) {
 	}
 	r.started++
 	o := open{name: name, hidden: r.conceals(t) || slices.Contains(unshown, name), ignored: slices.Contains(unread, name), font: r.fontOf(t), id: r.started}
+	if name == atom.Img && r.ignored == 0 && (o.hidden || r.covered > 0 || speck.MatchString(attribute(t, "width")) || speck.MatchString(attribute(t, "height")) || speck.MatchString(attribute(t, "style"))) {
+		o.hidden = true
+		r.conceal(attribute(t, "alt"))
+	}
 	ink, ground := r.paintOf(t)
 	o.ink = ink
 	o.ground, o.laid = r.lay(ground, o.id)
@@ -1038,8 +1078,11 @@ func (r *reader) closeStyle(name atom.Atom) {
 
 func (r *reader) endLink() {
 	if r.link >= 0 {
-		r.links[r.link].Text = clip(Line(r.out.String()[r.from:]), 200)
-		if r.links[r.link].Text == "" && r.unseen {
+		l := &r.links[r.link]
+		l.Text = clip(Line(r.out.String()[r.from:]), 200)
+		l.Names = elsewhere(l.Text, l.URL)
+		r.misleading = r.misleading || l.Names != ""
+		if l.Text == "" && r.unseen {
 			r.links = r.links[:r.link]
 		}
 		r.link = -1
@@ -1213,7 +1256,7 @@ func textLinks(text string) []store.Link {
 }
 
 func mergeLinks(lists ...[]store.Link) []store.Link {
-	seen := map[string]bool{}
+	seen := map[string]int{}
 	var out []store.Link
 	for _, list := range lists {
 		for _, l := range list {
@@ -1221,14 +1264,17 @@ func mergeLinks(lists ...[]store.Link) []store.Link {
 			if len(out) == maxLinks {
 				return out
 			}
-			if len(l.URL) > maxURL || seen[l.URL] {
+			if at, ok := seen[l.URL]; ok && l.Names != "" && out[at].Names == "" {
+				out[at].Text, out[at].Names = l.Text, l.Names
+			}
+			if _, ok := seen[l.URL]; ok || len(l.URL) > maxURL {
 				continue
 			}
 			u, err := url.Parse(l.URL)
 			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 				continue
 			}
-			seen[l.URL] = true
+			seen[l.URL] = len(out)
 			out = append(out, l)
 		}
 	}

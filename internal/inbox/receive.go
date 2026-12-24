@@ -64,7 +64,7 @@ func (s *Service) Receive(ctx context.Context, env Envelope, raw io.ReadSeeker) 
 	if err != nil {
 		return nil, err
 	}
-	auth := store.Authentication{Result: "pass", SPF: "none", DKIM: "none"}
+	auth := store.Authentication{Result: "pass", SPF: "none", DKIM: "none", Exact: true}
 	_, auth.Domain, _ = strings.Cut(a.From.Address, "@")
 	if !env.Local && !env.Test {
 		auth = s.Mail.Check(ctx, env.Envelope, a.From.Address, raw)
@@ -90,7 +90,7 @@ func (s *Service) Receive(ctx context.Context, env Envelope, raw io.ReadSeeker) 
 			Text: a.Text, HeaderID: a.MessageID, Digest: a.digest, CreatedAt: s.Now(),
 			Detail: store.Detail{
 				FromName: a.From.Name, To: a.To, Cc: a.Cc, ReplyTo: a.ReplyTo, References: a.References, InReplyTo: a.InReplyTo, Links: a.Links, Codes: a.Codes,
-				Attachments: a.Attachments, Authentication: auth, Automatic: a.Automatic, HiddenText: a.HiddenText, Truncated: a.Truncated, HTML: a.HTML, Local: env.Local, Test: env.Test, Handed: env.Handed, Size: a.size,
+				Attachments: a.Attachments, Authentication: auth, Automatic: a.Automatic, HiddenText: a.HiddenText, HiddenPossible: a.HiddenPossible, MisleadingLink: a.MisleadingLink, Truncated: a.Truncated, HTML: a.HTML, Local: env.Local, Test: env.Test, Handed: env.Handed, Size: a.size,
 			},
 		}
 		added, err := s.put(ctx, inbox, m, env.Test, a.dsn, raw)
@@ -232,10 +232,18 @@ func answerTo(subject string) string {
 
 // admit decides whether an agent may read a message at once. A report
 // that a sent message came back needs no trusted sender, but one that its
-// domain disowns is held like any other.
+// domain disowns is held like any other. A sender is trusted when it is
+// on the trusted list and the proof is for the domain of its address
+// itself: a subdomain that signs for its organization, as DMARC allows,
+// does not speak for an entry of the list. A sender that is not on the
+// list, from a domain that looks like one that is, is marked.
 func (s *Service) admit(ctx context.Context, q store.Q, inbox store.Inbox, m *store.Message, test, returned bool) (status, reason string, err error) {
 	if test {
 		return store.Received, "", nil
+	}
+	listed := inbox.Trusts(m.From)
+	if !listed {
+		m.LookalikeOf = lookalike(m.From, inbox.Trusted)
 	}
 	if m.Authentication.Enforce {
 		if m.Authentication.Result == "fail" {
@@ -244,16 +252,19 @@ func (s *Service) admit(ctx context.Context, q store.Q, inbox store.Inbox, m *st
 		return store.Held, "It was not possible to check whether " + m.Authentication.Domain + " sent this message", nil
 	}
 	verified := m.Authentication.Result == "pass"
-	m.Trusted = verified && inbox.Trusts(m.From)
+	m.Trusted = verified && m.Authentication.Exact && listed
 	if inbox.ReceivePolicy == store.ReceiveAnyone || m.Trusted || returned {
 		return store.Received, "", nil
+	}
+	if verified && listed {
+		return store.Held, "The proof of this message is for another domain of the organization of " + m.Authentication.Domain + ", not for " + m.Authentication.Domain + " itself, as the trusted list asks", nil
 	}
 	if verified {
 		wrote, err := store.WroteTo(ctx, q, m.ThreadID, m.From)
 		if err != nil || wrote {
 			return store.Received, "", err
 		}
-		return store.Held, m.From + " is not on the trusted list of this inbox", nil
+		return store.Held, m.From + " is not on the trusted list of this inbox" + resembles(m.From, m.LookalikeOf), nil
 	}
 	return store.Held, m.From + " could not be verified, and this inbox takes mail from trusted senders only", nil
 }

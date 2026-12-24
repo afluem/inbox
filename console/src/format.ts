@@ -73,7 +73,10 @@ export const NOTABLE: ReadonlySet<MessageStatus> = new Set([
 export const ACCESS: Record<Access, { label: string; hint: string }> = {
   read: { label: "Read", hint: "Reads mail and waits for it." },
   send: { label: "Read and send", hint: "Also writes, within the rules of each inbox." },
-  manage: { label: "Manage", hint: "Also creates and deletes inboxes, and deletes mail." },
+  manage: {
+    label: "Manage",
+    hint: "Also creates and deletes inboxes, deletes mail and downloads it as it came.",
+  },
   ingest: { label: "Hand in mail", hint: "Only delivers mail received elsewhere. Reads nothing." },
 };
 
@@ -89,14 +92,48 @@ export const partyOf = (m: Summary) =>
 export function checksOf(a: NonNullable<Message["authentication"]>): string {
   if (a.result === "pass" && a.spf === "none" && a.dkim === "none")
     return "Sent by an inbox of this instance";
-  return `SPF ${a.spf}, DKIM ${a.dkim}, DMARC policy ${a.dmarc || "none"}`;
+  const checks = `SPF ${a.spf}, DKIM ${a.dkim}, DMARC policy ${a.dmarc || "none"}`;
+  return a.result === "pass" && !a.exact ? `${checks}, proved by a related domain` : checks;
+}
+
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+};
+
+/** What a person has to know before trusting a received message, a line each. */
+export function warningsOf(m: Message): string[] {
+  const warnings: string[] = [];
+  if (m.lookalike_of)
+    warnings.push(
+      `${m.from.address.replace(/^.*@/, "")} looks like ${m.lookalike_of}, which this inbox trusts. It is another domain.`,
+    );
+  const misleading = (m.links ?? []).filter((l) => l.names);
+  const [first] = misleading;
+  if (first)
+    warnings.push(
+      `A link shows ${first.names} and goes to ${hostOf(first.url)}.${misleading.length > 1 ? ` ${plural(misleading.length - 1, "other link does", "other links do")} the same.` : ""}`,
+    );
+  else if (m.misleading_link) warnings.push("A link shows one site and goes to another.");
+  if (m.hidden_text)
+    warnings.push("The HTML hides text from people. The text version leaves it out.");
+  if (m.hidden_text_possible)
+    warnings.push(
+      "A style sheet may hide parts of this mail from people. The text version has them.",
+    );
+  return warnings;
 }
 
 /** What the headers of a received message prove about its sender. */
 export function senderStatus(m: Message): { kind: StatusKind; word: string } {
   if (m.trusted) return { kind: "ok", word: "Trusted sender" };
-  if (m.authentication?.result === "pass") return { kind: "ok", word: "Verified sender" };
+  if (m.authentication?.result === "pass" && !m.lookalike_of)
+    return { kind: "ok", word: "Verified sender" };
   if (m.authentication?.result === "fail") return { kind: "fail", word: "Forged sender" };
+  if (m.lookalike_of) return { kind: "warn", word: "Lookalike sender" };
   return { kind: "unknown", word: "Unverified sender" };
 }
 
@@ -109,9 +146,15 @@ export function evidenceOf({ kind, evidence: e }: HistoryEvent): string {
       .filter(Boolean)
       .join(" "),
   );
-  const parts: (string | undefined)[] = [];
+  const parts: (string | false | undefined)[] = [];
   if (kind === "received")
-    parts.push(e.via && VIA[e.via], e.authentication && checksOf(e.authentication));
+    parts.push(
+      e.via && VIA[e.via],
+      e.authentication && checksOf(e.authentication),
+      e.lookalike_of && `Looks like ${e.lookalike_of}`,
+      e.misleading_link && "A link names another site",
+      e.hidden_text_possible && "A style sheet may hide text",
+    );
   else if (kind === "written") parts.push(e.to?.length ? `To ${e.to.join(", ")}` : "");
   else if (kind === "handed" || kind === "delivered")
     parts.push(e.through && `To ${e.through}`, ...replies);

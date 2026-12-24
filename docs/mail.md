@@ -36,16 +36,56 @@ same, and so are the two ways to write an internationalized domain. When
 an inbox receives from the list only, mail from others is held too, except from a verified person the inbox already wrote to in
 the same thread.
 
+A sender is trusted when it is on the list and proves the domain of its
+address itself. DMARC also takes the proof of another domain of the same
+organization, such as a subdomain, unless the domain asks for strict
+alignment: that makes a sender verified (`authentication.result` is
+`pass`) and not trusted, and `authentication.exact` says which of the two
+it was. An inbox that receives from the list only holds such mail from an
+address of the list.
+
+A sender that is not on the list, from a domain that could be taken for
+one that is, has `lookalike_of` with the trusted domain. A domain looks
+like a trusted one when it is
+
+- the same name once letters that look alike are one letter: `0` and `o`,
+  `1` and `l`, `rn` and `m`, a letter with an accent, a Cyrillic or Greek
+  letter in place of the Latin one, also written as `xn--`;
+- one letter more, less or other than a trusted name of 5 letters or more,
+  or the same letters with two neighbors in each other's place;
+- the same name under another ending, such as `.net` for `.com`.
+
+The message reaches the agent with `sender_trusted: false` and a notice
+that names both domains, the console warns the person, and an answer to it
+waits for a person under every rule but **To anyone**. A subdomain of a
+trusted domain is no lookalike, and neither is a name that only contains
+a trusted one, such as `partner-invoices.example` for `partner.example`.
+
 What the agent reads is the text. HTML becomes text, and what a person
 would not see is left out of it. One-time codes and links are in fields of
 their own. The text has at most 200 KB and the list at most 50 links;
 `truncated` says when something was cut.
 
+### Links
+
+When the whole text of a link is an address or a host name, and the link
+goes to another site, the link has `names` with the site its text shows
+and the message says `misleading_link`. An agent reads the link with a
+notice that says where it goes, before the other links, and the console
+warns the person. The link goes to the same site when its host is the one
+shown or a subdomain of it, with or without `www.`: `example.com` over a
+link to `click.example.com` says nothing. A link whose text is words, as
+most tracked links are, says nothing either, and a name that ends like a
+file, such as `report.pdf`, is no host. The instance compares names; it
+opens and scans no link, and does not know that two different domains
+belong to one company.
+
 ### Hidden text
 
 Text is hidden when a style or the `hidden` attribute takes it off the
 page, makes it smaller than 2 px or clear, or gives it almost the color of
-what is behind it. `hidden_text` says that a message had such text. Read it
+what is behind it. The description of an image (`alt`) is hidden text when
+the image is hidden so, or declares a width or a height of 0 or 1. `hidden_text` says that a message had such text. Read it
 as a warning: somebody wrote for the agent what the people in the
 conversation were not to see.
 
@@ -125,9 +165,37 @@ What the instance does not catch:
   no picture and reads no position;
 - up to 150 characters of text in doubt without a word from the list, which
   the agent reads;
-- a style sheet that hides or colors text with a selector longer than a
-  tag, a class or an id, and a text color written as `var()` or in another
-  way the instance cannot read.
+- text that a style sheet hides with a selector longer than a tag, a class
+  or an id: the agent reads it, and the message says
+  `hidden_text_possible`, see below;
+- a text color written as `var()` or in another way the instance cannot
+  read.
+
+### Style sheets the instance does not follow
+
+The instance follows a rule of a style sheet when its selector is a tag, a
+class, an id, or a tag with a class. A rule with a longer selector, such as
+`td > span` or `.note span`, may hide text all the same. The message then
+says `hidden_text_possible`: the console warns the person that parts of
+the mail may be hidden from view, the agent reads the same field, and
+nothing is taken out of the text. It is set when such a rule, outside
+`@media`,
+
+- does not display, hides, shrinks under 2 px, makes clear or moves off the
+  page, by the rules for hidden text above;
+- or gives text a color that is almost white and almost every background
+  color the page declares. On a page with a picture or a gradient as a
+  background, or with a background set by a rule the instance does not
+  follow, no color counts.
+
+Rules that apply only under a pointer (`:hover`, `:active`, `:focus`,
+`:visited`) do not count, and neither do the rules that templates carry
+for the wrapper of a mail program: `.ExternalClass`, `.ReadMsgBody`,
+`.yshortcuts`, `#outlook`, `#MessageViewBody`, `u + #body`, `img.g-img`
+and `.gmail_`. A rule that sets `display`, `visibility`, `color`,
+`font-size`, `opacity` or a position to something a person sees, as nearly
+every newsletter does, sets nothing. An attacker who declares a dark
+background somewhere on the page keeps a white text out of this warning.
 
 ### One-time codes
 
@@ -148,7 +216,7 @@ Each inbox has one rule, which only a person changes:
 | Rule | `send_policy` | Goes out alone |
 | --- | --- | --- |
 | After approval (default) | `approval` | nothing |
-| Answers and trusted recipients | `replies` | mail whose every recipient is trusted, or is the verified sender of the message it answers |
+| Answers and trusted recipients | `replies` | mail whose every recipient is trusted, or is the verified sender of the message it answers, unless the domain of that sender looks like a trusted one |
 | To anyone | `anyone` | everything |
 
 The rest waits in **Review** with status `waiting_approval`. A person
@@ -166,6 +234,41 @@ rule:
   person changes it. Messages deleted since count, and rejected ones do not;
 - every message says `Auto-Submitted: auto-generated` (RFC 3834), so
   vacation replies stay quiet.
+
+### What a message holds
+
+Under every rule, a message that an agent or a key writes waits for a
+person when its subject, its text, its HTML or a file that is text has
+
+- a one-time code that arrived in the same inbox in the last 24 hours,
+  held mail included, also with a space or a hyphen between its digits;
+- a private key (`-----BEGIN ... PRIVATE KEY-----`);
+- a token with the start its service gives it: AWS (`AKIA`), GitHub
+  (`ghp_`, `github_pat_`), GitLab (`glpat-`), Slack (`xox.-`), Stripe
+  (`sk_live_`), `sk-`, Google (`AIza`), SendGrid (`SG.`), npm (`npm_`), a
+  key of an inbox instance (`ibx_`) or a JSON Web Token;
+- a value after a word such as password, passphrase, secret, token, API
+  key, access key, private key, recovery key or credentials, also in
+  Portuguese, Spanish, French and German: right after the word and "is", a
+  colon or an equals sign, 6 characters or more with a digit; elsewhere in
+  the next 80 characters of the line, 16 or more with letters and digits
+  mixed as a generated value has them.
+
+`reason` says what was found and never the value: "This message has what
+looks like a GitHub token, so a person decides". A link, an email address,
+a date, an amount, a color and words joined by hyphens are no value, so an
+order number, a tracking code or a link with a token in it does not make a
+message wait. In the source of the HTML only keys, tokens and codes are
+looked for.
+
+This check knows shapes and does not understand prose. A secret that is an
+ordinary word or number, in a sentence that does not call it a password or
+a key, leaves, and so does one that is spelled out, encoded or split. It
+does not replace the rule that a person approves everything.
+
+Under **After approval**, `reason` also says which recipient the rule for
+answers would stop: one that never wrote the message the agent answers, or
+that is not on the trusted list.
 
 A person who writes from the console sends at once.
 

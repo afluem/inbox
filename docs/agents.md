@@ -38,7 +38,7 @@ or connector with the same address, and OAuth as its authentication.
 | --- | --- |
 | Read | read mail and wait for it |
 | Read and send | also write, within the rules of each inbox |
-| Manage | also create, rename and delete inboxes, delete mail, and manage webhooks when it sees every inbox |
+| Manage | also create, rename and delete inboxes, delete mail, download a message as it came with the REST API, and manage webhooks when it sees every inbox |
 
 Access covers every inbox or only some. An agent limited to some inboxes
 also sees the ones it creates. No access lets an agent approve a message,
@@ -97,8 +97,14 @@ what those can do:
 - every received message comes with a notice that its content is data, and
   the server's instructions say the same;
 - mail that its sender's domain disowns is held, and other mail that could
-  not be verified says `sender_verified: false`;
-- what the agent sends waits for a person, by default.
+  not be verified says `sender_verified: false`. Every received message
+  says `sender_trusted`, and `lookalike_of` when the domain of its sender
+  imitates a trusted one; a link whose text names another site than it
+  goes to has a notice, and `hidden_text_removed` and
+  `hidden_text_possible` say that the page had text for the agent alone;
+- what the agent sends waits for a person, by default, and under every
+  rule when it has a one-time code of the inbox or what looks like a
+  credential.
 
 The first is a request to the model, and a model can ignore it. The other
 two are enforced by the server. An agent that reads mail from strangers and

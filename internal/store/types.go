@@ -51,8 +51,9 @@ type Address struct {
 
 // Link is a link of a message.
 type Link struct {
-	URL  string `json:"url" doc:"Where the link goes"`
-	Text string `json:"text,omitempty" doc:"The text of the link"`
+	URL   string `json:"url" doc:"Where the link goes"`
+	Text  string `json:"text,omitempty" doc:"The text of the link"`
+	Names string `json:"names,omitempty" example:"example.com" doc:"The site the text of the link names, when the text is an address or a host name and the link goes to another site"`
 }
 
 // Attachment is a file of a message; its bytes stay in the raw message.
@@ -71,6 +72,7 @@ type Authentication struct {
 	SPF     string `json:"spf" doc:"The SPF result (RFC 7208)"`
 	DKIM    string `json:"dkim" doc:"pass when a signature verified, fail when none did, none without a signature"`
 	DMARC   string `json:"dmarc" doc:"The policy the domain publishes: none, quarantine, reject, or empty without one"`
+	Exact   bool   `json:"exact,omitempty" doc:"SPF or DKIM passed for the domain of From itself, not only for another domain of its organization. The trusted list asks for it"`
 	Enforce bool   `json:"-"`
 }
 
@@ -90,6 +92,9 @@ type Detail struct {
 	Trusted        bool           `json:"trusted,omitempty"`
 	Automatic      bool           `json:"automatic,omitempty"`
 	HiddenText     bool           `json:"hidden_text,omitempty"`
+	HiddenPossible bool           `json:"hidden_text_possible,omitempty"`
+	MisleadingLink bool           `json:"misleading_link,omitempty"`
+	LookalikeOf    string         `json:"lookalike_of,omitempty"`
 	Truncated      bool           `json:"truncated,omitempty"`
 	HTML           bool           `json:"html,omitempty"`
 	Differs        bool           `json:"differs,omitempty"`

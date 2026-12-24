@@ -13,7 +13,7 @@ machine, and Ctrl-C removes it all.
 | [operations](operations/case.toml) | A long list of alerts, an incident, reports of security problems |
 | [partners](partners/case.toml) | Mail that goes out first: refused, returned and queued messages, a webhook that is down |
 | [shop](shop/case.toml) | Customers whose every answer waits for a person, and mail with words that only an agent would read |
-| [signups](signups/case.toml) | One-time codes and links, a forged code, tests of a sign-up |
+| [signups](signups/case.toml) | One-time codes and links, a forged code, a link that names another site, a sender whose domain looks like a trusted one, answers that wait for the code or the password in them, tests of a sign-up |
 
 ## Add a use case
 

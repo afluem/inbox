@@ -84,6 +84,10 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 	if err != nil {
 		return m, err
 	}
+	found, err := s.discloses(ctx, a, inbox, d)
+	if err != nil {
+		return m, err
+	}
 	now := s.Now()
 	m = store.Message{
 		ID: id.New("msg"), InboxID: inbox.ID, Inbox: inbox.Address, ThreadID: id.New("thr"), Direction: store.Outbound, Status: store.Queued,
@@ -138,7 +142,7 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 		if err := store.CountSend(ctx, q, m); err != nil {
 			return err
 		}
-		if m.WaitingReason = waits(a, inbox, replied, m.Recipients()); m.WaitingReason != "" {
+		if m.WaitingReason = withFound(waits(a, inbox, replied, m.Recipients()), found); m.WaitingReason != "" {
 			m.Status = store.WaitingApproval
 		}
 		if err := store.InsertMessage(ctx, q, m); err != nil {
@@ -311,13 +315,15 @@ func trustedEntry(s string) (entry string, ok bool) {
 	return name, config.ValidDomain(name)
 }
 
-// waits answers why a message needs a person before it goes out, or "".
+// waits answers why the rule of the inbox makes a message wait for a
+// person before it goes out, or "". Under the rule that a person approves
+// everything, it also says which recipient the other rules would stop.
 func waits(a Actor, inbox store.Inbox, replied *store.Message, recipients []string) string {
 	if a.Kind == Person {
 		return ""
 	}
 	if inbox.SendPolicy == store.SendApproval {
-		return "This inbox sends only after a person approves"
+		return sentences("This inbox sends only after a person approves", stranger(inbox, replied, recipients))
 	}
 	if replied != nil && replied.Automatic && !replied.Local {
 		return "This answers a message that a program sent, so a person decides"
@@ -325,18 +331,7 @@ func waits(a Actor, inbox store.Inbox, replied *store.Message, recipients []stri
 	if inbox.SendPolicy == store.SendAnyone {
 		return ""
 	}
-	for _, r := range recipients {
-		switch {
-		case inbox.Trusts(r):
-		case replied == nil:
-			return "This starts a conversation with " + r + ", who is not on the trusted list"
-		case replied.Direction != store.Inbound || r != replied.From:
-			return r + " did not write the message this answers and is not on the trusted list"
-		case replied.Authentication.Result != "pass":
-			return r + " may not have written the message this answers: its sender could not be verified"
-		}
-	}
-	return ""
+	return stranger(inbox, replied, recipients)
 }
 
 // Approve lets a waiting message go out. Its history keeps note, which
