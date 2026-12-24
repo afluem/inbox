@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.6.0](https://github.com/afluem/inbox/compare/v0.5.0...v0.6.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* mask webhooks, search and files ([#21](https://github.com/afluem/inbox/issues/21))
+
+### Added
+
+* follow complex style sheets in mail ([#22](https://github.com/afluem/inbox/issues/22)) ([1155e8a](https://github.com/afluem/inbox/commit/1155e8af463c907c23b5808f17cd28a57cae20a4))
+* mask webhooks, search and files ([#21](https://github.com/afluem/inbox/issues/21)) ([393468c](https://github.com/afluem/inbox/commit/393468c8fe698f6da4894d4cdbdedf72ff8439f2))
+
+
+### Fixed
+
+* name a port in use instead of hanging ([#23](https://github.com/afluem/inbox/issues/23)) ([8d3a000](https://github.com/afluem/inbox/commit/8d3a00082625f8d432eaf37d733d68ed9cf306e0))
+* wait for a server that starts slowly ([#19](https://github.com/afluem/inbox/issues/19)) ([765537c](https://github.com/afluem/inbox/commit/765537c72ac637e5ddab38162f507f6361deeb05))
+
 ## [0.5.0](https://github.com/afluem/inbox/compare/v0.4.0...v0.5.0) (2026-12-24)
 
 
