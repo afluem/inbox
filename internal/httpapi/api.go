@@ -230,6 +230,7 @@ type Inbox struct {
 	Name             string           `json:"name" doc:"The name recipients see"`
 	ReceivePolicy    string           `json:"receive_policy" enum:"anyone,trusted" doc:"Whose mail agents read at once; the rest is held for a person"`
 	SendPolicy       string           `json:"send_policy" enum:"approval,replies,anyone" doc:"What goes out without a person: nothing, answers to verified senders and mail to trusted ones, or everything"`
+	Approvals        int              `json:"approvals" enum:"1,2" doc:"How many different people approve a message that waits. With 2, also what a person writes waits where a message of an agent would, for somebody else"`
 	Trusted          []string         `json:"trusted" doc:"The trusted addresses and domains. A domain covers its own addresses, and *.example.com those of every subdomain of example.com"`
 	DailyLimit       int              `json:"daily_limit" doc:"The most messages it sends in 24 hours"`
 	Practice         bool             `json:"practice" doc:"While true, what agents and API keys write is kept with status practice and never leaves"`
@@ -245,7 +246,7 @@ type Inbox struct {
 
 func inboxView(i store.Inbox) Inbox {
 	v := Inbox{
-		ID: i.ID, Address: i.Address, Domain: i.Domain, Name: i.Name, ReceivePolicy: i.ReceivePolicy, SendPolicy: i.SendPolicy, Trusted: i.Trusted,
+		ID: i.ID, Address: i.Address, Domain: i.Domain, Name: i.Name, ReceivePolicy: i.ReceivePolicy, SendPolicy: i.SendPolicy, Approvals: i.Approvals, Trusted: i.Trusted,
 		DailyLimit: i.DailyLimit, WaitingApproval: i.Waiting, Held: i.Held, CreatedBy: i.CreatedBy, CreatedAt: i.CreatedAt,
 		Practice: i.Practice, Redactions: redactionsView(i.Redactions), HoldWarnings: i.HoldWarnings, PracticeMessages: i.Practiced,
 	}
@@ -289,6 +290,7 @@ type InboxChanges struct {
 	Name          *string           `json:"name,omitempty" doc:"The name recipients see"`
 	ReceivePolicy *string           `json:"receive_policy,omitempty" enum:"anyone,trusted" doc:"Whose mail agents read at once"`
 	SendPolicy    *string           `json:"send_policy,omitempty" enum:"approval,replies,anyone" doc:"What goes out without a person"`
+	Approvals     *int              `json:"approvals,omitempty" enum:"1,2" doc:"How many different people approve a message that waits. 2 takes two people who can approve in the inbox. What waits already follows the new number"`
 	Trusted       *[]string         `json:"trusted,omitempty" doc:"The trusted addresses and domains, replacing the list. A domain covers its own addresses, and *.example.com those of every subdomain of example.com"`
 	DailyLimit    *int              `json:"daily_limit,omitempty" doc:"The most messages it sends in 24 hours"`
 	Practice      *bool             `json:"practice,omitempty" doc:"Whether what agents and API keys write is kept and never leaves. Turning it off sends nothing that was written while it was on"`
@@ -322,7 +324,7 @@ func (s *server) inboxes(api huma.API) {
 		i, err := s.Inbox(ctx, a, r.Inbox)
 		return answer(inboxView(i), err)
 	})
-	add(s, api, route{"PATCH", "/v1/inboxes/{inbox}", "updateInbox", store.AccessManage, tagInboxes, "Change an inbox", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *struct {
+	add(s, api, route{"PATCH", "/v1/inboxes/{inbox}", "updateInbox", store.AccessManage, tagInboxes, "Change an inbox", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *struct {
 		InboxPath
 		Body InboxChanges
 	}) (*out[Inbox], error) {

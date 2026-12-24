@@ -44,6 +44,9 @@ export function useTitle(title: string | undefined) {
 export const useRole = (needs: Role) =>
   reaches(useQuery({ ...instanceQuery(), enabled: false }).data?.role, needs);
 
+/** The email of the person who is signed in. */
+export const useMe = () => useQuery({ ...instanceQuery(), enabled: false }).data?.email;
+
 /** Command and Enter, or Control and Enter, send what a person writes. */
 export function submitKeys(event: KeyboardEvent<HTMLTextAreaElement>) {
   if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
@@ -146,7 +149,7 @@ export function FormError({
 
 function ProofForm({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState("");
-  const email = useQuery({ ...instanceQuery(), enabled: false }).data?.email;
+  const email = useMe();
   const prove = useAction({
     run: () => ask(client.POST("/v1/account/proof", { body: { password } })),
     onDone,

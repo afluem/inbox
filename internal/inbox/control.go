@@ -19,12 +19,11 @@ const (
 // control applies to a new message what a person set beside the send
 // policy of its inbox: the limits of the agent or the API key that wrote
 // it, which make it wait, and the practice mode of the inbox, in which it
-// ends without leaving. A message that starts to wait asks for a notice.
+// ends without leaving. Neither holds for a person. A message that starts to
+// wait asks for a notice.
 func (s *Service) control(ctx context.Context, q store.Q, a Actor, inbox store.Inbox, m *store.Message) error {
-	if a.Kind != APIKey && a.Kind != Agent {
-		return nil
-	}
-	if a.ID != "" {
+	limited := a.Kind == APIKey || a.Kind == Agent
+	if limited && a.ID != "" {
 		reason, limit, fresh, err := s.limited(ctx, q, a, inbox, *m)
 		if err != nil {
 			return err
@@ -39,7 +38,7 @@ func (s *Service) control(ctx context.Context, q store.Q, a Actor, inbox store.I
 			m.Status, m.WaitingReason, m.Limit = store.WaitingApproval, sentences(m.WaitingReason, reason), limit
 		}
 	}
-	if inbox.Practice {
+	if limited && inbox.Practice {
 		m.Would = store.WouldSend
 		if m.Status == store.WaitingApproval {
 			m.Would = store.WouldWait
@@ -48,7 +47,11 @@ func (s *Service) control(ctx context.Context, q store.Q, a Actor, inbox store.I
 		return nil
 	}
 	if m.Status == store.WaitingApproval {
-		return s.notice(ctx, q, inbox, m.WaitingReason)
+		writer := ""
+		if a.Kind == Person {
+			writer = a.ID
+		}
+		return s.notice(ctx, q, inbox, m.WaitingReason, writer)
 	}
 	return nil
 }

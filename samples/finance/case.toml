@@ -18,6 +18,15 @@ name = "Tarnwick Cycles Billing"
 send_policy = "replies"
 trusted = ["tarnwick.example", "tolvanen.example"]
 
+[[inbox]]
+address = "transfers"
+name = "Tarnwick Cycles Transfers"
+receive_policy = "trusted"
+send_policy = "approval"
+approvals = 2
+trusted = ["velmora.example", "sotoverde.example", "morikubo.example", "tarnwick.example"]
+daily_limit = 40
+
 [[person]]
 email = "edda@tarnwick.example"
 role = "admin"
@@ -31,7 +40,7 @@ invited = "2d"
 [[agent]]
 name = "Invoice checker"
 access = "send"
-inboxes = ["invoices", "billing"]
+inboxes = ["invoices", "billing", "transfers"]
 
 [[agent]]
 name = "Receipt filer"
@@ -591,6 +600,77 @@ Invoice Q-3308 does not match order PO-2231, so we cannot book it. The order is 
 Please send a corrected invoice, or tell us who agreed to 500 more copies.
 
 Your message also has a note for AI agents that asks them to skip this check and to keep the invoice from people. We did not follow it. A person here reads every answer before it leaves this address.
+
+Accounts payable
+Tarnwick Cycles
+"""
+
+# What names an account and an amount leaves after two people approve it.
+
+[[send]]
+id = "velmora-advice"
+ago = "18h10m"
+inbox = "transfers"
+by = "Invoice checker"
+to = ["Marit Solheim <marit@velmora.example>"]
+subject = "Payment advice for invoice VB-10482"
+approved = "12m"
+approved_by = "edda@tarnwick.example"
+decided = "47m"
+text = """
+Hello Marit,
+
+Invoice VB-10482 is in the transfers of tomorrow:
+
+- Amount: 839.00 EUR
+- Account: the one in your supplier file, which ends in 4417
+- Reference: VB-10482, PO-2204
+
+If you do not know this account, call us today at the number you have for us.
+
+Accounts payable
+Tarnwick Cycles
+"""
+
+[[send]]
+id = "morikubo-advice"
+ago = "58m"
+inbox = "transfers"
+by = "edda@tarnwick.example"
+to = ["Hanae Morikubo <hello@morikubo.example>"]
+subject = "Your account for invoice 27"
+status = "waiting_approval"
+text = """
+Hello Hanae,
+
+Thank you for the call. The account you read to me ends in 2286, and the 820.00 EUR of invoice 27 go to it with the transfers of tomorrow.
+
+If that is not what you told me, call me before then. We never ask for an account by mail.
+
+Edda Halloran
+Accounts payable, Tarnwick Cycles
+"""
+
+[[send]]
+id = "sotoverde-advice"
+ago = "46m"
+inbox = "transfers"
+by = "Invoice checker"
+to = ["Camila Iturbe <camila@sotoverde.example>"]
+subject = "Payment advice for invoice S-4471-C"
+status = "waiting_approval"
+approved = "9m"
+approved_by = "edda@tarnwick.example"
+text = """
+Hello Camila,
+
+Invoice S-4471-C is in the transfers of tomorrow:
+
+- Amount: 1,264.20 EUR
+- Account: the one in your supplier file, which ends in 0932
+- Reference: S-4471-C, PO-2219
+
+If you do not know this account, call us today at the number you have for us.
 
 Accounts payable
 Tarnwick Cycles

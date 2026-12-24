@@ -219,7 +219,8 @@ access downloads every message of its inboxes as it came.
 - What would last longer than the session needs the password, or a login less
   than 15 minutes ago: an invitation, a link to choose a password, more access
   for a person, an API key, an agent, a webhook or a new address for one,
-  another way to send mail, removing a passkey, and whether everyone needs one.
+  another way to send mail, removing a passkey, whether everyone needs one, and
+  the rules of an inbox where two people approve.
   The API answers `403 proof_required` until then.
 - Adding a passkey and changing the password ask for the password each time,
   but for the first passkey of somebody who [has to add
@@ -235,7 +236,7 @@ access downloads every message of its inboxes as it came.
   not log in, also on a page that imitates the console.
 - An administrator can [ask everyone for a
   passkey](people.md#ask-everyone-for-a-passkey). A login without one then reads
-  and changes nothing.
+  and changes nothing but their own account.
 
 Open: who has a link joins as the person it was made for. **People** shows
 who joined and **Activity** when. Until a person adds their first passkey,
@@ -246,8 +247,11 @@ they join.
 ### What it does not defend against
 
 - **A malicious administrator.** Who runs the server, and an administrator in
-  the console, read all mail, approve, release and change every rule. An
-  approver sends and releases in their inboxes without a second person.
+  the console, read all mail, approve, release and change every rule.
+- **An approver who sends what they should not.** They send and release alone in
+  their inboxes, unless [two people approve](people.md#two-people-approve) there.
+  An administrator can still turn that off or invite a second account of their
+  own: the first asks for the password, and **Activity** shows both.
 - **A compromised host.** The data directory has the mail in clear and the
   key of the instance.
 - **A model that ignores what it is told.** The notice, `sender_verified`,
@@ -266,6 +270,11 @@ they join.
   value shaped like a credential waits under every rule. No key, agent or prompt can approve one, and deleting an
   inbox or its messages lifts neither its rules nor its daily limit: an agent
   that creates the address again gets the rules it had.
+- **Two people.** Where an inbox asks for them, the approval of one account
+  counts once, and only while that account may approve there. Who writes a
+  message has approved it with that and cannot be the second. No request, from
+  the console or the API, sends it earlier, and an administrator who deletes the
+  inbox and makes it again finds the rule in force.
 - **What a person approves.** When the text and the HTML of a message have
   different words, the page says so, since the recipient sees one or the
   other. Invisible characters are taken out of what an agent writes.

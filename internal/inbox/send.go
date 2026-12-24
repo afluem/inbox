@@ -46,7 +46,9 @@ type Draft struct {
 }
 
 // Send writes a message from an inbox. The rules of the inbox decide
-// whether it goes out or waits for a person. A request with a Key already
+// whether it goes out or waits for a person. One that a person writes goes
+// out, unless the inbox asks for two people: then it waits like any other,
+// with the approval of who wrote it. A request with a Key already
 // used by the actor answers the message of the first one.
 func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, error) {
 	var m store.Message
@@ -88,7 +90,7 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 	if !titled && a.masked() {
 		d.Subject = replyTitle(*replied, slices.Concat(to, cc, bcc))
 	}
-	found, err := s.discloses(ctx, a, inbox, d)
+	found, err := s.discloses(ctx, inbox, d)
 	if err != nil {
 		return m, err
 	}
@@ -146,8 +148,14 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 		if err := store.CountSend(ctx, q, m); err != nil {
 			return err
 		}
+		if a.Kind == Person && inbox.Approvals < 2 {
+			found = ""
+		}
 		if m.WaitingReason = withFound(waits(a, inbox, replied, m.Recipients()), found); m.WaitingReason != "" {
 			m.Status = store.WaitingApproval
+			if a.Kind == Person {
+				m.Approvals = []store.Approval{{ID: a.ID, By: a.Name, At: now}}
+			}
 		}
 		if err := s.control(ctx, q, a, inbox, &m); err != nil {
 			return err
@@ -341,11 +349,15 @@ func trustedEntry(s string) (entry string, ok bool) {
 // person before it goes out, or "". Under the rule that a person approves
 // everything, it also says which recipient the other rules would stop.
 func waits(a Actor, inbox store.Inbox, replied *store.Message, recipients []string) string {
-	if a.Kind == Person {
+	if a.Kind == Person && inbox.Approvals < 2 {
 		return ""
 	}
 	if inbox.SendPolicy == store.SendApproval {
-		return sentences("This inbox sends only after a person approves", stranger(inbox, replied, recipients))
+		who := "a person approves"
+		if inbox.Approvals > 1 {
+			who = "two people approve"
+		}
+		return sentences("This inbox sends only after "+who, stranger(inbox, replied, recipients))
 	}
 	if replied != nil && replied.Automatic && !replied.Local {
 		return "This answers a message that a program sent, so a person decides"
@@ -356,20 +368,59 @@ func waits(a Actor, inbox store.Inbox, replied *store.Message, recipients []stri
 	return stranger(inbox, replied, recipients)
 }
 
-// Approve lets a waiting message go out. Its history keeps note, which
-// nobody else reads.
+// Approve lets a waiting message go out, once as many people did as its
+// inbox asks for. Its history keeps note, which nobody else reads.
 func (s *Service) Approve(ctx context.Context, a Actor, ref, note string) (store.Message, error) {
-	return s.decide(ctx, a, ref, "message.approved", store.KindApproved, note, func(m *store.Message, _ string) string {
-		m.Status, m.Next = store.Queued, s.Now()
-		return ""
+	return s.decide(ctx, a, ref, "message.approved", store.KindApproved, note, func(q store.Q, m *store.Message, _ string) (string, error) {
+		if err := s.standing(ctx, q, m); err != nil {
+			return "", err
+		}
+		before := slices.ContainsFunc(m.Approvals, func(g store.Approval) bool { return g.ID == a.ID })
+		if !before {
+			m.Approvals = append(m.Approvals, store.Approval{ID: a.ID, By: a.Name, At: s.Now()})
+		}
+		if len(m.Approvals) >= m.Needed {
+			m.Status, m.Next = store.Queued, s.Now()
+		} else if before {
+			return "", refuse(http.StatusConflict, "already_approved", "you approved this message, and it waits for another person")
+		}
+		return "", nil
 	})
 }
 
-// Reject refuses a waiting message. The agent that wrote it reads note.
+// standing leaves in messages that wait the approvals that count: those of
+// people who could approve in the inbox now.
+func (s *Service) standing(ctx context.Context, q store.Q, list ...*store.Message) error {
+	var people []store.Account
+	var required bool
+	for _, m := range list {
+		if m.Status != store.WaitingApproval || len(m.Approvals) == 0 {
+			continue
+		}
+		if people == nil {
+			var err error
+			if people, err = store.ListAccounts(ctx, q, s.site()); err != nil {
+				return err
+			}
+			if required, err = passkeysRequired(ctx, q); err != nil {
+				return err
+			}
+		}
+		m.Approvals = slices.DeleteFunc(m.Approvals, func(g store.Approval) bool {
+			return !slices.ContainsFunc(people, func(p store.Account) bool {
+				return p.ID == g.ID && approves(p, m.InboxID) && (p.Passkeys > 0 || !required)
+			})
+		})
+	}
+	return nil
+}
+
+// Reject refuses a waiting message, also one that somebody approved. The
+// agent that wrote it reads note.
 func (s *Service) Reject(ctx context.Context, a Actor, ref, note string) (store.Message, error) {
-	return s.decide(ctx, a, ref, "message.rejected", store.KindRejected, note, func(m *store.Message, note string) string {
+	return s.decide(ctx, a, ref, "message.rejected", store.KindRejected, note, func(_ store.Q, m *store.Message, note string) (string, error) {
 		m.Status, m.Note = store.Rejected, note
-		return EventRejected
+		return EventRejected, nil
 	})
 }
 
@@ -384,6 +435,9 @@ func (s *Service) wrote(ctx context.Context, q store.Q, a Actor, inbox store.Inb
 		return err
 	}
 	e.Reason, e.SendPolicy, e.Limit = m.WaitingReason, inbox.SendPolicy, m.Limit
+	if inbox.Approvals > 1 {
+		e.Approvals, e.ApprovalsNeeded = len(m.Approvals), inbox.Approvals
+	}
 	return s.happened(ctx, q, m, store.KindWaiting, itself, e)
 }
 
@@ -401,7 +455,7 @@ func decided(m store.Message, otherwise string) string {
 	return m.DecidedBy + " already approved this message"
 }
 
-func (s *Service) decide(ctx context.Context, a Actor, ref, action, kind, note string, change func(*store.Message, string) string) (store.Message, error) {
+func (s *Service) decide(ctx context.Context, a Actor, ref, action, kind, note string, change func(store.Q, *store.Message, string) (event string, err error)) (store.Message, error) {
 	var m store.Message
 	if err := a.RequireRole(store.RoleApprover); err != nil {
 		return m, err
@@ -417,12 +471,22 @@ func (s *Service) decide(ctx context.Context, a Actor, ref, action, kind, note s
 		if note, err = noted(note); err != nil {
 			return err
 		}
-		event := change(&m, note)
-		m.DecidedBy, m.DecidedAt = a.Name, s.Now()
+		event, err := change(q, &m, note)
+		if err != nil {
+			return err
+		}
+		if m.Status != store.WaitingApproval {
+			m.DecidedBy, m.DecidedAt = a.Name, s.Now()
+		}
 		if err := store.SaveMessage(ctx, q, m); err != nil {
 			return err
 		}
-		if err := s.happened(ctx, q, m, kind, a, store.Evidence{Status: m.Status, Note: note}); err != nil {
+		e, about := store.Evidence{Status: m.Status, Note: note}, "to "+strings.Join(m.Recipients(), ", ")+" from "+m.Inbox
+		if kind == store.KindApproved && m.Needed > 1 {
+			e.Approvals, e.ApprovalsNeeded = len(m.Approvals), m.Needed
+			about += fmt.Sprintf(", %d of %d approvals", e.Approvals, e.ApprovalsNeeded)
+		}
+		if err := s.happened(ctx, q, m, kind, a, e); err != nil {
 			return err
 		}
 		if m.Status == store.Rejected {
@@ -430,7 +494,7 @@ func (s *Service) decide(ctx context.Context, a Actor, ref, action, kind, note s
 				return err
 			}
 		}
-		if err := s.log(ctx, q, a, action, m.ID, "to "+strings.Join(m.Recipients(), ", ")+" from "+m.Inbox); err != nil {
+		if err := s.log(ctx, q, a, action, m.ID, about); err != nil {
 			return err
 		}
 		if event == "" {

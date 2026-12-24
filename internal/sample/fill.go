@@ -205,6 +205,9 @@ func (f *filler) plan(c Case, now time.Time) {
 		at := now.Add(-time.Duration(s.Ago))
 		first = earlier(first, at)
 		add(at, s.ID, func(ctx context.Context) error { return p.send(ctx, s) })
+		if s.Approved > 0 {
+			add(at.Add(time.Duration(s.Approved)), s.ID, func(ctx context.Context) error { return p.approve(ctx, s, s.ApprovedBy) })
+		}
 		if s.Decided > 0 {
 			at = at.Add(time.Duration(s.Decided))
 			add(at, s.ID, func(ctx context.Context) error { return p.decide(ctx, s) })
@@ -281,6 +284,13 @@ func (p *playing) setUp(ctx context.Context) error {
 		}
 		if err := p.join(ctx, who); err != nil {
 			return err
+		}
+	}
+	for _, i := range p.Inboxes {
+		if i.Approvals > 1 {
+			if _, err := p.service.UpdateInbox(ctx, p.person, full(i.Address), inbox.Rules{Approvals: &i.Approvals}); err != nil {
+				return err
+			}
 		}
 	}
 	for _, a := range p.Agents {
@@ -510,19 +520,27 @@ func (p *playing) send(ctx context.Context, s Send) error {
 }
 
 func (p *playing) decide(ctx context.Context, s Send) error {
-	ref := p.messages[s.ID].ID
+	if s.Status != store.Rejected {
+		if err := p.approve(ctx, s, s.DecidedBy); err != nil {
+			return err
+		}
+		return p.leaves(ctx, s)
+	}
 	who, err := p.actors[s.DecidedBy](ctx)
 	if err != nil {
 		return err
 	}
-	if s.Status == store.Rejected {
-		_, err := p.service.Reject(ctx, who, ref, s.Note)
+	_, err = p.service.Reject(ctx, who, p.messages[s.ID].ID, s.Note)
+	return err
+}
+
+func (p *playing) approve(ctx context.Context, s Send, by string) error {
+	who, err := p.actors[by](ctx)
+	if err != nil {
 		return err
 	}
-	if _, err := p.service.Approve(ctx, who, ref, ""); err != nil {
-		return err
-	}
-	return p.leaves(ctx, s)
+	_, err = p.service.Approve(ctx, who, p.messages[s.ID].ID, "")
+	return err
 }
 
 // leaves waits for the first attempt to send a message.

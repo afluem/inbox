@@ -218,17 +218,18 @@ func TestFill(t *testing.T) {
 
 func TestWrong(t *testing.T) {
 	for name, c := range map[string]struct{ from, to, says string }{
-		"a real domain":        {"ana@one.example", "ana@gmail.com", "needs an address under"},
-		"an unknown key":       {"id = \"question\"", "id = \"question\"\nsubjekt = \"x\"", "unknown key"},
-		"no such file":         {"note.txt", "other.txt", "no file other.txt"},
-		"an answer to nothing": {"answers = \"question\"\ndecided = \"5m\"", "answers = \"later\"\ndecided = \"5m\"", "not an earlier mail"},
-		"no note":              {"note = \"Wrong price\"\n", "", "has a note"},
-		"another code":         {"550 5.1.1 No such user", "451 4.1.1 No such user", "answer of the other server"},
-		"no such inbox":        {"to = \"a+tag\"", "to = \"c\"", "no inbox c"},
-		"no such writer":       {"by = \"Agent\"\nanswers", "by = \"Robot\"\nanswers", "no agent, key or person"},
-		"nobody":               {"decided_by = \"rosa@", "decided_by = \"ivo@", "nobody here is"},
-		"no such role":         {"role = \"reader\"", "role = \"owner\"", "is not one of"},
-		"a time":               {"ago = \"3d\"", "ago = \"soon\"", "is not a time"},
+		"a real domain":         {"ana@one.example", "ana@gmail.com", "needs an address under"},
+		"an unknown key":        {"id = \"question\"", "id = \"question\"\nsubjekt = \"x\"", "unknown key"},
+		"no such file":          {"note.txt", "other.txt", "no file other.txt"},
+		"an answer to nothing":  {"answers = \"question\"\ndecided = \"5m\"", "answers = \"later\"\ndecided = \"5m\"", "not an earlier mail"},
+		"no note":               {"note = \"Wrong price\"\n", "", "has a note"},
+		"another code":          {"550 5.1.1 No such user", "451 4.1.1 No such user", "answer of the other server"},
+		"no such inbox":         {"to = \"a+tag\"", "to = \"c\"", "no inbox c"},
+		"no such writer":        {"by = \"Agent\"\nanswers", "by = \"Robot\"\nanswers", "no agent, key or person"},
+		"one approval too many": {"decided = \"5m\"", "approved = \"2m\"\ndecided = \"5m\"", "approved is the first of two"},
+		"nobody":                {"decided_by = \"rosa@", "decided_by = \"ivo@", "nobody here is"},
+		"no such role":          {"role = \"reader\"", "role = \"owner\"", "is not one of"},
+		"a time":                {"ago = \"3d\"", "ago = \"soon\"", "is not a time"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := sample.Load(files(strings.Replace(inboxes+events, c.from, c.to, 1)))

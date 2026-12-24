@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ChevronsUpDown, Ellipsis, Keyboard } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { ask, client, type Inbox, type Instance } from "../api.ts";
+import { approvedBy } from "../format.ts";
 import {
   A,
   Button,
@@ -366,7 +367,7 @@ export function MailPage({
     const list = await queryClient
       .fetchInfiniteQuery({ ...messagesQuery(waitingFilter(place, address)), staleTime: 0 })
       .catch(() => undefined);
-    const next = list?.pages[0]?.data[0];
+    const next = list?.pages[0]?.data.find((m) => !approvedBy(m, instance.email));
     go(next ? threadPath(next.thread_id, next.id, place) : listHref);
   };
 

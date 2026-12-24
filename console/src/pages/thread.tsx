@@ -12,6 +12,8 @@ import {
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ask, client, type HistoryEvent, type Message } from "../api.ts";
 import {
+  approvalOf,
+  approvedBy,
   checksOf,
   EVENT,
   evidenceOf,
@@ -58,6 +60,7 @@ import {
   LoadFailed,
   submitKeys,
   useAction,
+  useMe,
   useRole,
   useTitle,
 } from "../ui.tsx";
@@ -110,11 +113,15 @@ function Reject({ onReject }: { onReject: (note: string) => void }) {
 
 /** What only a person does with a message that waits: send it or not, show it to agents or not. */
 function Decide({ message, onDecided }: { message: Message; onDecided: () => void }) {
+  const me = useMe();
   const decision = useAction({
     run: ({ kind, note }: { kind: Decision; note?: string }) => decide(message.id, kind, note),
-    done: (_, { kind }) =>
+    done: (m, { kind }) =>
       ({
-        approve: "Approved the message",
+        approve:
+          m.status === "waiting_approval"
+            ? "Approved. It waits for another person"
+            : "Approved the message",
         release: "Released the message",
         reject: "Rejected the message",
       })[kind],
@@ -132,16 +139,29 @@ function Decide({ message, onDecided }: { message: Message; onDecided: () => voi
         Release to agents
       </Button>
     );
+  const given = message.approvals ?? [];
+  const needed = message.approvals_needed ?? 1;
+  const last = given.length + 1 >= needed;
+  const mine = approvedBy(message, me);
+  let state = "";
+  if (mine) state = "You approved it. Another person has to.";
+  else if (!last) state = "Another person approves it after you.";
+  else if (needed > 1) state = `${given.map((a) => a.by).join(", ")} approved it.`;
   return (
     <>
-      <Button
-        variant="primary"
-        loading={pending === "approve"}
-        onClick={() => decision.mutate({ kind: "approve" })}
-      >
-        Approve and send
-      </Button>
+      {mine ? null : (
+        <Button
+          variant="primary"
+          loading={pending === "approve"}
+          onClick={() => decision.mutate({ kind: "approve" })}
+        >
+          {last ? "Approve and send" : "Approve"}
+        </Button>
+      )}
       <Reject onReject={(note) => decision.mutate({ kind: "reject", note })} />
+      {state ? (
+        <span className="min-w-0 text-muted text-sm [overflow-wrap:anywhere]">{state}</span>
+      ) : null}
     </>
   );
 }
@@ -165,7 +185,11 @@ function facts(m: Message): KeyValueItem[] {
     const decided = m.status === "rejected" ? "Rejected" : "Approved";
     items.push({ label: inbound ? "Released" : decided, value: stamp(m.decided_at) });
   }
-  if (m.decided_by) items.push({ label: "Decided by", value: m.decided_by });
+  const approved = (m.approvals ?? []).map((a) => a.by);
+  if (approved.length > 1 || (approved.length && m.status !== "sent"))
+    items.push({ label: "Approved by", value: approved.join(", ") });
+  if (m.decided_by && !(approved.length > 1 && approved.includes(m.decided_by)))
+    items.push({ label: "Decided by", value: m.decided_by });
   if (m.sent_at) items.push({ label: "Sent", value: stamp(m.sent_at) });
   const a = inbound ? m.authentication : undefined;
   if (a) items.push({ label: "Checks", value: checksOf(a) });
@@ -386,6 +410,7 @@ function MessageView({
 }) {
   const [open, setOpen] = useState(false);
   const decides = useRole("approver");
+  const approval = approvalOf(m, useMe());
   const details = useId();
   const own = m.direction === "outbound";
   const undecided = m.status === "held" || m.status === "waiting_approval";
@@ -474,6 +499,7 @@ function MessageView({
         {m.reason ? (
           <span className="min-w-0 text-muted text-sm [overflow-wrap:anywhere]">{m.reason}</span>
         ) : null}
+        {approval && !decides ? <Status status={approval.kind}>{approval.word}</Status> : null}
       </div>
       <div className="flex flex-col gap-4 p-4 sm:p-5">{message}</div>
       {decides ? (
@@ -492,7 +518,7 @@ function othersOf(m: Message, answered: string): string[] {
   return [...new Set(named)].filter((a) => !own(a) && a !== answered.toLowerCase());
 }
 
-/** A person's own answer. It leaves at once: nobody approves it. */
+/** A person's own answer. It leaves at once, unless two people approve what the inbox sends. */
 function Reply({ to, primary, go }: { to: Message; primary: boolean; go: (href: string) => void }) {
   const [text, setText] = useState("");
   const [everyone, setEveryone] = useState(false);
@@ -540,7 +566,11 @@ function Reply({ to, primary, go }: { to: Message; primary: boolean; go: (href: 
     >
       <FormError title="The reply was not sent." error={send.error} />
       <span className="sr-only" role="status">
-        {send.isSuccess && !text ? `Replied to ${address}` : ""}
+        {send.isSuccess && !text
+          ? send.data.status === "waiting_approval"
+            ? "Another person approves the reply before it leaves"
+            : `Replied to ${address}`
+          : ""}
       </span>
       {others.length ? (
         <Checkbox

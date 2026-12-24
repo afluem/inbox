@@ -268,8 +268,9 @@ func TestAccessNeedsProof(t *testing.T) {
 	s := inboxtest.New(t, config.Config{PublicURL: "https://inbox.example"}, zone)
 	now := time.Now().Truncate(time.Millisecond)
 	s.Now = func() time.Time { return now }
-	i := create(t, s, "a")
+	i, pays := create(t, s, "a"), create(t, s, "pays")
 	ana, _ := inboxtest.Join(t, s, "ana.admin@example.com", store.RoleAdmin)
+	set(t, s, pays, inbox.Rules{Approvals: new(2)})
 	reader, _ := inboxtest.Join(t, s, "reader@example.com", store.RoleReader, i.ID)
 	approver, _ := inboxtest.Join(t, s, "approver@example.com", store.RoleApprover)
 	_, p := addPasskey(t, s, ana, "Phone")
@@ -306,6 +307,10 @@ func TestAccessNeedsProof(t *testing.T) {
 		{"another address of a webhook", func() error { return hook(inbox.WebhookChanges{URL: new("https://example.com/moved")}) }},
 		{"more inboxes of a webhook", func() error { return hook(inbox.WebhookChanges{Inboxes: &[]string{}}) }},
 		{"the originals", func() error { return hook(inbox.WebhookChanges{Originals: new(true)}) }},
+		{"one approval instead of two", func() error { return errOf(s.UpdateInbox(ctx, ana, pays.ID, inbox.Rules{Approvals: new(1)})) }},
+		{"no approval instead of two", func() error {
+			return errOf(s.UpdateInbox(ctx, ana, pays.ID, inbox.Rules{SendPolicy: new(store.SendAnyone)}))
+		}},
 		{"sending", func() error { return errOf(s.SetSending(ctx, ana, chosen(r, new(inboxtest.Login)))) }},
 		{"no passkey", func() error { return s.RemovePasskey(ctx, ana, p.ID) }},
 	}
@@ -319,6 +324,8 @@ func TestAccessNeedsProof(t *testing.T) {
 		"less access":            errOf(s.ChangePerson(ctx, ana, approver.ID, new(store.RoleReader), &[]string{i.ID})),
 		"events of a webhook":    hook(inbox.WebhookChanges{Events: &[]string{"message.received"}}),
 		"turn a webhook off":     hook(inbox.WebhookChanges{Enabled: new(false)}),
+		"a rule":                 errOf(s.UpdateInbox(ctx, ana, i.ID, inbox.Rules{DailyLimit: new(50)})),
+		"the name of an inbox":   errOf(s.UpdateInbox(ctx, ana, pays.ID, inbox.Rules{Name: new("Payments")})),
 		"an inbox":               errOf(s.CreateInbox(ctx, ana, "b", "")),
 		"a webhook of an agent":  errOf(s.CreateWebhook(ctx, agent(store.AccessManage), inbox.NewWebhook{URL: "https://example.com/agent"})),
 		"somebody without proof": errOf(s.People(ctx, ana)),

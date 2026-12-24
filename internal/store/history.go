@@ -60,6 +60,8 @@ type Evidence struct {
 	Notification     string          `json:"notification,omitempty" doc:"The id of the received message that reported the bounce"`
 	Limit            string          `json:"limit,omitempty" enum:"daily_messages,daily_new_recipients,recipient_domains" doc:"The limit of the agent or the API key that made it wait, or would have"`
 	WouldHave        string          `json:"would_have,omitempty" enum:"sent,waited" doc:"On practice, what the rules would have done with it: sent it, or made it wait for the reason"`
+	Approvals        int             `json:"approvals,omitempty" doc:"On waiting_approval and approved in an inbox that asks for two people, how many had approved it then"`
+	ApprovalsNeeded  int             `json:"approvals_needed,omitempty" doc:"How many people the inbox asked for, when more than one"`
 	Redacted         []string        `json:"redacted,omitempty" enum:"card,iban,phone,code,custom" doc:"On redacted, the kinds of content that were masked"`
 	Reader           string          `json:"reader,omitempty" doc:"On redacted, the agent or the API key that read it so first"`
 }

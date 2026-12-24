@@ -2,7 +2,7 @@ import { type InfiniteData, useInfiniteQuery, useQueryClient } from "@tanstack/r
 import { Paperclip, Reply, Search } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import type { MessageStatus, Summary, Thread } from "../api.ts";
-import { NOTABLE, nameOf, partyOf, STATUS, subjectOf, WOULD, when } from "../format.ts";
+import { approvalOf, NOTABLE, nameOf, partyOf, STATUS, subjectOf, WOULD, when } from "../format.ts";
 import {
   A,
   Button,
@@ -28,7 +28,7 @@ import {
   threadQuery,
   threadsQuery,
 } from "../queries.ts";
-import { LoadFailed, rowsOf } from "../ui.tsx";
+import { LoadFailed, rowsOf, useMe } from "../ui.tsx";
 import { NoticesOffer } from "./account.tsx";
 
 /** One line of a list of mail: a thread, or a message that waits for a person. */
@@ -49,6 +49,8 @@ export interface Entry {
   inbox: string;
   /** What the rules would have done with a message written in practice. */
   would?: Summary["would_have"];
+  approvals?: Summary["approvals"];
+  approvals_needed?: Summary["approvals_needed"];
 }
 
 const entryOf = (m: Summary, place: Place) => ({
@@ -62,6 +64,8 @@ const entryOf = (m: Summary, place: Place) => ({
   attachments: m.attachments,
   inbox: m.inbox,
   would: m.would_have,
+  approvals: m.approvals,
+  approvals_needed: m.approvals_needed,
   messages: 1,
   href: threadPath(m.thread_id, m.id, place),
 });
@@ -122,6 +126,7 @@ const LOADING = ["a", "b", "c", "d", "e", "f"];
 function Row({ entry, current, place }: { entry: Entry; current: boolean; place: Place }) {
   const queryClient = useQueryClient();
   const status = STATUS[entry.status];
+  const approval = approvalOf(entry, useMe());
   const load = () =>
     void queryClient.prefetchInfiniteQuery({ ...threadQuery(entry.thread), staleTime: 10_000 });
   return (
@@ -169,6 +174,9 @@ function Row({ entry, current, place }: { entry: Entry; current: boolean; place:
           {place.review ? <span className="truncate text-muted text-sm">{entry.inbox}</span> : null}
           {place.view === "threads" && NOTABLE.has(entry.status) ? (
             <Status status={status.kind}>{status.word}</Status>
+          ) : null}
+          {place.view === "approve" && approval ? (
+            <Status status={approval.kind}>{approval.word}</Status>
           ) : null}
           {place.view === "practice" && entry.would ? (
             <Status status={WOULD[entry.would].kind}>{WOULD[entry.would].word}</Status>

@@ -52,6 +52,24 @@ export const WOULD = {
   waited: { kind: "warn", word: "Would have waited" },
 } as const;
 
+/** Whether a message that two people approve waits for somebody else. */
+export const approvedBy = (
+  m: Pick<Summary, "approvals" | "approvals_needed">,
+  me: string | undefined,
+): boolean => (m.approvals_needed ?? 1) > 1 && (m.approvals ?? []).some((a) => a.by === me);
+
+/** How far a message is that two people approve; undefined until somebody did. */
+export function approvalOf(
+  m: Pick<Summary, "approvals" | "approvals_needed">,
+  me: string | undefined,
+): { kind: StatusKind; word: string } | undefined {
+  const given = m.approvals ?? [];
+  if ((m.approvals_needed ?? 1) < 2 || !given.length) return undefined;
+  return approvedBy(m, me)
+    ? { kind: "ok", word: "Approved by you" }
+    : { kind: "info", word: `${given.length} of ${m.approvals_needed} approved` };
+}
+
 /** Why a message is in its state, in one line; for one written in practice, what the rules would have done. */
 export function reasonOf(m: Pick<Message, "status" | "reason" | "would_have">): string {
   if (m.status !== "practice") return m.reason ?? "";
@@ -213,6 +231,12 @@ export function evidenceOf({ kind, evidence: e }: HistoryEvent): string {
       e.reader && `Read by ${e.reader}`,
       (e.redacted ?? []).map((mask) => MASKED[mask]).join(", "),
     );
-  else parts.push(e.note || (kind === "released" ? "" : e.reason));
+  else
+    parts.push(
+      kind === "approved" &&
+        e.approvals_needed !== undefined &&
+        `${e.approvals} of ${plural(e.approvals_needed, "person", "people")}`,
+      e.note || (kind === "released" ? "" : e.reason),
+    );
   return parts.filter(Boolean).join("; ");
 }

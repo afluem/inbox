@@ -90,8 +90,9 @@ func (s *Service) SetNotices(ctx context.Context, a Actor, on bool) error {
 // notice asks, in the write that makes a message of an inbox wait for a
 // person, for a notice about it to the notice address and to each person
 // who wants one and sees the inbox, unless one was asked for within
-// NoticeEvery.
-func (s *Service) notice(ctx context.Context, q store.Q, inbox store.Inbox, reason string) error {
+// NoticeEvery. The message does not wait for the person who wrote it, whose
+// account is writer.
+func (s *Service) notice(ctx context.Context, q store.Q, inbox store.Inbox, reason, writer string) error {
 	address, err := store.Setting(ctx, q, noticeSetting)
 	if err != nil {
 		return err
@@ -102,10 +103,16 @@ func (s *Service) notice(ctx context.Context, q store.Q, inbox store.Inbox, reas
 	}
 	var accounts []string
 	if address != "" {
-		accounts = append(accounts, "")
+		owner, err := ownerOf(ctx, q, address)
+		if err != nil {
+			return err
+		}
+		if writer == "" || owner != writer {
+			accounts = append(accounts, "")
+		}
 	}
 	for _, p := range people {
-		if p.Email != address && person(p).sees(inbox.ID) {
+		if p.Email != address && p.ID != writer && person(p).sees(inbox.ID) {
 			accounts = append(accounts, p.ID)
 		}
 	}
@@ -118,6 +125,16 @@ func (s *Service) notice(ctx context.Context, q store.Q, inbox store.Inbox, reas
 		wake(s.Notices)
 	}
 	return nil
+}
+
+// ownerOf answers the account with an address, or "" when it is of nobody
+// here.
+func ownerOf(ctx context.Context, q store.Q, address string) (string, error) {
+	p, err := store.AccountByEmail(ctx, q, address)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", nil
+	}
+	return p.ID, err
 }
 
 // noticed answers the address a notice goes to, or "" when nobody wants
@@ -144,7 +161,7 @@ func (s *Service) kept(ctx context.Context, q store.Q, inbox store.Inbox, m stor
 	if m.Status != store.Held || (m.Local && m.From == s.noticeFrom()) {
 		return nil
 	}
-	return s.notice(ctx, q, inbox, m.HeldReason)
+	return s.notice(ctx, q, inbox, m.HeldReason, "")
 }
 
 // Notify sends the notices that are due until ctx ends, looking for them
@@ -167,8 +184,9 @@ func (s *Service) Notify(ctx context.Context, every time.Duration) {
 
 // SendNotices writes to the notice address and to the people who want
 // notices about each inbox with one due: which inbox, why its mail waits, how much of it waits, and where a
-// person decides. It says nothing of what a message has in it. A notice
-// that nothing waits for any more is dropped.
+// person decides. What a person already approved does not wait for them. It
+// says nothing of what a message has in it. A notice that nothing waits for
+// any more is dropped.
 func (s *Service) SendNotices(ctx context.Context) error {
 	due, err := store.DueNotices(ctx, s.DB.Read(), s.Now())
 	if err != nil || len(due) == 0 {
@@ -182,6 +200,17 @@ func (s *Service) SendNotices(ctx context.Context) error {
 		inbox, err := store.GetInbox(ctx, s.DB.Read(), n.InboxID)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err
+		}
+		if err == nil {
+			account := n.AccountID
+			if account == "" {
+				if account, err = ownerOf(ctx, s.DB.Read(), to); err != nil {
+					return err
+				}
+			}
+			if inbox.Waiting, inbox.Held, err = store.Pending(ctx, s.DB.Read(), []string{n.InboxID}, account); err != nil {
+				return err
+			}
 		}
 		if err != nil || to == "" || inbox.Waiting+inbox.Held == 0 {
 			if err := s.DB.Write(ctx, func(q store.Q) error { return store.DropNotice(ctx, q, n) }); err != nil {

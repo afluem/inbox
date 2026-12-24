@@ -1302,6 +1302,18 @@ export interface components {
             /** @description The agents, newest first */
             data: components["schemas"]["ConnectedAgent"][];
         };
+        Approval: {
+            /**
+             * Format: date-time
+             * @description When
+             */
+            at: string;
+            /**
+             * @description Who approved it
+             * @example ana@example.com
+             */
+            by: string;
+        };
         Attachment: {
             /** @description The type the sender gave */
             content_type: string;
@@ -1574,6 +1586,16 @@ export interface components {
             answers_automatic?: boolean;
             /**
              * Format: int64
+             * @description On waiting_approval and approved in an inbox that asks for two people, how many had approved it then
+             */
+            approvals?: number;
+            /**
+             * Format: int64
+             * @description How many people the inbox asked for, when more than one
+             */
+            approvals_needed?: number;
+            /**
+             * Format: int64
              * @description Which attempt to send it this was, from 1
              */
             attempt?: number;
@@ -1688,6 +1710,12 @@ export interface components {
              */
             address: string;
             /**
+             * Format: int64
+             * @description How many different people approve a message that waits. With 2, also what a person writes waits where a message of an agent would, for somebody else
+             * @enum {integer}
+             */
+            approvals: 1 | 2;
+            /**
              * Format: date-time
              * @description When it was created
              */
@@ -1748,6 +1776,12 @@ export interface components {
             waiting_approval: number;
         };
         InboxChanges: {
+            /**
+             * Format: int64
+             * @description How many different people approve a message that waits. 2 takes two people who can approve in the inbox. What waits already follows the new number
+             * @enum {integer}
+             */
+            approvals?: 1 | 2;
             /**
              * Format: int64
              * @description The most messages it sends in 24 hours
@@ -1992,6 +2026,13 @@ export interface components {
             usage: components["schemas"]["Usage"];
         };
         Message: {
+            /** @description Who approved it, the first one first. A person who writes in an inbox that asks for two people approves with that */
+            approvals?: components["schemas"]["Approval"][];
+            /**
+             * Format: int64
+             * @description How many different people have to approve it, while it waits
+             */
+            approvals_needed?: number;
             /** @description The files of the message */
             attachments?: components["schemas"]["Attachment"][];
             /** @description What could be verified about the sender */
@@ -2016,7 +2057,7 @@ export interface components {
              * @description When a person released, approved or rejected it
              */
             decided_at?: string;
-            /** @description Who approved, rejected or released it */
+            /** @description Who approved, rejected or released it; the last of them when it took two people */
             decided_by?: string;
             /**
              * @description inbound was received, outbound was written here
@@ -2437,7 +2478,7 @@ export interface components {
              * @example not_found
              * @enum {string}
              */
-            code: "add_passkey" | "address_taken" | "already_set_up" | "bad_request" | "being_sent" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "file_withheld" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "last_admin" | "last_passkey" | "link_ended" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_passkeys" | "no_relay" | "not_acceptable" | "not_found" | "not_held" | "not_waiting" | "own_account" | "passkey_refused" | "passkey_required" | "person_exists" | "person_required" | "proof_required" | "redacted" | "relay_refused" | "request_timeout" | "role_required" | "set_by_environment" | "too_large" | "too_many_attempts" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
+            code: "add_passkey" | "address_taken" | "already_approved" | "already_set_up" | "bad_request" | "being_sent" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "file_withheld" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "last_admin" | "last_passkey" | "link_ended" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_passkeys" | "no_relay" | "not_acceptable" | "not_found" | "not_held" | "not_waiting" | "own_account" | "passkey_refused" | "passkey_required" | "person_exists" | "person_required" | "proof_required" | "redacted" | "relay_refused" | "request_timeout" | "role_required" | "set_by_environment" | "too_few_people" | "too_large" | "too_many_attempts" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
             /** @description What happened and what to do about it */
             detail: string;
             /** @description The fields that are wrong */
@@ -2555,6 +2596,13 @@ export interface components {
             setup_required: boolean;
         };
         Summary: {
+            /** @description Who approved it so far, while it waits */
+            approvals?: components["schemas"]["Approval"][];
+            /**
+             * Format: int64
+             * @description How many people have to approve it, while it waits
+             */
+            approvals_needed?: number;
             /**
              * Format: int64
              * @description How many files it has
@@ -4480,6 +4528,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

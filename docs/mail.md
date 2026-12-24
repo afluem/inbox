@@ -320,7 +320,9 @@ Under **After approval**, `reason` also says which recipient the rule for
 answers would stop: one that never wrote the message the agent answers, or
 that is not on the trusted list.
 
-A person who writes from the console sends at once.
+A person who writes from the console sends at once, unless the inbox asks for
+[two people](people.md#two-people-approve): then the same rules apply to what a
+person writes, and somebody else approves it.
 
 Mail between inboxes of the same instance is delivered inside it, also while
 sending is off.

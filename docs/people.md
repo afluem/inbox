@@ -9,7 +9,7 @@ administrators, invites the others.
 | | Reader | Approver | Administrator |
 | --- | --- | --- | --- |
 | Reads mail, also what is held, with nothing masked | yes | yes | yes |
-| Writes messages, which leave at once | | yes | yes |
+| Writes messages, which leave at once unless [two people approve](#two-people-approve) | | yes | yes |
 | Approves and rejects what agents write | | yes | yes |
 | Releases held mail, and deletes it | | yes | yes |
 | Creates inboxes, changes their rules, deletes them and other mail | | | yes |
@@ -81,8 +81,9 @@ on `localhost`, add a passkey there and turn the rule off.
 A change that lets somebody in, or sends mail another way, asks for the
 password when the login was more than 15 minutes ago: inviting, a password
 link, more access for a person, an API key, an agent, a webhook, sending,
-removing a passkey, and whether everyone needs one. Who has a passkey and does
-not know the password logs out and in again instead.
+removing a passkey, whether everyone needs one, and the rules of an inbox where
+[two people approve](#two-people-approve). Who has a passkey and does not know
+the password logs out and in again instead.
 
 ## Notices
 
@@ -117,7 +118,36 @@ The agents they connected and the API keys they created keep working, since
 others may depend on them. Whoever saw the secret of a key can still use it:
 delete the keys that person created, in **API keys**, when that matters.
 
+## Two people approve
+
+For an inbox that writes about payments, contracts or accounts, an
+administrator turns on **Approval: By two people** in its **Rules**. What waits
+there leaves after two different people approve it:
+
+- The rule under **Sends** still decides what waits. Under **After approval**
+  that is every message, and under **To anyone** only one that holds [something
+  like a secret](mail.md#what-a-message-holds) or that passes a limit.
+- What a person writes waits where a message of an agent would, and who writes
+  it counts as the first of the two.
+- One person is enough to reject a message, also one that somebody approved or
+  that they wrote themselves.
+- An approval counts while its person may approve in the inbox. When they are
+  removed, get another role or other inboxes, or lack the
+  [passkey](#ask-everyone-for-a-passkey) that everyone needs, the message needs
+  somebody else. Their approval is gone when they [choose a new
+  password](#lost-password-or-passkey) with a link.
+- Releasing held mail takes one person, since it lets nothing out.
+
+**Review** shows how many approved a message, and its history who and when. The
+rule takes two people who can approve in the inbox, and applies at once to what
+already waits. When only one of them is left, messages wait until another joins
+or an administrator changes the rule, which asks for their password. An inbox
+that is deleted and made again keeps the rule. **Activity** has each of these
+changes. The [limits](api.md#limits-of-a-key-or-an-agent) of an agent or a key are not a rule of the inbox: an
+administrator changes them without their password.
+
 ## Two people and one message
 
-The first decision counts. The second person gets `409`, and reads who
+The first decision counts, or the second approval where [two people
+approve](#two-people-approve). Who comes later gets `409`, and reads who
 approved, rejected or released the message before them.
