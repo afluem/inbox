@@ -52,7 +52,15 @@ import {
 } from "../kit/index.ts";
 import { SENDING } from "../paths.ts";
 import { domainsQuery, historyQuery, instanceQuery, threadQuery } from "../queries.ts";
-import { Confirm, FormError, LoadFailed, submitKeys, useAction, useTitle } from "../ui.tsx";
+import {
+  Confirm,
+  FormError,
+  LoadFailed,
+  submitKeys,
+  useAction,
+  useRole,
+  useTitle,
+} from "../ui.tsx";
 
 /** The messages of a thread, loaded from its end. */
 export const useThread = (id: string | undefined) =>
@@ -215,6 +223,7 @@ function History({ id, open }: { id: string; open: boolean }) {
 }
 
 function MessageMenu({ message, onDeleted }: { message: Message; onDeleted: () => void }) {
+  const deletes = useRole(message.status === "held" ? "approver" : "admin");
   const [asking, setAsking] = useState(false);
   const remove = useAction({
     run: () => ask(client.DELETE("/v1/messages/{id}", { params: { path: { id: message.id } } })),
@@ -234,10 +243,14 @@ function MessageMenu({ message, onDeleted }: { message: Message; onDeleted: () =
           <Menu.Item render={<a href={`/v1/messages/${message.id}/raw`} download />}>
             Download original
           </Menu.Item>
-          <Menu.Separator />
-          <Menu.Item variant="danger" onClick={() => setAsking(true)}>
-            Delete message
-          </Menu.Item>
+          {deletes ? (
+            <>
+              <Menu.Separator />
+              <Menu.Item variant="danger" onClick={() => setAsking(true)}>
+                Delete message
+              </Menu.Item>
+            </>
+          ) : null}
         </Menu.Popup>
       </Menu.Root>
       <Confirm
@@ -372,6 +385,7 @@ function MessageView({
   onDeleted: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const decides = useRole("approver");
   const details = useId();
   const own = m.direction === "outbound";
   const undecided = m.status === "held" || m.status === "waiting_approval";
@@ -462,9 +476,11 @@ function MessageView({
         ) : null}
       </div>
       <div className="flex flex-col gap-4 p-4 sm:p-5">{message}</div>
-      <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-line border-t bg-sunken px-4 py-3 sm:px-5">
-        <Decide message={m} onDecided={onDecided} />
-      </div>
+      {decides ? (
+        <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-line border-t bg-sunken px-4 py-3 sm:px-5">
+          <Decide message={m} onDecided={onDecided} />
+        </div>
+      ) : null}
     </article>
   );
 }
@@ -481,6 +497,7 @@ function Reply({ to, primary, go }: { to: Message; primary: boolean; go: (href: 
   const [text, setText] = useState("");
   const [everyone, setEveryone] = useState(false);
   const sendingOff = useQuery(instanceQuery()).data?.sending === "off";
+  const admin = useRole("admin");
   const domains = useQuery(domainsQuery()).data?.data;
   const field = useRef<HTMLTextAreaElement>(null);
   const address = to.reply_to || to.from.address;
@@ -505,9 +522,11 @@ function Reply({ to, primary, go }: { to: Message; primary: boolean; go: (href: 
       <Alert
         title={`Sending is off, so a reply cannot reach ${address}.`}
         action={
-          <Button size="sm" onClick={() => go(SENDING)}>
-            Set up sending
-          </Button>
+          admin ? (
+            <Button size="sm" onClick={() => go(SENDING)}>
+              Set up sending
+            </Button>
+          ) : undefined
         }
       />
     );
@@ -597,6 +616,7 @@ export function ThreadView({
   go: (href: string) => void;
 }) {
   const query = useThread(id);
+  const writes = useRole("approver");
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
   const messages = useMemo(
     () => query.data?.pages.toReversed().flatMap((page) => page.data),
@@ -648,7 +668,7 @@ export function ThreadView({
             />
           ))}
         </div>
-        {answered ? (
+        {answered && writes ? (
           <div className={cx("bg-surface pb-4 sm:pb-6", !undecided && "sticky bottom-0")}>
             <Reply key={answered.id} to={answered} primary={!undecided} go={go} />
           </div>

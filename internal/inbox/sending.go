@@ -88,7 +88,7 @@ func (s *Service) Relay() *config.Relay {
 
 // Sending answers how mail leaves the instance and the last test of it.
 func (s *Service) Sending(_ context.Context, a Actor) (Sending, error) {
-	if err := a.RequirePerson(); err != nil {
+	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return Sending{}, err
 	}
 	return s.currentSending(), nil
@@ -169,7 +169,7 @@ type NewSending struct {
 // SetSending checks a relay and starts to send through it. One that does
 // not answer or refuses the login changes nothing.
 func (s *Service) SetSending(ctx context.Context, a Actor, n NewSending) (Sending, error) {
-	if err := a.RequirePerson(); err != nil {
+	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return Sending{}, err
 	}
 	now := s.currentSending()
@@ -216,7 +216,7 @@ func (s *Service) SetSending(ctx context.Context, a Actor, n NewSending) (Sendin
 	if err != nil {
 		return now, err
 	}
-	err = s.DB.Write(ctx, func(q store.Q) error {
+	err = s.write(ctx, a, func(q store.Q) error {
 		if err := store.SetSetting(ctx, q, sendingSetting, string(text)); err != nil {
 			return err
 		}
@@ -232,14 +232,14 @@ func (s *Service) SetSending(ctx context.Context, a Actor, n NewSending) (Sendin
 
 // StopSending keeps mail in the instance and forgets the relay.
 func (s *Service) StopSending(ctx context.Context, a Actor) error {
-	if err := a.RequirePerson(); err != nil {
+	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return err
 	}
 	now := s.currentSending()
 	if now.Fixed {
 		return errFixed
 	}
-	err := s.DB.Write(ctx, func(q store.Q) error {
+	err := s.write(ctx, a, func(q store.Q) error {
 		if err := store.SetSetting(ctx, q, sendingSetting, ""); err != nil {
 			return err
 		}
@@ -317,7 +317,7 @@ func (s *Service) Submit(ctx context.Context, from string, to []string, raw io.R
 // without one to the instance itself, which then knows whether it arrived
 // and whether its receivers can trust the domain.
 func (s *Service) TestSending(ctx context.Context, a Actor, domain, to string) (SendingTest, error) {
-	if err := a.RequirePerson(); err != nil {
+	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return SendingTest{}, err
 	}
 	r := s.Relay()

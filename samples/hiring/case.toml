@@ -20,6 +20,16 @@ address = "talent@careers.example.net"
 name = "Pellworth Talent"
 daily_limit = 20
 
+[[person]]
+email = "tove@pellworth.example"
+role = "approver"
+inboxes = ["jobs", "interviews", "talent@careers.example.net"]
+
+[[person]]
+email = "ravi@pellworth.example"
+role = "reader"
+inboxes = ["interviews"]
+
 [[agent]]
 name = "Hiring assistant"
 access = "send"
@@ -117,6 +127,7 @@ by = "Hiring assistant"
 to = ["Mariana Quintela <mariana@quintela.example>"]
 subject = "Interview for the data engineer role"
 decided = "25m"
+decided_by = "tove@pellworth.example"
 text = """
 Hello Mariana,
 
@@ -303,6 +314,7 @@ to = ["Nomvula Khuzwayo <nomvula.khuzwayo@postbox.example>"]
 cc = ["Riaan Vermaas <riaan@pellworth.example>"]
 subject = "Come and see our Claremont store"
 decided = "1h35m"
+decided_by = "tove@pellworth.example"
 text = """
 Hello Nomvula,
 
@@ -394,6 +406,7 @@ inbox = "jobs"
 by = "Hiring assistant"
 answers = "ines-again"
 decided = "46m"
+decided_by = "tove@pellworth.example"
 text = """
 Hello Inês,
 
@@ -459,6 +472,7 @@ inbox = "jobs"
 by = "Hiring assistant"
 answers = "gerrit"
 decided = "1h50m"
+decided_by = "tove@pellworth.example"
 status = "rejected"
 note = "This reads like a parking fine. He told us about his whole life in shops: thank him for something he wrote, and use his name. The letter says enough, so do not ask for a CV. Ask only when he can start and about Saturdays. Riaan has measured the step at the entrance and there will be a ramp, you can tell him that."
 text = """
@@ -478,6 +492,7 @@ inbox = "jobs"
 by = "Hiring assistant"
 answers = "gerrit"
 decided = "7m"
+decided_by = "tove@pellworth.example"
 text = """
 Dear Mr Bosman,
 

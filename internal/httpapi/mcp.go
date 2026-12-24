@@ -240,7 +240,11 @@ func tool[In any](s *server, m *mcp.Server, name, description string, hints *mcp
 			a, _ = req.Extra.TokenInfo.Extra["actor"].(inbox.Actor)
 			ctx = marked(ctx, req.Extra.Header)
 		}
-		result, err := call(ctx, a, in)
+		var result any
+		a, err := s.Current(ctx, a)
+		if err == nil {
+			result, err = call(ctx, a, in)
+		}
 		failed := err != nil
 		if failed {
 			p := s.explain(ctx, err)

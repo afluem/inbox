@@ -16,6 +16,8 @@ enforced by the server, not by the prompt.
   the mail itself.
 - **Any cloud.** [Ready configurations](deploy/README.md) for AWS, Google
   Cloud, Azure and Cloudflare, and an installer for any Linux server.
+- **Any team.** Administrators, approvers and readers, for every inbox or
+  some, and each message says who approved it.
 - **Mail is untrusted input.** Mail that its sender's domain disowns is
   held before an agent reads it, and text hidden in HTML is left out.
 
@@ -120,6 +122,7 @@ for agents at `/llms.txt`.
 - [Install](docs/install.md): server, container, proxy, no port 25.
 - [Mail](docs/mail.md): receiving, held mail, approval, sending, domains.
 - [Agents](docs/agents.md): MCP clients, tools, access.
+- [People](docs/people.md): roles, invitations, passwords.
 - [Test your agent](docs/scenarios.md): 12 situations, and your own.
 - [API](docs/api.md): keys, waits, errors, pages, webhooks.
 - [Configuration](docs/configuration.md): every setting.

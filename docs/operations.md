@@ -26,6 +26,9 @@ database, so make a backup before. Senders try again while it is down.
 
 ## Password
 
+An administrator makes a [link](people.md#forgotten-password) with which
+somebody chooses a new password. When no administrator can log in:
+
 ```
 inbox reset-password ana@example.com
 ```
@@ -80,6 +83,8 @@ They are fixed, except where a setting is named.
 | Log of webhook events | 7 days |
 | Events that wait for a webhook that is off | 7 days |
 | Session of a person | 14 days |
+| Link to join | 7 days, once |
+| Link to choose a password | 24 hours, once |
 
 ## Stop
 

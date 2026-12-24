@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ask, client, type Instance } from "../api.ts";
+import { ROLE } from "../format.ts";
 import {
   applyTheme,
   Button,
@@ -86,6 +87,7 @@ export function SettingsPage() {
             divided
             items={[
               { label: "Email", value: instance.email },
+              { label: "Role", value: ROLE[instance.role].label },
               {
                 label: "Appearance",
                 value: (
@@ -105,9 +107,11 @@ export function SettingsPage() {
           />
         </Card>
       </Section>
-      <Section title="Notices">
-        <Notices instance={instance} />
-      </Section>
+      {instance.role === "admin" ? (
+        <Section title="Notices">
+          <Notices instance={instance} />
+        </Section>
+      ) : null}
       <Section title="Instance">
         <Card flush>
           <KeyValue

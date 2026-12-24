@@ -25,6 +25,14 @@ send_policy = "anyone"
 receive_policy = "trusted"
 trusted = ["friend.example"]
 daily_limit = 20
+[[person]]
+email = "rosa@one.example"
+role = "approver"
+inboxes = ["a"]
+[[person]]
+email = "ivo@one.example"
+role = "reader"
+invited = "1d"
 [[agent]]
 name = "Agent"
 access = "send"
@@ -88,6 +96,7 @@ inbox = "a"
 by = "Agent"
 answers = "question"
 decided = "1m"
+decided_by = "rosa@one.example"
 status = "rejected"
 note = "Wrong price"
 text = "No."
@@ -151,6 +160,13 @@ func TestFill(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	people, err := store.ListAccounts(t.Context(), db.Read())
+	if err != nil || len(people) != 2 || people[1].Email != "rosa@one.example" || people[1].Role != store.RoleApprover || now.Sub(people[1].LastSeenAt).Round(time.Hour) != 69*time.Hour {
+		t.Errorf("the people are %+v, %v", people, err)
+	}
+	if open, err := store.ListInvitations(t.Context(), db.Read()); err != nil || len(open) != 1 || open[0].Email != "ivo@one.example" {
+		t.Errorf("the invitations are %+v, %v", open, err)
+	}
 	got, told := map[string]string{}, map[string]string{}
 	for i, m := range list {
 		got[m.Subject] += m.Status + " "
@@ -162,6 +178,9 @@ func TestFill(t *testing.T) {
 			if n == 0 || e.Kind != store.KindDeferred || events[n-1].Kind != e.Kind {
 				told[m.Subject+", "+m.Status] += e.Kind + " "
 			}
+		}
+		if by := map[string]string{store.Rejected: "rosa@one.example", store.Sent: "demo@example.com"}[m.Status]; by != m.DecidedBy && m.DecidedBy != "" && by != "" {
+			t.Errorf("%s was decided by %s", m.Subject, m.DecidedBy)
 		}
 		if m.Subject == "Hello" && (now.Sub(m.CreatedAt).Round(time.Hour) != 48*time.Hour || m.DecidedAt.Sub(m.CreatedAt) != time.Hour || m.HeldReason == "") {
 			t.Errorf("the released message came at %s, was released at %s and was held for %q", m.CreatedAt, m.DecidedAt, m.HeldReason)
@@ -206,7 +225,9 @@ func TestWrong(t *testing.T) {
 		"no note":              {"note = \"Wrong price\"\n", "", "has a note"},
 		"another code":         {"550 5.1.1 No such user", "451 4.1.1 No such user", "answer of the other server"},
 		"no such inbox":        {"to = \"a+tag\"", "to = \"c\"", "no inbox c"},
-		"no such writer":       {"by = \"Agent\"\nanswers", "by = \"Robot\"\nanswers", "no agent or key"},
+		"no such writer":       {"by = \"Agent\"\nanswers", "by = \"Robot\"\nanswers", "no agent, key or person"},
+		"nobody":               {"decided_by = \"rosa@", "decided_by = \"ivo@", "nobody here is"},
+		"no such role":         {"role = \"reader\"", "role = \"owner\"", "is not one of"},
 		"a time":               {"ago = \"3d\"", "ago = \"soon\"", "is not a time"},
 	} {
 		t.Run(name, func(t *testing.T) {

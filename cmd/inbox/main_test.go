@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/afluem/inbox/internal/config"
-	"github.com/afluem/inbox/internal/inbox"
 )
 
 const password = "correct horse battery"
@@ -75,10 +74,14 @@ func TestBackupRestores(t *testing.T) {
 	if _, err := s.Start(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Setup(ctx, cfg.SetupCode, "ana@example.com", password); err != nil {
+	session, err := s.Setup(ctx, cfg.SetupCode, "ana@example.com", password)
+	if err != nil {
 		t.Fatal(err)
 	}
-	person := inbox.Actor{Kind: inbox.Person, ID: "acc", Name: "ana@example.com"}
+	person, err := s.BySession(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.CreateInbox(ctx, person, "support", ""); err != nil {
 		t.Fatal(err)
 	}

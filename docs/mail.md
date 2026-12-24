@@ -261,7 +261,7 @@ without a word in Latin letters on the line.
 
 ## Sending
 
-Each inbox has one rule, which only a person changes:
+Each inbox has one rule, which only an administrator changes:
 
 | Rule | `send_policy` | Goes out alone |
 | --- | --- | --- |

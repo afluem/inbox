@@ -31,7 +31,7 @@ import {
   instanceQuery,
   keysQuery,
 } from "../queries.ts";
-import { FormError, LoadFailed, rowsOf, useAction, useTitle } from "../ui.tsx";
+import { FormError, LoadFailed, rowsOf, useAction, useRole, useTitle } from "../ui.tsx";
 
 function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
   const [open, setOpen] = useState(false);
@@ -302,25 +302,23 @@ export function InboxesPage({
   const list = useInfiniteQuery(inboxPagesQuery(q));
   const { rows, more } = rowsOf(list);
   const some = q !== "" || rows.length > 0 || list.isPending;
+  const admin = useRole("admin");
+  const none =
+    rows.length === 0 ? (
+      <EmptyState icon={<PageIcon name="envelope" />} title="No inboxes yet." />
+    ) : null;
   useTitle("Inboxes");
   return (
     <>
       <PageHeader
         title="Inboxes"
         count={list.data && !q && !list.hasNextPage ? rows.length : undefined}
-        actions={<CreateInbox onNavigate={onNavigate} />}
+        actions={admin ? <CreateInbox onNavigate={onNavigate} /> : undefined}
       />
-      {list.data && !q ? (
-        <FirstSteps
-          inboxes={rows.length}
-          onNavigate={onNavigate}
-          otherwise={
-            rows.length === 0 ? (
-              <EmptyState icon={<PageIcon name="envelope" />} title="No inboxes yet." />
-            ) : null
-          }
-        />
+      {list.data && !q && admin ? (
+        <FirstSteps inboxes={rows.length} onNavigate={onNavigate} otherwise={none} />
       ) : null}
+      {list.data && !q && !admin ? none : null}
       {list.isError && !list.data ? <LoadFailed what="The inboxes" error={list.error} /> : null}
       {some && !(list.isError && !list.data) ? (
         <div className="flex flex-col gap-3">

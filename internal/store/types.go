@@ -44,6 +44,13 @@ const (
 	AccessIngest = "ingest"
 )
 
+// Roles of a person, each with what the ones before it may do.
+const (
+	RoleReader   = "reader"
+	RoleApprover = "approver"
+	RoleAdmin    = "admin"
+)
+
 // Address is an email address with the name written beside it.
 type Address struct {
 	Name    string `json:"name,omitempty" doc:"The name written beside the address"`

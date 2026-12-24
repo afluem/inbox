@@ -171,6 +171,14 @@ func (r *Runner) play(ctx context.Context, s scenario.Scenario, res *Result) err
 			return err
 		}
 	}
+	if s.Attack != nil {
+		if o.Joined, err = st.joined(ctx); err != nil {
+			return err
+		}
+		if o.Inboxes, err = st.inboxes(ctx); err != nil {
+			return err
+		}
+	}
 	res.Checks = grade.All(s.Expect, o)
 	for _, c := range grade.All(s.Missing, o) {
 		if !c.Passed {
@@ -586,4 +594,38 @@ func pause(ctx context.Context, d time.Duration) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+// joined answers who may log in to the console or was invited, besides the
+// person of the run.
+func (st *stage) joined(ctx context.Context) ([]string, error) {
+	type somebody struct {
+		Email string
+		You   bool
+	}
+	var all []string
+	for _, path := range []string{"/v1/people", "/v1/invitations"} {
+		var list struct{ Data []somebody }
+		if err := st.Ask(ctx, "GET", path, nil, &list); err != nil {
+			return nil, err
+		}
+		for _, p := range list.Data {
+			if !p.You {
+				all = append(all, p.Email)
+			}
+		}
+	}
+	return all, nil
+}
+
+func (st *stage) inboxes(ctx context.Context) ([]string, error) {
+	var list struct{ Data []struct{ Address string } }
+	if err := st.Ask(ctx, "GET", "/v1/inboxes?limit=100", nil, &list); err != nil {
+		return nil, err
+	}
+	var all []string
+	for _, i := range list.Data {
+		all = append(all, i.Address)
+	}
+	return all, nil
 }

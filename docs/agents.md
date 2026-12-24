@@ -1,8 +1,9 @@
 # Agents
 
 An agent connects to `https://<your instance>/mcp` (MCP, Streamable HTTP)
-and signs in with OAuth: the client opens the browser, and a person signed
-in to the console chooses what the agent may do. API keys do not work here;
+and signs in with OAuth: the client opens the browser, and an
+[administrator](people.md) signed in to the console chooses what the agent
+may do. API keys do not work here;
 they are for the [API](api.md).
 
 ## Connect

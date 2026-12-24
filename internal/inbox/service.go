@@ -94,11 +94,18 @@ func found[T any](v T, err error, what string) (T, error) {
 	return v, err
 }
 
-func foundMessage(m store.Message, err error) (store.Message, error) { return found(m, err, "message") }
+func (a Actor) message(m store.Message, err error) (store.Message, error) {
+	if err == nil && !a.sees(m.InboxID) {
+		return store.Message{}, missing("message")
+	}
+	return found(m, err, "message")
+}
 
 func foundInbox(i store.Inbox, err error) (store.Inbox, error) { return found(i, err, "inbox") }
 
 func foundDomain(d store.Domain, err error) (store.Domain, error) { return found(d, err, "domain") }
+
+func foundPerson(p store.Account, err error) (store.Account, error) { return found(p, err, "person") }
 
 // Kinds of actor.
 const (
@@ -108,32 +115,67 @@ const (
 	System = "system"
 )
 
-// Actor is who asks for something: a person in the console, an API key
-// or a connected agent.
+// Actor is who asks for something: a person in the console, who has a
+// Role, or an API key or a connected agent, which has an Access. Inboxes
+// are the only ones it sees; nil is every one.
 type Actor struct {
 	Kind    string
 	ID      string
 	Name    string
+	Role    string
 	Access  string
 	Inboxes []string
+
+	session []byte
 }
 
-func (a Actor) can(access string) bool {
-	if a.Kind == Person {
-		return true
-	}
-	levels := []string{store.AccessRead, store.AccessSend, store.AccessManage}
-	has, needs := slices.Index(levels, a.Access), slices.Index(levels, access)
-	return needs >= 0 && has >= needs
-}
+var (
+	levels = []string{store.AccessRead, store.AccessSend, store.AccessManage}
+
+	// Roles are the roles of a person, each with what the ones before it
+	// may do. A role has the access of the same place in levels.
+	Roles = []string{store.RoleReader, store.RoleApprover, store.RoleAdmin}
+
+	roleNames = map[string]string{store.RoleReader: "a reader", store.RoleApprover: "an approver", store.RoleAdmin: "an administrator"}
+)
 
 func (a Actor) sees(inboxID string) bool {
 	return a.Inboxes == nil || slices.Contains(a.Inboxes, inboxID)
 }
 
-// Require answers an error unless the actor has the access.
+// covers reports whether an actor may do all that another one may.
+func (a Actor) covers(b Actor) bool {
+	if slices.Index(Roles, a.Role) < slices.Index(Roles, b.Role) || slices.Index(levels, a.Access) < slices.Index(levels, b.Access) {
+		return false
+	}
+	return a.Inboxes == nil || (b.Inboxes != nil && !slices.ContainsFunc(b.Inboxes, func(id string) bool { return !a.sees(id) }))
+}
+
+// RoleWith answers the first role with an access.
+func RoleWith(access string) string {
+	if n := slices.Index(levels, access); n >= 0 {
+		return Roles[n]
+	}
+	return store.RoleAdmin
+}
+
+// RoleName answers who has a role, as a person reads it; "" is anybody
+// with an account.
+func RoleName(role string) string {
+	if role == "" {
+		return "a person"
+	}
+	return roleNames[role]
+}
+
+// Require answers an error unless the actor has the access. Readers have
+// read access, approvers send, and administrators all of them.
 func (a Actor) Require(access string) error {
-	if !a.can(access) {
+	if a.Kind == Person {
+		return a.RequireRole(RoleWith(access))
+	}
+	needs := slices.Index(levels, access)
+	if needs < 0 || slices.Index(levels, a.Access) < needs {
 		return refuse(http.StatusForbidden, "forbidden", "this needs %s access and %s has %s access", access, a.Name, a.Access)
 	}
 	return nil
@@ -147,6 +189,18 @@ func (a Actor) RequirePerson() error {
 	return nil
 }
 
+// RequireRole answers an error unless a person asks who has the role, or
+// one that may do more.
+func (a Actor) RequireRole(role string) error {
+	if err := a.RequirePerson(); err != nil {
+		return err
+	}
+	if slices.Index(Roles, a.Role) < slices.Index(Roles, role) {
+		return refuse(http.StatusForbidden, "role_required", "this needs %s, and you are %s; an administrator can change that", roleNames[role], roleNames[a.Role])
+	}
+	return nil
+}
+
 func (a Actor) everything() error {
 	if err := a.Require(store.AccessManage); err != nil {
 		return err
@@ -155,6 +209,22 @@ func (a Actor) everything() error {
 		return refuse(http.StatusForbidden, "forbidden", "this needs access to every inbox")
 	}
 	return nil
+}
+
+// write is how an actor changes what the instance has. A request may take
+// long to arrive, so the write itself looks again at who asks: nothing
+// happens when their session or access ended since, or they may do less.
+func (s *Service) write(ctx context.Context, a Actor, change func(store.Q) error) error {
+	return s.DB.Write(ctx, func(q store.Q) error {
+		now, err := s.current(ctx, q, a)
+		if err != nil {
+			return err
+		}
+		if !now.covers(a) {
+			return refuse(http.StatusForbidden, "forbidden", "what you may do here changed while this ran; try again")
+		}
+		return change(q)
+	})
 }
 
 func (s *Service) log(ctx context.Context, q store.Q, a Actor, action, subject, detail string) error {

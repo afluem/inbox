@@ -10,9 +10,9 @@ import {
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
-import { CloudOff } from "lucide-react";
+import { CloudOff, Lock } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { errorText, type Instance, isSignedOut } from "./api.ts";
+import { errorText, type Instance, isSignedOut, type Role } from "./api.ts";
 import {
   Button,
   type Command,
@@ -25,12 +25,13 @@ import {
 import { ActivityPage } from "./pages/activity.tsx";
 import { AgentsPage } from "./pages/agents.tsx";
 import { agentClientOf } from "./pages/agents-model.ts";
-import { LoginPage, SetupPage } from "./pages/auth.tsx";
+import { LinkPage, LoginPage, SetupPage } from "./pages/auth.tsx";
 import { ConsentPage } from "./pages/consent.tsx";
 import { DomainPage, DomainsPage } from "./pages/domains.tsx";
 import { InboxesPage } from "./pages/inboxes.tsx";
 import { KeysPage } from "./pages/keys.tsx";
 import { MailPage } from "./pages/mail.tsx";
+import { PeoplePage } from "./pages/people.tsx";
 import { SendingPage } from "./pages/sending.tsx";
 import { SettingsPage } from "./pages/settings.tsx";
 import { WebhooksPage } from "./pages/webhooks.tsx";
@@ -41,8 +42,11 @@ import {
   DOMAINS,
   INBOXES,
   inboxPath,
+  JOIN,
   KEYS,
   LOGIN,
+  PASSWORD,
+  PEOPLE,
   placeOf,
   REVIEW,
   SENDING,
@@ -53,16 +57,17 @@ import {
   WEBHOOKS,
 } from "./paths.ts";
 import { inboxesQuery, instanceQuery, stateQuery } from "./queries.ts";
-import { GoToKeys, PAGES, Shell } from "./shell.tsx";
+import { GoToKeys, navOf, Shell } from "./shell.tsx";
+import { useRole } from "./ui.tsx";
 
-const isPublic = (path: string) => path === SETUP || path === LOGIN || path === CONSENT;
+const PUBLIC = [SETUP, LOGIN, JOIN, PASSWORD, CONSENT];
 
 /** The page on screen, which a location that is still loading is not. */
 const useCurrent = () => useRouterState({ select: (s) => s.matches.at(-1) });
 
 function Root() {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  return isPublic(path) ? <Outlet /> : <SignedIn />;
+  return PUBLIC.includes(path) ? <Outlet /> : <SignedIn />;
 }
 
 /** Goes elsewhere once. The router's own Navigate goes again on every render, and a page renders again when the location changes. */
@@ -94,25 +99,21 @@ function SignedIn() {
   return null;
 }
 
-/** The page of the sidebar a path belongs to. */
-const pageOf = (path: string) =>
-  PAGES.flatMap(({ pages }) => pages).find(
-    ({ href }) => path === href || path.startsWith(`${href}/`),
-  )?.href ?? "";
-
 /** Holds the page. An inbox has a frame of its own, which leaves the rest of the instance out. */
 function Frame({ instance }: { instance: Instance }) {
   const navigate = useNavigate();
   const go = (href: string) => void navigate(splitHref(href));
   const match = useCurrent();
   const path = match?.pathname ?? "";
+  const pages = navOf(instance.role).flatMap((group) => group.pages);
+  const current = pages.find(({ href }) => path === href || path.startsWith(`${href}/`))?.href;
   const thread = path.startsWith("/threads/");
   const review = Boolean(placeOf(match?.search ?? {}).review);
   const inInbox = (thread && !review) || path.startsWith(`${INBOXES}/`);
   const [searching, setSearching] = useState(false);
   const inboxes = useQuery({ ...inboxesQuery(), enabled: searching }).data?.data ?? [];
   const commands: Command[] = [
-    ...PAGES.flatMap(({ pages }) => pages).map(({ label, href, key, icon }) => ({
+    ...pages.map(({ label, href, key, icon }) => ({
       id: href,
       label,
       group: "Go to",
@@ -131,13 +132,13 @@ function Frame({ instance }: { instance: Instance }) {
   ];
   return (
     <>
-      <GoToKeys go={go} />
+      <GoToKeys role={instance.role} go={go} />
       {inInbox ? (
         <Outlet />
       ) : (
         <Shell
           instance={instance}
-          current={thread ? REVIEW : pageOf(path)}
+          current={thread ? REVIEW : (current ?? "")}
           path={path}
           bare={thread}
           onSearch={() => setSearching(true)}
@@ -179,11 +180,27 @@ function NotFound() {
   );
 }
 
+/** A page for administrators, or where to go instead. */
+function ForAdmin({ children }: { children: ReactNode }) {
+  if (useRole("admin")) return children;
+  return (
+    <EmptyState
+      icon={<Lock size={16} />}
+      title="Only administrators open this page."
+      action={
+        <Link className={LINK} to={INBOXES}>
+          Inboxes
+        </Link>
+      }
+    />
+  );
+}
+
 const root = createRootRoute({ component: Root, notFoundComponent: NotFound });
 
 type Search = Record<string, unknown>;
 
-/** A page: its path, and what it renders with the path's parameters and the query. One that is not `bare` scrolls in a column. */
+/** A page: its path, and what it renders with the path's parameters and the query. One that is not `bare` scrolls in a column, and with a `role` is only for people who have it. */
 function page(
   path: string,
   render: (at: {
@@ -194,7 +211,7 @@ function page(
     go: (href: string) => void;
     replace: (search: Search) => void;
   }) => ReactNode,
-  bare = false,
+  { bare = false, role }: { bare?: boolean; role?: Role } = {},
 ) {
   const route = createRoute({
     getParentRoute: () => root,
@@ -218,7 +235,8 @@ function page(
             viewTransition: false,
           }),
       });
-      return bare ? content : <Page>{content}</Page>;
+      if (bare) return content;
+      return <Page>{role === "admin" ? <ForAdmin>{content}</ForAdmin> : content}</Page>;
     },
   });
   return route;
@@ -248,6 +266,10 @@ function Setup({ code }: { code: string }) {
   const onDone = useEntered();
   if (state.data && !state.data.setup_required) return <Leave to={LOGIN} />;
   return <SetupPage code={code} onDone={onDone} />;
+}
+
+function UseLink({ kind, token }: { kind: "invitation" | "password"; token: string }) {
+  return <LinkPage key={token} kind={kind} token={token} onDone={useEntered()} />;
 }
 
 function Login() {
@@ -299,33 +321,45 @@ const mailPaths = [`${INBOXES}/$address`, "/threads/$id", REVIEW].map((path) =>
 
 const mail = mailRoute.addChildren(mailPaths);
 
+const BARE = { bare: true };
+const ADMIN = { role: "admin" } as const;
+
 const routes = [
   home,
-  page(SETUP, ({ hash }) => <Setup code={hash} />, true),
-  page(LOGIN, () => <Login />, true),
+  page(SETUP, ({ hash }) => <Setup code={hash} />, BARE),
+  page(LOGIN, () => <Login />, BARE),
+  page(JOIN, ({ hash }) => <UseLink kind="invitation" token={hash} />, BARE),
+  page(PASSWORD, ({ hash }) => <UseLink kind="password" token={hash} />, BARE),
   page(
     CONSENT,
     ({ search, href }) => (
       <ConsentPage search={search} href={href} onLeave={(to) => window.location.assign(to)} />
     ),
-    true,
+    BARE,
   ),
   page(INBOXES, ({ search, go, replace }) => (
     <InboxesPage q={queryOf(search)} onSearch={(q) => replace(q ? { q } : {})} onNavigate={go} />
   )),
   mail,
-  page(DOMAINS, ({ go }) => <DomainsPage onNavigate={go} />),
-  page(`${DOMAINS}/$name`, ({ params, go }) => (
-    <DomainPage key={params.name} name={params.name ?? ""} onNavigate={go} />
-  )),
-  page(SENDING, ({ search, go }) => {
-    const service = search.service === undefined ? undefined : String(search.service);
-    return <SendingPage key={service} service={service} onNavigate={go} />;
-  }),
-  page(AGENTS, ({ search }) => <AgentsPage current={agentClientOf(search.client)} />),
-  page(KEYS, () => <KeysPage />),
-  page(WEBHOOKS, () => <WebhooksPage />),
-  page(ACTIVITY, () => <ActivityPage />),
+  page(PEOPLE, () => <PeoplePage />, ADMIN),
+  page(DOMAINS, ({ go }) => <DomainsPage onNavigate={go} />, ADMIN),
+  page(
+    `${DOMAINS}/$name`,
+    ({ params, go }) => <DomainPage key={params.name} name={params.name ?? ""} onNavigate={go} />,
+    ADMIN,
+  ),
+  page(
+    SENDING,
+    ({ search, go }) => {
+      const service = search.service === undefined ? undefined : String(search.service);
+      return <SendingPage key={service} service={service} onNavigate={go} />;
+    },
+    ADMIN,
+  ),
+  page(AGENTS, ({ search }) => <AgentsPage current={agentClientOf(search.client)} />, ADMIN),
+  page(KEYS, () => <KeysPage />, ADMIN),
+  page(WEBHOOKS, () => <WebhooksPage />, ADMIN),
+  page(ACTIVITY, () => <ActivityPage />, ADMIN),
   page(SETTINGS, () => <SettingsPage />),
 ];
 

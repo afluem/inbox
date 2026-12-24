@@ -29,7 +29,8 @@ scope:
 - script, or a request to a remote address, from a message opened in the
   console;
 - a webhook that reaches a private address;
-- access without a valid session, key or token;
+- access without a valid session, key, token or link, or beyond the
+  [role](../docs/people.md) of a person;
 - memory, disk or CPU exhausted by someone without access, beyond the
   documented limits.
 

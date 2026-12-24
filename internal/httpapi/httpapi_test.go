@@ -131,6 +131,22 @@ func (i instance) browser() *http.Client {
 	return c
 }
 
+// join logs in somebody who was invited.
+func (i instance) join(email, role string, inboxes ...string) *http.Client {
+	i.t.Helper()
+	_, session := inboxtest.Join(i.t, i.s, email, role, inboxes...)
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		i.t.Fatal(err)
+	}
+	at, err := url.Parse(i.url)
+	if err != nil {
+		i.t.Fatal(err)
+	}
+	jar.SetCookies(at, []*http.Cookie{{Name: "inbox", Value: session}})
+	return &http.Client{Jar: jar}
+}
+
 func (i instance) receive(to, from, rest string) string {
 	i.t.Helper()
 	ids, err := i.s.Receive(i.t.Context(), inbox.Envelope{Envelope: mailauth.Envelope{IP: netip.MustParseAddr("192.0.2.1"), From: from}, To: []string{to}}, strings.NewReader("From: "+from+"\r\nTo: "+to+"\r\n"+rest))
@@ -162,7 +178,19 @@ func TestEveryOperationNeedsItsAccess(t *testing.T) {
 	i := start(t)
 	doc := (&server{Service: i.s}).api(http.NewServeMux()).OpenAPI()
 	keys := map[string]string{"read": i.key("read"), "send": i.key("send"), "manage": i.key("manage"), "ingest": i.key("ingest"), "": "", "wrong": "ibx_wrong"}
-	allowed := map[string][]string{known: {"read", "send", "manage", "ingest"}, "read": {"read", "send", "manage"}, "send": {"send", "manage"}, "manage": {"manage"}, "ingest": {"ingest"}, "person": {}}
+	people := map[string]*http.Client{"a reader": i.join("reader@example.com", store.RoleReader), "an approver": i.join("approver@example.com", store.RoleApprover), "an administrator": i.join("admin@example.com", store.RoleAdmin)}
+	allowed := map[string][]string{
+		known:    {"read", "send", "manage", "ingest", "a reader", "an approver", "an administrator"},
+		"read":   {"read", "send", "manage", "a reader", "an approver", "an administrator"},
+		"send":   {"send", "manage", "an approver", "an administrator"},
+		"manage": {"manage", "an administrator"},
+		"ingest": {"ingest", "an administrator"},
+		original: {"manage", "a reader", "an approver", "an administrator"},
+		discard:  {"manage", "an approver", "an administrator"},
+		person:   {"a reader", "an approver", "an administrator"},
+		approver: {"an approver", "an administrator"},
+		admin:    {"an administrator"},
+	}
 	count := 0
 	for path, item := range doc.Paths {
 		for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
@@ -171,17 +199,18 @@ func TestEveryOperationNeedsItsAccess(t *testing.T) {
 				continue
 			}
 			count++
-			for name, key := range keys {
-				p := strings.NewReplacer("{index}", "0", "{inbox}", "none", "{id}", "none", "{name}", "none").Replace(path)
-				r := i.ask(http.DefaultClient, method, p, key, "")
+			p := strings.NewReplacer("{index}", "0", "{inbox}", "none", "{id}", "none", "{name}", "none").Replace(path)
+			check := func(name string, r reply) {
 				denied := r.status == http.StatusUnauthorized || r.status == http.StatusForbidden
-				want := true
-				for _, ok := range allowed[access] {
-					want = want && ok != name
-				}
-				if denied != want {
+				if denied == slices.Contains(allowed[access], name) {
 					t.Errorf("%s %s needs %s and answers %d to %q", method, path, access, r.status, name)
 				}
+			}
+			for name, key := range keys {
+				check(name, i.ask(http.DefaultClient, method, p, key, ""))
+			}
+			for name, c := range people {
+				check(name, i.ask(c, method, p, "", ""))
 			}
 		}
 	}

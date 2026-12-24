@@ -34,7 +34,10 @@ var control string
 //go:embed masks.sql
 var masks string
 
-var migrations = []string{schema, relayIDs, webhookStops, history, control, masks}
+//go:embed people.sql
+var people string
+
+var migrations = []string{schema, relayIDs, webhookStops, history, control, masks, people}
 
 // ErrNotFound means no row matches.
 var ErrNotFound = errors.New("store: not found")

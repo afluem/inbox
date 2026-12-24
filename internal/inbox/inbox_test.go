@@ -35,7 +35,7 @@ var (
 )
 
 func agent(access string, inboxes ...string) inbox.Actor {
-	return inbox.Actor{Kind: inbox.Agent, ID: "agt_test", Name: "Claude", Access: access, Inboxes: inboxes}
+	return inbox.Actor{Kind: inbox.Agent, ID: inboxtest.Agent, Name: "Claude", Access: access, Inboxes: inboxes}
 }
 
 func create(t *testing.T, s *inbox.Service, address string) store.Inbox {
@@ -540,11 +540,23 @@ func TestWaitEndsWithItsAccess(t *testing.T) {
 		"inbox deleted": func(s *inbox.Service, _ inbox.Actor, i store.Inbox) error {
 			return s.DeleteInbox(t.Context(), person, i.ID)
 		},
+		"new password": func(s *inbox.Service, _ inbox.Actor, _ store.Inbox) error {
+			return s.ResetPassword(t.Context(), person.Name, "another long password")
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := inboxtest.New(t, relay, zone)
 			i := create(t, s, "a")
 			reader := key(t, s, "read")
+			if name == "new password" {
+				token, err := s.Login(t.Context(), person.Name, inboxtest.Password)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if reader, err = s.BySession(t.Context(), token); err != nil {
+					t.Fatal(err)
+				}
+			}
 			got := make(chan error, 1)
 			go func() {
 				m, _, err := s.Wait(t.Context(), reader, inbox.Waited{Inbox: i.ID, Timeout: 5 * time.Second})
@@ -557,7 +569,7 @@ func TestWaitEndsWithItsAccess(t *testing.T) {
 			if err := end(s, reader, i); err != nil {
 				t.Fatal(err)
 			}
-			if name == "key revoked" {
+			if name != "inbox deleted" {
 				receive(t, s, i.Address, letter{from: "ana@example.com"})
 			}
 			if c := code(<-got); c != "unauthorized" && c != "not_found" {

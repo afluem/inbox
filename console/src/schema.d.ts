@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * List what people, keys and agents did
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
          */
         get: operations["listActivity"];
         put?: never;
@@ -33,7 +33,7 @@ export interface paths {
         };
         /**
          * List connected agents
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
          */
         get: operations["listAgents"];
         put?: never;
@@ -56,14 +56,14 @@ export interface paths {
         post?: never;
         /**
          * Disconnect an agent
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
          */
         delete: operations["disconnectAgent"];
         options?: never;
         head?: never;
         /**
          * Change the limits of a connected agent
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
          */
         patch: operations["updateAgent"];
         trace?: never;
@@ -77,13 +77,13 @@ export interface paths {
         };
         /**
          * Get the client that asks to connect
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
          */
         get: operations["getConsent"];
         put?: never;
         /**
          * Connect a client or refuse it
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
          */
         post: operations["answerConsent"];
         delete?: never;
@@ -101,13 +101,13 @@ export interface paths {
         };
         /**
          * List domains
-         * @description Needs an API key with read access.
+         * @description Needs an API key with read access, or a reader logged in to the console.
          */
         get: operations["listDomains"];
         put?: never;
         /**
          * Add a domain
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
          */
         post: operations["addDomain"];
         delete?: never;
@@ -128,7 +128,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a domain without inboxes
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
          */
         delete: operations["deleteDomain"];
         options?: never;
@@ -147,7 +147,7 @@ export interface paths {
         put?: never;
         /**
          * Ask DNS for the records of a domain
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
          */
         post: operations["checkDomain"];
         delete?: never;
@@ -165,13 +165,13 @@ export interface paths {
         };
         /**
          * List inboxes
-         * @description Needs an API key with read access.
+         * @description Needs an API key with read access, or a reader logged in to the console.
          */
         get: operations["listInboxes"];
         put?: never;
         /**
          * Create an inbox
-         * @description Needs an API key with manage access.
+         * @description Needs an API key with manage access, or an administrator logged in to the console.
          */
         post: operations["createInbox"];
         delete?: never;
@@ -189,21 +189,21 @@ export interface paths {
         };
         /**
          * Get an inbox
-         * @description Needs an API key with read access.
+         * @description Needs an API key with read access, or a reader logged in to the console.
          */
         get: operations["getInbox"];
         put?: never;
         post?: never;
         /**
          * Delete an inbox and its mail
-         * @description Needs an API key with manage access.
+         * @description Needs an API key with manage access, or an administrator logged in to the console.
          */
         delete: operations["deleteInbox"];
         options?: never;
         head?: never;
         /**
          * Change an inbox
-         * @description Needs an API key with manage access.
+         * @description Needs an API key with manage access, or an administrator logged in to the console.
          */
         patch: operations["updateInbox"];
         trace?: never;
@@ -219,7 +219,7 @@ export interface paths {
         put?: never;
         /**
          * Put a test message in an inbox
-         * @description Needs an API key with manage access.
+         * @description Needs an API key with manage access, or an administrator logged in to the console.
          */
         post: operations["sendTestMessage"];
         delete?: never;
@@ -237,7 +237,7 @@ export interface paths {
         };
         /**
          * Wait for a message
-         * @description Needs an API key with read access.
+         * @description Needs an API key with read access, or a reader logged in to the console.
          */
         get: operations["waitForMessage"];
         put?: never;
@@ -259,7 +259,7 @@ export interface paths {
         put?: never;
         /**
          * Hand in a message received elsewhere (RFC 5322)
-         * @description Needs an API key with ingest access.
+         * @description Needs an API key with ingest access, or an administrator logged in to the console.
          */
         post: operations["ingestMessage"];
         delete?: never;
@@ -287,9 +287,53 @@ export interface paths {
         head?: never;
         /**
          * Change the settings of the instance
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
          */
         patch: operations["updateInstance"];
+        trace?: never;
+    };
+    "/v1/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List who was invited and did not join yet
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
+         */
+        get: operations["listInvitations"];
+        put?: never;
+        /**
+         * Invite somebody, or make a new link for who was invited
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
+         */
+        post: operations["createInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/invitations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Withdraw an invitation
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
+         */
+        delete: operations["deleteInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/keys": {
@@ -301,13 +345,13 @@ export interface paths {
         };
         /**
          * List API keys
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
          */
         get: operations["listKeys"];
         put?: never;
         /**
          * Create an API key
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
          */
         post: operations["createKey"];
         delete?: never;
@@ -328,16 +372,50 @@ export interface paths {
         post?: never;
         /**
          * Revoke an API key
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
          */
         delete: operations["deleteKey"];
         options?: never;
         head?: never;
         /**
          * Change the limits of an API key
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
          */
         patch: operations["updateKey"];
+        trace?: never;
+    };
+    "/v1/links/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Get what a link is for */
+        post: operations["openLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/links/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Choose a password with a link, and log in */
+        post: operations["useLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/login": {
@@ -383,7 +461,7 @@ export interface paths {
         };
         /**
          * Get what the caller may do
-         * @description For any API key.
+         * @description For any API key and any person.
          */
         get: operations["getMe"];
         put?: never;
@@ -403,13 +481,13 @@ export interface paths {
         };
         /**
          * List messages
-         * @description Needs an API key with read access.
+         * @description Needs an API key with read access, or a reader logged in to the console.
          */
         get: operations["listMessages"];
         put?: never;
         /**
          * Send or answer a message
-         * @description Needs an API key with send access.
+         * @description Needs an API key with send access, or an approver logged in to the console.
          */
         post: operations["sendMessage"];
         delete?: never;
@@ -427,14 +505,14 @@ export interface paths {
         };
         /**
          * Get a message
-         * @description Needs an API key with read access.
+         * @description Needs an API key with read access, or a reader logged in to the console.
          */
         get: operations["getMessage"];
         put?: never;
         post?: never;
         /**
          * Delete a message
-         * @description Needs an API key with manage access.
+         * @description Needs an API key with manage access, or an approver logged in to the console.
          */
         delete: operations["deleteMessage"];
         options?: never;
@@ -453,7 +531,7 @@ export interface paths {
         put?: never;
         /**
          * Approve a message
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an approver logged in to the console; an API key gets 403 person_required.
          */
         post: operations["approveMessage"];
         delete?: never;
@@ -471,7 +549,7 @@ export interface paths {
         };
         /**
          * Download an attachment
-         * @description Needs an API key with read access.
+         * @description Needs an API key with read access, or a reader logged in to the console.
          */
         get: operations["getAttachment"];
         put?: never;
@@ -491,7 +569,7 @@ export interface paths {
         };
         /**
          * List what happened to a message and why
-         * @description Needs an API key with read access.
+         * @description Needs an API key with read access, or a reader logged in to the console.
          */
         get: operations["getMessageHistory"];
         put?: never;
@@ -511,7 +589,7 @@ export interface paths {
         };
         /**
          * Get the HTML version of a message, with scripts and remote content blocked
-         * @description Needs an API key with manage access.
+         * @description Needs an API key with manage access, or a reader logged in to the console.
          */
         get: operations["getMessageHTML"];
         put?: never;
@@ -531,7 +609,7 @@ export interface paths {
         };
         /**
          * Download a message as it came (RFC 5322)
-         * @description Needs an API key with manage access.
+         * @description Needs an API key with manage access, or a reader logged in to the console.
          */
         get: operations["getRawMessage"];
         put?: never;
@@ -553,7 +631,7 @@ export interface paths {
         put?: never;
         /**
          * Reject a message
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an approver logged in to the console; an API key gets 403 person_required.
          */
         post: operations["rejectMessage"];
         delete?: never;
@@ -573,9 +651,73 @@ export interface paths {
         put?: never;
         /**
          * Let agents read a held message
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an approver logged in to the console; an API key gets 403 person_required.
          */
         post: operations["releaseMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List who logs in to the console
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
+         */
+        get: operations["listPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/people/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a person and log them out
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
+         */
+        delete: operations["removePerson"];
+        options?: never;
+        head?: never;
+        /**
+         * Change what a person may do
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
+         */
+        patch: operations["updatePerson"];
+        trace?: never;
+    };
+    "/v1/people/{id}/password-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a link with which a person chooses a new password
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
+         */
+        post: operations["createPasswordLink"];
         delete?: never;
         options?: never;
         head?: never;
@@ -591,18 +733,18 @@ export interface paths {
         };
         /**
          * Get how mail leaves the instance
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
          */
         get: operations["getSending"];
         /**
          * Check a way to send mail and use it
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
          */
         put: operations["setSending"];
         post?: never;
         /**
          * Keep mail in the instance
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
          */
         delete: operations["stopSending"];
         options?: never;
@@ -621,7 +763,7 @@ export interface paths {
         put?: never;
         /**
          * Send a test message
-         * @description For a person logged in to the console; an API key gets 403 person_required.
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
          */
         post: operations["testSending"];
         delete?: never;
@@ -673,7 +815,7 @@ export interface paths {
         };
         /**
          * List threads
-         * @description Needs an API key with read access.
+         * @description Needs an API key with read access, or a reader logged in to the console.
          */
         get: operations["listThreads"];
         put?: never;
@@ -693,7 +835,7 @@ export interface paths {
         };
         /**
          * Get a thread
-         * @description Needs an API key with read access.
+         * @description Needs an API key with read access, or a reader logged in to the console.
          */
         get: operations["getThread"];
         put?: never;
@@ -713,13 +855,13 @@ export interface paths {
         };
         /**
          * List webhooks
-         * @description Needs an API key with manage access.
+         * @description Needs an API key with manage access, or an administrator logged in to the console.
          */
         get: operations["listWebhooks"];
         put?: never;
         /**
          * Create a webhook
-         * @description Needs an API key with manage access.
+         * @description Needs an API key with manage access, or an administrator logged in to the console.
          */
         post: operations["createWebhook"];
         delete?: never;
@@ -737,21 +879,21 @@ export interface paths {
         };
         /**
          * Get a webhook
-         * @description Needs an API key with manage access.
+         * @description Needs an API key with manage access, or an administrator logged in to the console.
          */
         get: operations["getWebhook"];
         put?: never;
         post?: never;
         /**
          * Delete a webhook
-         * @description Needs an API key with manage access.
+         * @description Needs an API key with manage access, or an administrator logged in to the console.
          */
         delete: operations["deleteWebhook"];
         options?: never;
         head?: never;
         /**
          * Change a webhook, which keeps its signing secret
-         * @description Needs an API key with manage access.
+         * @description Needs an API key with manage access, or an administrator logged in to the console.
          */
         patch: operations["updateWebhook"];
         trace?: never;
@@ -767,7 +909,7 @@ export interface paths {
         put?: never;
         /**
          * Send a test event and enable a webhook again
-         * @description Needs an API key with manage access.
+         * @description Needs an API key with manage access, or an administrator logged in to the console.
          */
         post: operations["testWebhook"];
         delete?: never;
@@ -1077,6 +1219,37 @@ export interface components {
         ConsentResult: {
             /** @description The address to open */
             redirect_to: string;
+        };
+        CreatedInvitation: {
+            /**
+             * Format: date-time
+             * @description When they were invited
+             */
+            created_at: string;
+            /** @description Who is invited */
+            email: string;
+            /**
+             * Format: date-time
+             * @description When the link ends. It stays in this list for 30 days after
+             */
+            expires_at: string;
+            /** @description The id of the invitation */
+            id: string;
+            /** @description The ids of the only inboxes they will see; empty is every inbox */
+            inboxes: string[];
+            /** @description Who invited them */
+            invited_by: string;
+            /** @description The address that accepts the invitation, shown once. It works once */
+            link: string;
+            /** @description The instance mailed the link to them */
+            mailed: boolean;
+            /** @description Why the mail did not leave. The link works all the same */
+            problem?: string;
+            /**
+             * @description What they will do
+             * @enum {string}
+             */
+            role: "reader" | "approver" | "admin";
         };
         CreatedKey: {
             /**
@@ -1417,23 +1590,28 @@ export interface components {
              * @enum {string}
              */
             default_send_policy: "approval" | "replies" | "anyone";
-            /** @description The account that is logged in */
+            /** @description Who is logged in */
             email: string;
             /**
              * Format: int64
-             * @description How many messages are held
+             * @description How many messages are held in those inboxes
              */
             held: number;
             /** @description The domain of new inboxes */
             hostname: string;
             /** @description The instance has no hostname, so the internet cannot send to it */
             local: boolean;
-            /** @description Where the instance writes when a message starts to wait for approval or is held, at most once per inbox every 10 minutes. A notice that fails for a reason that may pass is tried again for up to 24 hours */
+            /** @description For an administrator: where the instance writes when a message starts to wait for approval or is held, at most once per inbox every 10 minutes. A notice that fails for a reason that may pass is tried again for up to 24 hours */
             notice_address?: string;
             /** @description Where the instance is reached */
             public_url: string;
-            /** @description The SMTP server that sends its mail */
+            /** @description The SMTP server that sends its mail, for administrators */
             relay?: string;
+            /**
+             * @description What the person who is logged in may do
+             * @enum {string}
+             */
+            role: "reader" | "approver" | "admin";
             /**
              * @description How mail leaves the instance
              * @enum {string}
@@ -1443,13 +1621,42 @@ export interface components {
             version: string;
             /**
              * Format: int64
-             * @description How many messages wait for approval
+             * @description How many messages wait for approval in the inboxes the person sees
              */
             waiting_approval: number;
         };
         InstanceChanges: {
             /** @description Where the instance writes when a message starts to wait for approval or is held; empty stops the notices */
             notice_address?: string;
+        };
+        Invitation: {
+            /**
+             * Format: date-time
+             * @description When they were invited
+             */
+            created_at: string;
+            /** @description Who is invited */
+            email: string;
+            /**
+             * Format: date-time
+             * @description When the link ends. It stays in this list for 30 days after
+             */
+            expires_at: string;
+            /** @description The id of the invitation */
+            id: string;
+            /** @description The ids of the only inboxes they will see; empty is every inbox */
+            inboxes: string[];
+            /** @description Who invited them */
+            invited_by: string;
+            /**
+             * @description What they will do
+             * @enum {string}
+             */
+            role: "reader" | "approver" | "admin";
+        };
+        InvitationList: {
+            /** @description The invitations, by email address */
+            data: components["schemas"]["Invitation"][];
         };
         Key: {
             /**
@@ -1513,9 +1720,42 @@ export interface components {
             /** @description Where the link goes */
             url: string;
         };
+        LinkPurpose: {
+            /** @description Who made the link */
+            created_by: string;
+            /** @description The address to log in with */
+            email: string;
+            /**
+             * Format: date-time
+             * @description When it ends
+             */
+            expires_at: string;
+            /** @description The name of the instance */
+            hostname: string;
+            /**
+             * @description invitation makes an account; password sets a new one for it
+             * @enum {string}
+             */
+            kind: "invitation" | "password";
+            /**
+             * @description What the person may do
+             * @enum {string}
+             */
+            role: "reader" | "approver" | "admin";
+        };
+        LinkToken: {
+            /** @description What stands after the # of the link */
+            token: string;
+        };
+        LinkUse: {
+            /** @description At least 12 characters */
+            password: string;
+            /** @description What stands after the # of the link */
+            token: string;
+        };
         Me: {
             /**
-             * @description What the key may do; a person may do everything
+             * @description What a key may do
              * @enum {string}
              */
             access?: "read" | "send" | "manage" | "ingest";
@@ -1532,6 +1772,11 @@ export interface components {
             limits: components["schemas"]["Limits"];
             /** @description The name of the key, or the email address of the person */
             name: string;
+            /**
+             * @description What a person may do
+             * @enum {string}
+             */
+            role?: "reader" | "approver" | "admin";
             /** @description What the key wrote in the last 24 hours */
             usage: components["schemas"]["Usage"];
         };
@@ -1706,6 +1951,20 @@ export interface components {
              */
             name?: string;
         };
+        NewInvitation: {
+            /**
+             * @description The address they will log in with. One of the instance is refused, since agents may read its mail
+             * @example marina@example.com
+             */
+            email: string;
+            /** @description The ids or addresses of the only inboxes they will see; without it, all. An admin sees all */
+            inboxes?: string[];
+            /**
+             * @description What they will do
+             * @enum {string}
+             */
+            role: "reader" | "approver" | "admin";
+        };
         NewKey: {
             /**
              * @description What it may do
@@ -1835,13 +2094,60 @@ export interface components {
             /** @description Where a person reads it in the console and releases it */
             url: string;
         };
+        PasswordLink: {
+            /**
+             * Format: date-time
+             * @description When it ends
+             */
+            expires_at: string;
+            /** @description The address, shown once. It works once */
+            link: string;
+        };
+        Person: {
+            /**
+             * Format: date-time
+             * @description When they joined
+             */
+            created_at: string;
+            /** @description The email address they log in with, which the history and the activity log name */
+            email: string;
+            /** @description The id of the person */
+            id: string;
+            /** @description The ids of the only inboxes they see; empty is every inbox. An admin sees every inbox */
+            inboxes: string[];
+            /**
+             * Format: date-time
+             * @description When they last used the console, to the minute
+             */
+            last_seen_at?: string;
+            /**
+             * @description What they may do. A reader reads mail, also what is held. An approver also approves, rejects, releases, writes, and deletes held mail. An admin does everything
+             * @enum {string}
+             */
+            role: "reader" | "approver" | "admin";
+            /** @description It is who asks */
+            you: boolean;
+        };
+        PersonChanges: {
+            /** @description The ids or addresses of the only inboxes they see, replacing the list; empty is every inbox */
+            inboxes?: string[];
+            /**
+             * @description The new role. An admin loses their limit to some inboxes
+             * @enum {string}
+             */
+            role?: "reader" | "approver" | "admin";
+        };
+        PersonList: {
+            /** @description The people, by email address */
+            data: components["schemas"]["Person"][];
+        };
         Problem: {
             /**
              * @description A stable name for a program to act on
              * @example not_found
              * @enum {string}
              */
-            code: "address_taken" | "already_set_up" | "bad_request" | "being_sent" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "file_withheld" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_relay" | "not_acceptable" | "not_found" | "not_held" | "not_waiting" | "person_required" | "redacted" | "relay_refused" | "request_timeout" | "set_by_environment" | "too_large" | "too_many_attempts" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
+            code: "address_taken" | "already_set_up" | "bad_request" | "being_sent" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "file_withheld" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "last_admin" | "link_ended" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_relay" | "not_acceptable" | "not_found" | "not_held" | "not_waiting" | "person_exists" | "person_required" | "redacted" | "relay_refused" | "request_timeout" | "role_required" | "set_by_environment" | "too_large" | "too_many_attempts" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
             /** @description What happened and what to do about it */
             detail: string;
             /** @description The fields that are wrong */
@@ -3657,6 +3963,224 @@ export interface operations {
             };
         };
     };
+    listInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewInvitation"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedInvitation"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deleteInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listKeys: {
         parameters: {
             query?: never;
@@ -3948,6 +4472,183 @@ export interface operations {
             /** @description Unprocessable Entity */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    openLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkToken"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkPurpose"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    useLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkUse"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -5042,6 +5743,313 @@ export interface operations {
             };
             /** @description Unsupported Media Type */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listPeople: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    updatePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonChanges"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createPasswordLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordLink"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

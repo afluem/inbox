@@ -38,13 +38,16 @@ func (a Actor) told(i store.Inbox) store.Inbox {
 }
 
 // Original answers a message whose bytes the actor may read as they
-// came, which is none that it reads masked.
+// came: a person, or an API key with manage access.
 func (s *Service) Original(ctx context.Context, a Actor, ref string) (store.Message, error) {
 	m, err := s.Get(ctx, a, ref)
-	if err == nil && a.masked() && !m.Masks.Empty() {
+	if err != nil || a.Kind == Person {
+		return m, err
+	}
+	if a.masked() && !m.Masks.Empty() {
 		return store.Message{}, refuse(http.StatusForbidden, "redacted", "this inbox masks parts of its mail for %s, so the message as it came is for a person or an API key with manage access; read its text instead", a.Name)
 	}
-	return m, err
+	return m, a.Require(store.AccessManage)
 }
 
 // cover masks the texts of one message, and notes the kinds it met.

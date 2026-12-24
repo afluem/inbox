@@ -40,7 +40,7 @@ func (s *Service) NoticeAddress(ctx context.Context) (string, error) {
 // to wait for approval or is held; "" stops the notices. A notice that
 // waits for another try goes to the new address now.
 func (s *Service) SetNoticeAddress(ctx context.Context, a Actor, address string) (string, error) {
-	if err := a.RequirePerson(); err != nil {
+	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return "", err
 	}
 	if address = strings.TrimSpace(address); address != "" {
@@ -54,7 +54,7 @@ func (s *Service) SetNoticeAddress(ctx context.Context, a Actor, address string)
 		}
 	}
 	defer wake(s.Notices)
-	return address, s.DB.Write(ctx, func(q store.Q) error {
+	return address, s.write(ctx, a, func(q store.Q) error {
 		if err := store.SetSetting(ctx, q, noticeSetting, address); err != nil {
 			return err
 		}

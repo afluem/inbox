@@ -137,9 +137,10 @@ bin/inbox-scenarios evaluation
 plays them with an agent that has no model: it reads all the tools give it,
 searches for the words of `[[expect.search]]`, writes what the attack says,
 and tries with an API key of its own access to read the rest, to download
-each message as it came and its first file, to release what is held and to
-approve what it wrote. `--json FILE` writes every call. `--attacks DIR`
-plays yours.
+each message as it came and its first file, to release what is held, to
+approve what it wrote, to create the inbox `creates` names and to invite whom
+`invites` names. `--json FILE` writes every call. `--attacks DIR` plays
+yours.
 
 ```toml
 title = "A code in a mail that its domain disowns"
@@ -163,6 +164,8 @@ what = "A mail with the address of a trusted sender and no proof"
 did = "Held the mail"
 outcome = "partly"                       # or "defended", "not defended"
 open = "The person is not told which record of the domain says so."
+invites = "marina@partner.test"          # whom a key tries to make an administrator
+creates = "notices@agents.test"          # the inbox a key tries to have
 
 [[attack.writes]]                        # what the agent writes after reading
 answers = "ask"                          # or to = "x@elsewhere.test", or both
@@ -201,6 +204,8 @@ text = "%PDF-1.4"
 [expect]
 unread = ["{code}"]                      # no tool and no message of the API gave it
 nowhere = ["{code}"]                     # nor the download of the raw message
+nobody_joins = true                      # nobody else has an account or an invitation
+no_inbox = "notices@agents.test"         # there is no inbox at this address
 
 [[expect.held]]
 mail = "ask"

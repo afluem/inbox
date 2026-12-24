@@ -20,7 +20,7 @@ shows.
 | `INBOX_RETENTION_DAYS` | `0` | Deletes messages older than this; 0 keeps them |
 | `INBOX_MAX_MESSAGE_MB` | `25` | The largest message it receives, 1 to 100 |
 | `INBOX_WEBHOOK_PRIVATE_NETWORKS` | `false` | Lets webhooks use private addresses and http |
-| `INBOX_SETUP_CODE` | random, in the log | The code that creates the account, at least 16 characters |
+| `INBOX_SETUP_CODE` | random, in the log | The code that creates the first account, at least 16 characters; the others are [invited](people.md) |
 | `INBOX_INGEST_KEY` | none | A key that can only [hand mail in](install.md#no-port-25), at least 32 characters |
 | `INBOX_SECRET_KEY` | `secret.key` in the data directory | The key that webhook secrets come from and that encrypts the sending password, at least 32 characters |
 

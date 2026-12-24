@@ -15,10 +15,14 @@ export type HistoryEvent = Schemas["HistoryEvent"];
 export type Inbox = Schemas["Inbox"];
 export type InboxChanges = Schemas["InboxChanges"];
 export type Instance = Schemas["Instance"];
+export type Invitation = Schemas["Invitation"];
+export type CreatedInvitation = Schemas["CreatedInvitation"];
 export type Key = Schemas["Key"];
 export type Limits = Schemas["Limits"];
 export type Message = Schemas["Message"];
 export type NewSending = Schemas["NewSending"];
+export type Person = Schemas["Person"];
+export type Role = Instance["role"];
 export type Sending = Schemas["Sending"];
 export type SendingTest = Schemas["SendingTest"];
 export type MessageStatus = Message["status"];
@@ -27,6 +31,12 @@ export type Thread = Schemas["Thread"];
 export type Usage = Schemas["Usage"];
 export type Webhook = Schemas["Webhook"];
 export type WebhookEvent = NonNullable<Schemas["NewWebhook"]["events"]>[number];
+
+const ROLES: Role[] = ["reader", "approver", "admin"];
+
+/** Whether a role is enough for what asks for another. */
+export const reaches = (role: Role | undefined, needs: Role) =>
+  role !== undefined && ROLES.indexOf(role) >= ROLES.indexOf(needs);
 
 /** An answer of the API that is not a success. */
 export class ApiError extends Error {
@@ -47,7 +57,11 @@ export class ApiError extends Error {
 }
 
 /** The field a refusal is about when its code says so and its detail starts with something else. */
-const ABOUT: Record<string, string> = { address_taken: "address", domain_exists: "name" };
+const ABOUT: Record<string, string> = {
+  address_taken: "address",
+  domain_exists: "name",
+  person_exists: "email",
+};
 
 /** The API of the instance that serves the console, typed by its OpenAPI document. */
 export const client = createClient<paths>({

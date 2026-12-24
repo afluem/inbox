@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Keyboard, LogOut, Menu as MenuIcon, Search } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { ask, client, type Instance } from "./api.ts";
+import { ask, client, type Instance, type Role, reaches } from "./api.ts";
 import {
   A,
   Avatar,
@@ -29,6 +29,7 @@ import {
   INBOXES,
   KEYS,
   LOGIN,
+  PEOPLE,
   REVIEW,
   SENDING,
   SETTINGS,
@@ -41,9 +42,11 @@ export interface NavPage {
   /** Goes there after G. */
   key: string;
   icon: PageIconName;
+  /** Who opens it, when not everybody does. */
+  role?: Role;
 }
 
-export const PAGES: { group?: string; pages: NavPage[] }[] = [
+const PAGES: { group?: string; pages: NavPage[] }[] = [
   {
     pages: [
       { label: "Inboxes", href: INBOXES, key: "i", icon: "envelope" },
@@ -53,21 +56,29 @@ export const PAGES: { group?: string; pages: NavPage[] }[] = [
   {
     group: "Connect",
     pages: [
-      { label: "Agents", href: AGENTS, key: "a", icon: "bubble" },
-      { label: "API keys", href: KEYS, key: "k", icon: "key" },
-      { label: "Webhooks", href: WEBHOOKS, key: "w", icon: "hook" },
+      { label: "Agents", href: AGENTS, key: "a", icon: "bubble", role: "admin" },
+      { label: "API keys", href: KEYS, key: "k", icon: "key", role: "admin" },
+      { label: "Webhooks", href: WEBHOOKS, key: "w", icon: "hook", role: "admin" },
     ],
   },
   {
     group: "Instance",
     pages: [
-      { label: "Domains", href: DOMAINS, key: "d", icon: "at" },
-      { label: "Sending", href: SENDING, key: "s", icon: "loop" },
-      { label: "Activity", href: ACTIVITY, key: "t", icon: "receipt" },
+      { label: "People", href: PEOPLE, key: "p", icon: "people", role: "admin" },
+      { label: "Domains", href: DOMAINS, key: "d", icon: "at", role: "admin" },
+      { label: "Sending", href: SENDING, key: "s", icon: "loop", role: "admin" },
+      { label: "Activity", href: ACTIVITY, key: "t", icon: "receipt", role: "admin" },
       { label: "Settings", href: SETTINGS, key: "e", icon: "cog" },
     ],
   },
 ];
+
+/** The pages a role opens, in their groups. */
+export const navOf = (role: Role) =>
+  PAGES.map(({ group, pages }) => ({
+    group,
+    pages: pages.filter((page) => reaches(role, page.role ?? "reader")),
+  })).filter(({ pages }) => pages.length > 0);
 
 /** The mark of the product. */
 export const Mark = ({ size = 24 }: { size?: number }) => (
@@ -137,8 +148,10 @@ function GoTo({ page, go }: { page: NavPage; go: (href: string) => void }) {
 }
 
 /** The shortcuts that go to a page, on every screen. */
-export const GoToKeys = ({ go }: { go: (href: string) => void }) =>
-  PAGES.flatMap(({ pages }) => pages).map((page) => <GoTo key={page.href} page={page} go={go} />);
+export const GoToKeys = ({ role, go }: { role: Role; go: (href: string) => void }) =>
+  navOf(role)
+    .flatMap(({ pages }) => pages)
+    .map((page) => <GoTo key={page.href} page={page} go={go} />);
 
 function Sidebar({
   instance,
@@ -170,7 +183,7 @@ function Sidebar({
         aria-label="Console"
         className="scroll-quiet relative flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-2.5"
       >
-        {PAGES.map(({ group, pages }) => (
+        {navOf(instance.role).map(({ group, pages }) => (
           <div key={group ?? "mail"} className="flex flex-col gap-px">
             {group ? <span className="px-2 pb-1.5 text-faint text-sm">{group}</span> : null}
             {pages.map(({ label, href, icon }) => (
@@ -195,7 +208,7 @@ function Sidebar({
         ))}
       </nav>
       <div className="flex flex-col gap-1 p-2.5">
-        {instance.sending === "off" ? (
+        {instance.sending === "off" && instance.role === "admin" ? (
           <A
             href={SENDING}
             className="flex h-8 items-center rounded-md px-2 hover:bg-hover pointer-coarse:h-10"

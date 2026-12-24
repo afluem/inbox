@@ -74,7 +74,7 @@ export function Field({
 }
 
 const BOX =
-  "flex w-full min-w-0 items-center rounded-md border border-control bg-surface shadow-control transition-[border-color,box-shadow,background-color] duration-100 focus-within:border-focus focus-within:ring-3 focus-within:ring-focus-wash has-disabled:border-line-strong has-disabled:bg-sunken has-disabled:shadow-none has-[:user-invalid]:border-fail has-[[aria-invalid=true]]:border-fail has-[:user-invalid]:focus-within:ring-fail-line has-[[aria-invalid=true]]:focus-within:ring-fail-line";
+  "flex w-full min-w-0 items-center rounded-md border border-control bg-surface shadow-control transition-[border-color,box-shadow,background-color] duration-100 focus-within:border-focus focus-within:ring-3 focus-within:ring-focus-wash has-disabled:border-line-strong has-disabled:bg-sunken has-disabled:shadow-none has-[[readonly]]:border-line-strong has-[[readonly]]:bg-sunken has-[[readonly]]:shadow-none has-[:user-invalid]:border-fail has-[[aria-invalid=true]]:border-fail has-[:user-invalid]:focus-within:ring-fail-line has-[[aria-invalid=true]]:focus-within:ring-fail-line";
 
 const INNER =
   "w-full min-w-0 bg-transparent text-ink outline-none pointer-coarse:text-[16px] disabled:cursor-default disabled:text-muted";

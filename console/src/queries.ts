@@ -144,6 +144,21 @@ export const agentsQuery = () =>
     refetchInterval: LIVE,
   });
 
+/** Who logs in, and who was invited. */
+export const peopleQuery = () =>
+  queryOptions({
+    queryKey: ["people"],
+    queryFn: () => ask(client.GET("/v1/people")),
+    refetchInterval: LIVE,
+  });
+
+export const invitationsQuery = () =>
+  queryOptions({
+    queryKey: ["invitations"],
+    queryFn: () => ask(client.GET("/v1/invitations")),
+    refetchInterval: LIVE,
+  });
+
 export const webhooksQuery = () =>
   queryOptions({
     queryKey: ["webhooks"],

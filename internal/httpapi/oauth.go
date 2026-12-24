@@ -208,7 +208,7 @@ type ConsentResult struct {
 }
 
 func (s *server) consent(api huma.API) {
-	add(s, api, route{"GET", "/v1/consent", "getConsent", person, tagConsole, "Get the client that asks to connect", 200, 0, []int{400}}, func(ctx context.Context, _ inbox.Actor, r *struct {
+	add(s, api, route{"GET", "/v1/consent", "getConsent", admin, tagConsole, "Get the client that asks to connect", 200, 0, []int{400}}, func(ctx context.Context, _ inbox.Actor, r *struct {
 		ClientID    string `query:"client_id" required:"true" doc:"The client"`
 		RedirectURI string `query:"redirect_uri" required:"true" doc:"Its redirect URI"`
 	}) (*out[Consent], error) {
@@ -222,7 +222,7 @@ func (s *server) consent(api huma.API) {
 		}
 		return answer(v, nil)
 	})
-	add(s, api, route{"POST", "/v1/consent", "answerConsent", person, tagConsole, "Connect a client or refuse it", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *in[ConsentAnswer]) (*out[ConsentResult], error) {
+	add(s, api, route{"POST", "/v1/consent", "answerConsent", admin, tagConsole, "Connect a client or refuse it", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *in[ConsentAnswer]) (*out[ConsentResult], error) {
 		b := r.Body
 		if _, err := s.known(ctx, b.ClientID, b.RedirectURI); err != nil {
 			return nil, err

@@ -61,7 +61,7 @@ func agentView(g store.Grant, u store.Usage) ConnectedAgent {
 }
 
 func (s *server) control(api huma.API) {
-	add(s, api, route{"PATCH", "/v1/instance", "updateInstance", person, tagConsole, "Change the settings of the instance", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *in[InstanceChanges]) (*out[Instance], error) {
+	add(s, api, route{"PATCH", "/v1/instance", "updateInstance", admin, tagConsole, "Change the settings of the instance", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *in[InstanceChanges]) (*out[Instance], error) {
 		if r.Body.NoticeAddress != nil {
 			if _, err := s.SetNoticeAddress(ctx, a, *r.Body.NoticeAddress); err != nil {
 				return nil, err
@@ -69,7 +69,7 @@ func (s *server) control(api huma.API) {
 		}
 		return answer(s.instance(ctx, a))
 	})
-	add(s, api, route{"PATCH", "/v1/keys/{id}", "updateKey", person, tagConsole, "Change the limits of an API key", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *struct {
+	add(s, api, route{"PATCH", "/v1/keys/{id}", "updateKey", admin, tagConsole, "Change the limits of an API key", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *struct {
 		ByID
 		Body LimitChanges
 	}) (*out[Key], error) {
@@ -80,7 +80,7 @@ func (s *server) control(api huma.API) {
 		usage, err := s.Usage(ctx, a)
 		return answer(keyView(k, usage[k.ID]), err)
 	})
-	add(s, api, route{"PATCH", "/v1/agents/{id}", "updateAgent", person, tagConsole, "Change the limits of a connected agent", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *struct {
+	add(s, api, route{"PATCH", "/v1/agents/{id}", "updateAgent", admin, tagConsole, "Change the limits of a connected agent", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *struct {
 		ByID
 		Body LimitChanges
 	}) (*out[ConnectedAgent], error) {

@@ -536,12 +536,18 @@ func SettledMessages(ctx context.Context, q Q, before int64, n int) ([]Message, 
 	return all(ctx, q, scanMessage, "SELECT "+listedColumns+messageFrom+"WHERE m.seq < ? AND m.status NOT IN ('queued', 'sending', 'waiting_approval') ORDER BY m.seq LIMIT ?", before, n)
 }
 
-// Pending counts what waits for a person.
-func Pending(ctx context.Context, q Q) (waiting, held int, err error) {
-	if waiting, err = one(ctx, q, value[int], "SELECT count(*) FROM messages WHERE status = 'waiting_approval'"); err != nil {
+// Pending counts what waits for a person in some inboxes; nil is every
+// one.
+func Pending(ctx context.Context, q Q, inboxes []string) (waiting, held int, err error) {
+	var args []any
+	of := ""
+	if inboxes != nil {
+		of = " AND " + in("inbox_id", inboxes, &args)
+	}
+	if waiting, err = one(ctx, q, value[int], "SELECT count(*) FROM messages WHERE status = 'waiting_approval'"+of, args...); err != nil {
 		return 0, 0, err
 	}
-	held, err = one(ctx, q, value[int], "SELECT count(*) FROM messages WHERE status = 'held'")
+	held, err = one(ctx, q, value[int], "SELECT count(*) FROM messages WHERE status = 'held'"+of, args...)
 	return waiting, held, err
 }
 

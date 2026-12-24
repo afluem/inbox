@@ -1,4 +1,4 @@
-import type { Access, HistoryEvent, Message, MessageStatus, Summary } from "./api.ts";
+import type { Access, HistoryEvent, Message, MessageStatus, Role, Summary } from "./api.ts";
 import type { StatusKind } from "./kit/status.tsx";
 
 /** A moment on the clock of the reader, as tables show it: "2026-12-23 15:44". Its tooltip has UTC. */
@@ -105,6 +105,18 @@ export const ACCESS: Record<Access, { label: string; hint: string }> = {
     hint: "Also creates and deletes inboxes, deletes mail and downloads it as it came.",
   },
   ingest: { label: "Hand in mail", hint: "Only delivers mail received elsewhere. Reads nothing." },
+};
+
+export const ROLE: Record<Role, { label: string; hint: string }> = {
+  reader: { label: "Reader", hint: "Reads mail, also what is held. Changes nothing." },
+  approver: {
+    label: "Approver",
+    hint: "Reads mail, approves, rejects and releases it, and writes.",
+  },
+  admin: {
+    label: "Administrator",
+    hint: "Does everything: people, rules, agents, keys, domains and sending, in every inbox.",
+  },
 };
 
 export const subjectOf = (m: { subject: string }) => m.subject || "(no subject)";
