@@ -12,6 +12,7 @@ export * from "./page.tsx";
 export * from "./page-icon.tsx";
 export * from "./secret.tsx";
 export * from "./shortcuts.tsx";
+export * from "./skeleton.tsx";
 export * from "./status.tsx";
 export * from "./theme.ts";
 export * from "./toast.tsx";

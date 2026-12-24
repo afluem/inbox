@@ -55,9 +55,6 @@ const useMedia = (media: string) =>
     () => window.matchMedia(media).matches,
   );
 
-/** Whether the page is too narrow for every column of a table, which then says the rest in the quieter line. */
-export const useNarrow = () => useMedia("(max-width: 1023px)");
-
 /** Whether a list and a thread fit side by side. */
 export const useWide = () => useMedia("(min-width: 1120px)");
 
@@ -148,10 +145,10 @@ export function Confirm({
         <Dialog.Trigger render={<Button size="sm" variant="ghost" {...trigger} />} />
       ) : null}
       <Dialog.Popup>
-        <Dialog.Body>
+        <Dialog.Header className="border-b-0 pb-5">
           <Dialog.Title>{title}</Dialog.Title>
           {children ? <Dialog.Description>{children}</Dialog.Description> : null}
-        </Dialog.Body>
+        </Dialog.Header>
         <Dialog.Footer>
           <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
           <Dialog.Close render={<Button variant="danger" onClick={onConfirm} />}>
@@ -200,7 +197,7 @@ export function InboxScope({
       ) : null}
       {some ? (
         <fieldset
-          className="scroll-quiet relative -mt-3 max-h-48 overflow-y-auto px-3.5"
+          className="scroll-quiet relative -mt-2 max-h-52 overflow-y-auto rounded-lg border border-line px-3.5 py-1.5"
           aria-label="Which inboxes"
         >
           {inboxes.map((inbox) => (
@@ -250,18 +247,16 @@ export function useScopeText() {
   return (ids: string[]) => scope(ids).join(", ");
 }
 
-/** The inboxes that ids name, one on each line and at most three lines. */
+/** The inboxes that ids name, on one line: the first, and how many more. Pointing at it names them all. */
 export function Scope({ ids }: { ids: string[] }) {
   const names = useScope()(ids);
-  const shown = names.length > 3 ? names.slice(0, 2) : names;
+  const more = names.length - 1;
   return (
-    <span title={names.length > shown.length ? names.join(", ") : undefined}>
-      {shown.map((name) => (
-        <span key={name} className="block truncate" title={name}>
-          {name}
-        </span>
-      ))}
-      {names.length > shown.length ? `and ${names.length - shown.length} more` : null}
+    <span className="flex min-w-0 items-baseline gap-1.5" title={names.join(", ")}>
+      <span className="truncate">{names[0]}</span>
+      {more > 0 ? (
+        <span className="shrink-0 text-faint text-sm tabular-nums">{`+${more}`}</span>
+      ) : null}
     </span>
   );
 }

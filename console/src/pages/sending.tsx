@@ -7,6 +7,7 @@ import {
   Alert,
   Button,
   Card,
+  CardHeader,
   cx,
   Field,
   FORM,
@@ -224,18 +225,31 @@ function ServerForm({ current, onNavigate }: { current: Sending } & Go) {
       }}
     >
       <FormError title="The server is not connected." error={connect.error} />
-      <Field label="Server">
-        <Input
-          mono
-          required
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder="smtp.example.com"
-          value={draft.host}
-          onChange={(e) => set({ host: e.currentTarget.value })}
-        />
-      </Field>
+      <div className="grid grid-cols-[minmax(0,1fr)_104px] gap-3">
+        <Field label="Server">
+          <Input
+            mono
+            required
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="smtp.example.com"
+            value={draft.host}
+            onChange={(e) => set({ host: e.currentTarget.value })}
+          />
+        </Field>
+        <Field label="Port">
+          <Input
+            type="number"
+            mono
+            required
+            min={1}
+            max={65535}
+            value={draft.port}
+            onChange={(e) => set({ port: e.currentTarget.value })}
+          />
+        </Field>
+      </div>
       <Field label="Encryption">
         <Select
           value={draft.security}
@@ -251,17 +265,6 @@ function ServerForm({ current, onNavigate }: { current: Sending } & Go) {
           <option value="tls">TLS from the start, usual on port 465</option>
           <option value="none">None, for a private network</option>
         </Select>
-      </Field>
-      <Field label="Port">
-        <Input
-          type="number"
-          mono
-          required
-          min={1}
-          max={65535}
-          value={draft.port}
-          onChange={(e) => set({ port: e.currentTarget.value })}
-        />
       </Field>
       <Field label="User name" help="Empty for a server that knows this one by its address">
         <Input
@@ -307,23 +310,26 @@ function DirectForm({ local, onNavigate }: { local: boolean } & Go) {
       }}
     >
       <FormError title="This server cannot deliver mail." error={connect.error} />
-      <KeyValue
-        items={[
-          {
-            label: "Port 25",
-            value:
-              "Open towards other servers. AWS, Google Cloud and Azure block it by default. This is checked now.",
-          },
-          {
-            label: "DNS",
-            value: "SPF, DKIM, DMARC and reverse DNS. Domains shows the values once this is on.",
-          },
-          {
-            label: "Address",
-            value: "One with a clean history. Gmail and Outlook trust a new one slowly.",
-          },
-        ]}
-      />
+      <Card flush>
+        <KeyValue
+          divided
+          items={[
+            {
+              label: "Port 25",
+              value:
+                "Open towards other servers. AWS, Google Cloud and Azure block it by default. This is checked now.",
+            },
+            {
+              label: "DNS",
+              value: "SPF, DKIM, DMARC and reverse DNS. Domains shows the values once this is on.",
+            },
+            {
+              label: "Address",
+              value: "One with a clean history. Gmail and Outlook trust a new one slowly.",
+            },
+          ]}
+        />
+      </Card>
       <div>
         <Button variant="primary" type="submit" loading={connect.isPending}>
           Check and turn on
@@ -434,36 +440,33 @@ function Test({
   return (
     <Section title="Test">
       <form
-        className={FORM}
+        className="flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault();
           send.mutate();
         }}
       >
         <FormError title="The test was not sent." error={send.error} />
-        {local ? (
-          <Field label="Send to">
-            <Input
-              type="email"
-              mono
-              required
-              value={to}
-              onChange={(e) => setTo(e.currentTarget.value)}
-            />
-          </Field>
-        ) : domains.length > 1 ? (
-          <Field label="From">
-            <Select value={domain} onChange={(e) => setDomain(e.currentTarget.value)}>
-              {domains.map((d) => (
-                <option key={d}>{d}</option>
-              ))}
-            </Select>
-          </Field>
-        ) : null}
-        {current.test && !send.isPending && !send.error ? (
-          <Steps test={current.test} sender={senderOf(current)} onNavigate={onNavigate} />
-        ) : null}
-        <div>
+        <div className="flex flex-wrap items-end gap-2">
+          {local ? (
+            <Field label="Send to" className="w-72 max-w-full flex-auto sm:flex-none">
+              <Input
+                type="email"
+                mono
+                required
+                value={to}
+                onChange={(e) => setTo(e.currentTarget.value)}
+              />
+            </Field>
+          ) : domains.length > 1 ? (
+            <Field label="From" className="w-72 max-w-full flex-auto sm:flex-none">
+              <Select value={domain} onChange={(e) => setDomain(e.currentTarget.value)}>
+                {domains.map((d) => (
+                  <option key={d}>{d}</option>
+                ))}
+              </Select>
+            </Field>
+          ) : null}
           <Button
             variant={current.test ? "secondary" : "primary"}
             type="submit"
@@ -472,21 +475,28 @@ function Test({
             {current.test ? "Send another test" : "Send test"}
           </Button>
         </div>
+        {current.test && !send.isPending && !send.error ? (
+          <Steps test={current.test} sender={senderOf(current)} onNavigate={onNavigate} />
+        ) : null}
       </form>
     </Section>
   );
 }
 
+/** How the mail leaves, in a few words under the name of who sends it. */
+function wayOf(s: Sending) {
+  if (s.mode === "direct") return "Delivers to the recipients' servers";
+  return senderOf(s) === s.host ? "SMTP server" : "Email service";
+}
+
 function facts(s: Sending): KeyValueItem[] {
-  if (s.mode === "direct")
-    return [{ label: "Service", value: "None. This server delivers to the recipients' servers." }];
-  const service = senderOf(s);
+  if (s.mode === "direct") return [{ label: "Port", value: "25", mono: true }];
   const items: KeyValueItem[] = [
-    ...(service === s.host ? [] : [{ label: "Service", value: service }]),
     { label: "Server", value: `${s.host}:${s.port}`, mono: true },
     { label: "Encryption", value: SECURITY[s.security ?? "starttls"] },
   ];
   if (s.username) items.push({ label: "User name", value: s.username, mono: true });
+  if (s.has_password) items.push({ label: "Password", value: "Stored" });
   return items;
 }
 
@@ -568,8 +578,9 @@ export function SendingPage({ service, onNavigate }: { service?: string } & Go) 
       {current.fixed ? (
         <Alert title="INBOX_RELAY_URL sets this. Change it where the instance runs." />
       ) : null}
-      <Card>
-        <KeyValue items={facts(current)} />
+      <Card flush>
+        <CardHeader title={senderOf(current)} detail={wayOf(current)} />
+        <KeyValue divided items={facts(current)} />
       </Card>
       <Test current={current} local={local} email={instance.email} onNavigate={onNavigate} />
     </>

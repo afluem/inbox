@@ -27,7 +27,6 @@ import {
   LoadFailed,
   Scope,
   useAction,
-  useNarrow,
   useScopeText,
   useTitle,
 } from "../ui.tsx";
@@ -125,8 +124,10 @@ function CreateKey() {
               create.mutate();
             }}
           >
-            <Dialog.Body>
+            <Dialog.Header>
               <Dialog.Title>Create API key</Dialog.Title>
+            </Dialog.Header>
+            <Dialog.Body>
               <FormError title="The key was not created." error={create.error} />
               <Field label="Name">
                 <Input
@@ -188,48 +189,61 @@ function Revoke({ apiKey }: { apiKey: Key }) {
 export function KeysPage() {
   const keys = useQuery(keysQuery());
   const scope = useScopeText();
-  const narrow = useNarrow();
   useTitle("API keys");
   const columns: Column<Key>[] = [
     {
       id: "name",
       header: "Name",
       cell: (k) => k.name,
-      detail: (k) =>
-        narrow
-          ? `${ACCESS[k.access].label}, ${k.inboxes.length ? scope(k.inboxes) : "every inbox"}`
-          : `ibx_...${k.hint}`,
+      detail: (k) => <span className="font-mono text-xs">{`ibx_...${k.hint}`}</span>,
+      brief: (k) =>
+        `${ACCESS[k.access].label} · ${k.inboxes.length ? scope(k.inboxes) : "Every inbox"}`,
     },
-    { id: "access", header: "Access", width: 130, cell: (k) => ACCESS[k.access].label },
-    { id: "inboxes", header: "Inboxes", width: 240, cell: (k) => <Scope ids={k.inboxes} /> },
+    {
+      id: "access",
+      header: "Access",
+      width: 240,
+      wide: true,
+      cell: (k) => ACCESS[k.access].label,
+      detail: (k) => <Scope ids={k.inboxes} />,
+    },
     {
       id: "used",
       header: "Last used",
-      width: 96,
+      width: 88,
+      wide: true,
+      align: "end",
       cell: (k) =>
         k.last_used_at ? (
           <Timestamp value={k.last_used_at}>{when(k.last_used_at)}</Timestamp>
         ) : (
-          "Never"
+          <span className="text-faint">Never</span>
         ),
     },
-    { id: "actions", header: "", width: 90, align: "end", cell: (k) => <Revoke apiKey={k} /> },
+    {
+      id: "actions",
+      header: "",
+      width: 88,
+      align: "end",
+      control: true,
+      cell: (k) => <Revoke apiKey={k} />,
+    },
   ];
   return (
     <>
       <PageHeader title="API keys" count={keys.data?.data.length} actions={<CreateKey />} />
-      {keys.isError && !keys.data ? <LoadFailed what="The keys" error={keys.error} /> : null}
-      {keys.data?.data.length ? (
+      {keys.isError && !keys.data ? (
+        <LoadFailed what="The keys" error={keys.error} />
+      ) : (
         <DataTable
           label="API keys"
-          columns={columns.filter((c) => !narrow || !["access", "inboxes", "used"].includes(c.id))}
-          rows={keys.data.data}
+          columns={columns}
+          rows={keys.data?.data ?? []}
           rowKey={(k) => k.id}
+          loading={keys.isPending}
+          empty={<EmptyState icon={<PageIcon name="key" />} title="No API keys yet." />}
         />
-      ) : null}
-      {keys.data?.data.length === 0 ? (
-        <EmptyState icon={<PageIcon name="key" />} title="No API keys yet." />
-      ) : null}
+      )}
     </>
   );
 }
