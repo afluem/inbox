@@ -81,5 +81,8 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
 - In the console: sentence case, one primary action on a page, a status is an
   icon and a word, color only for a status, and no page explains itself with a
   paragraph. Look at a changed page in light and dark, at 320, 768 and 1440 px.
+- What opens in the console moves there: a page, a thread, a dialog, a menu,
+  a detail. The motion is in `theme.css`, takes under 300 ms and stops when
+  the device asks for less motion. Look at it with motion on, by clicking.
 - Commit titles are Conventional Commits, at most 80 characters.
 - Doc comments on exported identifiers; no other comments.

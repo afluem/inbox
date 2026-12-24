@@ -182,7 +182,7 @@ export function ListSearch({
       className={cx(
         "flex w-full items-center gap-2.5",
         bare
-          ? "h-full px-4"
+          ? "h-full px-(--gutter,1rem)"
           : "h-9 rounded-md border border-line-strong bg-surface px-3 focus-within:border-focus focus-within:outline-1 focus-within:outline-focus pointer-coarse:h-11",
       )}
     >

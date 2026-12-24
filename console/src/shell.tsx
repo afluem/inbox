@@ -9,6 +9,7 @@ import {
   applyTheme,
   Button,
   Count,
+  Current,
   cx,
   Drawer,
   Kbd,
@@ -173,7 +174,7 @@ function Sidebar({
       </div>
       <nav
         aria-label="Console"
-        className="scroll-quiet flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-2.5"
+        className="scroll-quiet relative flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-2.5"
       >
         {PAGES.map(({ group, pages }) => (
           <div key={group ?? "mail"} className="flex flex-col gap-px">
@@ -184,12 +185,11 @@ function Sidebar({
                 href={href}
                 aria-current={href === current ? "page" : undefined}
                 className={cx(
-                  "flex h-8 items-center gap-2.5 rounded-md px-2 font-medium transition-colors duration-100 pointer-coarse:h-10",
-                  href === current
-                    ? "bg-selected text-ink"
-                    : "text-muted hover:bg-hover hover:text-ink",
+                  "relative isolate flex h-8 items-center gap-2.5 rounded-md px-2 font-medium transition-colors duration-100 pointer-coarse:h-10",
+                  href === current ? "text-ink" : "text-muted hover:bg-hover hover:text-ink",
                 )}
               >
+                {href === current ? <Current /> : null}
                 <PageIcon name={icon} />
                 <span className="flex-1">{label}</span>
                 {href === REVIEW && instance.waiting_approval > 0 ? (
@@ -217,7 +217,7 @@ function Sidebar({
 
 /** What the pages of a console sit on. */
 export const PANEL =
-  "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface md:rounded-xl md:border md:border-line";
+  "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface [view-transition-group:contain] [view-transition-name:panel] md:rounded-xl md:border md:border-line";
 
 /** The frame of the pages about the whole instance. */
 export function Shell({
@@ -243,7 +243,9 @@ export function Shell({
   const sidebar = <Sidebar instance={instance} current={current} onSearch={onSearch} />;
   return (
     <div className="flex h-dvh flex-col md:flex-row">
-      <aside className="flex w-[232px] shrink-0 flex-col max-md:hidden">{sidebar}</aside>
+      <aside className="flex w-[232px] shrink-0 flex-col [view-transition-name:side] max-md:hidden">
+        {sidebar}
+      </aside>
       <div
         className={cx(
           "flex h-13 shrink-0 items-center gap-2 border-line border-b px-2 md:hidden",

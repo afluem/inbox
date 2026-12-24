@@ -6,6 +6,7 @@ import {
   A,
   Button,
   CopyButton,
+  Current,
   cx,
   Menu,
   PageIcon,
@@ -54,7 +55,7 @@ function Rail({
     <nav
       aria-label="Views"
       className={cx(
-        "row-start-2 flex min-w-0 gap-1 overflow-x-auto border-line border-b px-2 pb-2 [scrollbar-width:none] md:row-span-2 md:row-start-1 md:flex-col md:items-center md:overflow-visible md:border-0 md:px-0 md:py-2.5",
+        "row-start-2 flex min-w-0 gap-1 overflow-x-auto border-line border-b px-2 pb-2 [scrollbar-width:none] md:[view-transition-name:side] md:row-span-2 md:row-start-1 md:flex-col md:items-center md:overflow-visible md:border-0 md:px-0 md:py-2.5",
         hidden && "max-md:hidden",
       )}
     >
@@ -75,10 +76,11 @@ function Rail({
               href={inboxPath(address, id)}
               aria-current={id === view ? "page" : undefined}
               className={cx(
-                "relative flex h-9 shrink-0 items-center gap-2 rounded-md px-2.5 font-medium transition-colors duration-100 md:size-9 md:justify-center md:px-0",
-                id === view ? "bg-selected text-ink" : "text-muted hover:bg-hover hover:text-ink",
+                "relative isolate flex h-9 shrink-0 items-center gap-2 rounded-md px-2.5 font-medium transition-colors duration-100 md:size-9 md:justify-center md:px-0",
+                id === view ? "text-ink" : "text-muted hover:bg-hover hover:text-ink",
               )}
             >
+              {id === view ? <Current name="view-current" /> : null}
               <PageIcon name={icon} size={20} className="max-md:hidden" />
               <span className="md:sr-only">{label}</span>
               {waiting ? (
@@ -118,6 +120,8 @@ function Switcher({ address, go }: { address: string; go: Go }) {
         <ChevronsUpDown size={14} aria-hidden className="text-muted" />
       </Menu.Trigger>
       <Menu.Popup>
+        <Menu.Item onClick={() => go(INBOXES)}>All inboxes</Menu.Item>
+        <Menu.Separator />
         <Menu.RadioGroup value={address} onValueChange={(next: string) => go(inboxPath(next))}>
           {inboxes.map((inbox) => (
             <Menu.RadioItem key={inbox.id} value={inbox.address} closeOnClick>
@@ -125,8 +129,6 @@ function Switcher({ address, go }: { address: string; go: Go }) {
             </Menu.RadioItem>
           ))}
         </Menu.RadioGroup>
-        <Menu.Separator />
-        <Menu.Item onClick={() => go(INBOXES)}>All inboxes</Menu.Item>
       </Menu.Popup>
     </Menu.Root>
   );
@@ -363,7 +365,7 @@ export function MailPage({
       {missing && !thread ? (
         <LoadFailed what="The inbox" error={inbox.error} />
       ) : place.view === "rules" && !thread ? (
-        <main className="scroll-quiet min-h-0 flex-1 overflow-y-auto">
+        <main className="scroll-quiet relative min-h-0 flex-1 overflow-y-auto [view-transition-name:page]">
           <div className="mx-auto flex max-w-[600px] flex-col gap-6 px-4 pt-6 pb-16 sm:pt-10">
             <h1 className="font-medium text-2xl">Rules</h1>
             {inbox.data ? <Rules key={inbox.data.id} inbox={inbox.data} /> : null}

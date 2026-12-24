@@ -1,5 +1,5 @@
 import { ArrowLeft } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { cx } from "./cx.ts";
 import { A } from "./link.tsx";
 import { StatusIcon } from "./status.tsx";
@@ -10,12 +10,56 @@ export function Page({ children }: { children: ReactNode }) {
     <main
       id="page"
       data-scroll-restoration-id="page"
-      className="scroll-quiet min-h-0 flex-1 overflow-y-auto"
+      className="scroll-quiet relative min-h-0 flex-1 overflow-y-auto [view-transition-name:page]"
     >
       <div className="mx-auto flex w-full max-w-[880px] flex-col gap-8 px-4 pt-6 pb-16 sm:px-8 sm:pt-10">
         {children}
       </div>
     </main>
+  );
+}
+
+/** Marks the item a person is on. Between two pages it moves from the one to the other. */
+export const Current = ({
+  name = "nav-current",
+  className,
+}: {
+  name?: "nav-current" | "view-current" | "tab-current";
+  className?: string;
+}) => (
+  <span
+    aria-hidden
+    style={{ viewTransitionName: name }}
+    className={cx("absolute inset-0 -z-10 rounded-md bg-selected", className)}
+  />
+);
+
+/** What a button opens in place. It takes its room and gives it back at the pace of the rest. */
+export function Reveal({
+  id,
+  open,
+  children,
+}: {
+  id?: string;
+  open: boolean;
+  children: ReactNode;
+}) {
+  const [seen, setSeen] = useState(open);
+  if (open && !seen) setSeen(true);
+  if (!seen) return null;
+  return (
+    <div
+      id={id}
+      inert={!open}
+      className={cx(
+        "grid transition-[grid-template-rows,opacity,margin] duration-200 ease-swift motion-reduce:transition-none",
+        open
+          ? "grid-rows-[1fr] starting:-mb-4 starting:grid-rows-[0fr] starting:opacity-0"
+          : "-mb-4 grid-rows-[0fr] opacity-0",
+      )}
+    >
+      <div className="min-h-0 overflow-hidden">{children}</div>
+    </div>
   );
 }
 
@@ -106,12 +150,13 @@ export function Tabs({
           href={tab.href}
           aria-current={tab.id === current ? "page" : undefined}
           className={cx(
-            "flex h-10 shrink-0 items-center gap-1.5 border-b-2 font-medium transition-colors duration-100 focus-visible:-outline-offset-2",
-            tab.id === current
-              ? "border-ink text-ink"
-              : "border-transparent text-muted hover:text-ink",
+            "relative isolate flex h-10 shrink-0 items-center gap-1.5 font-medium transition-colors duration-100 focus-visible:-outline-offset-2",
+            tab.id === current ? "text-ink" : "text-muted hover:text-ink",
           )}
         >
+          {tab.id === current ? (
+            <Current name="tab-current" className="top-auto h-0.5 rounded-none bg-ink" />
+          ) : null}
           {tab.label}
           {tab.count ? <Count>{tab.count}</Count> : null}
         </A>
