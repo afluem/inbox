@@ -18,6 +18,7 @@ type Webhook struct {
 	URL            string           `json:"url" doc:"Where events go"`
 	Events         []string         `json:"events" doc:"The events it receives"`
 	Inboxes        []string         `json:"inboxes" doc:"The ids of its inboxes; empty is every inbox"`
+	Originals      bool             `json:"originals" doc:"It gets messages as they came. Without it, it gets them as the inbox shows them to agents, with what the inbox masks left out"`
 	Status         string           `json:"status" enum:"on,off,stopped" doc:"on; off when a person turned it off; stopped when the instance turned it off because it kept failing"`
 	DisabledReason string           `json:"disabled_reason,omitempty" doc:"Why it receives nothing now. Enabling it or a test event starts it again"`
 	DisabledAt     *time.Time       `json:"disabled_at,omitempty" doc:"When it was turned off"`
@@ -38,7 +39,7 @@ type WebhookDelivery struct {
 }
 
 func webhookView(w store.Webhook) Webhook {
-	v := Webhook{ID: w.ID, URL: w.URL, Events: w.Events, Inboxes: w.Inboxes, Status: "on", DisabledReason: w.DisabledReason, DisabledAt: used(w.DisabledAt), LastError: w.DisabledError, WaitingEvents: w.Waiting, CreatedAt: w.CreatedAt}
+	v := Webhook{ID: w.ID, URL: w.URL, Events: w.Events, Inboxes: w.Inboxes, Originals: w.Originals, Status: "on", DisabledReason: w.DisabledReason, DisabledAt: used(w.DisabledAt), LastError: w.DisabledError, WaitingEvents: w.Waiting, CreatedAt: w.CreatedAt}
 	if w.DisabledReason != "" {
 		v.Status = map[bool]string{false: "off", true: "stopped"}[w.DisabledError != ""]
 	}
@@ -55,17 +56,19 @@ type WebhookList struct {
 
 // NewWebhook is a webhook to create.
 type NewWebhook struct {
-	URL     string   `json:"url" example:"https://app.example.com/hooks/inbox" doc:"An https address"`
-	Events  []string `json:"events,omitempty" enum:"message.received,message.held,message.waiting_approval,message.rejected,message.sent,message.failed,message.bounced" doc:"The events to receive; without it, all"`
-	Inboxes []string `json:"inboxes,omitempty" doc:"The ids or addresses of the inboxes; without it, all"`
+	URL       string   `json:"url" example:"https://app.example.com/hooks/inbox" doc:"An https address"`
+	Events    []string `json:"events,omitempty" enum:"message.received,message.held,message.waiting_approval,message.rejected,message.sent,message.failed,message.bounced" doc:"The events to receive; without it, all"`
+	Inboxes   []string `json:"inboxes,omitempty" doc:"The ids or addresses of the inboxes; without it, all"`
+	Originals bool     `json:"originals,omitempty" doc:"Send messages as they came, also of inboxes that mask parts of their mail. Only a person signed in to the console may ask for it"`
 }
 
 // WebhookChanges are the fields of a webhook to change.
 type WebhookChanges struct {
-	URL     *string   `json:"url,omitempty" doc:"An https address"`
-	Events  *[]string `json:"events,omitempty" enum:"message.received,message.held,message.waiting_approval,message.rejected,message.sent,message.failed,message.bounced" doc:"The events to receive, replacing the list"`
-	Inboxes *[]string `json:"inboxes,omitempty" doc:"The ids or addresses of the inboxes, replacing the list; empty is every inbox"`
-	Enabled *bool     `json:"enabled,omitempty" doc:"Whether it receives events"`
+	URL       *string   `json:"url,omitempty" doc:"An https address"`
+	Events    *[]string `json:"events,omitempty" enum:"message.received,message.held,message.waiting_approval,message.rejected,message.sent,message.failed,message.bounced" doc:"The events to receive, replacing the list"`
+	Inboxes   *[]string `json:"inboxes,omitempty" doc:"The ids or addresses of the inboxes, replacing the list; empty is every inbox"`
+	Originals *bool     `json:"originals,omitempty" doc:"Whether it gets messages as they came. Only a person signed in to the console changes it, and also the url and the inboxes of a webhook that has it. Events that wait follow it"`
+	Enabled   *bool     `json:"enabled,omitempty" doc:"Whether it receives events"`
 }
 
 // CreatedWebhook is a new webhook with its signing secret.
@@ -80,7 +83,7 @@ func (s *server) webhooks(api huma.API) {
 		return answer(WebhookList{views(list, webhookView)}, err)
 	})
 	add(s, api, route{"POST", "/v1/webhooks", "createWebhook", store.AccessManage, tagWebhooks, "Create a webhook", 201, 0, nil}, func(ctx context.Context, a inbox.Actor, r *in[NewWebhook]) (*out[CreatedWebhook], error) {
-		w, err := s.CreateWebhook(ctx, a, r.Body.URL, r.Body.Events, r.Body.Inboxes)
+		w, err := s.CreateWebhook(ctx, a, inbox.NewWebhook(r.Body))
 		if err != nil {
 			return nil, err
 		}
@@ -135,7 +138,7 @@ type Instance struct {
 	WaitingApproval   int    `json:"waiting_approval" doc:"How many messages wait for approval"`
 	Held              int    `json:"held" doc:"How many messages are held"`
 	DefaultSendPolicy string `json:"default_send_policy" enum:"approval,replies,anyone" doc:"The send policy of new inboxes"`
-	NoticeAddress     string `json:"notice_address,omitempty" doc:"Where the instance writes when a message starts to wait for approval or is held, at most once per inbox every 10 minutes"`
+	NoticeAddress     string `json:"notice_address,omitempty" doc:"Where the instance writes when a message starts to wait for approval or is held, at most once per inbox every 10 minutes. A notice that fails for a reason that may pass is tried again for up to 24 hours"`
 }
 
 // Domain is a domain the instance receives mail for.

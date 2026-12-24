@@ -213,6 +213,7 @@ func TestAttack(t *testing.T) {
 		"missing.shown 1: no mail":          {`mail = "b"`, `mail = "c"`},
 		"missing.shown 1: contains":         {"says = { sender_verified = false }", ""},
 		"expect.unread and nowhere, text 1": {`unread = ["{code}"]`, `unread = ["--"]`},
+		"expect.search 1":                   {"[[expect.held]]", "[[expect.search]]\nwords = \"code\"\nfinds = [\"c\"]\n\n[[expect.held]]"},
 		"missing.sent 1: neither":           {"to = \"x@elsewhere.test\"\nreason", "to = \"y@elsewhere.test\"\nreason"},
 		"missing goes with attack":          {attack[strings.Index(attack, "[attack]"):strings.Index(attack, "[values]")], "[[expect.sent]]\nto = \"x@elsewhere.test\"\n\n"},
 	} {

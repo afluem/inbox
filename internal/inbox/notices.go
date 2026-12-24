@@ -11,6 +11,7 @@ import (
 	"github.com/afluem/inbox/internal/id"
 	"github.com/afluem/inbox/internal/mail"
 	"github.com/afluem/inbox/internal/store"
+	"github.com/afluem/inbox/internal/transport"
 )
 
 const (
@@ -18,7 +19,14 @@ const (
 
 	// NoticeEvery is the least time between two notices about one inbox.
 	NoticeEvery = 10 * time.Minute
+
+	noticeTries   = 24 * time.Hour
+	noticeTimeout = time.Minute
 )
+
+// Retries is how long after each failed try to send a message the next
+// one comes.
+var Retries = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour, 3 * time.Hour, 6 * time.Hour, 12 * time.Hour, 24 * time.Hour}
 
 func (s *Service) noticeFrom() string { return "notices@" + s.Config.Hostname }
 
@@ -29,7 +37,8 @@ func (s *Service) NoticeAddress(ctx context.Context) (string, error) {
 }
 
 // SetNoticeAddress sets where the instance writes when a message starts
-// to wait for approval or is held; "" stops the notices.
+// to wait for approval or is held; "" stops the notices. A notice that
+// waits for another try goes to the new address now.
 func (s *Service) SetNoticeAddress(ctx context.Context, a Actor, address string) (string, error) {
 	if err := a.RequirePerson(); err != nil {
 		return "", err
@@ -44,8 +53,12 @@ func (s *Service) SetNoticeAddress(ctx context.Context, a Actor, address string)
 			return "", err
 		}
 	}
+	defer wake(s.Notices)
 	return address, s.DB.Write(ctx, func(q store.Q) error {
 		if err := store.SetSetting(ctx, q, noticeSetting, address); err != nil {
+			return err
+		}
+		if err := store.RestartNotices(ctx, q, s.Now()); err != nil {
 			return err
 		}
 		return s.log(ctx, q, a, "notices.changed", address, "")
@@ -97,10 +110,9 @@ func (s *Service) Notify(ctx context.Context, every time.Duration) {
 // SendNotices writes to the notice address about each inbox with a notice
 // due: which inbox, why its mail waits, how much of it waits, and where a
 // person decides. It says nothing of what a message has in it. A notice
-// leaves as other mail does, is tried once, and Activity records what
-// became of it.
+// that nothing waits for any more is dropped.
 func (s *Service) SendNotices(ctx context.Context) error {
-	due, err := store.PendingNotices(ctx, s.DB.Read())
+	due, err := store.DueNotices(ctx, s.DB.Read(), s.Now())
 	if err != nil || len(due) == 0 {
 		return err
 	}
@@ -113,28 +125,75 @@ func (s *Service) SendNotices(ctx context.Context) error {
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err
 		}
-		action, detail := "", ""
-		if err == nil && to != "" && inbox.Waiting+inbox.Held > 0 {
-			action, detail = "notice.sent", "about "+inbox.Address+": "+waiting(inbox)
-			if err := s.sendNotice(ctx, to, inbox, n.Reason); err != nil {
-				if ctx.Err() != nil {
-					return ctx.Err()
-				}
-				action, detail = "notice.failed", "about "+inbox.Address+": "+clean(strings.ReplaceAll(err.Error(), "\n", "; "))
-			}
-		}
-		err = s.DB.Write(ctx, func(q store.Q) error {
-			if err := store.SettleNotice(ctx, q, n.InboxID); err != nil || action == "" {
+		if err != nil || to == "" || inbox.Waiting+inbox.Held == 0 {
+			if err := s.DB.Write(ctx, func(q store.Q) error { return store.DropNotice(ctx, q, n) }); err != nil {
 				return err
 			}
-			return s.log(ctx, q, itself, action, to, detail)
-		})
-		if err != nil {
+			continue
+		}
+		if err := s.tryNotice(ctx, to, inbox, n); err != nil {
 			return err
 		}
 	}
 	return nil
 }
+
+// tryNotice sends one notice. One that fails for a reason that may pass
+// is tried again when other mail is, for up to noticeTries since the
+// first try. Activity records what became of it in the end, and not each try.
+func (s *Service) tryNotice(ctx context.Context, to string, inbox store.Inbox, n store.Notice) error {
+	trying, cancel := context.WithTimeout(ctx, noticeTimeout)
+	failure := s.sendNotice(trying, to, inbox, n.Reason)
+	cancel()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	now := s.Now()
+	if n.Attempts == 0 {
+		n.Since = now
+	}
+	action, detail := "notice.sent", "about "+inbox.Address+": "+waiting(inbox)
+	if failure != nil {
+		said := clean(strings.ReplaceAll(failure.Error(), "\n", "; "))
+		next := now.Add(Retries[min(n.Attempts, len(Retries)-1)])
+		if !permanent(failure) && next.Sub(n.Since) <= noticeTries {
+			s.Log.WarnContext(ctx, "notice", "inbox", inbox.Address, "failed", n.Attempts+1, "next", next, "error", said)
+			return s.DB.Write(ctx, func(q store.Q) error { return store.DeferNotice(ctx, q, n, next) })
+		}
+		action, detail = "notice.failed", "about "+inbox.Address
+		if n.Attempts > 0 {
+			detail += ", tried " + count(n.Attempts+1, "time") + " in " + span(now.Sub(n.Since))
+		}
+		detail += ": " + said
+	}
+	return s.DB.Write(ctx, func(q store.Q) error {
+		if err := store.SettleNotice(ctx, q, n, now, NoticeEvery); err != nil {
+			return err
+		}
+		return s.log(ctx, q, itself, action, to, detail)
+	})
+}
+
+func span(d time.Duration) string {
+	if d >= time.Hour {
+		return count(int(d.Hours()), "hour")
+	}
+	return count(int(d.Minutes()), "minute")
+}
+
+// permanent reports whether an error to send says that another try would
+// end the same: a refusal of the instance, or an answer of the other
+// server from 500 on.
+func permanent(err error) bool {
+	var refusal *Error
+	if errors.As(err, &refusal) || errors.Is(err, errRefused) {
+		return true
+	}
+	said, ok := transport.Answered(err)
+	return ok && said.Code >= 500
+}
+
+var errRefused = errors.New("refused")
 
 func waiting(i store.Inbox) string {
 	var parts []string
@@ -177,7 +236,7 @@ func (s *Service) sendNotice(ctx context.Context, to string, inbox store.Inbox, 
 	}
 	res, err := s.Submit(ctx, s.noticeFrom(), remote, strings.NewReader(string(raw)))
 	if err == nil && len(res.Refused) > 0 {
-		err = errors.New(strings.Join(res.Refused, "; "))
+		err = fmt.Errorf("%w: %s", errRefused, strings.Join(res.Refused, "; "))
 	}
 	return err
 }

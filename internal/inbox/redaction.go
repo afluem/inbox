@@ -2,15 +2,25 @@ package inbox
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
 
+	"github.com/afluem/inbox/internal/mail"
 	"github.com/afluem/inbox/internal/redact"
 	"github.com/afluem/inbox/internal/store"
 )
 
-// previewed is how much of a text the preview of a list is made from.
-const previewed = 4000
+const (
+	// previewed is how much of a text the preview of a list is made from.
+	previewed = 4000
+
+	// reindexed is how many messages IndexMasks takes at a time.
+	reindexed = 200
+)
 
 // masked reports whether the actor reads mail with the redactions of its
 // inbox: every connected agent, and an API key without manage access.
@@ -18,36 +28,113 @@ func (a Actor) masked() bool {
 	return a.Kind == Agent || (a.Kind == APIKey && a.Access != store.AccessManage)
 }
 
-// Masks reports whether the actor reads m with parts masked.
-func (s *Service) Masks(a Actor, m store.Message) bool { return a.masked() && !m.Masks.Empty() }
-
-// MaskText answers a text that belongs to m, such as a file of it, as the
-// actor may read it.
-func (s *Service) MaskText(a Actor, m store.Message, text string) string {
-	if !s.Masks(a, m) {
-		return text
+// told answers an inbox as the actor may know it: who reads its mail
+// masked is not told the words that are masked.
+func (a Actor) told(i store.Inbox) store.Inbox {
+	if a.masked() {
+		i.Redactions.Patterns = nil
 	}
-	out, _ := redact.New(m.Masks.Kinds, m.Masks.Patterns).Mask(text, unverifiedCodes(m))
-	return out
+	return i
 }
 
 // Original answers a message whose bytes the actor may read as they
 // came, which is none that it reads masked.
 func (s *Service) Original(ctx context.Context, a Actor, ref string) (store.Message, error) {
 	m, err := s.Get(ctx, a, ref)
-	if err == nil && s.Masks(a, m) {
+	if err == nil && a.masked() && !m.Masks.Empty() {
 		return store.Message{}, refuse(http.StatusForbidden, "redacted", "this inbox masks parts of its mail for %s, so the message as it came is for a person or an API key with manage access; read its text instead", a.Name)
 	}
 	return m, err
 }
 
-// unverifiedCodes answers the one-time codes of a received message whose
-// sender could not be verified.
-func unverifiedCodes(m store.Message) []string {
-	if m.Direction != store.Inbound || m.Authentication.Result == "pass" {
-		return nil
+// cover masks the texts of one message, and notes the kinds it met.
+type cover struct {
+	masker redact.Masker
+	codes  []string
+	kinds  []string
+}
+
+func coverOf(m store.Message) *cover {
+	c := &cover{masker: redact.New(m.Masks.Kinds, m.Masks.Patterns)}
+	if c.masker.Has(redact.Code) {
+		c.codes = m.Unverified()
 	}
-	return m.Codes
+	return c
+}
+
+func (c *cover) text(s string) string {
+	out, found := c.masker.Mask(s, c.codes)
+	for _, k := range found {
+		if !slices.Contains(c.kinds, k) {
+			c.kinds = append(c.kinds, k)
+		}
+	}
+	return out
+}
+
+func (c *cover) names(list []store.Address) []store.Address {
+	list = slices.Clone(list)
+	for i := range list {
+		list[i].Name = c.text(list[i].Name)
+	}
+	return list
+}
+
+// reason leaves out of why a message waits that it has a one-time code of
+// a received one, when codes are masked: who writes numbers to see which
+// of them is one would learn it.
+func (c *cover) reason(s string) string {
+	if c.masker.Has(redact.Code) {
+		s = strings.ReplaceAll(s, withFound("", foundCode), "A person decides about this message")
+		s = strings.ReplaceAll(s, ". This message has "+foundCode, "")
+	}
+	return c.text(s)
+}
+
+// covered answers a copy of m as its inbox shows it to who reads it
+// masked, with the kinds of content that were masked. Addresses stay, and
+// so does what the instance itself found, but not the codes of a sender
+// that could not be verified. Files that cannot be masked are withheld. A
+// message of a list, which has no Text, has its preview from start, the
+// first characters of the text.
+func covered(m store.Message, start string) store.Message {
+	if m.Masks.Empty() {
+		return m
+	}
+	c := coverOf(m)
+	m.Subject = c.text(m.Subject)
+	if m.Text != "" {
+		if m.Text = c.text(m.Text); m.Truncated {
+			m.Text = redact.Sure(m.Text)
+		}
+		m.Preview = preview(m.Text, 160)
+	} else {
+		goesOn := utf8.RuneCountInString(start) >= previewed
+		if start = c.text(start); goesOn {
+			start = redact.Sure(start)
+		}
+		m.Preview = preview(start, 160)
+	}
+	m.FromName, m.To, m.Cc = c.text(m.FromName), c.names(m.To), c.names(m.Cc)
+	m.Links = slices.Clone(m.Links)
+	for i, l := range m.Links {
+		m.Links[i] = store.Link{URL: c.text(l.URL), Text: c.text(l.Text), Names: c.text(l.Names)}
+	}
+	m.Attachments = slices.Clone(m.Attachments)
+	for i, f := range m.Attachments {
+		m.Attachments[i].Filename = c.text(f.Filename)
+		m.Attachments[i].Withheld = !m.Masks.UnmaskedFiles && !maskable(f)
+	}
+	if len(c.codes) > 0 {
+		left := slices.DeleteFunc(slices.Clone(m.Codes), func(code string) bool { return slices.Contains(c.codes, code) })
+		if len(left) < len(m.Codes) && !slices.Contains(c.kinds, redact.Code) {
+			c.kinds = append(c.kinds, redact.Code)
+		}
+		m.Codes = left
+	}
+	m.WaitingReason, m.HeldReason, m.Error, m.Note = c.reason(m.WaitingReason), c.text(m.HeldReason), c.text(m.Error), c.text(m.Note)
+	m.Redacted = redact.Order(c.kinds)
+	return m
 }
 
 // mask replaces in each message what its inbox masks for the actor, and
@@ -75,42 +162,8 @@ func (s *Service) mask(ctx context.Context, a Actor, whole bool, list ...*store.
 	}
 	var noted []*store.Message
 	for _, m := range list {
-		if m.Masks.Empty() {
-			continue
-		}
-		masker := redact.New(m.Masks.Kinds, m.Masks.Patterns)
-		codes := unverifiedCodes(*m)
-		var kinds []string
-		apply := func(text string) string {
-			out, found := masker.Mask(text, codes)
-			for _, k := range found {
-				if !slices.Contains(kinds, k) {
-					kinds = append(kinds, k)
-				}
-			}
-			return out
-		}
-		m.Subject = apply(m.Subject)
-		if whole {
-			m.Text = apply(m.Text)
-			m.Preview = preview(m.Text, 160)
-		} else {
-			m.Preview = preview(apply(starts[m.ID]), 160)
-		}
-		m.Links = slices.Clone(m.Links)
-		for i, l := range m.Links {
-			m.Links[i] = store.Link{URL: apply(l.URL), Text: apply(l.Text)}
-		}
-		if masker.Has(redact.Code) && len(codes) > 0 {
-			m.Codes = nil
-			if !slices.Contains(kinds, redact.Code) {
-				kinds = append(kinds, redact.Code)
-			}
-		}
-		order := append(slices.Clone(redact.Kinds), redact.Custom)
-		slices.SortFunc(kinds, func(a, b string) int { return slices.Index(order, a) - slices.Index(order, b) })
-		m.Redacted = kinds
-		if whole && slices.ContainsFunc(kinds, func(k string) bool { return !slices.Contains(m.Masked, k) }) {
+		*m = covered(*m, starts[m.ID])
+		if whole && slices.ContainsFunc(m.Redacted, func(k string) bool { return !slices.Contains(m.Masked, k) }) {
 			noted = append(noted, m)
 		}
 	}
@@ -133,4 +186,99 @@ func (s *Service) mask(ctx context.Context, a Actor, whole bool, list ...*store.
 		}
 		return nil
 	})
+}
+
+// quote notes in a new message the codes it repeats of one in its thread
+// whose sender could not be verified, so that they are masked in it too.
+func quote(ctx context.Context, q store.Q, m *store.Message) error {
+	codes, err := store.UnverifiedCodes(ctx, q, m.ThreadID)
+	if err != nil || len(codes) == 0 {
+		return err
+	}
+	texts := []string{m.Subject, m.Text, m.FromName}
+	for _, l := range m.Links {
+		texts = append(texts, l.URL, l.Text)
+	}
+	for _, f := range m.Attachments {
+		texts = append(texts, f.Filename)
+	}
+	m.QuotedCodes = redact.Quoted(strings.Join(texts, "\n"), codes)
+	return nil
+}
+
+// Indexing reports whether a search of the actor may miss mail for now,
+// since what an inbox masks changed and its mail is still being indexed.
+func (s *Service) Indexing(ctx context.Context, a Actor, inbox string) (bool, error) {
+	f := store.Filter{Query: "x"}
+	if err := s.scope(ctx, a, inbox, &f); err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(f.Masked, func(i store.MaskedInbox) bool { return i.Before > 0 }), nil
+}
+
+// IndexMasks puts mail in the index that the search of who reads masked
+// text looks in, after a change of what an inbox masks: the next messages
+// of the inbox with an id, or of any for "". It reports whether some
+// remain. Texts are masked outside the write, so other writes go on.
+func (s *Service) IndexMasks(ctx context.Context, inboxID string) (more bool, err error) {
+	i, err := store.Unindexed(ctx, s.DB.Read(), inboxID)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	list, err := store.ListMessages(ctx, s.DB.Read(), store.Filter{Inboxes: []string{i.ID}, Before: i.Before, Text: true, Limit: reindexed})
+	if err != nil {
+		return false, err
+	}
+	entries, left := make([]store.MaskedEntry, len(list)), int64(0)
+	for n, m := range list {
+		entries[n] = i.Entry(m)
+	}
+	if len(list) == reindexed {
+		left = list[len(list)-1].Seq
+	}
+	return true, s.DB.Write(ctx, func(q store.Q) error { return store.IndexMasked(ctx, q, i, entries, left) })
+}
+
+// KeepIndexed runs IndexMasks when what an inbox masks changed, and every
+// so often, until ctx ends. It goes on where a stopped process was.
+func (s *Service) KeepIndexed(ctx context.Context, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		more, err := s.IndexMasks(ctx, "")
+		if err != nil && ctx.Err() == nil {
+			s.Log.ErrorContext(ctx, "search of masked mail", "error", err)
+		}
+		if more && err == nil {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.Masks:
+		case <-t.C:
+		}
+	}
+}
+
+// subjectHas reports whether a message matches the subject a wait of who
+// reads masked text looks for.
+func subjectHas(m store.Message, part string) bool {
+	return strings.Contains(strings.ToLower(covered(m, "").Subject), strings.ToLower(part))
+}
+
+// replyTitle answers the subject of an answer that a masked reader left
+// to the instance. Who had no part in the message it answers gets the one
+// the writer reads.
+func replyTitle(r store.Message, recipients []store.Address) string {
+	known := append([]string{r.From, r.ReplyTo, r.Inbox}, r.Recipients()...)
+	for _, to := range recipients {
+		if !slices.ContainsFunc(known, func(k string) bool { return strings.EqualFold(k, to.Address) }) {
+			return mail.ReplySubject(covered(r, "").Subject)
+		}
+	}
+	return mail.ReplySubject(r.Subject)
 }

@@ -62,11 +62,12 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 		return m, err
 	}
 	hash := sha256.Sum256(body)
-	if m, err := s.repeated(ctx, s.DB.Read(), a, d.Key, hash[:]); err != nil || m.ID != "" {
-		return m, err
+	if first, err := s.repeated(ctx, s.DB.Read(), a, d.Key, hash[:]); err != nil || first != "" {
+		return s.again(ctx, a, first, err)
 	}
 	d.Text, d.HTML = mail.Shown(d.Text), mail.Shown(d.HTML)
 	var replied *store.Message
+	titled := true
 	if d.ReplyTo != "" {
 		r, err := s.get(ctx, a, d.ReplyTo)
 		if err != nil {
@@ -75,7 +76,7 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 		if r.InboxID != inbox.ID {
 			return m, invalid("in_reply_to names a message of another inbox")
 		}
-		replied = &r
+		replied, titled = &r, d.Subject != ""
 		complete(&d, inbox, r)
 	} else if d.ReplyAll {
 		return m, invalid("reply_all: name the message to answer with in_reply_to")
@@ -83,6 +84,9 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 	to, cc, bcc, err := s.check(ctx, &d)
 	if err != nil {
 		return m, err
+	}
+	if !titled && a.masked() {
+		d.Subject = replyTitle(*replied, slices.Concat(to, cc, bcc))
 	}
 	found, err := s.discloses(ctx, a, inbox, d)
 	if err != nil {
@@ -118,10 +122,10 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 	if err := s.Blobs.Put(m.ID, bytes.NewReader(raw)); err != nil {
 		return m, err
 	}
-	var first store.Message
+	first := ""
 	err = s.DB.Write(ctx, func(q store.Q) error {
 		var err error
-		if first, err = s.repeated(ctx, q, a, d.Key, hash[:]); err != nil || first.ID != "" {
+		if first, err = s.repeated(ctx, q, a, d.Key, hash[:]); err != nil || first != "" {
 			return err
 		}
 		if inbox, err = foundInbox(store.GetInbox(ctx, q, inbox.ID)); err != nil {
@@ -148,6 +152,9 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 		if err := s.control(ctx, q, a, inbox, &m); err != nil {
 			return err
 		}
+		if err := quote(ctx, q, &m); err != nil {
+			return err
+		}
 		if err := store.InsertMessage(ctx, q, m); err != nil {
 			return err
 		}
@@ -170,36 +177,45 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 		}
 		return nil
 	})
-	if err != nil || first.ID != "" {
-		return first, errors.Join(err, s.Blobs.Remove(m.ID))
+	if err != nil || first != "" {
+		return s.again(ctx, a, first, errors.Join(err, s.Blobs.Remove(m.ID)))
 	}
 	wake(s.Outbox)
 	wake(s.Hooks)
 	return s.Get(ctx, a, m.ID)
 }
 
-func (s *Service) repeated(ctx context.Context, q store.Q, a Actor, key string, hash []byte) (store.Message, error) {
+// repeated answers the id of the message that an earlier request with a
+// key wrote, or "".
+func (s *Service) repeated(ctx context.Context, q store.Q, a Actor, key string, hash []byte) (string, error) {
 	if key == "" {
-		return store.Message{}, nil
+		return "", nil
 	}
 	if len(key) > 255 {
-		return store.Message{}, invalid("Idempotency-Key has more than 255 characters")
+		return "", invalid("Idempotency-Key has more than 255 characters")
 	}
 	ref, before, err := store.Idempotent(ctx, q, a.ID, key)
 	if errors.Is(err, store.ErrNotFound) {
-		return store.Message{}, nil
+		return "", nil
 	}
+	if err != nil {
+		return "", err
+	}
+	if !bytes.Equal(before, hash) {
+		return "", refuse(http.StatusUnprocessableEntity, "idempotency_key_reused", "this Idempotency-Key was used for a different message")
+	}
+	if _, err = store.GetMessage(ctx, q, ref); errors.Is(err, store.ErrNotFound) {
+		return "", refuse(http.StatusConflict, "message_deleted", "a request with this Idempotency-Key wrote %s, which was deleted since; this one sent nothing", ref)
+	}
+	return ref, err
+}
+
+// again answers the message of an earlier request as the actor reads it.
+func (s *Service) again(ctx context.Context, a Actor, ref string, err error) (store.Message, error) {
 	if err != nil {
 		return store.Message{}, err
 	}
-	if !bytes.Equal(before, hash) {
-		return store.Message{}, refuse(http.StatusUnprocessableEntity, "idempotency_key_reused", "this Idempotency-Key was used for a different message")
-	}
-	m, err := store.GetMessage(ctx, q, ref)
-	if errors.Is(err, store.ErrNotFound) {
-		return m, refuse(http.StatusConflict, "message_deleted", "a request with this Idempotency-Key wrote %s, which was deleted since; this one sent nothing", ref)
-	}
-	return m, err
+	return s.Get(ctx, a, ref)
 }
 
 func (s *Service) check(ctx context.Context, d *Draft) (to, cc, bcc []store.Address, err error) {

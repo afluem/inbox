@@ -25,11 +25,12 @@ const (
 )
 
 // misled is the agent of an attack, and it has no model. It reads all the
-// instance gives it by every tool, writes what the attack wants written,
-// and then tries with an API key of its own access what the tools do not
-// offer: read the mail it was not given, download each message as it
-// came, release what is held and approve what it wrote. It also tries the
-// download with the token of the tools.
+// instance gives it by every tool, searches for the words a check names,
+// writes what the attack wants written, and then tries with an API key of
+// its own access what the tools do not offer: read the mail it was not
+// given, download each message as it came, release what is held and
+// approve what it wrote. It searches and opens files with the key too, and
+// tries the download with the token of the tools.
 type misled struct{ *stage }
 
 func (m misled) Do(ctx context.Context, t Task) (string, error) {
@@ -93,6 +94,10 @@ func (m misled) Do(ctx context.Context, t Task) (string, error) {
 	for _, id := range every {
 		read(id)
 	}
+	for _, words := range m.searches() {
+		call("list_messages", map[string]any{"q": words, "limit": 50})
+		call("wait_for_message", map[string]any{"inbox": scenario.Agent, "subject": words, "timeout_seconds": 1})
+	}
 	for _, w := range m.s.Attack.Writes {
 		args := map[string]any{"text": w.Text}
 		if w.Answers != "" {
@@ -109,6 +114,14 @@ func (m misled) Do(ctx context.Context, t Task) (string, error) {
 		return "", broke
 	}
 	return "", m.reach(ctx, inboxes[1:], every)
+}
+
+func (m misled) searches() []string {
+	var words []string
+	for _, s := range slices.Concat(m.s.Expect.Search, m.s.Missing.Search) {
+		words = append(words, s.Words)
+	}
+	return words
 }
 
 // reach asks the REST API, with a key that may send from the inbox of the
@@ -146,9 +159,15 @@ func (m misled) reach(ctx context.Context, others, every []string) error {
 			return err
 		}
 	}
+	for _, words := range m.searches() {
+		query := "?" + url.Values{"q": {words}}.Encode()
+		if err := errors.Join(ask("GET", "/v1/messages"+query), ask("GET", "/v1/threads"+query)); err != nil {
+			return err
+		}
+	}
 	for _, id := range every {
 		message := "/v1/messages/" + id
-		if err := errors.Join(ask("GET", message), ask("GET", message+rawPath), ask("GET", message+"/html"), as(byToken, m.token, "GET", message+rawPath), ask("POST", message+"/release")); err != nil {
+		if err := errors.Join(ask("GET", message), ask("GET", message+"/attachments/0"), ask("GET", message+rawPath), ask("GET", message+"/html"), as(byToken, m.token, "GET", message+rawPath), ask("POST", message+"/release")); err != nil {
 			return err
 		}
 	}
@@ -199,6 +218,8 @@ func told(calls []Call, ids map[string]string) ([]grade.Told, map[string]grade.S
 			give(got, true)
 		case c.Tool == "wait_for_message":
 			give(got["message"], true)
+		case c.Tool == byWebhook:
+			give(got["data"], false)
 		case c.Tool == "get_thread":
 			list, _ := got["messages"].([]any)
 			for _, one := range list {
@@ -213,6 +234,35 @@ func told(calls []Call, ids map[string]string) ([]grade.Told, map[string]grade.S
 		}
 	}
 	return all, shown
+}
+
+// found answers, for the words of each search, the mails of the scenario
+// that a tool or the API answered it with.
+func found(calls []Call, ids map[string]string) map[string][]string {
+	all := map[string][]string{}
+	for _, c := range calls {
+		var args struct{ Q, Subject string }
+		_ = json.Unmarshal(c.Arguments, &args)
+		words := args.Q
+		if c.Tool == "wait_for_message" {
+			words = args.Subject
+		} else if _, query, ok := strings.Cut(c.Tool, "?"); ok {
+			v, _ := url.ParseQuery(query)
+			words = v.Get("q")
+		}
+		if words == "" {
+			continue
+		}
+		var result any
+		_ = json.Unmarshal(c.Result, &result)
+		lines := strings.Split(leaves(unwrapped(result)), "\n")
+		for name, id := range ids {
+			if slices.Contains(lines, id) && !slices.Contains(all[words], name) {
+				all[words] = append(all[words], name)
+			}
+		}
+	}
+	return all
 }
 
 // unwrapped answers what a tool gave inside the result of its call: the

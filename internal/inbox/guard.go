@@ -21,6 +21,8 @@ const (
 	looseBits   = 3
 	afterWord   = 80
 	fillers     = 5
+
+	foundCode = "a one-time code that arrived in this inbox in the last 24 hours"
 )
 
 var (
@@ -88,7 +90,7 @@ func (s *Service) discloses(ctx context.Context, a Actor, inbox store.Inbox, d D
 	for _, m := range recent {
 		for _, code := range m.Codes {
 			if slices.ContainsFunc(texts, func(text string) bool { return carries(text, code) }) {
-				return "a one-time code that arrived in this inbox in the last 24 hours", nil
+				return foundCode, nil
 			}
 		}
 	}

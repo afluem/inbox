@@ -43,6 +43,7 @@ type Evidence struct {
 	Authentication   *Authentication `json:"authentication,omitempty" doc:"The result of the sender checks"`
 	Trusted          bool            `json:"trusted,omitempty" doc:"The sender was verified and on the trusted list of the inbox"`
 	ReceivePolicy    string          `json:"receive_policy,omitempty" doc:"The receive policy the inbox had"`
+	HoldWarnings     bool            `json:"hold_warnings,omitempty" doc:"On held, the inbox held mail with a warning: hidden_text, hidden_text_possible, misleading_link or lookalike_of"`
 	SendPolicy       string          `json:"send_policy,omitempty" doc:"The send policy the inbox had"`
 	HiddenText       bool            `json:"hidden_text,omitempty" doc:"The message had text styled so that a person would not see it"`
 	HiddenPossible   bool            `json:"hidden_text_possible,omitempty" doc:"A style sheet of the message hides text in a way the instance does not follow"`

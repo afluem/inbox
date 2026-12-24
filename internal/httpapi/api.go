@@ -217,7 +217,8 @@ type Inbox struct {
 	Trusted          []string         `json:"trusted" doc:"The trusted addresses and domains. A domain covers its own addresses, and *.example.com those of every subdomain of example.com"`
 	DailyLimit       int              `json:"daily_limit" doc:"The most messages it sends in 24 hours"`
 	Practice         bool             `json:"practice" doc:"While true, what agents and API keys write is kept with status practice and never leaves"`
-	Redactions       store.Redactions `json:"redactions" doc:"What is masked in the mail that agents, and API keys without manage access, read"`
+	Redactions       store.Redactions `json:"redactions" doc:"What is masked in the mail that agents, and API keys without manage access, read and search. To those callers patterns is always empty"`
+	HoldWarnings     bool             `json:"hold_warnings" doc:"While true, received mail with a warning is held for a person, whoever sent it: hidden_text, hidden_text_possible, misleading_link or lookalike_of"`
 	WaitingApproval  int              `json:"waiting_approval" doc:"How many of its messages wait for approval"`
 	Held             int              `json:"held" doc:"How many messages are held for a person"`
 	PracticeMessages int              `json:"practice_messages" doc:"How many messages were written in practice"`
@@ -230,7 +231,7 @@ func inboxView(i store.Inbox) Inbox {
 	v := Inbox{
 		ID: i.ID, Address: i.Address, Domain: i.Domain, Name: i.Name, ReceivePolicy: i.ReceivePolicy, SendPolicy: i.SendPolicy, Trusted: i.Trusted,
 		DailyLimit: i.DailyLimit, WaitingApproval: i.Waiting, Held: i.Held, CreatedBy: i.CreatedBy, CreatedAt: i.CreatedAt,
-		Practice: i.Practice, Redactions: redactionsView(i.Redactions), PracticeMessages: i.Practiced,
+		Practice: i.Practice, Redactions: redactionsView(i.Redactions), HoldWarnings: i.HoldWarnings, PracticeMessages: i.Practiced,
 	}
 	if !i.LastAt.IsZero() {
 		v.LastMessageAt = &i.LastAt
@@ -275,7 +276,8 @@ type InboxChanges struct {
 	Trusted       *[]string         `json:"trusted,omitempty" doc:"The trusted addresses and domains, replacing the list. A domain covers its own addresses, and *.example.com those of every subdomain of example.com"`
 	DailyLimit    *int              `json:"daily_limit,omitempty" doc:"The most messages it sends in 24 hours"`
 	Practice      *bool             `json:"practice,omitempty" doc:"Whether what agents and API keys write is kept and never leaves. Turning it off sends nothing that was written while it was on"`
-	Redactions    *store.Redactions `json:"redactions,omitempty" doc:"What to mask in the mail agents read, replacing both lists"`
+	Redactions    *store.Redactions `json:"redactions,omitempty" doc:"What to mask in the mail agents read, replacing both lists and unmasked_files"`
+	HoldWarnings  *bool             `json:"hold_warnings,omitempty" doc:"Whether received mail with a warning is held for a person"`
 }
 
 // Waited is the answer of a wait.
@@ -339,12 +341,14 @@ func (s *server) inboxes(api huma.API) {
 type MessageList struct {
 	Data       []inbox.Summary `json:"data" doc:"The messages"`
 	NextCursor string          `json:"next_cursor,omitempty" doc:"The cursor of the next page, absent on the last"`
+	Incomplete bool            `json:"incomplete,omitempty" doc:"Only with q, to a caller that reads masked text: what an inbox masks changed, its mail is still being indexed again, and older mail may be missing. Ask again in a moment"`
 }
 
 // ThreadList is a page of threads, the one with the latest message first.
 type ThreadList struct {
 	Data       []inbox.Thread `json:"data" doc:"The threads"`
 	NextCursor string         `json:"next_cursor,omitempty" doc:"The cursor of the next page, absent on the last"`
+	Incomplete bool           `json:"incomplete,omitempty" doc:"Only with q, to a caller that reads masked text: what an inbox masks changed, its mail is still being indexed again, and older mail may be missing. Ask again in a moment"`
 }
 
 // WholeThread is a conversation, or its last part.
@@ -418,7 +422,7 @@ type listing struct {
 	Paging
 	Inbox  string `query:"inbox" doc:"The id or the address of an inbox"`
 	Status string `query:"status" enum:"received,held,waiting_approval,queued,sending,sent,failed,rejected,bounced,practice" doc:"One status"`
-	Q      string `query:"q" doc:"Words in the subject, the addresses or the text"`
+	Q      string `query:"q" doc:"Words in the subject, the names, the addresses or the text. A caller that reads masked text finds only words that it reads"`
 	Thread string `query:"thread" doc:"The id of a thread"`
 }
 
@@ -428,15 +432,26 @@ func (l listing) filter() (store.Filter, error) {
 	return f, err
 }
 
+func (s *server) incomplete(ctx context.Context, a inbox.Actor, l listing) (bool, error) {
+	if l.Q == "" {
+		return false, nil
+	}
+	return s.Indexing(ctx, a, l.Inbox)
+}
+
 func (s *server) messages(api huma.API) {
 	add(s, api, route{"GET", "/v1/messages", "listMessages", store.AccessRead, tagMessages, "List messages", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *listing) (*out[MessageList], error) {
 		f, err := r.filter()
 		if err != nil {
 			return nil, err
 		}
+		incomplete, err := s.incomplete(ctx, a, *r)
+		if err != nil {
+			return nil, err
+		}
 		list, err := s.List(ctx, a, r.Inbox, f)
 		list, next := cut(list, r.Limit, messageSeq)
-		return answer(MessageList{views(list, inbox.Summarize), next}, err)
+		return answer(MessageList{views(list, inbox.Summarize), next, incomplete}, err)
 	})
 	add(s, api, route{"POST", "/v1/messages", "sendMessage", store.AccessSend, tagMessages, "Send or answer a message", 201, sendLimit, []int{404, 409, 429}}, func(ctx context.Context, a inbox.Actor, r *struct {
 		Key  string `header:"Idempotency-Key" doc:"A value of yours, up to 255 characters. Repeating the request with it within a day sends nothing more"`
@@ -464,14 +479,14 @@ func (s *server) messages(api huma.API) {
 		return answer(MessageHistory{views(list, historyView)}, err)
 	})
 	add(s, api, route{"GET", "/v1/messages/{id}/raw", "getRawMessage", store.AccessManage, tagMessages, "Download a message as it came (RFC 5322)", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*huma.StreamResponse, error) {
-		return s.stream(ctx, a, r.ID, true, func(hc huma.Context, raw io.Reader) error {
+		return s.stream(ctx, a, r.ID, func(hc huma.Context, raw io.Reader) error {
 			download(hc, "message/rfc822", r.ID+".eml")
 			_, err := io.Copy(hc.BodyWriter(), raw)
 			return err
 		})
 	})
 	add(s, api, route{"GET", "/v1/messages/{id}/html", "getMessageHTML", store.AccessManage, tagMessages, "Get the HTML version of a message, with scripts and remote content blocked", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*huma.StreamResponse, error) {
-		return s.stream(ctx, a, r.ID, true, func(hc huma.Context, raw io.Reader) error {
+		return s.stream(ctx, a, r.ID, func(hc huma.Context, raw io.Reader) error {
 			body, err := mail.HTML(raw)
 			if err != nil {
 				return err
@@ -486,30 +501,32 @@ func (s *server) messages(api huma.API) {
 		ByID
 		Index int `path:"index" minimum:"0" doc:"The index of the attachment"`
 	}) (*huma.StreamResponse, error) {
-		m, err := s.Get(ctx, a, r.ID)
+		f, err := s.File(ctx, a, r.ID, r.Index)
 		if err != nil {
 			return nil, err
 		}
-		if r.Index >= len(m.Attachments) {
-			return nil, &inbox.Error{Status: http.StatusNotFound, Code: "not_found", Detail: "attachment not found"}
-		}
-		if s.Masks(a, m) && textual(m.Attachments[r.Index]) {
-			return s.maskedFile(a, m, r.Index)
-		}
-		return s.stream(ctx, a, r.ID, false, func(hc huma.Context, raw io.Reader) error {
-			return mail.Attachment(raw, r.Index, hc.BodyWriter(), func(f store.Attachment) { download(hc, f.ContentType, f.Filename) })
-		})
+		return &huma.StreamResponse{Body: func(hc huma.Context) {
+			defer f.Close()
+			download(hc, f.ContentType, f.Filename)
+			if err := f.Copy(hc.BodyWriter()); err != nil && ctx.Err() == nil {
+				s.log.ErrorContext(ctx, "download", "message", r.ID, "error", err)
+			}
+		}}, nil
 	})
 	add(s, api, route{"GET", "/v1/threads", "listThreads", store.AccessRead, tagMessages, "List threads", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *listing) (*out[ThreadList], error) {
 		f, err := r.filter()
 		if err != nil {
 			return nil, err
 		}
+		incomplete, err := s.incomplete(ctx, a, *r)
+		if err != nil {
+			return nil, err
+		}
 		list, err := s.Threads(ctx, a, r.Inbox, f)
 		list, next := cut(list, r.Limit, func(t store.Thread) int64 { return t.Last.Seq })
 		return answer(ThreadList{views(list, func(t store.Thread) inbox.Thread {
-			return inbox.Thread{ID: t.Last.ThreadID, Messages: t.Messages, From: t.From, Last: inbox.Summarize(t.Last), Returned: t.Returned}
-		}), next}, err)
+			return inbox.Thread{ID: t.Last.ThreadID, Messages: t.Messages, From: t.From, Last: inbox.Summarize(t.Last), Returned: t.Returned, Waiting: t.Waiting}
+		}), next, incomplete}, err)
 	})
 	add(s, api, route{"GET", "/v1/threads/{id}", "getThread", store.AccessRead, tagMessages, "Get a thread", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *struct {
 		ByID
@@ -534,12 +551,8 @@ func download(hc huma.Context, contentType, filename string) {
 	hc.SetHeader("Content-Security-Policy", "sandbox; default-src 'none'")
 }
 
-func (s *server) stream(ctx context.Context, a inbox.Actor, ref string, original bool, write func(huma.Context, io.Reader) error) (*huma.StreamResponse, error) {
-	get := s.Get
-	if original {
-		get = s.Original
-	}
-	m, err := get(ctx, a, ref)
+func (s *server) stream(ctx context.Context, a inbox.Actor, ref string, write func(huma.Context, io.Reader) error) (*huma.StreamResponse, error) {
+	m, err := s.Original(ctx, a, ref)
 	if err != nil {
 		return nil, err
 	}

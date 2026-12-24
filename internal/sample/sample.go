@@ -59,6 +59,8 @@ type Inbox struct {
 	Practice      bool     `toml:"practice"`
 	Mask          []string `toml:"mask"`
 	MaskWords     []string `toml:"mask_words"`
+	UnmaskedFiles bool     `toml:"unmasked_files"`
+	HoldWarnings  bool     `toml:"hold_warnings"`
 }
 
 // Full answers the whole address of the inbox.
@@ -82,9 +84,10 @@ func (a Access) limits() store.Limits {
 // Webhook is an endpoint on this machine. One whose path starts with down
 // answers 503.
 type Webhook struct {
-	Path    string   `toml:"path"`
-	Events  []string `toml:"events"`
-	Inboxes []string `toml:"inboxes"`
+	Path      string   `toml:"path"`
+	Events    []string `toml:"events"`
+	Inboxes   []string `toml:"inboxes"`
+	Originals bool     `toml:"originals"`
 }
 
 // What a message proves about its sender.

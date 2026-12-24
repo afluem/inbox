@@ -128,7 +128,7 @@ func start(ctx context.Context, binary string) (_ *Instance, err error) {
 	cmd := exec.Command(binary) //nolint:gosec,noctx // the person names the binary; Stop ends it, after the last question
 	cmd.Env = append(clean(os.Environ()),
 		"INBOX_DATA_DIR="+i.dir, "INBOX_HTTP_ADDR="+web, "INBOX_SMTP_ADDR="+smtp, "INBOX_HOSTNAME="+hostname, "INBOX_TLS=off",
-		"INBOX_PUBLIC_URL="+i.URL, "INBOX_SETUP_CODE="+code, "INBOX_RELAY_URL=smtp://"+i.relay.Addr().String()+"?tls=off", "INBOX_DNS_SERVER="+i.DNS.Addr)
+		"INBOX_PUBLIC_URL="+i.URL, "INBOX_SETUP_CODE="+code, "INBOX_RELAY_URL=smtp://"+i.relay.Addr().String()+"?tls=off", "INBOX_DNS_SERVER="+i.DNS.Addr, "INBOX_WEBHOOK_PRIVATE_NETWORKS=true")
 	cmd.Stdout, cmd.Stderr = i.log, i.log
 	if err := cmd.Start(); err != nil {
 		return nil, err

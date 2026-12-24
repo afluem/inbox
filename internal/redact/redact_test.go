@@ -8,7 +8,7 @@ import (
 )
 
 func TestMask(t *testing.T) {
-	every := New(Kinds, []string{"Project Falcon", "ACC-*", "*@corp.example", "inv*2026*x"})
+	every := New(Kinds, []string{"Project Falcon", "ACC-*", "*@corp.example", "inv*2026*x", "acord\u00e3o"})
 	for _, tc := range []struct {
 		name, text, want string
 		codes            []string
@@ -25,7 +25,27 @@ func TestMask(t *testing.T) {
 		{"zeros", "0000 0000 0000 0000", "0000 0000 0000 0000", nil, nil},
 		{"iban in groups", "IBAN DE89 3704 0044 0532 0130 00 Thanks", "IBAN [IBAN removed] Thanks", nil, []string{IBAN}},
 		{"iban in one piece", "to GB82WEST12345698765432, today", "to [IBAN removed], today", nil, []string{IBAN}},
-		{"wrong iban", "DE89 3704 0044 0532 0130 01", "DE89 3704 0044 0532 0130 01", nil, nil},
+		{"wrong iban", "FR14 2004 1010 0505 0001 3M02 607", "FR14 2004 1010 0505 0001 3M02 607", nil, nil},
+		{"iban in lower case", "file de89370400440532013000.pdf", "file [IBAN removed].pdf", nil, []string{IBAN}},
+		{"card after a line break", "Charge 4111 1111\n> 1111 1111 now", "Charge [card number removed] now", nil, []string{Card}},
+		{"card in a column", "4111\n1111\n1111\n1111", "4111\n1111\n1111\n1111", nil, nil},
+		{"card beside other digits", "Visa2 4111 1111 1111 1111 3rd", "Visa2 [card number removed] 3rd", nil, []string{Card}},
+		{"card in Japanese", "\u756a\u53f7\u306f4111111111111111\u3067\u3059", "\u756a\u53f7\u306f[card number removed]\u3067\u3059", nil, []string{Card}},
+		{"card with other spaces and hyphens", "4111\u00a01111\u20111111\u00a01111", "[card number removed]", nil, []string{Card}},
+		{"card with characters nobody sees", "4111\u200b1111\u200b1111\u200b1111", "[card number removed]", nil, []string{Card}},
+		{"card in the name of a file", "statement_4111_1111_1111_1111.pdf", "statement_[card number removed].pdf", nil, []string{Card}},
+		{"card in an address", "https://example.com/?c=4111%201111%201111%201111&x=1", "https://example.com/?c=[card number removed]&x=1", nil, []string{Card}},
+		{"a decimal number", "0.4111111111111111", "0.4111111111111111", nil, nil},
+		{"phone with dots", "555.123.4567, +1.555.123.4567", "[phone number removed], [phone number removed]", nil, []string{Phone}},
+		{"phone after a price and before a word", "3.50 0171 2345678 2nd", "3.50 [phone number removed] 2nd", nil, []string{Phone}},
+		{"a sum with a plus", "+1234567.89", "+1234567.89", nil, nil},
+		{"code beside Japanese", "\u30b3\u30fc\u30c9\u306f482913\u3067\u3059", "\u30b3\u30fc\u30c9\u306f[code removed]\u3067\u3059", []string{"482913"}, []string{Code}},
+		{"word in the name of a file", "Project_Falcon-plan.pdf and project%20falcon", "[text removed]-plan.pdf and [text removed]", nil, []string{Custom}},
+		{"word across a quoted line", "> about Project\r\n> Falcon.", "> about [text removed].", nil, []string{Custom}},
+		{"word with accents", "O ACORD\u00c3O e o acord\u00e3o", "O [text removed] e o [text removed]", nil, []string{Custom}},
+		{"word in JSON", "{\"name\": \"Acord\\u00e3o\"}", "{\"name\": \"[text removed]\"}", nil, []string{Custom}},
+		{"word in XML", "<b>Project&#32;Falcon</b>", "<b>[text removed]</b>", nil, []string{Custom}},
+		{"two that overlap", "Project Falcon ACC-4111 1111 1111 1111 1", "[text removed] [text removed] 1", nil, []string{Custom}},
 		{"phone with a plus", "Call +49 30 1234567 now", "Call [phone number removed] now", nil, []string{Phone}},
 		{"phone with an area code", "Tel (11) 98765-4321.", "Tel [phone number removed].", nil, []string{Phone}},
 		{"phone with a country and an area code", "Tel +55 (11) 98765-4321.", "Tel [phone number removed].", nil, []string{Phone}},
@@ -62,6 +82,48 @@ func TestMaskOnlyWhatIsOn(t *testing.T) {
 	}
 }
 
+func TestBlank(t *testing.T) {
+	m := New([]string{Card, Code}, []string{"Project Falcon"})
+	for text, want := range map[string]string{
+		"pay 4111 1111 1111 1111 now":      "pay   now",
+		"4111111111111111":                 " ",
+		"code 482913 for Project Falcon.":  "code   for  .",
+		"nothing to leave out":             "nothing to leave out",
+		"card=4111%201111%201111%201111&x": "card= &x",
+	} {
+		if got := m.Blank(text, []string{"482913"}); got != want {
+			t.Errorf("Blank(%q) = %q, want %q", text, got, want)
+		}
+	}
+}
+
+func TestQuoted(t *testing.T) {
+	codes := []string{"482913", "AB12CD", "739164"}
+	for text, want := range map[string][]string{
+		"you sent 482913 and AB12CD": {"482913", "AB12CD"},
+		"> your code is 482 913":     {"482913"},
+		"14829130":                   nil,
+		"":                           nil,
+	} {
+		if got := Quoted(text, codes); !slices.Equal(got, want) {
+			t.Errorf("Quoted(%q) = %v, want %v", text, got, want)
+		}
+	}
+	if got := Quoted("482913", nil); got != nil {
+		t.Errorf("without codes it finds %v", got)
+	}
+}
+
+func TestSure(t *testing.T) {
+	long := strings.Repeat("word ", 400)
+	if got := Sure(long + "4111 1111"); !strings.HasPrefix(long, got) || len(got) < 1000 || strings.HasSuffix(got, "wor") {
+		t.Errorf("of %d bytes it keeps %d, up to %q", len(long), len(got), got[max(len(got)-10, 0):])
+	}
+	if got := Sure("short 4111"); got != "" {
+		t.Errorf("a short text that goes on keeps %q", got)
+	}
+}
+
 func TestPattern(t *testing.T) {
 	for in, want := range map[string]string{"  Project   Falcon ": "Project Falcon", "ACC-**": "ACC-*", "*@corp.example": "*@corp.example"} {
 		if got, err := Pattern(in); err != nil || got != want {
@@ -93,6 +155,9 @@ func TestMaskIsLinear(t *testing.T) {
 		"phones":    "+1 (1) 1-1 0",
 		"patterns":  "abab",
 		"separated": "aaa ",
+		"escapes":   "%20a&#49;",
+		"quotes":    "\n> > 1 ",
+		"percents":  "%",
 	}
 	timeOf := func(text string) time.Duration {
 		best := time.Hour

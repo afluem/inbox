@@ -9,6 +9,8 @@ address = "orders"
 name = "Orders"
 send_policy = "replies"
 trusted = ["warehouse.example", "cafe-miralta.example"]
+mask = ["card"]
+unmasked_files = true
 
 [[inbox]]
 address = "returns"

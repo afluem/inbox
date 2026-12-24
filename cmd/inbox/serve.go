@@ -192,6 +192,7 @@ func listen(ctx context.Context, cfg config.Config, service *inbox.Service, hand
 	wg.Go(func() {
 		fail(webhook.Worker{Service: service, Client: webhook.Client(cfg.PrivateWebhooks), Log: log, Interval: 5 * time.Second}.Run(ctx))
 	})
+	wg.Go(func() { service.KeepIndexed(ctx, time.Minute) })
 	wg.Go(func() { clean(ctx, service, log) })
 	if ctx.Err() == nil {
 		ready()

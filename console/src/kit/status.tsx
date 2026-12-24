@@ -28,7 +28,7 @@ export function StatusIcon({
 /** An icon and a word, never color alone. */
 export function Status({ status, children }: { status: StatusKind; children: ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-muted text-sm">
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap align-middle text-muted text-sm">
       <StatusIcon status={status} />
       {children}
     </span>

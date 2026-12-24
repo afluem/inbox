@@ -72,6 +72,8 @@ They are fixed, except where a setting is named.
 | Messages read at once | 4; others wait on disk |
 | Requests with more than 1 MB of JSON at once | 2; others wait |
 | Messages sent to the relay at once | 4 |
+| Tries of a notice | 8 in 24 hours, apart from other mail |
+| Text file that is masked for an agent | 5 MB |
 | Webhook events at once | 32, and 4 to one endpoint |
 | Log in | 5 in a row, then one every 12 seconds, from one address |
 | OAuth clients nobody allowed | 1,000, each for a day |

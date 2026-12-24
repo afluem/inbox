@@ -104,6 +104,7 @@ func TestPlans(t *testing.T) {
 	ctx, now := t.Context(), time.Now()
 	one := []string{"inb_0"}
 	two := []string{"inb_0", "inb_1"}
+	masked := []MaskedInbox{{ID: "inb_0", Version: 1}, {ID: "inb_1", Version: 2}}
 	list := func(f Filter) func(Q) error {
 		f.Limit = 5
 		return func(q Q) error { _, err := ListMessages(ctx, q, f); return err }
@@ -125,8 +126,11 @@ func TestPlans(t *testing.T) {
 		"move last":     {"SCAN sqlite_sequence"},
 		"usage":         {"USE TEMP B-TREE FOR count(DISTINCT)"},
 		"usage of all":  {"SCAN actor_sends USING COVERING INDEX actor_sends_actor", "USE TEMP B-TREE FOR count(DISTINCT)"},
-		"notices":       {"SCAN notices USING INDEX notices_pending"},
 		"known senders": {"SCAN a VIRTUAL TABLE INDEX 0:"},
+
+		"restart notices": {"SCAN notices USING INDEX notices_due"},
+		"masked inboxes":  {"SCAN inboxes USING INDEX inboxes_masked"},
+		"unindexed":       {"SCAN inboxes USING INDEX inboxes_unindexed"},
 	}
 	for name, run := range map[string]func(Q) error{
 		"messages":               list(Filter{}),
@@ -194,8 +198,24 @@ func TestPlans(t *testing.T) {
 			_, err := QueueNotice(ctx, q, Notice{InboxID: "inb_0", At: now, Reason: "x"}, time.Minute)
 			return err
 		},
-		"notices":         func(q Q) error { _, err := PendingNotices(ctx, q); return err },
-		"settle a notice": func(q Q) error { return SettleNotice(ctx, q, "inb_0") },
+		"notices":           func(q Q) error { _, err := DueNotices(ctx, q, now); return err },
+		"settle a notice":   func(q Q) error { return SettleNotice(ctx, q, Notice{InboxID: "inb_0"}, now, time.Minute) },
+		"defer a notice":    func(q Q) error { return DeferNotice(ctx, q, Notice{InboxID: "inb_0"}, now) },
+		"drop a notice":     func(q Q) error { return DropNotice(ctx, q, Notice{InboxID: "inb_0"}) },
+		"restart notices":   func(q Q) error { return RestartNotices(ctx, q, now) },
+		"found masked":      list(Filter{Query: "hello", Masked: masked}),
+		"found masked in 1": list(Filter{Query: "hello", Inboxes: one, Masked: masked[:1]}),
+		"found masked in 2": list(Filter{Query: "hello", Inboxes: two, Masked: masked[:1]}),
+		"threads masked":    threads(Filter{Query: "hello", Masked: masked}),
+		"masked inboxes":    func(q Q) error { _, err := MaskedInboxes(ctx, q, nil); return err },
+		"masked of two":     func(q Q) error { _, err := MaskedInboxes(ctx, q, two); return err },
+		"unindexed":         func(q Q) error { _, err := Unindexed(ctx, q, ""); return err },
+		"unindexed one":     func(q Q) error { _, err := Unindexed(ctx, q, "inb_0"); return err },
+		"renew masks":       func(q Q) error { return RenewMasks(ctx, q, Inbox{ID: "inb_1"}) },
+		"index masked": func(q Q) error {
+			return IndexMasked(ctx, q, MaskedInbox{ID: "inb_0", Masks: Redactions{Kinds: []string{"card"}}}, []MaskedEntry{{seq: 1, id: "msg_0_0"}}, 0)
+		},
+		"unverified codes": func(q Q) error { _, err := UnverifiedCodes(ctx, q, "thr_0_0"); return err },
 	} {
 		e := &explained{t: t}
 		if err := db.Write(ctx, func(q Q) error { e.Q = q; return run(e) }); err != nil && !errors.Is(err, ErrNotFound) {
@@ -207,7 +227,7 @@ func TestPlans(t *testing.T) {
 				t.Errorf("%s: %s, in\n%s", name, step, strings.Join(e.plans, "\n"))
 			}
 		}
-		if e.count > 2 && name != "delete inbox" && name != "move last" {
+		if e.count > 2 && !slices.Contains([]string{"delete inbox", "delete message", "move last", "index masked", "threads masked"}, name) {
 			t.Errorf("%s takes %d queries", name, e.count)
 		}
 	}
@@ -311,6 +331,37 @@ func TestThreadReturned(t *testing.T) {
 	add("msg_c", Outbound, Sent)
 	if got := returned(); got != nil {
 		t.Errorf("after another message was sent, got %+v, want none", got)
+	}
+}
+
+func TestThreadWaiting(t *testing.T) {
+	db := open(t)
+	fill(t, db, 1, 0)
+	ctx := t.Context()
+	waiting := func(f Filter) string {
+		f.Limit = 1
+		list, err := ListThreads(ctx, db.Read(), f)
+		if err != nil || len(list) != 1 {
+			t.Fatalf("got %d threads, %v", len(list), err)
+		}
+		return list[0].Waiting
+	}
+	for n, step := range []struct{ direction, status, want, shown string }{
+		{Outbound, WaitingApproval, WaitingApproval, WaitingApproval},
+		{Outbound, Sent, WaitingApproval, WaitingApproval},
+		{Inbound, Held, Held, WaitingApproval},
+		{Inbound, Received, Held, WaitingApproval},
+	} {
+		m := Message{ID: fmt.Sprintf("msg_w%d", n), InboxID: "inb_0", HeaderID: fmt.Sprint("w", n), ThreadID: "thr_w", Direction: step.direction, Status: step.status, CreatedAt: time.Now()}
+		if err := db.Write(ctx, func(q Q) error { return InsertMessage(ctx, q, m) }); err != nil {
+			t.Fatal(err)
+		}
+		if got := waiting(Filter{}); got != step.want {
+			t.Errorf("after %s: got %q, want %q", step.status, got, step.want)
+		}
+		if got := waiting(Filter{Hide: Held}); got != step.shown {
+			t.Errorf("after %s, without held mail: got %q, want %q", step.status, got, step.shown)
+		}
 	}
 }
 

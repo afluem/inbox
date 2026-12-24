@@ -78,6 +78,7 @@ const threadEntry = (thread: Thread, place: Place): Entry => ({
         status: "bounced" as const,
       }
     : {}),
+  ...(thread.waiting ? { status: thread.waiting } : {}),
   href: threadPath(thread.id, undefined, place),
 });
 

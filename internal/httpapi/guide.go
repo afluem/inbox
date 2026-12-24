@@ -33,7 +33,7 @@ It goes to the sender alone; "reply_all": true also copies the others in to and 
 - Only a person in the console approves a message, releases a held one or changes the rules of an inbox.
 - An error is JSON with code and detail (RFC 9457), and Retry-After when waiting helps.
 - GET URL/v1/me says what your key may do, the limits a person gave it and what is left of them. Past a limit a message waits for a person.
-- Words such as [card number removed] stand for parts an inbox masks before you read.
+- Words such as [card number removed] stand for parts an inbox masks before you read. A search does not find them, and a file marked withheld is for a person: its download answers file_withheld.
 `
 
 func (s *server) guide(w http.ResponseWriter, _ *http.Request) {

@@ -174,7 +174,13 @@ func (s *Service) put(ctx context.Context, inbox store.Inbox, m store.Message, t
 		default:
 			m.ThreadID = id.New("thr")
 		}
+		if inbox, err = foundInbox(store.GetInbox(ctx, q, inbox.ID)); err != nil {
+			return err
+		}
 		if m.Status, m.HeldReason, err = s.admit(ctx, q, inbox, &m, test, returned != nil); err != nil {
+			return err
+		}
+		if err := quote(ctx, q, &m); err != nil {
 			return err
 		}
 		if err := store.InsertMessage(ctx, q, m); err != nil {
@@ -233,17 +239,51 @@ func answerTo(subject string) string {
 	return rest
 }
 
-// admit decides whether an agent may read a message at once. A report
-// that a sent message came back needs no trusted sender, but one that its
-// domain disowns is held like any other. A sender is trusted when it is
-// on the trusted list and the proof is for the domain of its address
-// itself: a subdomain that signs for its organization, as DMARC allows,
-// does not speak for an entry of the list. A sender that is not on the
-// list, from a domain that looks like one that is, is marked.
+// admit decides whether an agent may read a message at once: by its
+// sender, and then, in an inbox that holds mail with a warning, by what
+// the instance found in it, whoever sent it.
 func (s *Service) admit(ctx context.Context, q store.Q, inbox store.Inbox, m *store.Message, test, returned bool) (status, reason string, err error) {
 	if test {
 		return store.Received, "", nil
 	}
+	if status, reason, err = s.admitSender(ctx, q, inbox, m, returned); err != nil || !inbox.HoldWarnings {
+		return status, reason, err
+	}
+	found := warnings(*m)
+	if found == nil {
+		return status, reason, nil
+	}
+	return store.Held, sentences(reason, "This inbox holds mail with a warning: "+strings.Join(found, "; ")), nil
+}
+
+// warnings answers what the instance found in a received message that a
+// person should look at, in words that hold nothing of the message but the
+// domain of its sender.
+func warnings(m store.Message) []string {
+	var found []string
+	if m.MisleadingLink {
+		found = append(found, "a link shows the address of one site and goes to another")
+	}
+	if m.LookalikeOf != "" {
+		found = append(found, "the domain of its sender, "+m.From[strings.LastIndexByte(m.From, '@')+1:]+", looks like "+m.LookalikeOf+", a trusted domain")
+	}
+	if m.HiddenText {
+		found = append(found, "it had text that a person would not see")
+	}
+	if m.HiddenPossible {
+		found = append(found, "a style sheet may hide some of its text")
+	}
+	return found
+}
+
+// admitSender decides by who sent it whether an agent may read a message.
+// A report that a sent message came back needs no trusted sender, but one
+// that its domain disowns is held like any other. A sender is trusted
+// when it is on the trusted list and the proof is for the domain of its
+// address itself: a subdomain that signs for its organization, as DMARC
+// allows, does not speak for an entry of the list. A sender that is not
+// on the list, from a domain that looks like one that is, is marked.
+func (s *Service) admitSender(ctx context.Context, q store.Q, inbox store.Inbox, m *store.Message, returned bool) (status, reason string, err error) {
 	listed := inbox.Trusts(m.From)
 	if !listed {
 		m.LookalikeOf = lookalike(m.From, inbox.Trusted)
@@ -438,9 +478,7 @@ func (s *Service) Wait(ctx context.Context, a Actor, w Waited) (m *store.Message
 	if err != nil {
 		return nil, "", err
 	}
-	f := store.Filter{
-		Inboxes: []string{inbox.ID}, Direction: store.Inbound, Status: store.Received, From: w.From, To: w.To, Subject: w.Subject, Oldest: true, Text: true, Limit: 1,
-	}
+	f := store.Filter{Inboxes: []string{inbox.ID}, Direction: store.Inbound, Status: store.Received, From: w.From, To: w.To, Oldest: true}
 	if f.After, err = s.start(ctx, a, inbox.ID, w); err != nil {
 		return nil, "", err
 	}
@@ -452,12 +490,12 @@ func (s *Service) Wait(ctx context.Context, a Actor, w Waited) (m *store.Message
 		if err != nil {
 			return nil, "", err
 		}
-		list, err := store.ListMessages(ctx, s.DB.Read(), f)
+		m, err := s.next(ctx, a, f, w.Subject)
 		if err != nil {
 			return nil, "", err
 		}
-		if len(list) > 0 {
-			return &list[0], Cursor(list[0].Seq), s.mask(ctx, a, true, &list[0])
+		if m != nil {
+			return m, Cursor(m.Seq), s.mask(ctx, a, true, m)
 		}
 		f.After = max(f.After, newest)
 		select {
@@ -474,6 +512,40 @@ func (s *Service) Wait(ctx context.Context, a Actor, w Waited) (m *store.Message
 		}
 		if _, err := s.Inbox(ctx, a, inbox.ID); err != nil {
 			return nil, "", err
+		}
+	}
+}
+
+// looked is how many messages next compares the subject of at a time.
+const looked = 100
+
+// next answers the first message a filter chooses with part of a subject,
+// or nil. For who reads masked text the subject is the masked one.
+func (s *Service) next(ctx context.Context, a Actor, f store.Filter, subject string) (*store.Message, error) {
+	if !a.masked() || subject == "" {
+		f.Subject, f.Text, f.Limit = subject, true, 1
+		list, err := store.ListMessages(ctx, s.DB.Read(), f)
+		if err != nil || len(list) == 0 {
+			return nil, err
+		}
+		return &list[0], nil
+	}
+	for f.Limit = looked; ; {
+		list, err := store.ListMessages(ctx, s.DB.Read(), f)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range list {
+			f.After = m.Seq
+			if !subjectHas(m, subject) {
+				continue
+			}
+			if m, err = store.GetMessage(ctx, s.DB.Read(), m.ID); !errors.Is(err, store.ErrNotFound) {
+				return &m, err
+			}
+		}
+		if len(list) < looked {
+			return nil, nil
 		}
 	}
 }

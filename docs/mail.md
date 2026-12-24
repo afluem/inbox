@@ -25,7 +25,8 @@ it:
 A held message is in **Review**, where a person releases or deletes it. An
 API key or an agent gets `403 held` for it, and it is in no list: an agent
 sees only how many there are. When a
-person releases it, it arrives for the agent at that moment.
+person releases it, it arrives for the agent at that moment. An inbox can
+also hold every message with a [warning](api.md#mail-with-a-warning).
 
 An inbox receives from anyone, or only from the **Trusted** list of its
 rules: addresses and domains, one per line. A domain covers its own

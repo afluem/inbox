@@ -975,6 +975,8 @@ export interface components {
              * @description Bytes
              */
             size: number;
+            /** @description The inbox masks parts of its mail for you and cannot mask this file, so only a person can open it, in the console. Its download answers file_withheld */
+            withheld?: boolean;
         };
         Authentication: {
             /** @description pass when a signature verified, fail when none did, none without a signature */
@@ -1130,6 +1132,8 @@ export interface components {
             last_delivery?: components["schemas"]["WebhookDelivery"];
             /** @description What the last try met before the instance turned it off */
             last_error?: string;
+            /** @description It gets messages as they came. Without it, it gets them as the inbox shows them to agents, with what the inbox masks left out */
+            originals: boolean;
             /** @description The Standard Webhooks signing secret, shown once */
             secret: string;
             /**
@@ -1210,6 +1214,8 @@ export interface components {
             hidden_text?: boolean;
             /** @description A style sheet of the message hides text in a way the instance does not follow */
             hidden_text_possible?: boolean;
+            /** @description On held, the inbox held mail with a warning: hidden_text, hidden_text_possible, misleading_link or lookalike_of */
+            hold_warnings?: boolean;
             /**
              * @description The limit of the agent or the API key that made it wait, or would have
              * @enum {string}
@@ -1327,6 +1333,8 @@ export interface components {
              * @description How many messages are held for a person
              */
             held: number;
+            /** @description While true, received mail with a warning is held for a person, whoever sent it: hidden_text, hidden_text_possible, misleading_link or lookalike_of */
+            hold_warnings: boolean;
             /**
              * @description The id of the inbox
              * @example inb_06f0k3m8x1
@@ -1351,7 +1359,7 @@ export interface components {
              * @enum {string}
              */
             receive_policy: "anyone" | "trusted";
-            /** @description What is masked in the mail that agents, and API keys without manage access, read */
+            /** @description What is masked in the mail that agents, and API keys without manage access, read and search. To those callers patterns is always empty */
             redactions: components["schemas"]["Redactions"];
             /**
              * @description What goes out without a person: nothing, answers to verified senders and mail to trusted ones, or everything
@@ -1372,6 +1380,8 @@ export interface components {
              * @description The most messages it sends in 24 hours
              */
             daily_limit?: number;
+            /** @description Whether received mail with a warning is held for a person */
+            hold_warnings?: boolean;
             /** @description The name recipients see */
             name?: string;
             /** @description Whether what agents and API keys write is kept and never leaves. Turning it off sends nothing that was written while it was on */
@@ -1381,7 +1391,7 @@ export interface components {
              * @enum {string}
              */
             receive_policy?: "anyone" | "trusted";
-            /** @description What to mask in the mail agents read, replacing both lists */
+            /** @description What to mask in the mail agents read, replacing both lists and unmasked_files */
             redactions?: components["schemas"]["Redactions"];
             /**
              * @description What goes out without a person
@@ -1418,7 +1428,7 @@ export interface components {
             hostname: string;
             /** @description The instance has no hostname, so the internet cannot send to it */
             local: boolean;
-            /** @description Where the instance writes when a message starts to wait for approval or is held, at most once per inbox every 10 minutes */
+            /** @description Where the instance writes when a message starts to wait for approval or is held, at most once per inbox every 10 minutes. A notice that fails for a reason that may pass is tried again for up to 24 hours */
             notice_address?: string;
             /** @description Where the instance is reached */
             public_url: string;
@@ -1641,7 +1651,7 @@ export interface components {
             would_have?: "sent" | "waited";
         };
         MessageEvent: {
-            /** @description The message as it was then */
+            /** @description The message as it was then, with what its inbox masks for agents left out and the kinds in redacted, unless a person set the webhook to get originals */
             data: components["schemas"]["Message"];
             /**
              * Format: date-time
@@ -1658,6 +1668,8 @@ export interface components {
         MessageList: {
             /** @description The messages */
             data: components["schemas"]["Summary"][];
+            /** @description Only with q, to a caller that reads masked text: what an inbox masks changed, its mail is still being indexed again, and older mail may be missing. Ask again in a moment */
+            incomplete?: boolean;
             /** @description The cursor of the next page, absent on the last */
             next_cursor?: string;
         };
@@ -1793,6 +1805,8 @@ export interface components {
             events?: ("message.received" | "message.held" | "message.waiting_approval" | "message.rejected" | "message.sent" | "message.failed" | "message.bounced")[];
             /** @description The ids or addresses of the inboxes; without it, all */
             inboxes?: string[];
+            /** @description Send messages as they came, also of inboxes that mask parts of their mail. Only a person signed in to the console may ask for it */
+            originals?: boolean;
             /**
              * @description An https address
              * @example https://app.example.com/hooks/inbox
@@ -1827,7 +1841,7 @@ export interface components {
              * @example not_found
              * @enum {string}
              */
-            code: "address_taken" | "already_set_up" | "bad_request" | "being_sent" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_relay" | "not_acceptable" | "not_found" | "not_held" | "not_waiting" | "person_required" | "redacted" | "relay_refused" | "request_timeout" | "set_by_environment" | "too_large" | "too_many_attempts" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
+            code: "address_taken" | "already_set_up" | "bad_request" | "being_sent" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "file_withheld" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_relay" | "not_acceptable" | "not_found" | "not_held" | "not_waiting" | "person_required" | "redacted" | "relay_refused" | "request_timeout" | "set_by_environment" | "too_large" | "too_many_attempts" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
             /** @description What happened and what to do about it */
             detail: string;
             /** @description The fields that are wrong */
@@ -1845,6 +1859,8 @@ export interface components {
             kinds: ("card" | "iban" | "phone" | "code")[];
             /** @description Words to mask, in any case. A * stands for any characters that are not spaces */
             patterns: string[];
+            /** @description Give agents also the files that cannot be masked, such as images and PDFs, as they came. Without it those are for a person while anything is masked */
+            unmasked_files?: boolean;
         };
         Rejection: {
             /** @description What the agent should do instead; it reads this */
@@ -2005,10 +2021,17 @@ export interface components {
             messages: number;
             /** @description The last message the inbox sent in it, if it came back */
             returned?: components["schemas"]["Returned"];
+            /**
+             * @description The status of its last message that waits for a person, absent without one
+             * @enum {string}
+             */
+            waiting?: "waiting_approval" | "held";
         };
         ThreadList: {
             /** @description The threads */
             data: components["schemas"]["Thread"][];
+            /** @description Only with q, to a caller that reads masked text: what an inbox masks changed, its mail is still being indexed again, and older mail may be missing. Ask again in a moment */
+            incomplete?: boolean;
             /** @description The cursor of the next page, absent on the last */
             next_cursor?: string;
         };
@@ -2055,6 +2078,8 @@ export interface components {
             last_delivery?: components["schemas"]["WebhookDelivery"];
             /** @description What the last try met before the instance turned it off */
             last_error?: string;
+            /** @description It gets messages as they came. Without it, it gets them as the inbox shows them to agents, with what the inbox masks left out */
+            originals: boolean;
             /**
              * @description on; off when a person turned it off; stopped when the instance turned it off because it kept failing
              * @enum {string}
@@ -2075,6 +2100,8 @@ export interface components {
             events?: ("message.received" | "message.held" | "message.waiting_approval" | "message.rejected" | "message.sent" | "message.failed" | "message.bounced")[];
             /** @description The ids or addresses of the inboxes, replacing the list; empty is every inbox */
             inboxes?: string[];
+            /** @description Whether it gets messages as they came. Only a person signed in to the console changes it, and also the url and the inboxes of a webhook that has it. Events that wait follow it */
+            originals?: boolean;
             /** @description An https address */
             url?: string;
         };
@@ -4121,7 +4148,7 @@ export interface operations {
                 inbox?: string;
                 /** @description One status */
                 status?: "received" | "held" | "waiting_approval" | "queued" | "sending" | "sent" | "failed" | "rejected" | "bounced" | "practice";
-                /** @description Words in the subject, the addresses or the text */
+                /** @description Words in the subject, the names, the addresses or the text. A caller that reads masked text finds only words that it reads */
                 q?: string;
                 /** @description The id of a thread */
                 thread?: string;
@@ -5508,7 +5535,7 @@ export interface operations {
                 inbox?: string;
                 /** @description One status */
                 status?: "received" | "held" | "waiting_approval" | "queued" | "sending" | "sent" | "failed" | "rejected" | "bounced" | "practice";
-                /** @description Words in the subject, the addresses or the text */
+                /** @description Words in the subject, the names, the addresses or the text. A caller that reads masked text finds only words that it reads */
                 q?: string;
                 /** @description The id of a thread */
                 thread?: string;

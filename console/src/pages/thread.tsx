@@ -378,6 +378,7 @@ function MessageView({
   const state = m.status === "received" || m.status === "held" ? senderStatus(m) : STATUS[m.status];
   const word = STATUS[m.status];
   const name = nameOf(m.from);
+  const copies = (m.cc?.length ?? 0) + (m.bcc?.length ?? 0);
   const message = (
     <>
       <header className="flex items-start gap-3">
@@ -398,6 +399,7 @@ function MessageView({
               className="-mx-1 flex min-h-6 min-w-0 max-w-full items-center gap-1 rounded-sm px-1 text-muted text-sm hover:text-ink pointer-coarse:min-h-7"
             >
               <span className="truncate">{`to ${addresses(m.to) || "-"}`}</span>
+              {copies ? <span className="shrink-0">{`+${copies} in copy`}</span> : null}
               <ChevronDown
                 size={14}
                 aria-label="Details"

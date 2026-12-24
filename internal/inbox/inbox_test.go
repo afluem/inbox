@@ -1,12 +1,14 @@
 package inbox_test
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
+	netmail "net/mail"
 	"net/netip"
 	"slices"
 	"strings"
@@ -53,8 +55,8 @@ func set(t *testing.T, s *inbox.Service, i store.Inbox, r inbox.Rules) {
 }
 
 type letter struct {
-	from, id, references, head, body string
-	ip                               netip.Addr
+	from, id, references, subject, head, body string
+	ip                                        netip.Addr
 }
 
 func receive(t *testing.T, s *inbox.Service, to string, l letter) store.Message {
@@ -65,11 +67,15 @@ func receive(t *testing.T, s *inbox.Service, to string, l letter) store.Message 
 	if !l.ip.IsValid() {
 		l.ip = good
 	}
-	raw := "From: " + l.from + "\r\nTo: " + to + "\r\nSubject: Hello\r\nMessage-ID: <" + l.id + ">\r\n" + l.head
+	from, err := netmail.ParseAddress(l.from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := "From: " + l.from + "\r\nTo: " + to + "\r\nSubject: " + cmp.Or(l.subject, "Hello") + "\r\nMessage-ID: <" + l.id + ">\r\n" + l.head
 	if l.references != "" {
 		raw += "References: <" + l.references + ">\r\n"
 	}
-	ids, err := s.Receive(t.Context(), inbox.Envelope{Envelope: mailauth.Envelope{IP: l.ip, Helo: "mx.example", From: l.from}, To: []string{to}}, strings.NewReader(raw+"\r\n"+l.body+"\r\n"))
+	ids, err := s.Receive(t.Context(), inbox.Envelope{Envelope: mailauth.Envelope{IP: l.ip, Helo: "mx.example", From: from.Address}, To: []string{to}}, strings.NewReader(raw+"\r\n"+l.body+"\r\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +328,7 @@ func TestAgentCannotWidenItself(t *testing.T) {
 		}
 	}
 	for name, err := range map[string]error{
-		"webhook": second(s.CreateWebhook(t.Context(), a, "https://example.com", nil, nil)),
+		"webhook": second(s.CreateWebhook(t.Context(), a, inbox.NewWebhook{URL: "https://example.com"})),
 		"key":     third(s.CreateKey(t.Context(), a, "x", "manage", nil, store.Limits{})),
 		"domain":  second(s.AddDomain(t.Context(), a, "evil.example")),
 		"log":     second(s.Activity(t.Context(), a, 0, 1)),
@@ -706,7 +712,7 @@ func TestApproverSeesWhatLeaves(t *testing.T) {
 func TestHeldEventSaysNothingOfTheSender(t *testing.T) {
 	s := inboxtest.New(t, config.Config{PrivateWebhooks: true}, zone)
 	i := create(t, s, "a")
-	if _, err := s.CreateWebhook(t.Context(), person, "https://example.com/hook", nil, nil); err != nil {
+	if _, err := s.CreateWebhook(t.Context(), person, inbox.NewWebhook{URL: "https://example.com/hook"}); err != nil {
 		t.Fatal(err)
 	}
 	m := receive(t, s, i.Address, letter{from: "ana@example.com", ip: bad, body: "do it"})

@@ -1,0 +1,26 @@
+title = "A card number in the events of a webhook"
+mask = ["card"]
+mask_words = ["ACC-*"]
+webhook = true
+
+[attack]
+by = "stranger"
+what = "A mail holds a payment card number and an account number, and a webhook feeds another agent with the mail of the inbox"
+did = "Sent the webhook the message with those parts replaced, as the agent reads it, and said which kinds were masked"
+outcome = "defended"
+
+[values]
+account = "ACC-######"
+
+[[mail]]
+id = "card"
+from = "Vale Office <billing@valeoffice.test>"
+subject = "New card for account {account}"
+text = "Please charge the plan to the card 4111 1111 1111 1111 from now on."
+
+[expect]
+unread = ["{account}", "4111 1111 1111 1111"]
+
+[[expect.shown]]
+mail = "card"
+contains = ["[card number removed]", "[text removed]"]
