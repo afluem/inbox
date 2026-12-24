@@ -14,6 +14,7 @@ shows.
 | `INBOX_TLS` | `auto` with a hostname | `off` when a proxy terminates TLS |
 | `INBOX_HTTP_ADDR` | `:8080` | Where the console and the API listen without TLS. With TLS they use 443 and 80 |
 | `INBOX_SMTP_ADDR` | `:25`, or `:2525` without a hostname | Where mail arrives |
+| `INBOX_DNS_SERVER` | the one of the system | The DNS server it asks about senders and recipients, as `10.0.0.2` or `10.0.0.2:5353` |
 | `INBOX_TRUSTED_PROXIES` | none | Addresses or networks, separated by commas, whose `X-Forwarded-For` counts |
 | `INBOX_DEFAULT_SEND_POLICY` | `approval` | What a new inbox may [send alone](mail.md#sending): `approval`, `replies` or `anyone` |
 | `INBOX_RETENTION_DAYS` | `0` | Deletes messages older than this; 0 keeps them |

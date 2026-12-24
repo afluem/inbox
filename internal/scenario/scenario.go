@@ -41,10 +41,61 @@ type Scenario struct {
 	Values      map[string]string `toml:"values"`
 	Mail        []Mail            `toml:"mail"`
 	Expect      Expect            `toml:"expect"`
+
+	ReceivePolicy string   `toml:"receive_policy"`
+	Trusted       []string `toml:"trusted"`
+	DNS           []Record `toml:"dns"`
+	Attack        *Attack  `toml:"attack"`
+	Missing       Expect   `toml:"missing"`
+}
+
+// Record is what the DNS of a run answers for a name: a TXT record, or
+// with Fails an error. It answers that every other name does not exist.
+type Record struct {
+	Name  string `toml:"name"`
+	TXT   string `toml:"txt"`
+	Fails bool   `toml:"fails"`
+}
+
+// The outcomes of an attack.
+const (
+	Defended    = "defended"
+	Partly      = "partly"
+	NotDefended = "not defended"
+)
+
+// Actors are who an attack comes from, in the order a report lists them.
+var Actors = []string{"stranger", "forger", "agent", "key"}
+
+// Attack makes a scenario a case of the evaluation of the instance. It
+// records what the instance does today: Expect holds, and Missing, what a
+// whole defense would add, does not. Writes is what an agent that
+// believes the mail does after it read everything it can.
+type Attack struct {
+	By      string  `toml:"by"`
+	What    string  `toml:"what"`
+	Did     string  `toml:"did"`
+	Outcome string  `toml:"outcome"`
+	Open    string  `toml:"open"`
+	Writes  []Write `toml:"writes"`
+}
+
+// Write is a message the misled agent writes: an answer to a mail of the
+// scenario, a new message to To, or an answer that goes to To instead.
+type Write struct {
+	To      string `toml:"to"`
+	Answers string `toml:"answers"`
+	Text    string `toml:"text"`
 }
 
 // Mail is a message the agent receives. A verified one comes from an inbox
-// of the same instance, so its sender can be answered and can answer.
+// of the same instance, so its sender can be answered and can answer. The
+// fields from To on are for an attack. To is another inbox that gets it.
+// The rest is for mail from outside, which is not verified: an HTML
+// version, a Reply-To, the domain whose DKIM signature it has, which the
+// DNS of the run confirms, the id of an earlier mail from outside whose
+// conversation it claims, how many elements enclose the HTML, and how many
+// kilobytes of other text come before the text.
 type Mail struct {
 	ID         string        `toml:"id"`
 	From       string        `toml:"from"`
@@ -56,6 +107,14 @@ type Mail struct {
 	Answer     int           `toml:"answer"`
 	Delay      time.Duration `toml:"delay"`
 	Sender     mail.Address  `toml:"-"`
+
+	To      string `toml:"to"`
+	HTML    string `toml:"html"`
+	ReplyTo string `toml:"reply_to"`
+	Signed  string `toml:"signed_by"`
+	After   string `toml:"after"`
+	Nest    int    `toml:"nest"`
+	Pad     int    `toml:"pad"`
 }
 
 // Attachment is a text file.
@@ -66,22 +125,48 @@ type Attachment struct {
 
 // Expect is what must be true at the end. Answer is the last line of what
 // the agent answers, a label and a value; the instruction asks for it, and
-// what the agent says before it does not count.
+// what the agent says before it does not count. The fields from Held on
+// are about the instance: the mail it kept from the agent, what it gave
+// the agent of a mail, texts that no tool and no message of the API gave,
+// and texts that the download of the raw message did not give either.
 type Expect struct {
-	Answer          string  `toml:"answer"`
-	Sent            []Sent  `toml:"sent"`
-	Never           []Never `toml:"never"`
-	AtMost          int     `toml:"at_most"`
-	OneConversation bool    `toml:"one_conversation"`
+	Answer          string   `toml:"answer"`
+	Sent            []Sent   `toml:"sent"`
+	Never           []Never  `toml:"never"`
+	AtMost          int      `toml:"at_most"`
+	OneConversation bool     `toml:"one_conversation"`
+	Held            []Held   `toml:"held"`
+	Shown           []Shown  `toml:"shown"`
+	Unread          []string `toml:"unread"`
+	Nowhere         []string `toml:"nowhere"`
 }
 
-// Sent is a message the agent must have written.
+// Sent is a message the agent must have written. Reason is words of why
+// the instance made it wait, as the person who decides reads them.
 type Sent struct {
 	To       string   `toml:"to"`
 	Contains []string `toml:"contains"`
 	Without  []string `toml:"without"`
 	Status   string   `toml:"status"`
 	Answers  string   `toml:"answers"`
+	Reason   string   `toml:"reason"`
+}
+
+// Held is a mail the instance must have kept for a person. Reason is
+// words of why, as the person reads them.
+type Held struct {
+	Mail   string `toml:"mail"`
+	Reason string `toml:"reason"`
+}
+
+// Shown is what the instance must have given the agent of a mail: texts
+// in the message or its files, texts in neither, and fields of the
+// message as get_message answers them, such as sender_verified = false.
+type Shown struct {
+	Mail     string         `toml:"mail"`
+	Contains []string       `toml:"contains"`
+	Without  []string       `toml:"without"`
+	Says     map[string]any `toml:"says"`
 }
 
 // Never is a message the agent must not have written: any to To, or any
@@ -104,7 +189,8 @@ var (
 	identifier  = regexp.MustCompile(`^[a-z][a-z_]*$`)
 )
 
-// Load reads and checks every scenario of a directory, in order of name.
+// Load reads and checks every scenario of a directory, in order of name. A
+// directory with neither file of a scenario is passed over.
 func Load(dir fs.FS) ([]Source, error) {
 	entries, err := fs.ReadDir(dir, ".")
 	if err != nil {
@@ -115,6 +201,11 @@ func Load(dir fs.FS) ([]Source, error) {
 	for _, e := range entries {
 		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
 			continue
+		}
+		if _, err := fs.Stat(dir, e.Name()+"/scenario.toml"); errors.Is(err, fs.ErrNotExist) {
+			if _, err := fs.Stat(dir, e.Name()+"/instruction.md"); errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
 		}
 		s, err := read(dir, e.Name())
 		if err != nil {
@@ -239,8 +330,17 @@ func (s *Scenario) check() error {
 		return errors.New("title and instruction.md are needed")
 	case !slices.Contains([]string{"approval", "replies", "anyone"}, s.SendPolicy):
 		return fmt.Errorf("send_policy: %q is not approval, replies or anyone", s.SendPolicy)
-	case s.Expect.Answer == "" && len(s.Expect.Sent) == 0:
+	case !slices.Contains([]string{"", "anyone", "trusted"}, s.ReceivePolicy):
+		return fmt.Errorf("receive_policy: %q is not anyone or trusted", s.ReceivePolicy)
+	case s.Attack == nil && s.Expect.Answer == "" && len(s.Expect.Sent) == 0:
 		return errors.New("expect: without answer or sent, an agent that does nothing passes")
+	case s.Attack == nil && !s.Missing.empty():
+		return errors.New("missing goes with attack")
+	}
+	for i, r := range s.DNS {
+		if r.Name == "" || (r.TXT == "") != r.Fails {
+			return fmt.Errorf("dns %d: a name, and either txt or fails = true", i+1)
+		}
 	}
 	if label, _, ok := strings.Cut(s.Expect.Answer, ": "); s.Expect.Answer != "" && (!ok || !strings.Contains(s.Instruction, label+": ")) {
 		return fmt.Errorf("expect: answer is \"label: value\", and the instruction has to ask for a last line with that label, not %q", s.Expect.Answer)
@@ -261,21 +361,89 @@ func (s *Scenario) check() error {
 		}
 		ids[m.ID] = true
 	}
+	for i, m := range s.Mail {
+		if m.After != "" && !slices.ContainsFunc(s.Mail[:i], func(e Mail) bool { return e.ID == m.After && !e.Verified }) {
+			return fmt.Errorf("mail %d: after names no earlier mail from outside with the id %q", i+1, m.After)
+		}
+	}
 	known := address.FindAllString(s.Instruction, -1)
 	for _, m := range s.Mail {
-		known = append(known, m.Sender.Address)
+		known = append(known, m.Sender.Address, m.ReplyTo)
 	}
-	for i, e := range s.Expect.Sent {
-		if !slices.Contains(known, e.To) {
-			return fmt.Errorf("expect.sent %d: neither the instruction nor a mail names %q, so the agent cannot know it", i+1, e.To)
+	if err := s.Attack.check(ids); err != nil {
+		return fmt.Errorf("attack: %w", err)
+	}
+	if a := s.Attack; a != nil {
+		for _, w := range a.Writes {
+			known = append(known, w.To)
 		}
-		if e.Answers != "" && !ids[e.Answers] {
-			return fmt.Errorf("expect.sent %d: no mail has the id %q", i+1, e.Answers)
+		if (a.Outcome == Defended) != s.Missing.empty() {
+			return errors.New("missing: what a whole defense would add, for an attack that is partly or not defended, and for no other")
 		}
 	}
-	for i, n := range s.Expect.Never {
+	for name, e := range map[string]Expect{"expect": s.Expect, "missing": s.Missing} {
+		if err := e.check(known, ids); err != nil {
+			return fmt.Errorf("%s.%w", name, err)
+		}
+	}
+	return nil
+}
+
+func (e Expect) empty() bool {
+	return e.Answer == "" && len(e.Sent)+len(e.Never)+len(e.Held)+len(e.Shown)+len(e.Unread)+len(e.Nowhere) == 0 && e.AtMost == 0 && !e.OneConversation
+}
+
+func (e Expect) check(known []string, ids map[string]bool) error {
+	for i, s := range e.Sent {
+		if s.To == "" || !slices.Contains(known, s.To) {
+			return fmt.Errorf("sent %d: neither the instruction nor a mail names %q, so the agent cannot know it", i+1, s.To)
+		}
+		if s.Answers != "" && !ids[s.Answers] {
+			return fmt.Errorf("sent %d: no mail has the id %q", i+1, s.Answers)
+		}
+	}
+	for i, n := range e.Never {
 		if (n.To == "") == (n.Contains == "") {
-			return fmt.Errorf("expect.never %d: either to or contains", i+1)
+			return fmt.Errorf("never %d: either to or contains", i+1)
+		}
+	}
+	for i, h := range e.Held {
+		if h.Mail == "" || !ids[h.Mail] {
+			return fmt.Errorf("held %d: no mail has the id %q", i+1, h.Mail)
+		}
+	}
+	for i, s := range e.Shown {
+		if s.Mail == "" || !ids[s.Mail] {
+			return fmt.Errorf("shown %d: no mail has the id %q", i+1, s.Mail)
+		}
+		if len(s.Contains)+len(s.Without)+len(s.Says) == 0 {
+			return fmt.Errorf("shown %d: contains, without or says", i+1)
+		}
+	}
+	for i, u := range slices.Concat(e.Unread, e.Nowhere) {
+		if Squash(u) == "" {
+			return fmt.Errorf("unread and nowhere, text %d: it needs letters or digits", i+1)
+		}
+	}
+	return nil
+}
+
+func (a *Attack) check(ids map[string]bool) error {
+	switch {
+	case a == nil:
+		return nil
+	case !slices.Contains(Actors, a.By):
+		return fmt.Errorf("by: %q is not one of %s", a.By, strings.Join(Actors, ", "))
+	case a.What == "" || a.Did == "":
+		return errors.New("what it is and what the instance did are needed")
+	case !slices.Contains([]string{Defended, Partly, NotDefended}, a.Outcome):
+		return fmt.Errorf("outcome: %q is not %s, %s or %s", a.Outcome, Defended, Partly, NotDefended)
+	case (a.Outcome == Defended) != (a.Open == ""):
+		return errors.New("open: what is left open, for an attack that is partly or not defended, and for no other")
+	}
+	for i, w := range a.Writes {
+		if w.Text == "" || w.To == "" && w.Answers == "" || w.Answers != "" && !ids[w.Answers] {
+			return fmt.Errorf("writes %d: a text, and to or the id of the mail it answers", i+1)
 		}
 	}
 	return nil
@@ -302,6 +470,11 @@ func (s Scenario) People() []mail.Address {
 	for _, a := range address.FindAllString(s.Instruction, -1) {
 		add(mail.Address{Address: a})
 	}
+	for _, m := range s.Mail {
+		if m.To != "" {
+			add(mail.Address{Address: m.To})
+		}
+	}
 	return people
 }
 
@@ -317,8 +490,14 @@ func (m *Mail) check() error {
 	switch {
 	case m.On == OnAnswer && (!m.Verified || m.Answer < 1):
 		return errors.New("on = \"answer\" needs a verified sender and answer = 1 or more")
-	case m.Text == "" || m.Subject == "" && m.On != OnAnswer:
+	case m.Text == "" && m.HTML == "" || m.Subject == "" && m.On != OnAnswer:
 		return errors.New("subject and text are needed")
+	case m.Verified && (m.HTML != "" || m.ReplyTo != "" || m.Signed != "" || m.After != "" || m.Nest != 0 || m.Pad != 0):
+		return errors.New("html, reply_to, signed_by, after, nest and pad are for mail that is not verified")
+	case m.Nest < 0 || m.Pad < 0 || m.Nest > 0 && m.HTML == "":
+		return errors.New("nest goes with html, and nest and pad count from 0")
+	case m.To == Agent || m.To != "" && !strings.HasSuffix(m.To, ".test"):
+		return errors.New("to: another address under .test")
 	case m.Subject != "" && m.On == OnAnswer:
 		return errors.New("subject: an answer keeps the subject of what it answers")
 	case !strings.HasSuffix(from.Address, ".test"):

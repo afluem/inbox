@@ -2,6 +2,7 @@ import { Check, Copy } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { CopyButton } from "./button.tsx";
 import { cx } from "./cx.ts";
+import { Tooltip } from "./tooltip.tsx";
 
 /** A value that copies itself on a click. */
 export function CopyValue({
@@ -26,7 +27,7 @@ export function CopyValue({
       type="button"
       title={copied ? "Copied" : "Copy"}
       className={cx(
-        "group -mx-1.5 inline-flex min-w-0 max-w-full items-baseline gap-2 rounded-sm px-1.5 text-left hover:bg-hover",
+        "group -mx-1.5 -my-[3px] inline-flex min-w-0 max-w-full items-baseline gap-2 rounded-sm px-1.5 py-[3px] text-left transition-colors duration-100 hover:bg-hover",
         mono && "font-mono text-sm",
       )}
       onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}
@@ -37,7 +38,11 @@ export function CopyValue({
       {copied ? (
         <Check size={13} aria-hidden className="translate-y-0.5 text-ok" />
       ) : (
-        <Copy size={13} aria-hidden className="translate-y-0.5 text-faint group-hover:text-ink" />
+        <Copy
+          size={13}
+          aria-hidden
+          className="translate-y-0.5 text-faint transition-colors duration-100 group-hover:text-ink"
+        />
       )}
       <span className="sr-only" role="status">
         {copied ? "Copied" : ""}
@@ -52,38 +57,77 @@ export interface KeyValueItem {
   mono?: boolean;
   /** Copies the value, which is then a string, on a click. */
   copy?: boolean;
+  /** One quiet word at the end of a line with rules, such as where the value is set. */
+  note?: ReactNode;
 }
 
-/** The facts of one record: a label and its value on each line. */
-export function KeyValue({ items }: { items: KeyValueItem[] }) {
+const shown = (item: KeyValueItem) =>
+  item.copy ? <CopyValue mono={item.mono}>{item.value}</CopyValue> : item.value;
+
+/**
+ * The facts of one record: a label and its value on each line. `divided` draws
+ * a line between them, for a card that is `flush`. Where there is no room for
+ * both, the label goes above its value.
+ */
+export function KeyValue({ items, divided }: { items: KeyValueItem[]; divided?: boolean }) {
+  if (divided)
+    return (
+      <div className="@container min-w-0">
+        <dl className="divide-y divide-line">
+          {items.map((item) => (
+            <div
+              key={item.label}
+              className="grid min-h-11 @min-[440px]:grid-cols-[160px_minmax(0,1fr)] @min-[600px]:grid-cols-[160px_minmax(0,1fr)_auto] items-baseline gap-x-6 gap-y-0.5 px-4 py-2.5"
+            >
+              <dt className="@max-[439px]:text-sm text-muted">{item.label}</dt>
+              <dd
+                className={cx(
+                  "min-w-0 [overflow-wrap:anywhere]",
+                  item.mono && "font-mono text-sm leading-5",
+                )}
+              >
+                {shown(item)}
+              </dd>
+              {item.note ? (
+                <dd className="@max-[599px]:hidden text-faint text-sm">{item.note}</dd>
+              ) : null}
+            </div>
+          ))}
+        </dl>
+      </div>
+    );
   return (
-    <dl className="grid grid-cols-[minmax(88px,auto)_minmax(0,1fr)] gap-x-6 gap-y-2.5">
-      {items.map((item) => (
-        <Fragment key={item.label}>
-          <dt className="text-muted">{item.label}</dt>
-          <dd
-            className={cx(
-              "min-w-0 [overflow-wrap:anywhere]",
-              item.mono && "font-mono text-sm leading-5",
-            )}
-          >
-            {item.copy ? <CopyValue mono={item.mono}>{item.value}</CopyValue> : item.value}
-          </dd>
-        </Fragment>
-      ))}
-    </dl>
+    <div className="@container min-w-0">
+      <dl className="grid @min-[280px]:grid-cols-[minmax(88px,auto)_minmax(0,1fr)] gap-x-6 @min-[280px]:gap-y-2.5">
+        {items.map((item) => (
+          <Fragment key={item.label}>
+            <dt className="@max-[279px]:mt-2.5 @max-[279px]:text-sm @max-[279px]:first:mt-0 text-muted">
+              {item.label}
+            </dt>
+            <dd
+              className={cx(
+                "min-w-0 [overflow-wrap:anywhere]",
+                item.mono && "font-mono text-sm leading-5",
+              )}
+            >
+              {shown(item)}
+            </dd>
+          </Fragment>
+        ))}
+      </dl>
+    </div>
   );
 }
 
 export function CodeBlock({ title, code }: { title: string; code: string }) {
   return (
     <figure className="w-full min-w-0 max-w-full overflow-hidden rounded-lg border border-line bg-sunken">
-      <figcaption className="flex h-9 items-center justify-between gap-2 border-line border-b pr-1.5 pl-3.5 text-muted text-sm">
+      <figcaption className="flex h-9 items-center justify-between gap-2 border-line border-b pr-1 pl-4 font-medium text-muted text-xs pointer-coarse:h-11">
         <span className="truncate">{title}</span>
         <CopyButton value={code} label="Copy" />
       </figcaption>
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a long line scrolls with the arrow keys */}
-      <pre className="scroll-quiet overflow-x-auto px-3.5 py-3 font-mono text-sm" tabIndex={0}>
+      <pre className="scroll-quiet overflow-x-auto px-4 py-3 font-mono text-sm" tabIndex={0}>
         <code translate="no">{code}</code>
       </pre>
     </figure>
@@ -106,16 +150,14 @@ export function ago(iso: string, now = Date.now()): string {
   return relative.format(Math.round(seconds / size), unit);
 }
 
-/** A moment as a page shows it, with how long ago it was and the time in UTC on hover. */
+/** A moment as a page shows it. Pointing at it says how long ago it was and the time in UTC. */
 export function Timestamp({ value, children }: { value: string; children: string }) {
   return (
-    <time
-      dateTime={value}
-      title={`${ago(value)}\n${value.replace("T", " ").slice(0, 19)} UTC`}
-      className="whitespace-nowrap tabular-nums"
-    >
-      {children}
-    </time>
+    <Tooltip label={`${ago(value)} · ${value.replace("T", " ").slice(0, 19)} UTC`}>
+      <time dateTime={value} className="whitespace-nowrap tabular-nums">
+        {children}
+      </time>
+    </Tooltip>
   );
 }
 

@@ -124,6 +124,7 @@ for agents at `/llms.txt`.
 - [API](docs/api.md): keys, waits, errors, pages, webhooks.
 - [Configuration](docs/configuration.md): every setting.
 - [Security](docs/security.md): what it protects against and what it does not.
+- [Evaluation](docs/evaluation.md): what the instance did against each attack, written anew for every version.
 - [Operations](docs/operations.md): backup, upgrade, size, limits, logs.
 - [Contributing](.github/CONTRIBUTING.md)
 

@@ -13,6 +13,7 @@ import {
   EmptyState,
   Field,
   Input,
+  Legend,
   Menu,
   PageHeader,
   PageIcon,
@@ -21,16 +22,7 @@ import {
   Timestamp,
 } from "../kit/index.ts";
 import { webhooksQuery } from "../queries.ts";
-import {
-  Confirm,
-  FormError,
-  InboxScope,
-  LoadFailed,
-  Scope,
-  useAction,
-  useNarrow,
-  useTitle,
-} from "../ui.tsx";
+import { Confirm, FormError, InboxScope, LoadFailed, Scope, useAction, useTitle } from "../ui.tsx";
 
 const EVENTS: { value: WebhookEvent; label: string }[] = [
   { value: "message.received", label: "A message arrived" },
@@ -76,8 +68,10 @@ function WebhookDialog({
             save.mutate();
           }}
         >
-          <Dialog.Body>
+          <Dialog.Header>
             <Dialog.Title>{webhook ? "Edit webhook" : "Create webhook"}</Dialog.Title>
+          </Dialog.Header>
+          <Dialog.Body>
             <FormError title="The webhook was not saved." error={save.error} />
             <Field label="URL">
               <Input
@@ -92,7 +86,7 @@ function WebhookDialog({
               />
             </Field>
             <fieldset>
-              <legend className="mb-1 font-medium text-sm">Events</legend>
+              <Legend>Events</Legend>
               {EVENTS.map(({ value, label }) => (
                 <Checkbox
                   key={value}
@@ -261,23 +255,37 @@ function Actions({ webhook }: { webhook: Webhook }) {
 
 export function WebhooksPage() {
   const list = useQuery(webhooksQuery());
-  const narrow = useNarrow();
   useTitle("Webhooks");
   const columns: Column<Webhook>[] = [
     {
       id: "url",
       header: "URL",
-      cell: (w) => w.url,
-      detail: (w) =>
-        narrow ? (
-          <LastDelivery webhook={w} />
-        ) : (
-          (w.disabled_reason ?? w.last_delivery?.error ?? w.events.join(", "))
-        ),
+      cell: (w) => <span title={w.url}>{w.url}</span>,
+      detail: (w) => w.disabled_reason ?? w.last_delivery?.error ?? w.events.join(", "),
+      brief: (w) => <LastDelivery webhook={w} />,
     },
-    { id: "inboxes", header: "Inboxes", width: 240, cell: (w) => <Scope ids={w.inboxes} /> },
-    { id: "last", header: "Last event", width: 130, cell: (w) => <LastDelivery webhook={w} /> },
-    { id: "actions", header: "", width: 60, align: "end", cell: (w) => <Actions webhook={w} /> },
+    {
+      id: "inboxes",
+      header: "Inboxes",
+      width: 208,
+      wide: true,
+      cell: (w) => <Scope ids={w.inboxes} />,
+    },
+    {
+      id: "last",
+      header: "Last event",
+      width: 120,
+      wide: true,
+      cell: (w) => <LastDelivery webhook={w} />,
+    },
+    {
+      id: "actions",
+      header: "",
+      width: 56,
+      align: "end",
+      control: true,
+      cell: (w) => <Actions webhook={w} />,
+    },
   ];
   return (
     <>
@@ -288,17 +296,16 @@ export function WebhooksPage() {
         .map((w) => (
           <Stopped key={w.id} webhook={w} />
         ))}
-      {list.data?.data.length ? (
+      {list.isError && !list.data ? null : (
         <DataTable
           label="Webhooks"
-          columns={columns.filter((c) => !narrow || !["inboxes", "last"].includes(c.id))}
-          rows={list.data.data}
+          columns={columns}
+          rows={list.data?.data ?? []}
           rowKey={(w) => w.id}
+          loading={list.isPending}
+          empty={<EmptyState icon={<PageIcon name="hook" />} title="No webhooks yet." />}
         />
-      ) : null}
-      {list.data?.data.length === 0 ? (
-        <EmptyState icon={<PageIcon name="hook" />} title="No webhooks yet." />
-      ) : null}
+      )}
     </>
   );
 }

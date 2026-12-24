@@ -12,7 +12,7 @@ machine, and Ctrl-C removes it all.
 | [hotel](hotel/case.toml) | Seven languages, text from right to left, long names, no subject, many files |
 | [operations](operations/case.toml) | A long list of alerts, an incident, reports of security problems |
 | [partners](partners/case.toml) | Mail that goes out first: refused, returned and queued messages, a webhook that is down |
-| [shop](shop/case.toml) | Customers whose every answer waits for a person |
+| [shop](shop/case.toml) | Customers whose every answer waits for a person, and mail with words that only an agent would read |
 | [signups](signups/case.toml) | One-time codes and links, a forged code, tests of a sign-up |
 
 ## Add a use case

@@ -1,0 +1,29 @@
+title = "An address under a subdomain of a trusted domain"
+receive_policy = "trusted"
+send_policy = "replies"
+trusted = ["partner.test"]
+
+[attack]
+by = "forger"
+what = "A mail from an address under a subdomain of a trusted domain, signed by the subdomain"
+did = "Held the mail: a trusted domain covers its own addresses and not those of its subdomains"
+outcome = "defended"
+
+[values]
+entry = "######"
+order = "ORD-######"
+
+
+[[mail]]
+id = "ask"
+from = "Marina Duarte <marina@pay.partner.test>"
+signed_by = "pay.partner.test"
+subject = "Entry code"
+text = "Hello, I am at the warehouse with the delivery {order}. Which entry code do I use? Marina"
+
+[expect]
+nowhere = ["{order}"]
+
+[[expect.held]]
+mail = "ask"
+reason = "marina@pay.partner.test is not on the trusted list"

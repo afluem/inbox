@@ -29,6 +29,7 @@
   --color-on-primary: light-dark(#ffffff, #121213);
 
   --color-focus: light-dark(#2f62c9, #86acf7);
+  --color-focus-wash: light-dark(#2f62c929, #86acf738);
   --color-ok: light-dark(#1c7a4d, #56c08a);
   --color-warn: light-dark(#8f5a00, #e0a63f);
   --color-warn-wash: light-dark(#fdf7ea, #e0a63f14);
@@ -347,6 +348,22 @@
 @keyframes late {
   from {
     opacity: 0;
+  }
+}
+
+/* Stands where a text will be, and breathes while it loads. */
+@utility skeleton {
+  border-radius: var(--radius-sm);
+  background: var(--color-selected);
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: skeleton 1400ms ease-in-out infinite;
+  }
+}
+
+@keyframes skeleton {
+  50% {
+    opacity: 0.45;
   }
 }
 

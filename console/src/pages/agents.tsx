@@ -17,15 +17,7 @@ import {
   Timestamp,
 } from "../kit/index.ts";
 import { agentsQuery, inboxesQuery, instanceQuery } from "../queries.ts";
-import {
-  Confirm,
-  LoadFailed,
-  Scope,
-  useAction,
-  useNarrow,
-  useScopeText,
-  useTitle,
-} from "../ui.tsx";
+import { Confirm, LoadFailed, Scope, useAction, useScopeText, useTitle } from "../ui.tsx";
 import { type AgentClientId, agentsPath, guides, prompts } from "./agents-model.ts";
 
 function Disconnect({ agent }: { agent: ConnectedAgent }) {
@@ -54,7 +46,6 @@ export function AgentsPage({ current }: { current: AgentClientId }) {
   if (agents.data) before.current ??= new Set(agents.data.data.map((a) => a.id));
   const fresh = agents.data?.data.find((a) => !before.current?.has(a.id));
   const scope = useScopeText();
-  const narrow = useNarrow();
   const url = `${instance?.public_url ?? window.location.origin}/mcp`;
   const all = guides(url);
   const guide = all.find((g) => g.id === current) ?? all[0];
@@ -71,25 +62,38 @@ export function AgentsPage({ current }: { current: AgentClientId }) {
       id: "name",
       header: "Agent",
       cell: (a) => a.name,
-      detail: (a) =>
-        narrow
-          ? `${ACCESS[a.access].label}, ${a.inboxes.length ? scope(a.inboxes) : "every inbox"}`
-          : undefined,
+      brief: (a) =>
+        `${ACCESS[a.access].label} · ${a.inboxes.length ? scope(a.inboxes) : "Every inbox"}`,
     },
-    { id: "access", header: "Access", width: 120, cell: (a) => ACCESS[a.access].label },
-    { id: "inboxes", header: "Inboxes", width: 240, cell: (a) => <Scope ids={a.inboxes} /> },
+    {
+      id: "access",
+      header: "Access",
+      width: 240,
+      wide: true,
+      cell: (a) => ACCESS[a.access].label,
+      detail: (a) => <Scope ids={a.inboxes} />,
+    },
     {
       id: "used",
       header: "Last used",
-      width: 96,
+      width: 88,
+      wide: true,
+      align: "end",
       cell: (a) =>
         a.last_used_at ? (
           <Timestamp value={a.last_used_at}>{when(a.last_used_at)}</Timestamp>
         ) : (
-          "Never"
+          <span className="text-faint">Never</span>
         ),
     },
-    { id: "actions", header: "", width: 120, align: "end", cell: (a) => <Disconnect agent={a} /> },
+    {
+      id: "actions",
+      header: "",
+      width: 112,
+      align: "end",
+      control: true,
+      cell: (a) => <Disconnect agent={a} />,
+    },
   ];
   return (
     <>
@@ -100,7 +104,7 @@ export function AgentsPage({ current }: { current: AgentClientId }) {
       {agents.data?.data.length ? (
         <DataTable
           label="Connected agents"
-          columns={columns.filter((c) => !narrow || !["access", "inboxes", "used"].includes(c.id))}
+          columns={columns}
           rows={agents.data.data}
           rowKey={(a) => a.id}
         />

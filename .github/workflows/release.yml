@@ -77,6 +77,14 @@ jobs:
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-checksums: dist/checksums.txt
+      - name: Attach the evaluation of this version
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: |
+          just evaluation
+          gh release upload "$TAG" docs/evaluation.md --repo "$GITHUB_REPOSITORY" --clobber
 
   image:
     needs: [release-please, verify]

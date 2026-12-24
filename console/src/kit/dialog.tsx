@@ -25,7 +25,7 @@ function Popup({
         initialFocus={initialFocus}
         aria-label={label}
         className={cx(
-          "pop-up scroll-quiet fixed inset-x-4 top-[max(16px,12dvh)] z-50 mx-auto max-h-[calc(100dvh-max(32px,20dvh))] overflow-y-auto rounded-xl bg-raised text-ink shadow-raised outline-none",
+          "pop-up scroll-quiet fixed inset-x-3 top-3 z-50 mx-auto flex max-h-[calc(100dvh-24px)] flex-col overflow-y-auto rounded-xl bg-raised text-ink shadow-raised outline-none sm:inset-x-4 sm:top-[max(16px,12dvh)] sm:max-h-[calc(100dvh-max(32px,20dvh))] [&>form]:contents",
           wide ? "max-w-[640px]" : "max-w-[460px]",
         )}
       >
@@ -35,8 +35,24 @@ function Popup({
   );
 }
 
+/** The title of a dialog, which stays while its body scrolls. */
+const Header = ({ className, ...rest }: ComponentProps<"div">) => (
+  <div
+    className={cx("flex shrink-0 flex-col gap-1 border-line border-b px-5 py-4", className)}
+    {...rest}
+  />
+);
+
+/** What scrolls when a dialog is taller than the screen, so that the footer covers nothing. */
 const Body = ({ className, ...rest }: ComponentProps<"div">) => (
-  <div className={cx("flex flex-col gap-5 p-5", className)} {...rest} />
+  <div
+    data-dialog-body
+    className={cx(
+      "scroll-quiet flex min-h-0 flex-col gap-5 overflow-y-auto overscroll-contain p-5 *:shrink-0",
+      className,
+    )}
+    {...rest}
+  />
 );
 
 const Title = ({ children }: { children: ReactNode }) => (
@@ -44,7 +60,7 @@ const Title = ({ children }: { children: ReactNode }) => (
 );
 
 const Description = ({ children }: { children: ReactNode }) => (
-  <Base.Description className="-mt-3 text-muted [overflow-wrap:anywhere]">
+  <Base.Description className="text-muted [overflow-wrap:anywhere] [[data-dialog-body]>&]:-mt-3">
     {children}
   </Base.Description>
 );
@@ -52,7 +68,7 @@ const Description = ({ children }: { children: ReactNode }) => (
 const Footer = ({ className, ...rest }: ComponentProps<"div">) => (
   <div
     className={cx(
-      "sticky bottom-0 flex items-center justify-end gap-2 border-line border-t bg-raised px-5 py-3",
+      "sticky bottom-0 flex shrink-0 flex-wrap items-center justify-end gap-2 border-line border-t bg-raised px-5 py-3",
       className,
     )}
     {...rest}
@@ -64,6 +80,7 @@ export const Dialog = {
   Trigger: Base.Trigger,
   Close: Base.Close,
   Popup,
+  Header,
   Body,
   Title,
   Description,

@@ -8,10 +8,10 @@ const VARIANT = {
   primary:
     "bg-primary text-on-primary shadow-control not-disabled:hover:bg-primary-hover disabled:not-aria-busy:bg-selected disabled:not-aria-busy:text-faint disabled:opacity-100",
   secondary:
-    "border border-line-strong bg-surface text-ink shadow-control hover:bg-sunken data-popup-open:bg-sunken",
+    "border border-line-strong bg-surface text-ink shadow-control not-disabled:hover:border-control not-disabled:hover:bg-sunken data-popup-open:bg-sunken",
   ghost:
     "text-muted hover:bg-hover hover:text-ink data-popup-open:bg-hover data-popup-open:text-ink",
-  danger: "bg-danger text-white shadow-control hover:bg-danger-hover",
+  danger: "bg-danger text-white shadow-control not-disabled:hover:bg-danger-hover",
 };
 
 export interface ButtonProps extends ComponentProps<"button"> {
@@ -25,7 +25,7 @@ export interface ButtonProps extends ComponentProps<"button"> {
 }
 
 const width = (size: "sm" | "md", iconOnly?: boolean) => {
-  if (iconOnly) return size === "sm" ? "w-7 pointer-coarse:size-9" : "w-8 pointer-coarse:w-10";
+  if (iconOnly) return size === "sm" ? "w-7 pointer-coarse:w-9" : "w-8 pointer-coarse:w-11";
   return size === "sm" ? "px-2.5" : "px-3";
 };
 
@@ -49,7 +49,7 @@ export function Button({
       ...rest,
       className: cx(
         "inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-[color,background-color,border-color,scale] duration-100 active:scale-[0.98] disabled:cursor-default disabled:opacity-50 disabled:active:scale-100",
-        size === "sm" ? "h-7 text-sm" : "h-8 text-base pointer-coarse:h-10",
+        size === "sm" ? "h-7 text-sm pointer-coarse:h-9" : "h-8 text-base pointer-coarse:h-11",
         width(size, iconOnly),
         VARIANT[variant],
         className,

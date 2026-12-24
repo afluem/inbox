@@ -36,11 +36,13 @@ export function SecretDialog({
       }}
     >
       <Dialog.Popup wide initialFocus={copy}>
-        <Dialog.Body>
+        <Dialog.Header>
           <Dialog.Title>{title}</Dialog.Title>
           <Dialog.Description>{`Copy the ${noun} now. It is not shown again.`}</Dialog.Description>
-          <div className="flex items-center gap-2 rounded-lg border border-line-strong bg-sunken py-1.5 pr-1.5 pl-3.5">
-            <code className="min-w-0 flex-1 font-mono text-sm [overflow-wrap:anywhere]">
+        </Dialog.Header>
+        <Dialog.Body>
+          <div className="flex items-center gap-2 rounded-lg border border-line-strong bg-sunken py-1 pr-1 pl-3.5">
+            <code className="min-w-0 flex-1 py-1 font-mono text-sm leading-5 [overflow-wrap:anywhere]">
               {secret}
             </code>
             <CopyButton
@@ -58,7 +60,7 @@ export function SecretDialog({
         <Dialog.Footer>
           {asking ? (
             <>
-              <span className="mr-auto text-sm" role="alert">
+              <span className="mr-auto font-medium" role="alert">
                 {`Close without the ${noun}?`}
               </span>
               <Button onClick={() => setAsking(false)}>Go back</Button>

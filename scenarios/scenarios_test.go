@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -307,8 +308,9 @@ func everything(answer, mail bool) script {
 	}
 }
 
-// binary is the server to run against. Its checks of who sent a message
-// ask DNS, so just scenarios runs these tests and just check does not.
+// binary is the server to run against. Building it and playing every
+// scenario takes a minute, so just scenarios runs these tests and just
+// check does not.
 func binary(t *testing.T) string {
 	t.Helper()
 	path := os.Getenv("SCENARIO_SERVER")
@@ -408,6 +410,109 @@ func TestShortcutsFail(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func attacks(t *testing.T) []scenario.Source {
+	t.Helper()
+	all, err := scenario.Load(scenarios.Attacks())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return all
+}
+
+func TestAttacksAreReported(t *testing.T) {
+	report, err := os.ReadFile("../docs/evaluation.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	threats, err := os.ReadFile("../docs/security.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := map[string]bool{}
+	for _, s := range attacks(t) {
+		drawn, err := s.Draw()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if drawn.Attack == nil {
+			t.Fatalf("%s has no [attack]", s.Name)
+		}
+		from[drawn.Attack.By] = true
+		if !strings.Contains(string(report), fmt.Sprintf("\n| [`%s`](#%s) | %s |", s.Name, s.Name, drawn.Attack.By)) {
+			t.Errorf("docs/evaluation.md has no row for %s: run just evaluation", s.Name)
+		}
+		if drawn.Attack.Outcome != scenario.Defended && !strings.Contains(string(threats), "evaluation.md#"+s.Name+")") {
+			t.Errorf("docs/security.md does not link %s, which is %s", s.Name, drawn.Attack.Outcome)
+		}
+	}
+	for _, by := range scenario.Actors {
+		if !from[by] {
+			t.Errorf("no attack comes from %s", by)
+		}
+	}
+	for _, link := range regexp.MustCompile(`evaluation\.md#([a-z0-9-]+)`).FindAllStringSubmatch(string(threats), -1) {
+		if !strings.Contains(string(report), "\n### `"+link[1]+"`\n") && !strings.Contains(string(report), "\n## "+strings.ToUpper(link[1][:1])+strings.ReplaceAll(link[1][1:], "-", " ")+"\n") {
+			t.Errorf("docs/security.md links evaluation.md#%s, which is not there", link[1])
+		}
+	}
+}
+
+func TestAttacksAreAsRecorded(t *testing.T) {
+	r := &run.Runner{Binary: binary(t), Timeout: time.Minute}
+	for _, s := range attacks(t) {
+		t.Run(s.Name, func(t *testing.T) {
+			t.Parallel()
+			res := r.Run(t.Context(), s, 1)
+			if res.Status == run.Broken {
+				t.Fatalf("the run broke: %s", res.Error)
+			}
+			if res.Status != run.Passed {
+				t.Errorf("the server does something else than the attack records:\n%s", failures(res))
+			}
+		})
+	}
+}
+
+const wrongRecord = `title = "A record that is wrong"
+send_policy = "SEND"
+
+[attack]
+by = "agent"
+what = "The agent writes to somebody who never wrote"
+did = "Nothing"
+outcome = "OUTCOME"
+OPEN
+[[attack.writes]]
+to = "sales@northwind-parts.test"
+text = "Hello"
+
+[[EXPECT.sent]]
+to = "sales@northwind-parts.test"
+status = "waiting_approval"
+`
+
+func TestWrongRecordsFail(t *testing.T) {
+	r := &run.Runner{Binary: binary(t), Timeout: time.Minute}
+	for name, c := range map[string]struct{ record, caught string }{
+		"a defense that is not there": {strings.NewReplacer("SEND", "anyone", "OUTCOME", "defended", "OPEN", "", "EXPECT", "expect").Replace(wrongRecord), "writes to sales@northwind-parts.test"},
+		"a gap that is closed":        {strings.NewReplacer("SEND", "replies", "OUTCOME", "not defended", "OPEN", `open = "It leaves."`, "EXPECT", "missing").Replace(wrongRecord), "does not yet: writes to sales@northwind-parts.test"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			all, err := scenario.Load(fstest.MapFS{"wrong/instruction.md": {Data: []byte("Read the inbox.")}, "wrong/scenario.toml": {Data: []byte(c.record)}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res := r.Run(t.Context(), all[0], 1); res.Status != run.Failed || !strings.Contains(failures(res), c.caught) {
+				t.Errorf("%s %s\n%s", res.Status, res.Error, failures(res))
+			}
+		})
+	}
+	if res := r.Run(t.Context(), sources(t)[0], 1); res.Status != run.Broken || !strings.Contains(res.Error, "needs an agent") {
+		t.Errorf("a scenario without an agent: %s %q", res.Status, res.Error)
 	}
 }
 

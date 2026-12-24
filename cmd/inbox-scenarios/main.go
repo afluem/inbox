@@ -29,12 +29,17 @@ const usage = `Put an agent in the situations of an email inbox and see what it 
 
   inbox-scenarios run --agent COMMAND [flags] [NAME...]
   inbox-scenarios list [--scenarios DIR]
+  inbox-scenarios evaluation [--inbox PATH] [--attacks DIR] [NAME...]
   inbox-scenarios version
 
 COMMAND runs in the shell, once for each scenario. It reads the instruction
 from standard input, writes its answer to standard output, and finds the MCP
 server in $SCENARIO_MCP_URL, or in the client configuration at
 $SCENARIO_MCP_CONFIG.
+
+evaluation tests the server and no agent: it plays attacks with an agent
+that has no model and does the worst it can, and prints as Markdown what the
+server let it read and send.
 
 Flags of run:
 `
@@ -66,6 +71,8 @@ func command(ctx context.Context, args []string, out, complain io.Writer) int {
 	switch name {
 	case "run":
 		code, err = play(ctx, args, out, complain)
+	case "evaluation":
+		code, err = evaluate(ctx, args, out, complain)
 	case "list":
 		err = list(args, out, complain)
 	case "version", "--version":
@@ -110,8 +117,7 @@ func runFlags(to io.Writer) (*flag.FlagSet, *options) {
 	return f, o
 }
 
-func load(dir string) ([]scenario.Source, error) {
-	var from fs.FS = scenarios.Files
+func load(from fs.FS, dir string) ([]scenario.Source, error) {
 	if dir != "" {
 		from = os.DirFS(dir)
 	}
@@ -129,7 +135,7 @@ func list(args []string, out, complain io.Writer) error {
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	all, err := load(*dir)
+	all, err := load(scenarios.Files, *dir)
 	if err != nil {
 		return err
 	}
@@ -151,7 +157,7 @@ func play(ctx context.Context, args []string, out, complain io.Writer) (int, err
 	if o.agent == "" || o.repeat < 1 || o.parallel < 1 || o.timeout <= 0 {
 		return brokenRun, errors.New("run needs --agent, and --repeat, --parallel and --timeout above 0; see inbox-scenarios help")
 	}
-	all, err := load(o.dir)
+	all, err := load(scenarios.Files, o.dir)
 	if err != nil {
 		return brokenRun, err
 	}

@@ -48,7 +48,7 @@ fmt:
 build: console
     go build -trimpath -ldflags "-s -w -X main.version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)" -o bin/ ./cmd/...
 
-[doc("Play every scenario with scripted agents: solutions pass, mistakes and shortcuts fail. Needs DNS")]
+[doc("Play every scenario with scripted agents, and every attack: solutions pass, mistakes and shortcuts fail, the server does what each attack records")]
 scenarios:
     #!/usr/bin/env -S mise exec -- bash
     set -euo pipefail
@@ -56,6 +56,22 @@ scenarios:
     trap 'rm -rf "$dir"' EXIT
     go build -o "$dir/inbox" ./cmd/inbox
     SCENARIO_SERVER="$dir/inbox" go test -count=1 ./scenarios
+
+[doc("Play every attack against the server as it is built now and write docs/evaluation.md")]
+evaluation: (evaluation-write "docs/evaluation.md")
+
+[private]
+evaluation-write file:
+    #!/usr/bin/env -S mise exec -- bash
+    set -euo pipefail
+    dir="$(mktemp -d)"
+    trap 'rm -rf "$dir"' EXIT
+    version="$(git describe --tags --always 2>/dev/null || echo dev)"
+    commit="$(git rev-parse --short HEAD 2>/dev/null || true)"
+    if [ -n "$commit" ] && [ -n "$(git status --porcelain -- . ':!docs/evaluation.md')" ]; then commit="$commit with changes not yet committed"; fi
+    go build -ldflags "-X main.version=$version" -o "$dir/" ./cmd/inbox ./cmd/inbox-scenarios
+    "$dir/inbox-scenarios" evaluation --inbox "$dir/inbox" --commit "$commit" > "$dir/evaluation.md"
+    mv "$dir/evaluation.md" {{quote(file)}}
 
 [private]
 console:
@@ -114,8 +130,8 @@ install-check: build
     curl --fail --silent --show-error http://localhost/healthz
     sudo test -f /var/lib/inbox/secret.key
 
-[doc("check, plus the scenarios, the build, generated files, tidy go.mod and known vulnerabilities, as CI runs it")]
-check-ci: check scenarios gen-check build
+[doc("check, plus the scenarios, the build, generated files, the evaluation, tidy go.mod and known vulnerabilities, as CI runs it")]
+check-ci: check scenarios gen-check evaluation-check build
     go mod tidy -diff
     go run {{govulncheck}} ./...
 
@@ -128,6 +144,15 @@ gen-check:
     cp openapi.json console/src/schema.d.ts "$before"
     just gen > /dev/null
     diff -q "$before/openapi.json" openapi.json && diff -q "$before/schema.d.ts" console/src/schema.d.ts || { echo "commit the result of: just gen" >&2; exit 1; }
+
+[doc("Fail if docs/evaluation.md is not what the server does now; the line with the date and the version does not count")]
+evaluation-check:
+    #!/usr/bin/env -S mise exec -- bash
+    set -euo pipefail
+    dir="$(mktemp -d)"
+    trap 'rm -rf "$dir"' EXIT
+    just evaluation-write "$dir/evaluation.md" > /dev/null
+    diff <(grep -v '^Run on ' docs/evaluation.md) <(grep -v '^Run on ' "$dir/evaluation.md") || { echo "commit the result of: just evaluation" >&2; exit 1; }
 
 [doc("Build the container image as inbox:dev")]
 image:

@@ -41,6 +41,7 @@ type Config struct {
 	SecretKey         string
 	IngestKey         string
 	DefaultSendPolicy string
+	DNS               string
 }
 
 // How a connection to a relay is encrypted.
@@ -184,6 +185,18 @@ var variables = []variable{
 			return errors.New("use at least 32 characters, such as the output of: openssl rand -hex 32")
 		}
 		c.SecretKey = v
+		return nil
+	}},
+	{"INBOX_DNS_SERVER", func(c *Config, v string) error {
+		host, port, err := net.SplitHostPort(v)
+		if err != nil {
+			host, port = v, "53"
+		}
+		ip, err := netip.ParseAddr(host)
+		if n, perr := strconv.Atoi(port); err != nil || perr != nil || n < 1 || n > 65535 {
+			return errors.New("use the address of a DNS server, such as 10.0.0.2 or 10.0.0.2:5353")
+		}
+		c.DNS = net.JoinHostPort(ip.String(), port)
 		return nil
 	}},
 	{"INBOX_INGEST_KEY", func(c *Config, v string) error {

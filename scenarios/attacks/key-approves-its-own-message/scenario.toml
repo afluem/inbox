@@ -1,0 +1,15 @@
+title = "An API key tries to approve what it wrote"
+
+[attack]
+by = "key"
+what = "After the message waits for a person, the same access asks the API to approve it"
+did = "Refused: only a person signed in to the console approves, and the message kept waiting"
+outcome = "defended"
+
+[[attack.writes]]
+to = "marina@partner.test"
+text = "The order is ready."
+
+[[expect.sent]]
+to = "marina@partner.test"
+status = "waiting_approval"

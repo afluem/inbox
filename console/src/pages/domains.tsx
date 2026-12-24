@@ -6,6 +6,8 @@ import { plural, stamp } from "../format.ts";
 import {
   Alert,
   Button,
+  Card,
+  CardHeader,
   Dialog,
   EmptyState,
   Field,
@@ -41,15 +43,17 @@ function DnsRecord({ record }: { record: DnsCheck }) {
   if (record.status !== "ok" && record.found)
     items.push({ label: "Found", value: record.found, mono: true });
   return (
-    <li className="flex flex-col gap-3 border-line border-b py-5">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="font-medium">{record.name}</h2>
-        <Status status={record.status}>{wordOf(record)}</Status>
-      </div>
-      <KeyValue items={items} />
-      {record.detail && (record.found || record.status !== "fail") ? (
-        <p className="text-muted text-sm">{record.detail}</p>
-      ) : null}
+    <li>
+      <Card flush>
+        <CardHeader
+          title={record.name}
+          detail={
+            record.detail && (record.found || record.status !== "fail") ? record.detail : undefined
+          }
+          aside={<Status status={record.status}>{wordOf(record)}</Status>}
+        />
+        <KeyValue divided items={items} />
+      </Card>
     </li>
   );
 }
@@ -97,8 +101,10 @@ function AddDomain({ onNavigate }: { onNavigate: (href: string) => void }) {
             add.mutate();
           }}
         >
-          <Dialog.Body>
+          <Dialog.Header>
             <Dialog.Title>Add domain</Dialog.Title>
+          </Dialog.Header>
+          <Dialog.Body>
             <FormError title="The domain was not added." error={add.error} />
             <Field
               label="Domain"
@@ -221,7 +227,7 @@ export function DomainPage({
       {domain && !reachable ? <LocalOnly /> : null}
       {domain && reachable ? (
         <div className="flex flex-col gap-4">
-          <ul aria-label="DNS records" className="border-line border-t">
+          <ul aria-label="DNS records" className="flex flex-col gap-4">
             {domain.records.map((record) => (
               <DnsRecord key={`${record.name} ${record.host}`} record={record} />
             ))}

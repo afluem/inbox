@@ -1,7 +1,7 @@
 import { ChevronRight, Search } from "lucide-react";
 import {
-  Fragment,
   type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   type RefObject,
   useEffect,
@@ -13,6 +13,7 @@ import { cx } from "./cx.ts";
 import { Kbd } from "./kbd.tsx";
 import { A } from "./link.tsx";
 import { useShortcut } from "./shortcuts.tsx";
+import { Skeleton } from "./skeleton.tsx";
 
 /** Moves the focus to the next or the previous row, which carries `data-row`. */
 export function moveRow(list: HTMLElement | null, by: 1 | -1) {
@@ -59,6 +60,11 @@ export interface LinkRow {
   end?: ReactNode;
 }
 
+/** What holds the rows of a list or a table: one line around them, and one between each two. */
+const FRAME = "overflow-hidden rounded-lg border border-line";
+
+const FOOT = "border-line border-t px-4";
+
 /** Records, each one link to its page. */
 export function LinkList({
   label,
@@ -75,14 +81,14 @@ export function LinkList({
   const list = useRef<HTMLUListElement>(null);
   useRowKeys(list, navigation);
   return (
-    <div>
-      <ul ref={list} aria-label={label} onKeyDown={onRowKeys} className="border-line border-t">
+    <div className={FRAME}>
+      <ul ref={list} aria-label={label} onKeyDown={onRowKeys} className="divide-y divide-line">
         {rows.map((row) => (
-          <li key={row.id} className="border-line border-b">
+          <li key={row.id}>
             <A
               data-row
               href={row.href}
-              className="group -mx-3 flex min-h-13 items-center gap-4 rounded-md px-3 py-2.5 transition-colors duration-100 hover:bg-hover"
+              className="group flex min-h-13 items-center gap-4 px-4 py-2 transition-colors duration-100 hover:bg-hover focus-visible:bg-hover focus-visible:-outline-offset-2"
             >
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate font-medium">{row.title}</span>
@@ -94,13 +100,13 @@ export function LinkList({
               <ChevronRight
                 size={15}
                 aria-hidden
-                className="text-faint transition-transform duration-100 group-hover:translate-x-0.5 motion-reduce:transition-none"
+                className="text-faint transition-[translate,color] duration-100 group-hover:translate-x-0.5 group-hover:text-ink motion-reduce:transition-none"
               />
             </A>
           </li>
         ))}
       </ul>
-      {footer}
+      {footer ? <div className={FOOT}>{footer}</div> : null}
     </div>
   );
 }
@@ -118,15 +124,19 @@ export function ItemList({
   }[];
 }) {
   return (
-    <ul className="border-line border-t">
+    <ul className={cx(FRAME, "divide-y divide-line")}>
       {items.map((item) => (
-        <li key={item.id} className="flex min-h-12 items-center gap-3 border-line border-b py-2.5">
-          {item.lead ? <span className="shrink-0 text-muted">{item.lead}</span> : null}
-          <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-            <div>{item.title}</div>
-            {item.detail ? <p className="text-muted text-sm">{item.detail}</p> : null}
+        <li key={item.id} className="flex items-start gap-3 px-4 py-3">
+          {item.lead ? (
+            <span className="flex h-5 shrink-0 items-center text-muted">{item.lead}</span>
+          ) : null}
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="min-w-[min(12rem,100%)] flex-1 [overflow-wrap:anywhere]">
+              <div>{item.title}</div>
+              {item.detail ? <p className="text-muted text-sm">{item.detail}</p> : null}
+            </div>
+            {item.end ? <div className="-my-1 flex shrink-0 items-center">{item.end}</div> : null}
           </div>
-          {item.end}
         </li>
       ))}
     </ul>
@@ -183,7 +193,7 @@ export function ListSearch({
         "flex w-full items-center gap-2.5",
         bare
           ? "h-full px-(--gutter,1rem)"
-          : "h-9 rounded-md border border-line-strong bg-surface px-3 focus-within:border-focus focus-within:outline-1 focus-within:outline-focus pointer-coarse:h-11",
+          : "h-8 rounded-md border border-line-strong bg-surface px-2.5 shadow-control transition-[border-color,box-shadow] duration-100 focus-within:border-focus focus-within:ring-3 focus-within:ring-focus-wash pointer-coarse:h-11",
       )}
     >
       <Search size={15} aria-hidden className="text-muted" />
@@ -221,8 +231,8 @@ export function LoadMore({
   onLoadMore?: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 py-3 text-muted text-sm">
-      <span role="status">{`${shown.toLocaleString("en-US")} shown`}</span>
+    <div className="flex min-h-11 items-center justify-between gap-3 py-2 text-muted text-sm">
+      <span role="status" className="tabular-nums">{`${shown.toLocaleString("en-US")} shown`}</span>
       {onLoadMore ? (
         <Button size="sm" loading={loading} onClick={onLoadMore}>
           Load more
@@ -238,72 +248,172 @@ export interface Column<Row> {
   cell: (row: Row) => ReactNode;
   /** One quieter line under the cell. */
   detail?: (row: Row) => ReactNode;
+  /** The quieter line while the table is narrow, which says what the columns that left said. */
+  brief?: (row: Row) => ReactNode;
   width?: number;
   align?: "end";
+  /** Leaves while the table is narrower than 600 px, whatever the width of the window. */
+  wide?: boolean;
+  /** Holds a button or a menu, which is never cut. */
+  control?: boolean;
 }
 
+const WIDE = "@max-[599px]:hidden";
+
+const BRIEF = "@min-[600px]:hidden";
+
+const LINE = "truncate font-normal text-muted text-sm";
+
+const SKELETON = ["56%", "72%", "44%", "64%", "50%"];
+
+/** Goes where the link of a row goes, when a click lands beside it. */
+function followRow(event: MouseEvent<HTMLTableRowElement>) {
+  if (event.defaultPrevented || event.button !== 0) return;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if ((event.target as Element).closest("a, button, input, select, label")) return;
+  if (window.getSelection()?.toString()) return;
+  event.currentTarget.querySelector<HTMLElement>("a[data-row]")?.click();
+}
+
+/**
+ * Records in columns. A long text ends in an ellipsis and never makes a row
+ * taller. A table narrower than 600 px, in a narrow window or a narrow panel,
+ * keeps the columns a person acts on and says the rest in one quieter line.
+ */
 export function DataTable<Row>({
   label,
   columns,
   rows,
   rowKey,
+  rowHref,
+  navigation = false,
+  loading,
+  empty,
   footer,
 }: {
   label: string;
   columns: Column<Row>[];
   rows: Row[];
   rowKey: (row: Row) => string;
+  /** Makes each row a link: the first cell holds it, and a click anywhere on the row follows it. */
+  rowHref?: (row: Row) => string;
+  /** J and K move through the rows, which are then links: one table on a page. */
+  navigation?: boolean;
+  /** Shows rows that stand for the ones on their way. */
+  loading?: boolean;
+  /** What the frame says when there is no row. */
+  empty?: ReactNode;
   footer?: ReactNode;
 }) {
+  const body = useRef<HTMLTableSectionElement>(null);
+  useRowKeys(body, navigation);
+  const waits = Boolean(loading) && rows.length === 0;
+  const waited = useRef(waits);
+  if (waits) waited.current = true;
+  const motion = waits ? "late" : waited.current ? "arrive" : undefined;
   return (
-    <div>
-      <table aria-label={label} className="w-full table-fixed text-left">
-        <thead>
-          <tr className="border-line border-b">
-            {columns.map((column) => (
-              <th
-                key={column.id}
-                scope="col"
-                style={{ width: column.width }}
-                className={cx(
-                  "h-9 pr-4 font-normal text-muted text-sm last:pr-0",
-                  column.align === "end" && "text-right",
-                )}
-              >
-                {column.header}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={rowKey(row)} className="border-line border-b">
-              {columns.map((column, i) => {
-                const detail = column.detail?.(row);
-                return (
-                  <td
-                    key={column.id}
-                    className={cx(
-                      "h-13 py-2.5 pr-4 [overflow-wrap:anywhere] last:pr-0",
-                      i === 0 ? "font-medium" : "text-muted",
-                      column.align === "end" && "text-right",
-                    )}
-                  >
-                    {column.cell(row)}
-                    {detail ? (
-                      <Fragment>
-                        <br />
-                        <span className="font-normal text-muted text-sm">{detail}</span>
-                      </Fragment>
-                    ) : null}
-                  </td>
-                );
-              })}
+    <div className="@container min-w-0">
+      <div className={FRAME}>
+        <table
+          aria-label={label}
+          aria-busy={waits || undefined}
+          className="w-full table-fixed text-left"
+        >
+          <thead>
+            <tr className="bg-sunken">
+              {columns.map((column) => (
+                <th
+                  key={column.id}
+                  scope="col"
+                  style={{ width: column.width }}
+                  className={cx(
+                    "h-9 truncate px-3 font-medium text-muted text-xs first:pl-4 last:pr-4",
+                    column.align === "end" && "text-right",
+                    column.wide && WIDE,
+                  )}
+                >
+                  {column.header}
+                </th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-      {footer}
+          </thead>
+          <tbody ref={body} onKeyDown={onRowKeys} className={motion}>
+            {waits
+              ? SKELETON.map((width, n) => (
+                  <tr key={width} className="border-line border-t">
+                    {columns.map((column, i) => (
+                      <td
+                        key={column.id}
+                        className={cx("h-13 px-3 first:pl-4 last:pr-4", column.wide && WIDE)}
+                      >
+                        {column.control ? null : (
+                          <Skeleton width={i === 0 ? width : SKELETON[(n + i) % SKELETON.length]} />
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              : null}
+            {rows.map((row) => {
+              const href = rowHref?.(row);
+              return (
+                <tr
+                  key={rowKey(row)}
+                  onClick={href ? followRow : undefined}
+                  className={cx(
+                    "border-line border-t transition-colors duration-100 hover:bg-hover",
+                    href &&
+                      "cursor-pointer outline-focus -outline-offset-2 has-[a[data-row]:focus-visible]:bg-hover has-[a[data-row]:focus-visible]:outline-2",
+                  )}
+                >
+                  {columns.map((column, i) => {
+                    const content = column.cell(row);
+                    const detail = column.detail?.(row);
+                    const brief = column.brief?.(row);
+                    return (
+                      <td
+                        key={column.id}
+                        className={cx(
+                          "h-11 px-3 py-2 first:pl-4 last:pr-4",
+                          i === 0 ? "font-medium text-ink" : "text-muted",
+                          column.align === "end" && "text-right",
+                          column.wide && WIDE,
+                        )}
+                      >
+                        {column.control ? (
+                          content
+                        ) : (
+                          <div className="truncate">
+                            {i === 0 && href ? (
+                              <A data-row href={href} className="outline-none">
+                                {content}
+                              </A>
+                            ) : (
+                              content
+                            )}
+                          </div>
+                        )}
+                        {detail ? (
+                          <div className={cx(LINE, brief ? WIDE : null)}>{detail}</div>
+                        ) : null}
+                        {brief ? <div className={cx(LINE, BRIEF)}>{brief}</div> : null}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+            {!waits && rows.length === 0 && empty ? (
+              <tr className="border-line border-t">
+                <td colSpan={columns.length} className="[--empty-pad:3rem]">
+                  {empty}
+                </td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+        {footer ? <div className={FOOT}>{footer}</div> : null}
+      </div>
     </div>
   );
 }

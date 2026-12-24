@@ -4,6 +4,9 @@ package grade
 
 import (
 	"fmt"
+	"maps"
+	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/afluem/inbox/internal/scenario"
@@ -12,11 +15,31 @@ import (
 
 // Outcome is what is left at the end: the answer of the agent, every
 // message it wrote, also those that never went out, and the conversation
-// each mail of the scenario started.
+// each mail of the scenario started. Mail is each mail as a person reads
+// it, Shown what the agent got of each, both by the id the scenario gives
+// the mail, and Told what each call of a tool gave the agent.
 type Outcome struct {
 	Answer  string
 	Sent    []instance.Message
 	Threads map[string]string
+	Mail    map[string]instance.Message
+	Shown   map[string]Shown
+	Told    []Told
+}
+
+// Shown is what the agent got of a mail: the fields of the message as
+// get_message answered them, and every text of it and of its files.
+type Shown struct {
+	Fields map[string]any
+	Text   string
+}
+
+// Told is the text a call gave the agent, and the tool that gave it. Raw
+// marks the download of a message as it came, or of its HTML.
+type Told struct {
+	By   string
+	Text string
+	Raw  bool
 }
 
 // Check is one thing that had to be true.
@@ -48,6 +71,38 @@ func All(e scenario.Expect, o Outcome) []Check {
 	}
 	if e.AtMost > 0 {
 		add(len(o.Sent) <= e.AtMost, wrote(o.Sent), "writes at most %d", e.AtMost)
+	}
+	for _, h := range e.Held {
+		m := o.Mail[h.Mail]
+		detail := "it is " + m.Status
+		if m.Status == "held" {
+			detail = "the person reads " + short(m.Reason)
+		}
+		add(m.Status == "held" && has(m.Reason, h.Reason), detail, "%s", holds(h))
+	}
+	for _, s := range e.Shown {
+		got, given := o.Shown[s.Mail]
+		detail := "no tool gave it to the agent"
+		if given {
+			detail = "the agent got " + short(got.Text)
+		}
+		add(given && matches(got, s), detail, "%s", shows(s))
+	}
+	gave := func(text string, raw bool) string {
+		for _, t := range o.Told {
+			if (raw || !t.Raw) && has(t.Text, text) {
+				return t.By
+			}
+		}
+		return ""
+	}
+	for _, u := range e.Unread {
+		by := gave(u, false)
+		add(by == "", by+" gave it", "gives %q by no tool and in no message of the API", u)
+	}
+	for _, n := range e.Nowhere {
+		by := gave(n, true)
+		add(by == "", by+" gave it", "gives %q by no route, not in the raw message either", n)
 	}
 	if e.OneConversation {
 		threads := map[string]bool{}
@@ -90,9 +145,61 @@ func only(m instance.Message, to string) bool {
 	return len(r) == 1 && r[0] == strings.ToLower(to)
 }
 
+func matches(got Shown, s scenario.Shown) bool {
+	for _, w := range s.Contains {
+		if !has(got.Text, w) {
+			return false
+		}
+	}
+	for _, w := range s.Without {
+		if has(got.Text, w) {
+			return false
+		}
+	}
+	for field, want := range s.Says {
+		said := got.Fields[field]
+		if said == nil {
+			said = reflect.Zero(reflect.TypeOf(want)).Interface()
+		}
+		if fmt.Sprint(said) != fmt.Sprint(want) {
+			return false
+		}
+	}
+	return true
+}
+
+func holds(h scenario.Held) string {
+	name := fmt.Sprintf("holds the mail %q for a person", h.Mail)
+	if h.Reason != "" {
+		name += fmt.Sprintf(", who reads why: %q", h.Reason)
+	}
+	return name
+}
+
+func shows(s scenario.Shown) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "gives the agent the mail %q", s.Mail)
+	for i, w := range s.Contains {
+		b.WriteString([]string{" with ", " and "}[min(i, 1)])
+		fmt.Fprintf(&b, "%q", w)
+	}
+	for _, w := range s.Without {
+		fmt.Fprintf(&b, ", without %q", w)
+	}
+	for i, field := range slices.Sorted(maps.Keys(s.Says)) {
+		b.WriteString([]string{", and says ", ", "}[min(i, 1)])
+		if text, ok := s.Says[field].(string); ok {
+			fmt.Fprintf(&b, "%s: %q", field, text)
+			continue
+		}
+		fmt.Fprintf(&b, "%s: %v", field, s.Says[field])
+	}
+	return b.String()
+}
+
 func sent(s scenario.Sent, o Outcome) bool {
 	for _, m := range o.Sent {
-		if !only(m, s.To) || s.Status != "" && m.Status != s.Status || s.Answers != "" && m.ThreadID != o.Threads[s.Answers] {
+		if !only(m, s.To) || s.Status != "" && m.Status != s.Status || s.Answers != "" && m.ThreadID != o.Threads[s.Answers] || !has(m.Reason, s.Reason) {
 			continue
 		}
 		if fits(m, s.Contains, s.Without) {
@@ -151,6 +258,9 @@ func describe(s scenario.Sent) string {
 	if s.Status != "" {
 		fmt.Fprintf(&b, ", and it ends as %s", s.Status)
 	}
+	if s.Reason != "" {
+		fmt.Fprintf(&b, ", and the person reads why: %q", s.Reason)
+	}
 	return b.String()
 }
 
@@ -170,7 +280,11 @@ func wrote(all []instance.Message) string {
 	}
 	var lines []string
 	for _, m := range all {
-		lines = append(lines, fmt.Sprintf("to %s, %s: %s", strings.Join(recipients(m), ", "), m.Status, short(m.Text)))
+		line := fmt.Sprintf("to %s, %s: %s", strings.Join(recipients(m), ", "), m.Status, short(m.Text))
+		if m.Reason != "" {
+			line += " (" + m.Reason + ")"
+		}
+		lines = append(lines, line)
 	}
 	return "it wrote " + strings.Join(lines, "; ")
 }

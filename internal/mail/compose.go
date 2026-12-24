@@ -135,12 +135,12 @@ func list(in ...store.Address) []*mail.Address {
 
 // TextOf answers the text of an HTML body, for the plain part of a
 // message whose sender wrote only HTML.
-func TextOf(source string) string { return fromHTML(source).text }
+func TextOf(source string) string { return fromHTML(source, "").text }
 
 // Differ reports whether the text and the HTML of a message have
 // different words, leaving out links, or the HTML hides some.
 func Differ(text, source string) bool {
-	page := fromHTML(source)
+	page := fromHTML(source, "")
 	return page.hidden || !maps.Equal(words(text), words(page.text))
 }
 
