@@ -321,6 +321,29 @@ test("a message that came back is listed with whom it was for", async () => {
   expect(within(row).getByText("Bounced")).toBeTruthy();
 });
 
+test("a thread says that a message in it waits, also after a later one", async () => {
+  replies["GET /v1/threads"] = page({
+    id: "thr_1",
+    messages: 3,
+    from: received.from,
+    last: summary(received),
+    waiting: "waiting_approval",
+  });
+  open("/inboxes/support@inbox.example.com");
+  expect(await screen.findByText("Waits for approval")).toBeTruthy();
+});
+
+test("a message says how many read it in copy", async () => {
+  const copied: Message = {
+    ...waiting,
+    cc: [{ address: "bo@example.org" }, { address: "cy@example.net" }],
+    bcc: ["dee@example.org"],
+  };
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [copied] };
+  open("/threads/thr_1");
+  expect(await screen.findByText("+3 in copy")).toBeTruthy();
+});
+
 test("a held message says why, and only a person releases it", async () => {
   const held: Message = {
     ...received,

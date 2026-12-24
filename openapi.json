@@ -2469,6 +2469,14 @@
           "returned": {
             "$ref": "#/components/schemas/Returned",
             "description": "The last message the inbox sent in it, if it came back"
+          },
+          "waiting": {
+            "description": "The status of its last message that waits for a person, absent without one",
+            "enum": [
+              "waiting_approval",
+              "held"
+            ],
+            "type": "string"
           }
         },
         "required": [

@@ -2021,6 +2021,11 @@ export interface components {
             messages: number;
             /** @description The last message the inbox sent in it, if it came back */
             returned?: components["schemas"]["Returned"];
+            /**
+             * @description The status of its last message that waits for a person, absent without one
+             * @enum {string}
+             */
+            waiting?: "waiting_approval" | "held";
         };
         ThreadList: {
             /** @description The threads */

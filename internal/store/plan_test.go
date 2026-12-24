@@ -334,6 +334,37 @@ func TestThreadReturned(t *testing.T) {
 	}
 }
 
+func TestThreadWaiting(t *testing.T) {
+	db := open(t)
+	fill(t, db, 1, 0)
+	ctx := t.Context()
+	waiting := func(f Filter) string {
+		f.Limit = 1
+		list, err := ListThreads(ctx, db.Read(), f)
+		if err != nil || len(list) != 1 {
+			t.Fatalf("got %d threads, %v", len(list), err)
+		}
+		return list[0].Waiting
+	}
+	for n, step := range []struct{ direction, status, want, shown string }{
+		{Outbound, WaitingApproval, WaitingApproval, WaitingApproval},
+		{Outbound, Sent, WaitingApproval, WaitingApproval},
+		{Inbound, Held, Held, WaitingApproval},
+		{Inbound, Received, Held, WaitingApproval},
+	} {
+		m := Message{ID: fmt.Sprintf("msg_w%d", n), InboxID: "inb_0", HeaderID: fmt.Sprint("w", n), ThreadID: "thr_w", Direction: step.direction, Status: step.status, CreatedAt: time.Now()}
+		if err := db.Write(ctx, func(q Q) error { return InsertMessage(ctx, q, m) }); err != nil {
+			t.Fatal(err)
+		}
+		if got := waiting(Filter{}); got != step.want {
+			t.Errorf("after %s: got %q, want %q", step.status, got, step.want)
+		}
+		if got := waiting(Filter{Hide: Held}); got != step.shown {
+			t.Errorf("after %s, without held mail: got %q, want %q", step.status, got, step.shown)
+		}
+	}
+}
+
 func TestThreadSender(t *testing.T) {
 	db := open(t)
 	fill(t, db, 1, 0)

@@ -525,7 +525,7 @@ func (s *server) messages(api huma.API) {
 		list, err := s.Threads(ctx, a, r.Inbox, f)
 		list, next := cut(list, r.Limit, func(t store.Thread) int64 { return t.Last.Seq })
 		return answer(ThreadList{views(list, func(t store.Thread) inbox.Thread {
-			return inbox.Thread{ID: t.Last.ThreadID, Messages: t.Messages, From: t.From, Last: inbox.Summarize(t.Last), Returned: t.Returned}
+			return inbox.Thread{ID: t.Last.ThreadID, Messages: t.Messages, From: t.From, Last: inbox.Summarize(t.Last), Returned: t.Returned, Waiting: t.Waiting}
 		}), next, incomplete}, err)
 	})
 	add(s, api, route{"GET", "/v1/threads/{id}", "getThread", store.AccessRead, tagMessages, "Get a thread", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *struct {

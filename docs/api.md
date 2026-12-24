@@ -268,7 +268,8 @@ Lists answer `data` and, when there are more, `next_cursor`: pass it as
 `cursor`. Messages, threads and activity come newest first, 25 at a time or
 up to 100 with `limit`; inboxes come by address, 100 at a time or up to 500.
 `GET /v1/threads/{id}` answers the last 50 messages of a thread, oldest
-first, and its `next_cursor` leads to the ones before.
+first, and its `next_cursor` leads to the ones before. A thread in a list has
+`waiting` while a message in it waits for a person, also when later ones came.
 
 `q` searches the subject, the names, the addresses and the text by the start of words:
 `q=inv 118` finds "Invoice 2026-118". Every word has to match. For inboxes it

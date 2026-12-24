@@ -76,6 +76,7 @@ type Thread struct {
 	From     *store.Address  `json:"from,omitempty" doc:"Who wrote its last received message, absent without one"`
 	Last     Summary         `json:"last" doc:"Its last message"`
 	Returned *store.Returned `json:"returned,omitempty" doc:"The last message the inbox sent in it, if it came back"`
+	Waiting  string          `json:"waiting,omitempty" enum:"waiting_approval,held" doc:"The status of its last message that waits for a person, absent without one"`
 }
 
 func preview(s string, n int) string {

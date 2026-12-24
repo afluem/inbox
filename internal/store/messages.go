@@ -329,6 +329,7 @@ type Thread struct {
 	Messages int
 	From     *Address
 	Returned *Returned
+	Waiting  string
 }
 
 // Returned names a sent message that came back.
@@ -343,19 +344,22 @@ type Returned struct {
 // takes each that no later one of its thread follows, so a page costs the
 // same in an inbox of any size. Messages counts what f chooses of the
 // thread, apart from its query, and From is of a message f does not hide.
-// Returned is the last sent message of the thread, if it came back.
+// Returned is the last sent message of the thread, if it came back, and
+// Waiting the status of its last message that waits for a person.
 func ListThreads(ctx context.Context, q Q, f Filter) ([]Thread, error) {
 	f.Oldest = false
 	same, sameArgs := f.where("n")
 	from, fromArgs := Filter{Direction: Inbound, Hide: f.Hide}.where("n")
+	shown, shownArgs := Filter{Hide: f.Hide}.where("n")
 	query := "SELECT " + listedColumns +
 		", (SELECT count(*) FROM messages n WHERE n.thread_id = m.thread_id AND " + same + ")" +
 		", coalesce((SELECT json_object('address', n.from_address, 'name', n.detail ->> 'from_name') FROM messages n WHERE n.thread_id = m.thread_id AND " + from + " ORDER BY n.seq DESC LIMIT 1), 'null')" +
 		", coalesce((SELECT iif(n.status = 'bounced', json_object('id', n.id, 'to', n.detail -> '$.to', 'subject', n.subject), 'null') FROM messages n WHERE n.thread_id = m.thread_id AND n.direction = 'outbound' ORDER BY n.seq DESC LIMIT 1), 'null')" +
+		", coalesce((SELECT n.status FROM messages n WHERE n.thread_id = m.thread_id AND n.status IN ('waiting_approval', 'held') AND " + shown + " ORDER BY n.seq DESC LIMIT 1), '')" +
 		messageFrom + "WHERE "
-	queryArgs := slices.Concat(sameArgs, fromArgs)
+	queryArgs := slices.Concat(sameArgs, fromArgs, shownArgs)
 	scan := func(s scanner) (t Thread, err error) {
-		t.Last, err = scanMessage(more{s, []any{&t.Messages, asJSON[*Address]{&t.From}, asJSON[*Returned]{&t.Returned}}})
+		t.Last, err = scanMessage(more{s, []any{&t.Messages, asJSON[*Address]{&t.From}, asJSON[*Returned]{&t.Returned}, &t.Waiting}})
 		return t, err
 	}
 	if f.Query != "" {
