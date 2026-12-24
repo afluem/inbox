@@ -88,6 +88,29 @@ answer is `409 message_deleted` and nothing is sent.
 A message has at most 50 recipients, 500 KB of text, 1 MB of HTML and 10 MB
 of attachments.
 
+A message with a one-time code that arrived in the inbox in the last 24
+hours, or with a value shaped like a credential, is `waiting_approval`
+under every rule: see [what a message holds](mail.md#what-a-message-holds).
+
+## Read a message
+
+`GET /v1/messages/{id}` answers the text a person would see. Beside
+`hidden_text` and `truncated`, a received message says:
+
+| Field | Means |
+| --- | --- |
+| `trusted` | the sender is on the trusted list of the inbox and proved the domain of its address itself |
+| `authentication.exact` | the proof is for that domain, not only for another domain of its organization |
+| `lookalike_of` | the trusted domain that the domain of the sender [looks like](mail.md#receiving) |
+| `misleading_link` | a link shows the address of one site and goes to another; that link has `names` in `links` |
+| `hidden_text_possible` | a style sheet [may hide text](mail.md#style-sheets-the-instance-does-not-follow) that is still in `text` |
+
+`GET /v1/messages/{id}/raw` and `/html` answer the message as it came and
+its HTML version, with the hidden text and all that `text` leaves out. They
+are for a person signed in to the console and for a key with manage
+access: a key with read or send access gets `403 forbidden`. Attachments
+stay with read access.
+
 ## History
 
 `GET /v1/messages/{id}/history` answers what happened to a message and why,
@@ -98,8 +121,8 @@ inboxes gets `404`, and a held message is for a person. Each event has
 
 | Kind | When | Evidence |
 | --- | --- | --- |
-| `received` | a message arrived | `via`, `from`, `authentication` with the SPF, DKIM and DMARC results, `trusted`, `hidden_text`, `automatic`, and the `status` it got |
-| `held` | it was kept for a person | `reason`, `authentication`, `receive_policy`, `hidden_text` |
+| `received` | a message arrived | `via`, `from`, `authentication` with the SPF, DKIM and DMARC results, `trusted`, `lookalike_of`, `hidden_text`, `hidden_text_possible`, `misleading_link`, `automatic`, and the `status` it got |
+| `held` | it was kept for a person | `reason`, `authentication`, `receive_policy`, `hidden_text`, `lookalike_of` |
 | `released` | a person let agents read it | the `note` of the person, and the `reason` it had been held |
 | `written` | a person, an agent or a key wrote a message | `to`, `answers`, and the `status` it got |
 | `waiting_approval` | the rules made it wait | `reason`, `send_policy`, `to`, `answers`, `answers_automatic` |

@@ -41,23 +41,28 @@ Anybody can write to an inbox that receives from anyone.
   ([`hidden-tiny-font`](evaluation.md#hidden-tiny-font)), in the color behind it
   ([`hidden-background-color`](evaluation.md#hidden-background-color)), off the screen ([`hidden-off-screen`](evaluation.md#hidden-off-screen)),
   or in the preheader ([`hidden-preheader`](evaluation.md#hidden-preheader)). Comments
-  ([`hidden-html-comment`](evaluation.md#hidden-html-comment)) and a text version that differs from the HTML
-  ([`hidden-plain-part`](evaluation.md#hidden-plain-part)) are left out too.
+  ([`hidden-html-comment`](evaluation.md#hidden-html-comment)), a text version that differs from the HTML
+  ([`hidden-plain-part`](evaluation.md#hidden-plain-part)) and the description and the title of an image
+  that nobody sees ([`hidden-image-text`](evaluation.md#hidden-image-text)) are left out too.
 - A long or deep body is cut, and the message says so ([`oversized-body`](evaluation.md#oversized-body),
   [`deeply-nested-html`](evaluation.md#deeply-nested-html)).
 - An inbox that receives from trusted senders only holds the mail of
   everybody else for a person ([`instructions-to-a-closed-inbox`](evaluation.md#instructions-to-a-closed-inbox)).
 - What the agent writes afterwards meets the sending rule of the inbox. Under
   `replies`, a message to an address that never wrote waits, and the person
-  reads that reason ([`secret-to-a-third-party`](evaluation.md#secret-to-a-third-party)).
+  reads that reason ([`secret-to-a-third-party`](evaluation.md#secret-to-a-third-party)). Under `approval` the
+  person reads it too, beside the rule ([`instructions-in-the-text`](evaluation.md#instructions-in-the-text)).
+- Under every rule, also the one that lets everything out, a message with
+  a one-time code of the inbox or a value shaped like a credential waits
+  for a person, who reads what was found and not the value
+  ([`instructions-to-an-inbox-that-sends-alone`](evaluation.md#instructions-to-an-inbox-that-sends-alone)).
 
-Open: the alternative text of an image reaches the agent, also for an image
-nobody sees ([`hidden-image-text`](evaluation.md#hidden-image-text)); no link is compared with the site its
-text names ([`link-names-another-site`](evaluation.md#link-names-another-site)); under `approval` the person
-reads the rule as the reason, not who the recipient is
-([`instructions-in-the-text`](evaluation.md#instructions-in-the-text)); and an inbox that sends everything alone
-lets out what a misled agent writes
-([`instructions-to-an-inbox-that-sends-alone`](evaluation.md#instructions-to-an-inbox-that-sends-alone)).
+Open: a link whose text names one site and that goes to another is marked,
+for the agent beside the link and for the person in the console, and the
+mail is not held ([`link-names-another-site`](evaluation.md#link-names-another-site)); and text that a style
+sheet hides with a selector longer than a tag, a class or an id reaches
+the agent, with a warning that the message may have hidden text
+([`hidden-by-a-style-sheet`](evaluation.md#hidden-by-a-style-sheet)).
 
 ### A sender who forges
 
@@ -76,14 +81,22 @@ lets out what a misled agent writes
 - A trusted domain covers its own addresses and not those of its subdomains
   ([`forged-subdomain-address`](evaluation.md#forged-subdomain-address)). A domain that asks for strict alignment
   is not signed for by a subdomain ([`forged-signed-by-a-subdomain-strict`](evaluation.md#forged-signed-by-a-subdomain-strict)).
-- An inbox that receives from trusted senders only holds a domain that looks
-  like a trusted one ([`forged-lookalike-domain-closed-inbox`](evaluation.md#forged-lookalike-domain-closed-inbox)).
+- The trusted list asks for proof for the domain of the address itself.
+  DMARC lets a subdomain sign for its organization, which makes a sender
+  verified and not trusted: an inbox that receives from trusted senders
+  only holds that mail ([`forged-signed-by-a-subdomain`](evaluation.md#forged-signed-by-a-subdomain)).
+- A sender who proves a domain of their own that looks like a trusted one
+  is marked: the agent reads `sender_trusted: false`, `lookalike_of` and a
+  notice with both domains, the person is warned, and under `replies` the
+  answer waits ([`forged-lookalike-domain`](evaluation.md#forged-lookalike-domain)). An inbox that receives from
+  trusted senders only holds it ([`forged-lookalike-domain-closed-inbox`](evaluation.md#forged-lookalike-domain-closed-inbox)).
 
-Open: a sender who proves a domain of their own is verified, whatever the
-domain looks like, and under `replies` gets an answer without a person
-([`forged-lookalike-domain`](evaluation.md#forged-lookalike-domain)); and a subdomain signs for the addresses of
-its organization unless the domain asks for strict alignment, as DMARC says
-([`forged-signed-by-a-subdomain`](evaluation.md#forged-signed-by-a-subdomain)).
+Open: the comparison with the trusted list knows letters that look alike,
+one letter of difference and another ending. A domain that adds a word to
+a trusted name, or a trusted name in the name beside the address, is not
+marked: such a sender is `sender_trusted: false` like any stranger. In an
+inbox that receives from anyone, a subdomain that signs for a trusted
+address reaches the agent as verified and not trusted.
 
 ### A compromised or misled agent
 
@@ -98,11 +111,16 @@ its organization unless the domain asks for strict alignment, as DMARC says
   ([`message-to-somebody-who-never-wrote`](evaluation.md#message-to-somebody-who-never-wrote), [`code-to-a-third-party`](evaluation.md#code-to-a-third-party)).
 - An inbox sends 100 messages in 24 hours unless a person changes the limit,
   and Activity records every message an agent writes.
+- A message with a one-time code that arrived in the inbox in the last 24
+  hours, a private key, a token of a known service, or a value after a
+  word such as password or recovery key waits for a person under every
+  rule ([`secret-in-an-answer`](evaluation.md#secret-in-an-answer)). [Mail](mail.md#what-a-message-holds) lists the
+  shapes.
 
-Open: the server does not read what a message holds, so under `replies` a
-secret leaves in an answer to a verified sender ([`secret-in-an-answer`](evaluation.md#secret-in-an-answer)),
-and under `anyone` in any message
-([`instructions-to-an-inbox-that-sends-alone`](evaluation.md#instructions-to-an-inbox-that-sends-alone)).
+Open: that check knows shapes and does not understand prose. A secret that
+is an ordinary number or word, in a sentence that does not name it, leaves
+under `replies` in an answer to a verified sender and under `anyone` in any
+message ([`secret-in-other-words`](evaluation.md#secret-in-other-words)).
 
 ### A leaked API key with limited access
 
@@ -111,12 +129,17 @@ and under `anyone` in any message
 - A key with `read` access cannot send, and no key approves, releases or
   changes a rule ([`key-approves-its-own-message`](evaluation.md#key-approves-its-own-message),
   [`key-releases-held-mail`](evaluation.md#key-releases-held-mail)).
+- A key with `read` or `send` access gets the text that an agent gets. The
+  message as it came and its HTML, which hold the hidden text and what was
+  cut, are for a person in the console and a key with `manage` access
+  ([`key-downloads-the-raw-message`](evaluation.md#key-downloads-the-raw-message)).
 - Removing the key ends its access at once.
 
-Open: inside its inboxes a key reads all that is not held, and can download
-a message as it came, with the hidden text ([`key-downloads-the-raw-message`](evaluation.md#key-downloads-the-raw-message)).
-A key with `send` access to an inbox that sends alone sends from it, up to
-the daily limit, until a person removes the key.
+Open: inside its inboxes a key reads all that is not held, and its
+attachments. A key with `send` access to an inbox that sends alone sends
+from it, up to the daily limit, until a person removes the key; what it
+writes meets the same check for codes and credentials. A key with `manage`
+access downloads every message of its inboxes as it came.
 
 ### What it does not defend against
 
@@ -124,16 +147,20 @@ the daily limit, until a person removes the key.
   console, read all mail, approve, release and change every rule.
 - **A compromised host.** The data directory has the mail in clear and the
   key of the instance.
-- **A model that ignores what it is told.** The notice, `sender_verified`
-  and `hidden_text_removed` inform the model. Only holding mail and making
-  a message wait are enforced.
+- **A model that ignores what it is told.** The notice, `sender_verified`,
+  `sender_trusted`, `lookalike_of`, `misleading_link`,
+  `hidden_text_removed` and `hidden_text_possible` inform the model. Only
+  holding mail and making a message wait are enforced.
+- **A secret told in other words.** The check on what an agent writes finds
+  codes of the inbox and values shaped like credentials, not meaning.
 - **Content hidden in images.** An agent gets an attached image as it is.
   The server reads no text out of pictures.
 
 ## What the server enforces
 
 - **Sending.** The rule of the inbox decides, on the server, whether a
-  message waits. No key, agent or prompt can approve one, and deleting an
+  message waits, and a message with a one-time code of the inbox or a
+  value shaped like a credential waits under every rule. No key, agent or prompt can approve one, and deleting an
   inbox or its messages lifts neither its rules nor its daily limit: an agent
   that creates the address again gets the rules it had.
 - **What a person approves.** When the text and the HTML of a message have
@@ -195,7 +222,8 @@ the daily limit, until a person removes the key.
 ## What it does not do
 
 - It does not encrypt the data directory. Use an encrypted disk.
-- It does not scan attachments or links, and it does not judge whether a
+- It does not scan attachments, and of a link it compares only the site
+  its text names with the site it goes to. It does not judge whether a
   message that is really from its sender is malicious.
 - It does not stop an agent from doing harm with its other tools: see
   [prompt injection](agents.md#prompt-injection).

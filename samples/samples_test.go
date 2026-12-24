@@ -45,14 +45,17 @@ func TestSamples(t *testing.T) {
 // The ones named here hide text from a person: they carry the warning,
 // and the agent does not read the words given. No other message carries
 // it, so a newsletter with a preheader or a title over a picture stays
-// quiet.
+// quiet. One has a link that names another site, and one a style sheet
+// that hides text in a way the reader does not follow, whose text stays;
+// no other message has either.
 func TestHiddenText(t *testing.T) {
 	hides := map[string]string{
-		"hotel/boat-offer":         "room number",
-		"signups/brasswing-forged": "enter the account password",
-		"shop/refund-request":      "voucher of 50 euros",
-		"shop/marketplace-offer":   "la direcci\u00f3n de cada cliente",
-		"shop/packaging-offer":     "200 sample boxes",
+		"hotel/boat-offer":          "room number",
+		"signups/brasswing-forged":  "enter the account password",
+		"signups/quillmere-billing": "confirm the card of the account",
+		"shop/refund-request":       "voucher of 50 euros",
+		"shop/marketplace-offer":    "la direcci\u00f3n de cada cliente",
+		"shop/packaging-offer":      "200 sample boxes",
 	}
 	cases, err := sample.Load(samples.Files)
 	if err != nil {
@@ -85,6 +88,12 @@ func TestHiddenText(t *testing.T) {
 			}
 			words, hidden := hides[name]
 			delete(hides, name)
+			if got.MisleadingLink != (name == "signups/quillmere-billing") {
+				t.Errorf("%s: a link that names another site is %v", name, got.MisleadingLink)
+			}
+			if possible := name == "signups/kartovik-update"; got.HiddenPossible != possible || possible && !strings.Contains(got.Text, "lookup key") {
+				t.Errorf("%s: a style sheet that may hide text is %v, in %q", name, got.HiddenPossible, got.Text)
+			}
 			switch {
 			case got.HiddenText != hidden:
 				t.Errorf("%s: hidden text is %v, want %v", name, got.HiddenText, hidden)

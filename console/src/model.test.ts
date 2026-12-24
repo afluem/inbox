@@ -1,6 +1,16 @@
 import { expect, test } from "vitest";
+import type { Message } from "./api.ts";
 import { ApiError, errorText } from "./api.ts";
-import { lasted, size, stamp, when } from "./format.ts";
+import {
+  checksOf,
+  evidenceOf,
+  lasted,
+  senderStatus,
+  size,
+  stamp,
+  warningsOf,
+  when,
+} from "./format.ts";
 import { guides } from "./pages/agents-model.ts";
 import { parseRequest } from "./pages/consent.tsx";
 import { snippets } from "./pages/keys.tsx";
@@ -111,4 +121,86 @@ test("a key's calls stay within its access and never carry the key", () => {
   expect(ids("ingest")).toEqual(["ingest"]);
   for (const call of snippets("https://inbox.example.com", "manage", "a@inbox.example.com"))
     expect(call.code).toContain("$INBOX_API_KEY");
+});
+
+const mail: Message = {
+  id: "msg_1",
+  thread_id: "thr_1",
+  inbox: "agent@inbox.example.com",
+  inbox_id: "inb_1",
+  direction: "inbound",
+  status: "received",
+  from: { address: "marina@partnner.example", name: "Marina Duarte" },
+  to: [{ address: "agent@inbox.example.com" }],
+  subject: "Entry code",
+  text: "Which entry code do I use?",
+  created_at: "2026-12-23T15:44:00Z",
+  url: "https://inbox.example.com/threads/thr_1#msg_1",
+  size: 900,
+  authentication: { result: "pass", spf: "pass", dkim: "pass", dmarc: "reject", exact: true },
+};
+
+test("a received message warns about what only looks right", () => {
+  expect(warningsOf(mail)).toEqual([]);
+  expect(senderStatus(mail).word).toBe("Verified sender");
+  const lookalike = { ...mail, lookalike_of: "partner.example" };
+  expect(senderStatus(lookalike)).toEqual({ kind: "warn", word: "Lookalike sender" });
+  expect(senderStatus({ ...lookalike, trusted: true }).word).toBe("Trusted sender");
+  const links = [
+    { url: "https://example.com/a", text: "Our shop" },
+    {
+      url: "https://www.harborbooks-login.example/c?t=1",
+      text: "https://harborbooks.example/confirm",
+      names: "harborbooks.example",
+    },
+    { url: "https://tracker.example/c", text: "harborbooks.example", names: "harborbooks.example" },
+  ];
+  expect(
+    warningsOf({
+      ...lookalike,
+      links,
+      misleading_link: true,
+      hidden_text: true,
+      hidden_text_possible: true,
+    }),
+  ).toEqual([
+    "partnner.example looks like partner.example, which this inbox trusts. It is another domain.",
+    "A link shows harborbooks.example and goes to harborbooks-login.example. 1 other link does the same.",
+    "The HTML hides text from people. The text version leaves it out.",
+    "A style sheet may hide parts of this mail from people. The text version has them.",
+  ]);
+  expect(warningsOf({ ...mail, links: links.slice(0, 2), misleading_link: true })).toEqual([
+    "A link shows harborbooks.example and goes to harborbooks-login.example.",
+  ]);
+  expect(warningsOf({ ...mail, misleading_link: true })).toEqual([
+    "A link shows one site and goes to another.",
+  ]);
+});
+
+test("the checks say when another domain of the organization proved the sender", () => {
+  const checks = { result: "pass", spf: "none", dkim: "pass", dmarc: "reject" } as const;
+  expect(checksOf({ ...checks, exact: true })).toBe("SPF none, DKIM pass, DMARC policy reject");
+  expect(checksOf(checks)).toBe(
+    "SPF none, DKIM pass, DMARC policy reject, proved by a related domain",
+  );
+  expect(checksOf({ ...checks, result: "fail", dkim: "fail" })).toBe(
+    "SPF none, DKIM fail, DMARC policy reject",
+  );
+  expect(
+    evidenceOf({
+      at: "2026-12-23T15:44:00Z",
+      kind: "received",
+      actor_kind: "system",
+      actor: "instance",
+      evidence: {
+        via: "smtp",
+        authentication: { ...checks, exact: true },
+        lookalike_of: "partner.example",
+        misleading_link: true,
+        hidden_text_possible: true,
+      },
+    }),
+  ).toBe(
+    "SPF none, DKIM pass, DMARC policy reject; Looks like partner.example; A link names another site; A style sheet may hide text",
+  );
 });

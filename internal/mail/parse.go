@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"path"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -54,7 +55,13 @@ type Message struct {
 	Attachments []store.Attachment
 	HiddenText  bool
 	Truncated   bool
-	Automatic   bool
+
+	// HiddenPossible says that a style sheet hides text in a way the
+	// reader does not follow, and MisleadingLink that a link shows the
+	// address of one site and goes to another.
+	HiddenPossible bool
+	MisleadingLink bool
+	Automatic      bool
 }
 
 // Parse reads a message. It refuses one without exactly one author, which
@@ -145,13 +152,16 @@ func (m *Message) body(e *message.Entity) error {
 	if m.HTML {
 		page := fromHTML(rich.String(), m.Subject)
 		m.Links, m.HiddenText, m.Truncated = page.links, page.hidden, m.Truncated || page.cut
+		m.HiddenPossible, m.MisleadingLink = page.veiled, page.misleading
 		if page.text != "" {
 			text = page.text
 		}
 	}
 	text, removed := visible(text)
 	m.HiddenText = m.HiddenText || removed
-	m.Links = mergeLinks(m.Links, textLinks(text))
+	m.Links = mergeLinks(m.Links, slices.DeleteFunc(textLinks(text), func(written store.Link) bool {
+		return slices.ContainsFunc(m.Links, func(l store.Link) bool { return l.Names != "" && strings.Contains(l.Text, written.URL) })
+	}))
 	m.Codes = Codes(m.Subject, text)
 	if len(text) > maxTextBytes {
 		text, m.Truncated = strings.ToValidUTF8(text[:maxTextBytes], ""), true

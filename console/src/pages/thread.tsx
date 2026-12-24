@@ -21,6 +21,7 @@ import {
   size,
   stamp,
   subjectOf,
+  warningsOf,
   when,
 } from "../format.ts";
 import {
@@ -427,12 +428,9 @@ function MessageView({
           <Alert tone={state.kind === "fail" ? "fail" : "info"} title={m.reason} />
         ) : null}
         {m.note ? <Alert title={m.note}>{`Note from ${m.decided_by ?? "a person"}`}</Alert> : null}
-        {m.hidden_text ? (
-          <Alert
-            tone="warn"
-            title="The HTML hides text from people. The text version leaves it out."
-          />
-        ) : null}
+        {warningsOf(m).map((warning) => (
+          <Alert key={warning} tone="warn" title={warning} />
+        ))}
         {(m.status === "held" ? [] : (m.codes ?? [])).map((code) => (
           <Code key={code}>{code}</Code>
         ))}

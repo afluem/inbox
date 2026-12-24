@@ -499,7 +499,7 @@ export interface paths {
         };
         /**
          * Get the HTML version of a message, with scripts and remote content blocked
-         * @description Needs an API key with read access.
+         * @description Needs an API key with manage access.
          */
         get: operations["getMessageHTML"];
         put?: never;
@@ -519,7 +519,7 @@ export interface paths {
         };
         /**
          * Download a message as it came (RFC 5322)
-         * @description Needs an API key with read access.
+         * @description Needs an API key with manage access.
          */
         get: operations["getRawMessage"];
         put?: never;
@@ -971,6 +971,8 @@ export interface components {
             dmarc: string;
             /** @description The domain of From */
             domain?: string;
+            /** @description SPF or DKIM passed for the domain of From itself, not only for another domain of its organization. The trusted list asks for it */
+            exact?: boolean;
             /**
              * @description pass: SPF or DKIM passed for the domain of From. fail: neither did, and that domain publishes DMARC. none: neither did, and the domain publishes no DMARC
              * @enum {string}
@@ -1184,6 +1186,12 @@ export interface components {
             from?: string;
             /** @description The message had text styled so that a person would not see it */
             hidden_text?: boolean;
+            /** @description A style sheet of the message hides text in a way the instance does not follow */
+            hidden_text_possible?: boolean;
+            /** @description The domain on the trusted list that the domain of the sender looks like */
+            lookalike_of?: string;
+            /** @description A link of the message shows the address of one site and goes to another */
+            misleading_link?: boolean;
             /**
              * Format: date-time
              * @description When it is tried again
@@ -1408,6 +1416,11 @@ export interface components {
             data: components["schemas"]["Key"][];
         };
         Link: {
+            /**
+             * @description The site the text of the link names, when the text is an address or a host name and the link goes to another site
+             * @example example.com
+             */
+            names?: string;
             /** @description The text of the link */
             text?: string;
             /** @description Where the link goes */
@@ -1469,6 +1482,8 @@ export interface components {
             held_reason?: string;
             /** @description The message had text styled so that a person would not see it, which is left out of text */
             hidden_text?: boolean;
+            /** @description A style sheet of the message hides or fades text with a selector the instance does not follow, so text may hold what a person does not see. Nothing is left out for it */
+            hidden_text_possible?: boolean;
             /**
              * @description The id of the message
              * @example msg_06f0k3m8x1
@@ -1483,6 +1498,13 @@ export interface components {
             inbox_id: string;
             /** @description The links of the message */
             links?: components["schemas"]["Link"][];
+            /**
+             * @description The domain on the trusted list that the domain of the sender looks like, when the sender is not on that list
+             * @example partner.example
+             */
+            lookalike_of?: string;
+            /** @description A link shows the address of one site and goes to another: see names in links */
+            misleading_link?: boolean;
             /** @description What the person who rejected the message wrote */
             note?: string;
             /** @description Why the message is held, waits for approval, is tried again, failed or bounced, or which recipients the relay refused */
@@ -1518,7 +1540,7 @@ export interface components {
             to: components["schemas"]["Address"][];
             /** @description text holds only the start of the message; the raw message has all of it */
             truncated?: boolean;
-            /** @description The sender is verified and on the trusted list of the inbox */
+            /** @description The sender is on the trusted list of the inbox, and verified for the domain of its address itself */
             trusted?: boolean;
             /** @description Where a person reads it in the console, and approves or releases it */
             url: string;

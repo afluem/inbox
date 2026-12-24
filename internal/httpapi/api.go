@@ -457,14 +457,14 @@ func (s *server) messages(api huma.API) {
 		list, err := s.History(ctx, a, r.ID)
 		return answer(MessageHistory{views(list, historyView)}, err)
 	})
-	add(s, api, route{"GET", "/v1/messages/{id}/raw", "getRawMessage", store.AccessRead, tagMessages, "Download a message as it came (RFC 5322)", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*huma.StreamResponse, error) {
+	add(s, api, route{"GET", "/v1/messages/{id}/raw", "getRawMessage", store.AccessManage, tagMessages, "Download a message as it came (RFC 5322)", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*huma.StreamResponse, error) {
 		return s.stream(ctx, a, r.ID, func(hc huma.Context, raw io.Reader) error {
 			download(hc, "message/rfc822", r.ID+".eml")
 			_, err := io.Copy(hc.BodyWriter(), raw)
 			return err
 		})
 	})
-	add(s, api, route{"GET", "/v1/messages/{id}/html", "getMessageHTML", store.AccessRead, tagMessages, "Get the HTML version of a message, with scripts and remote content blocked", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*huma.StreamResponse, error) {
+	add(s, api, route{"GET", "/v1/messages/{id}/html", "getMessageHTML", store.AccessManage, tagMessages, "Get the HTML version of a message, with scripts and remote content blocked", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*huma.StreamResponse, error) {
 		return s.stream(ctx, a, r.ID, func(hc huma.Context, raw io.Reader) error {
 			body, err := mail.HTML(raw)
 			if err != nil {

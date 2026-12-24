@@ -43,6 +43,9 @@ type Evidence struct {
 	ReceivePolicy    string          `json:"receive_policy,omitempty" doc:"The receive policy the inbox had"`
 	SendPolicy       string          `json:"send_policy,omitempty" doc:"The send policy the inbox had"`
 	HiddenText       bool            `json:"hidden_text,omitempty" doc:"The message had text styled so that a person would not see it"`
+	HiddenPossible   bool            `json:"hidden_text_possible,omitempty" doc:"A style sheet of the message hides text in a way the instance does not follow"`
+	MisleadingLink   bool            `json:"misleading_link,omitempty" doc:"A link of the message shows the address of one site and goes to another"`
+	LookalikeOf      string          `json:"lookalike_of,omitempty" doc:"The domain on the trusted list that the domain of the sender looks like"`
 	Automatic        bool            `json:"automatic,omitempty" doc:"A program sent it"`
 	To               []string        `json:"to,omitempty" doc:"The recipients, Cc and Bcc included"`
 	Answers          string          `json:"answers,omitempty" doc:"The id of the message it answers"`

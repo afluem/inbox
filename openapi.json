@@ -146,6 +146,10 @@
             "description": "The domain of From",
             "type": "string"
           },
+          "exact": {
+            "description": "SPF or DKIM passed for the domain of From itself, not only for another domain of its organization. The trusted list asks for it",
+            "type": "boolean"
+          },
           "result": {
             "description": "pass: SPF or DKIM passed for the domain of From. fail: neither did, and that domain publishes DMARC. none: neither did, and the domain publishes no DMARC",
             "enum": [
@@ -629,6 +633,18 @@
             "description": "The message had text styled so that a person would not see it",
             "type": "boolean"
           },
+          "hidden_text_possible": {
+            "description": "A style sheet of the message hides text in a way the instance does not follow",
+            "type": "boolean"
+          },
+          "lookalike_of": {
+            "description": "The domain on the trusted list that the domain of the sender looks like",
+            "type": "string"
+          },
+          "misleading_link": {
+            "description": "A link of the message shows the address of one site and goes to another",
+            "type": "boolean"
+          },
           "next_attempt_at": {
             "description": "When it is tried again",
             "format": "date-time",
@@ -1108,6 +1124,13 @@
       "Link": {
         "additionalProperties": false,
         "properties": {
+          "names": {
+            "description": "The site the text of the link names, when the text is an address or a host name and the link goes to another site",
+            "examples": [
+              "example.com"
+            ],
+            "type": "string"
+          },
           "text": {
             "description": "The text of the link",
             "type": "string"
@@ -1243,6 +1266,10 @@
             "description": "The message had text styled so that a person would not see it, which is left out of text",
             "type": "boolean"
           },
+          "hidden_text_possible": {
+            "description": "A style sheet of the message hides or fades text with a selector the instance does not follow, so text may hold what a person does not see. Nothing is left out for it",
+            "type": "boolean"
+          },
           "id": {
             "description": "The id of the message",
             "examples": [
@@ -1267,6 +1294,17 @@
               "$ref": "#/components/schemas/Link"
             },
             "type": "array"
+          },
+          "lookalike_of": {
+            "description": "The domain on the trusted list that the domain of the sender looks like, when the sender is not on that list",
+            "examples": [
+              "partner.example"
+            ],
+            "type": "string"
+          },
+          "misleading_link": {
+            "description": "A link shows the address of one site and goes to another: see names in links",
+            "type": "boolean"
           },
           "note": {
             "description": "What the person who rejected the message wrote",
@@ -1337,7 +1375,7 @@
             "type": "boolean"
           },
           "trusted": {
-            "description": "The sender is verified and on the trusted list of the inbox",
+            "description": "The sender is on the trusted list of the inbox, and verified for the domain of its address itself",
             "type": "boolean"
           },
           "url": {
@@ -5510,7 +5548,7 @@
     },
     "/v1/messages/{id}/html": {
       "get": {
-        "description": "Needs an API key with read access.",
+        "description": "Needs an API key with manage access.",
         "operationId": "getMessageHTML",
         "parameters": [
           {
@@ -5604,7 +5642,7 @@
     },
     "/v1/messages/{id}/raw": {
       "get": {
-        "description": "Needs an API key with read access.",
+        "description": "Needs an API key with manage access.",
         "operationId": "getRawMessage",
         "parameters": [
           {

@@ -42,11 +42,11 @@ func TestAnswerEveryone(t *testing.T) {
 	i := create(t, s, "a")
 	local, domain, _ := strings.Cut(i.Address, "@")
 	tagged := local + "+orders@" + domain
-	others := "To: " + strings.ToUpper(local) + "@" + domain + ", Bo Reis <bo@example.org>\r\nCc: cy@new.example, " + tagged + ", Bo <BO@example.org>\r\nSubject: Hello\r\n"
+	others := "To: " + strings.ToUpper(local) + "@" + domain + ", Bo Reis <bo@reis.example>\r\nCc: cy@new.example, " + tagged + ", Bo <BO@reis.example>\r\nSubject: Hello\r\n"
 	asked := deliver(t, s, i, "Ana Prado <ana@example.com>", others)
-	diverted := deliver(t, s, i, "eva@example.com", "Reply-To: list@example.org\r\n"+others)
+	diverted := deliver(t, s, i, "eva@example.com", "Reply-To: list@reis.example\r\n"+others)
 	alone := deliver(t, s, i, "ana@example.com", "To: "+i.Address+"\r\nSubject: Alone\r\n")
-	sent, err := s.Send(t.Context(), person, inbox.Draft{Inbox: i.ID, To: []string{"ana@example.com"}, Cc: []string{"bo@example.org"}, Bcc: []string{"dee@example.org"}, Subject: "x", Text: "x"})
+	sent, err := s.Send(t.Context(), person, inbox.Draft{Inbox: i.ID, To: []string{"ana@example.com"}, Cc: []string{"bo@reis.example"}, Bcc: []string{"dee@reis.example"}, Subject: "x", Text: "x"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,12 +56,12 @@ func TestAnswerEveryone(t *testing.T) {
 		to, cc string
 	}{
 		{"the sender alone by default", inbox.Draft{ReplyTo: asked.ID}, "ana@example.com", ""},
-		{"everyone", inbox.Draft{ReplyTo: asked.ID, ReplyAll: true}, "ana@example.com", "bo@example.org cy@new.example"},
+		{"everyone", inbox.Draft{ReplyTo: asked.ID, ReplyAll: true}, "ana@example.com", "bo@reis.example cy@new.example"},
 		{"everyone when nobody else is named", inbox.Draft{ReplyTo: alone.ID, ReplyAll: true}, "ana@example.com", ""},
-		{"everyone where Reply-To points", inbox.Draft{ReplyTo: diverted.ID, ReplyAll: true}, "list@example.org", "bo@example.org cy@new.example"},
-		{"everyone with another recipient", inbox.Draft{ReplyTo: asked.ID, ReplyAll: true, To: []string{"cy@new.example"}}, "cy@new.example", "ana@example.com bo@example.org"},
-		{"everyone with a copy of its own", inbox.Draft{ReplyTo: asked.ID, ReplyAll: true, Cc: []string{"dee@example.org"}, Bcc: []string{"bo@example.org"}}, "ana@example.com", "dee@example.org cy@new.example"},
-		{"everyone of a message the inbox sent", inbox.Draft{ReplyTo: sent.ID, ReplyAll: true}, "ana@example.com", "bo@example.org"},
+		{"everyone where Reply-To points", inbox.Draft{ReplyTo: diverted.ID, ReplyAll: true}, "list@reis.example", "bo@reis.example cy@new.example"},
+		{"everyone with another recipient", inbox.Draft{ReplyTo: asked.ID, ReplyAll: true, To: []string{"cy@new.example"}}, "cy@new.example", "ana@example.com bo@reis.example"},
+		{"everyone with a copy of its own", inbox.Draft{ReplyTo: asked.ID, ReplyAll: true, Cc: []string{"dee@reis.example"}, Bcc: []string{"bo@reis.example"}}, "ana@example.com", "dee@reis.example cy@new.example"},
+		{"everyone of a message the inbox sent", inbox.Draft{ReplyTo: sent.ID, ReplyAll: true}, "ana@example.com", "bo@reis.example"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.draft.Inbox, tc.draft.Text = i.ID, "hi"
@@ -75,7 +75,7 @@ func TestAnswerEveryone(t *testing.T) {
 		})
 	}
 	everyone, err := s.Send(t.Context(), person, inbox.Draft{Inbox: i.ID, ReplyTo: asked.ID, ReplyAll: true, Text: "hi"})
-	if want := []store.Address{{Name: "Bo Reis", Address: "bo@example.org"}, {Address: "cy@new.example"}}; err != nil || !slices.Equal(everyone.Cc, want) {
+	if want := []store.Address{{Name: "Bo Reis", Address: "bo@reis.example"}, {Address: "cy@new.example"}}; err != nil || !slices.Equal(everyone.Cc, want) {
 		t.Errorf("the copies are %+v, %v, want %+v", everyone.Cc, err, want)
 	}
 	if _, err := s.Send(t.Context(), person, inbox.Draft{Inbox: i.ID, To: []string{"ana@example.com"}, ReplyAll: true, Subject: "x", Text: "hi"}); code(err) != "invalid" {
@@ -86,9 +86,9 @@ func TestAnswerEveryone(t *testing.T) {
 		trusted []string
 		reason  string
 	}{
-		{"a stranger in the copies", []string{"example.org"}, "cy@new.example did not write the message this answers and is not on the trusted list"},
-		{"nobody trusted", nil, "bo@example.org did not write the message this answers and is not on the trusted list"},
-		{"every copy trusted", []string{"example.org", "cy@new.example"}, ""},
+		{"a stranger in the copies", []string{"reis.example"}, "cy@new.example did not write the message this answers and is not on the trusted list"},
+		{"nobody trusted", nil, "bo@reis.example did not write the message this answers and is not on the trusted list"},
+		{"every copy trusted", []string{"reis.example", "cy@new.example"}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			set(t, s, i, inbox.Rules{SendPolicy: new(store.SendReplies), Trusted: &tc.trusted})

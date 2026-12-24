@@ -68,7 +68,9 @@ type Checker struct {
 }
 
 // Check answers what the message proves about the domain of its From
-// address. Enforce is set when that domain asks receivers not to trust
+// address. Exact is set when the proof is for that domain itself, and
+// not only for another domain of its organization, which DMARC takes
+// unless the domain asks for strict alignment. Enforce is set when that domain asks receivers not to trust
 // the message, or when DNS or its record could not say.
 func (c Checker) Check(ctx context.Context, env Envelope, from string, raw io.Reader) store.Authentication {
 	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
@@ -98,6 +100,7 @@ func (c Checker) Check(ctx context.Context, env Envelope, from string, raw io.Re
 		spfDomain = d
 	}
 	aligned := a.SPF == pass && Aligned(spfDomain, domain, p.strictSPF)
+	a.Exact = a.SPF == pass && Aligned(spfDomain, domain, true)
 	for _, s := range signatures {
 		if s.Err != nil {
 			if a.DKIM == none {
@@ -107,6 +110,7 @@ func (c Checker) Check(ctx context.Context, env Envelope, from string, raw io.Re
 		}
 		a.DKIM = pass
 		aligned = aligned || Aligned(s.Domain, domain, p.strictDKIM)
+		a.Exact = a.Exact || Aligned(s.Domain, domain, true)
 	}
 	switch {
 	case aligned:
