@@ -101,7 +101,10 @@ func TestRoles(t *testing.T) {
 			_, err := s.ChangePerson(ctx, a, a.ID, new(store.RoleAdmin), nil)
 			return err
 		}},
-		{"make a password link", store.RoleAdmin, func(a inbox.Actor) error { _, _, err := s.PasswordLink(ctx, a, person.ID); return err }},
+		{"make a password link", store.RoleAdmin, func(a inbox.Actor) error {
+			_, _, err := s.PasswordLink(ctx, a, people[store.RoleReader].ID)
+			return err
+		}},
 	} {
 		for role, a := range people {
 			err := tc.do(a)
@@ -424,7 +427,7 @@ func TestLoginWhileThePasswordChanges(t *testing.T) {
 	s := inboxtest.New(t, config.Config{}, zone)
 	err := during(t, s, func() error { return second(s.Login(t.Context(), person.Name, inboxtest.Password)) },
 		func(q store.Q) error {
-			return store.SetPassword(t.Context(), q, person.Name, "$argon2id$v=19$m=19456,t=2,p=1$AAAA$none")
+			return store.SetPassword(t.Context(), q, person.ID, "$argon2id$v=19$m=19456,t=2,p=1$AAAA$none")
 		})
 	if code(err) != "wrong_credentials" {
 		t.Errorf("the old password logs in: %v", err)

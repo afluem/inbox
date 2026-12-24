@@ -76,6 +76,9 @@ func fill(t testing.TB, db *DB, inboxes, each int) {
 		if err := AddDomain(ctx, q, "inbox.example", now); err != nil {
 			return err
 		}
+		if err := InsertAccount(ctx, q, Account{ID: "acc_a", Email: "ana@example.com", Role: RoleAdmin, CreatedAt: now}); err != nil {
+			return err
+		}
 		for i := range inboxes {
 			id := fmt.Sprintf("inb_%d", i)
 			if err := InsertInbox(ctx, q, Inbox{ID: id, Address: id + "@inbox.example", Domain: "inbox.example", ReceivePolicy: ReceiveAnyone, SendPolicy: SendApproval, Trusted: []string{}, DailyLimit: 1, CreatedAt: now}); err != nil {
@@ -171,7 +174,7 @@ func TestPlans(t *testing.T) {
 		"domains":                func(q Q) error { _, err := ListDomains(ctx, q); return err },
 		"pending":                func(q Q) error { _, _, err := Pending(ctx, q, nil); return err },
 		"pending in two":         func(q Q) error { _, _, err := Pending(ctx, q, two); return err },
-		"people":                 func(q Q) error { _, err := ListAccounts(ctx, q); return err },
+		"people":                 func(q Q) error { _, err := ListAccounts(ctx, q, "x"); return err },
 		"person":                 func(q Q) error { _, err := GetAccount(ctx, q, "acc_x"); return err },
 		"person of a session":    func(q Q) error { _, err := SessionAccount(ctx, q, []byte("x"), now); return err },
 		"other administrator":    func(q Q) error { _, err := OtherAdmin(ctx, q, "acc_x"); return err },
@@ -183,8 +186,24 @@ func TestPlans(t *testing.T) {
 		"save a link": func(q Q) error {
 			return SaveLink(ctx, q, PasswordLink{ID: "inv_x", Email: "x@example.com", Role: RoleReader}, []byte("x"))
 		},
-		"withdraw":             func(q Q) error { _, err := DeleteInvitation(ctx, q, "inv_x"); return err },
-		"links of a person":    func(q Q) error { return DeleteLinksBy(ctx, q, "ana@example.com") },
+		"withdraw":            func(q Q) error { _, err := DeleteInvitation(ctx, q, "inv_x"); return err },
+		"links of a person":   func(q Q) error { return DeleteLinksBy(ctx, q, "ana@example.com") },
+		"links to a password": func(q Q) error { return DeletePasswordLinks(ctx, q, "acc_x") },
+		"set a password":      func(q Q) error { return SetPassword(ctx, q, "acc_x", "x") },
+		"sessions":            func(q Q) error { _, err := CountSessions(ctx, q, "acc_x", []byte("x"), now); return err },
+		"prove a session":     func(q Q) error { return ProveSession(ctx, q, []byte("x"), now) },
+		"session proved":      func(q Q) error { _, err := SessionProved(ctx, q, []byte("x")); return err },
+		"end sessions":        func(q Q) error { _, err := DeleteSessions(ctx, q, "acc_x", []byte("x")); return err },
+		"passkeys":            func(q Q) error { _, err := ListPasskeys(ctx, q, "acc_x", "x"); return err },
+		"count passkeys":      func(q Q) error { _, err := CountPasskeys(ctx, q, "acc_x", "x"); return err },
+		"any passkey":         func(q Q) error { _, err := AnyPasskey(ctx, q, "x"); return err },
+		"passkey":             func(q Q) error { _, err := PasskeyByCredential(ctx, q, "x", []byte("x")); return err },
+		"add a passkey": func(q Q) error {
+			return InsertPasskey(ctx, q, Passkey{ID: "pky_x", AccountID: "acc_a", Site: "x", CredentialID: []byte("x"), PublicKey: []byte("x")})
+		},
+		"use a passkey":        func(q Q) error { return UsePasskey(ctx, q, "pky_none", 1, now) },
+		"remove a passkey":     func(q Q) error { _, err := DeletePasskey(ctx, q, "acc_x", "pky_none"); return err },
+		"remove every passkey": func(q Q) error { return DeletePasskeys(ctx, q, "acc_x") },
 		"inboxes":              func(q Q) error { _, err := ListInboxes(ctx, q, nil, "", "", 5); return err },
 		"inbox":                func(q Q) error { _, err := GetInbox(ctx, q, "inb_0"); return err },
 		"webhooks":             func(q Q) error { _, err := ListWebhooks(ctx, q); return err },

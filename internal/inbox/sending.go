@@ -176,6 +176,9 @@ func (s *Service) SetSending(ctx context.Context, a Actor, n NewSending) (Sendin
 	if now.Fixed {
 		return now, errFixed
 	}
+	if err := s.proved(ctx, s.DB.Read(), a); err != nil {
+		return now, err
+	}
 	kept := storedSending{Service: mail.Line(n.Service), Direct: n.Direct}
 	r := config.Relay{Direct: n.Direct}
 	if n.Direct {
@@ -216,7 +219,7 @@ func (s *Service) SetSending(ctx context.Context, a Actor, n NewSending) (Sendin
 	if err != nil {
 		return now, err
 	}
-	err = s.write(ctx, a, func(q store.Q) error {
+	err = s.open(ctx, a, func(q store.Q) error {
 		if err := store.SetSetting(ctx, q, sendingSetting, string(text)); err != nil {
 			return err
 		}

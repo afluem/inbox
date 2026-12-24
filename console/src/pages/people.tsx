@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Ellipsis, Plus } from "lucide-react";
+import { Ellipsis, Fingerprint, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import {
   ask,
@@ -34,6 +34,7 @@ import {
   FormError,
   InboxScope,
   LoadFailed,
+  Proof,
   Scope,
   useAction,
   useScopeText,
@@ -171,6 +172,7 @@ function Invite() {
               </Button>
             </Dialog.Footer>
           </form>
+          <Proof before={create} />
         </Dialog.Popup>
       </Dialog.Root>
       <InvitationLink created={created} onClose={() => setCreated(undefined)} />
@@ -193,32 +195,35 @@ function AccessForm({ person, onDone }: { person: Person; onDone: () => void }) 
     onDone,
   });
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        save.mutate();
-      }}
-    >
-      <Dialog.Header>
-        <Dialog.Title>{`Access of ${person.email}`}</Dialog.Title>
-      </Dialog.Header>
-      <Dialog.Body>
-        <FormError title="The access did not change." error={save.error} />
-        <AccessChoice value={draft} onValueChange={setDraft} />
-        {person.you && draft.role !== "admin" ? (
-          <Alert
-            tone="warn"
-            title="You stop being an administrator. Only another one can undo it."
-          />
-        ) : null}
-      </Dialog.Body>
-      <Dialog.Footer>
-        <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
-        <Button variant="primary" type="submit" loading={save.isPending}>
-          Save access
-        </Button>
-      </Dialog.Footer>
-    </form>
+    <>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate();
+        }}
+      >
+        <Dialog.Header>
+          <Dialog.Title>{`Access of ${person.email}`}</Dialog.Title>
+        </Dialog.Header>
+        <Dialog.Body>
+          <FormError title="The access did not change." error={save.error} />
+          <AccessChoice value={draft} onValueChange={setDraft} />
+          {person.you && draft.role !== "admin" ? (
+            <Alert
+              tone="warn"
+              title="You stop being an administrator. Only another one can undo it."
+            />
+          ) : null}
+        </Dialog.Body>
+        <Dialog.Footer>
+          <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+          <Button variant="primary" type="submit" loading={save.isPending}>
+            Save access
+          </Button>
+        </Dialog.Footer>
+      </form>
+      <Proof before={save} />
+    </>
   );
 }
 
@@ -257,7 +262,9 @@ function PersonMenu({ person, only }: { person: Person; only: boolean }) {
           <Menu.Item disabled={only} onClick={() => setAsked("access")}>
             Change access
           </Menu.Item>
-          <Menu.Item onClick={() => link.mutate()}>New password link</Menu.Item>
+          {person.you ? null : (
+            <Menu.Item onClick={() => link.mutate()}>New password link</Menu.Item>
+          )}
           <Menu.Separator />
           <Menu.Item variant="danger" disabled={only} onClick={() => setAsked("remove")}>
             Remove
@@ -278,6 +285,7 @@ function PersonMenu({ person, only }: { person: Person; only: boolean }) {
       >
         {`${person.you ? "You are" : "They are"} logged out at once.${person.role === "admin" ? " API keys they created and agents they connected keep working." : ""}`}
       </Confirm>
+      <Proof before={link} />
       <SecretDialog
         open={link.data !== undefined}
         onClose={link.reset}
@@ -287,7 +295,7 @@ function PersonMenu({ person, only }: { person: Person; only: boolean }) {
       >
         {link.data ? (
           <p className="text-muted text-sm">
-            {`Send it to them. It works once, until ${stamp(link.data.expires_at)}. Their old password works until they choose a new one.`}
+            {`Send it to them. It works once, until ${stamp(link.data.expires_at)}. They log in as before until they choose a password${person.passkeys > 0 ? ", which also removes their passkeys" : ""}.`}
           </p>
         ) : null}
       </SecretDialog>
@@ -341,6 +349,7 @@ function InvitationMenu({ invitation }: { invitation: Invitation }) {
       >
         The link stops working.
       </Confirm>
+      <Proof before={renew} />
       <InvitationLink created={renew.data} onClose={renew.reset} />
     </>
   );
@@ -377,6 +386,14 @@ export function PeoplePage() {
           </span>
           <span className="truncate">{p.email}</span>
           {p.you ? <span className="shrink-0 font-normal text-faint">You</span> : null}
+          {p.passkeys > 0 ? (
+            <Fingerprint
+              size={14}
+              role="img"
+              aria-label="Logs in with a passkey"
+              className="shrink-0 text-faint"
+            />
+          ) : null}
         </span>
       ),
       brief,

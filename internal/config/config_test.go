@@ -31,6 +31,24 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestPublicURL(t *testing.T) {
+	for given, want := range map[string]string{
+		"https://Inbox.Example.com":         "https://inbox.example.com",
+		"https://inbox.example.com:443/":    "https://inbox.example.com",
+		"http://localhost:80":               "http://localhost",
+		"https://inbox.example.com:8443":    "https://inbox.example.com:8443",
+		"http://inbox.example.com:443":      "http://inbox.example.com:443",
+		"https://inbox.example.com/somehow": "",
+		"https://ana:x@inbox.example.com":   "",
+		"inbox.example.com":                 "",
+	} {
+		c, err := Load([]string{"INBOX_PUBLIC_URL=" + given})
+		if want == "" && err == nil || want != "" && (err != nil || c.PublicURL != want) {
+			t.Errorf("%s is %q, %v; want %q", given, c.PublicURL, err, want)
+		}
+	}
+}
+
 func TestLoadRelay(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "relay")
 	if err := os.WriteFile(path, []byte("smtps://user:p%40ss@smtp.example.com\n"), 0o600); err != nil {

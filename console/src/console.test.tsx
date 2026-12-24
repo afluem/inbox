@@ -13,6 +13,7 @@ import type {
   Summary,
 } from "./api.ts";
 import { ShortcutsProvider, ToastProvider } from "./kit/index.ts";
+import { thisBrowser } from "./passkey.ts";
 import { createQueryClient } from "./queries.ts";
 import { createConsoleRouter } from "./router.tsx";
 
@@ -140,7 +141,7 @@ beforeEach(() => {
     calls.push({ route, url, body: text ? JSON.parse(text) : undefined });
     const known = replies[route];
     if (known === undefined) return problem(404, "not_found", `no reply for ${route}`);
-    const reply = typeof known === "function" ? known(request) : known;
+    const reply = typeof known === "function" ? await known(request) : known;
     return reply instanceof Response
       ? reply
       : new Response(JSON.stringify(reply), { headers: { "Content-Type": "application/json" } });
@@ -1203,6 +1204,7 @@ const marina: Person = {
   inboxes: [inbox.id],
   you: false,
   created_at: AT,
+  passkeys: 0,
 };
 
 const ana: Person = {
@@ -1246,6 +1248,84 @@ test("an administrator invites somebody to one inbox and gets the link", async (
   });
   press("Done");
   expect(await screen.findByText("Close without the link?")).toBeTruthy();
+});
+
+/** Replies that want the password first, which one of them takes. */
+function wantsProof(route: string, reply: unknown) {
+  let proved = false;
+  replies[route] = () =>
+    proved ? reply : problem(403, "proof_required", "this needs your password");
+  replies["POST /v1/account/proof"] = async (request: Request) => {
+    const { password } = await request.json();
+    if (password !== "correct horse battery")
+      return problem(422, "invalid", "password: this is not your password");
+    proved = true;
+    return new Response(null, { status: 204 });
+  };
+}
+
+const invitation = {
+  id: "inv_1",
+  email: marina.email,
+  role: "approver",
+  inboxes: [],
+  invited_by: ana.email,
+  created_at: AT,
+  expires_at: FUTURE,
+};
+
+test("a while after the login, an invitation asks for the password and then goes on", async () => {
+  replies["GET /v1/people"] = page(ana);
+  replies["GET /v1/invitations"] = page();
+  wantsProof("POST /v1/invitations", {
+    ...invitation,
+    link: "https://inbox.example.com/join#ibx_join_test",
+    mailed: false,
+  });
+  open("/people");
+  await screen.findByText("Last here");
+  press("Invite");
+  const dialog = await screen.findByRole("dialog");
+  type("Email", marina.email);
+  fireEvent.submit(dialog.querySelector("form") as HTMLFormElement);
+  await screen.findByRole("dialog", { name: "Confirm it is you" });
+  expect(screen.queryByText("Nobody was invited.")).toBeNull();
+  press("Cancel");
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Confirm it is you" })).toBeNull(),
+  );
+  expect(within(dialog).getByLabelText("Email")).toHaveProperty("value", marina.email);
+  fireEvent.submit(dialog.querySelector("form") as HTMLFormElement);
+  await screen.findByRole("dialog", { name: "Confirm it is you" });
+  type("Password", "a wrong password");
+  press("Continue");
+  expect(await screen.findByText("This is not your password.")).toBeTruthy();
+  type("Password", "correct horse battery");
+  press("Continue");
+  expect(await screen.findByText("https://inbox.example.com/join#ibx_join_test")).toBeTruthy();
+  expect(calls.filter((c) => c.route === "POST /v1/invitations").length).toBe(3);
+});
+
+test("a password link asks for the password too, and nobody makes one for themselves", async () => {
+  replies["GET /v1/people"] = page(ana, marina);
+  replies["GET /v1/invitations"] = page();
+  wantsProof("POST /v1/people/acc_2/password-link", {
+    link: "https://inbox.example.com/password#ibx_pass_test",
+    expires_at: FUTURE,
+  });
+  open("/people");
+  fireEvent.click(await screen.findByRole("button", { name: "Actions for ana@example.com" }));
+  await screen.findByRole("menuitem", { name: "Remove" });
+  expect(screen.queryByRole("menuitem", { name: "New password link" })).toBeNull();
+  fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Actions for marina@example.com" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "New password link" }));
+  await screen.findByRole("dialog", { name: "Confirm it is you" });
+  expect(screen.queryByText("The link was not made.")).toBeNull();
+  type("Password", "correct horse battery");
+  press("Continue");
+  expect(await screen.findByText("https://inbox.example.com/password#ibx_pass_test")).toBeTruthy();
 });
 
 test("an administrator sees every inbox, so the choice of some goes away", async () => {
@@ -1439,4 +1519,258 @@ test("only an administrator connects an agent", async () => {
   };
   press("Log in as somebody else");
   expect(await screen.findByRole("heading", { name: "Log in" })).toBeTruthy();
+});
+
+const bytes = (text: string) => new TextEncoder().encode(text).buffer;
+
+/** A browser with passkeys. It offers none by itself, and a test says what it does when asked. */
+function withPasskeys({ create = vi.fn(), get = vi.fn() }) {
+  vi.stubGlobal(
+    "PublicKeyCredential",
+    Object.assign(() => undefined, { isConditionalMediationAvailable: async () => false }),
+  );
+  Object.defineProperty(navigator, "credentials", {
+    configurable: true,
+    value: { create, get },
+  });
+  return { create, get };
+}
+
+const PROOF = {
+  rawId: bytes("id"),
+  response: {
+    clientDataJSON: bytes("client"),
+    authenticatorData: bytes("data"),
+    signature: bytes("signed"),
+    userHandle: bytes("acc_1"),
+  },
+};
+
+const CHALLENGE = { available: true, challenge: "Y2hhbGxlbmdl", host: "inbox.example.com" };
+
+const account = {
+  email: instance.email,
+  role: "admin",
+  passkeys: [{ id: "pky_1", name: "Chrome on Mac", created_at: AT }],
+  elsewhere: 2,
+};
+
+/** Nobody is logged in until something posts to one of the routes. */
+function loggedOut(...enters: string[]) {
+  let inside = false;
+  replies["GET /v1/instance"] = () =>
+    inside ? instance : problem(401, "unauthorized", "log in first");
+  for (const route of enters)
+    replies[route] = () => {
+      inside = true;
+      return new Response(null, { status: 204 });
+    };
+}
+
+test("a passkey logs in without a password", async () => {
+  const { get } = withPasskeys({ get: vi.fn(async () => PROOF) });
+  loggedOut("POST /v1/login/passkey");
+  replies["POST /v1/login/passkey/challenge"] = CHALLENGE;
+  const router = open("/login");
+  fireEvent.click(await screen.findByRole("button", { name: "Log in with a passkey" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/inboxes"));
+  expect(get.mock.calls[0]).toMatchObject([
+    { publicKey: { rpId: "inbox.example.com", userVerification: "required" } },
+  ]);
+  expect(bodyOf("POST /v1/login/passkey")).toEqual({
+    credential: "aWQ",
+    client_data: "Y2xpZW50",
+    authenticator_data: "ZGF0YQ",
+    signature: "c2lnbmVk",
+    user: "YWNjXzE",
+  });
+});
+
+test("a password that is not enough asks for the passkey", async () => {
+  const get = vi.fn().mockRejectedValueOnce(new DOMException("closed", "NotAllowedError"));
+  withPasskeys({ get: get.mockResolvedValue(PROOF) });
+  loggedOut("POST /v1/login/passkey");
+  replies["POST /v1/login/passkey/challenge"] = CHALLENGE;
+  replies["POST /v1/login"] = () =>
+    problem(403, "passkey_required", "this account logs in with its passkey");
+  const router = open("/login");
+  await screen.findByRole("button", { name: "Log in with a passkey" });
+  type("Email", instance.email);
+  type("Password", "correct horse battery");
+  press("Log in");
+  expect(await screen.findByText("This account logs in with its passkey.")).toBeTruthy();
+  press("Log in");
+  await waitFor(() => expect(router.state.location.pathname).toBe("/inboxes"));
+});
+
+test("a refused passkey is asked for again with a new challenge", async () => {
+  const get = vi.fn(async () => PROOF);
+  withPasskeys({ get });
+  loggedOut("POST /v1/login/passkey");
+  const enter = replies["POST /v1/login/passkey"];
+  let asked = 0;
+  replies["POST /v1/login/passkey/challenge"] = () => ({
+    ...CHALLENGE,
+    challenge: btoa(`challenge ${++asked}`),
+  });
+  replies["POST /v1/login/passkey"] = () => {
+    replies["POST /v1/login/passkey"] = enter;
+    return problem(403, "passkey_refused", "this page was open for too long; try again");
+  };
+  const router = open("/login");
+  fireEvent.click(await screen.findByRole("button", { name: "Log in with a passkey" }));
+  expect(await screen.findByText("This page was open for too long; try again.")).toBeTruthy();
+  await waitFor(() => expect(asked).toBe(2));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Log in with a passkey" })).toHaveProperty(
+      "disabled",
+      false,
+    ),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Log in with a passkey" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/inboxes"));
+  const signed = (get.mock.calls as unknown as [{ publicKey: { challenge: Uint8Array } }][]).map(
+    ([options]) => new TextDecoder().decode(options.publicKey.challenge),
+  );
+  expect(signed).toEqual(["challenge 1", "challenge 2"]);
+});
+
+test("a passkey at another address says where passkeys work", async () => {
+  withPasskeys({ get: vi.fn().mockRejectedValue(new DOMException("no", "SecurityError")) });
+  loggedOut();
+  replies["POST /v1/login/passkey/challenge"] = CHALLENGE;
+  open("/login");
+  fireEvent.click(await screen.findByRole("button", { name: "Log in with a passkey" }));
+  expect(await screen.findByText("Passkeys work only at inbox.example.com.")).toBeTruthy();
+});
+
+test("a browser without passkeys says what the account needs, and offers no button", async () => {
+  loggedOut();
+  replies["POST /v1/login/passkey/challenge"] = CHALLENGE;
+  replies["POST /v1/login"] = () =>
+    problem(403, "passkey_required", "this account logs in with its passkey");
+  open("/login");
+  await screen.findByRole("button", { name: "Log in" });
+  type("Email", instance.email);
+  type("Password", "correct horse battery");
+  press("Log in");
+  expect(await screen.findByText("This account logs in with its passkey.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Log in with a passkey" })).toBeNull();
+  expect(calls.some((c) => c.route === "POST /v1/login/passkey/challenge")).toBe(false);
+});
+
+test("where nobody has a passkey, log in does not name them", async () => {
+  withPasskeys({});
+  loggedOut();
+  replies["POST /v1/login/passkey/challenge"] = { available: false };
+  open("/login");
+  expect(await screen.findByRole("button", { name: "Forgot password?" })).toBeTruthy();
+  await waitFor(() => expect(bodyOf("POST /v1/login/passkey/challenge")).toBeUndefined());
+  expect(screen.queryByText("Log in with a passkey")).toBeNull();
+});
+
+test("a passkey is added with the password and a name", async () => {
+  const { create } = withPasskeys({
+    create: vi.fn(async () => ({
+      rawId: bytes("id"),
+      response: {
+        clientDataJSON: bytes("client"),
+        getAuthenticatorData: () => bytes("data"),
+        getPublicKey: () => bytes("key"),
+      },
+    })),
+  });
+  replies["GET /v1/account"] = { ...account, passkeys: [], elsewhere: 0 };
+  replies["POST /v1/account/passkeys/challenge"] = {
+    challenge: "Y2hhbGxlbmdl",
+    host: "inbox.example.com",
+    user_id: "acc_1",
+    algorithms: [-7],
+    exclude: ["aWQ"],
+  };
+  replies["POST /v1/account/passkeys"] = account.passkeys[0];
+  open("/settings");
+  fireEvent.click(await screen.findByRole("button", { name: "Add a passkey" }));
+  await screen.findByRole("dialog");
+  expect(screen.getByText(/your password alone does not log you in/)).toBeTruthy();
+  type("Password", "correct horse battery");
+  type("Name of the passkey", "My laptop");
+  press("Add passkey");
+  expect(await screen.findByText("Added Chrome on Mac")).toBeTruthy();
+  expect(create.mock.calls[0]).toMatchObject([
+    { publicKey: { rp: { id: "inbox.example.com" }, user: { name: instance.email } } },
+  ]);
+  expect(bodyOf("POST /v1/account/passkeys")).toEqual({
+    name: "My laptop",
+    credential: "aWQ",
+    client_data: "Y2xpZW50",
+    authenticator_data: "ZGF0YQ",
+    public_key: "a2V5",
+  });
+});
+
+test("a device that has the passkey already says so", async () => {
+  withPasskeys({
+    create: vi.fn().mockRejectedValue(new DOMException("again", "InvalidStateError")),
+  });
+  replies["GET /v1/account"] = account;
+  replies["POST /v1/account/passkeys/challenge"] = {
+    challenge: "Y2hhbGxlbmdl",
+    host: "inbox.example.com",
+    user_id: "acc_1",
+    algorithms: [-7],
+    exclude: ["aWQ"],
+  };
+  open("/settings");
+  fireEvent.click(await screen.findByRole("button", { name: "Add a passkey" }));
+  await screen.findByRole("dialog");
+  type("Password", "correct horse battery");
+  press("Add passkey");
+  expect(await screen.findByText("This device has a passkey of yours already.")).toBeTruthy();
+});
+
+test("the last passkey says what removing it does", async () => {
+  withPasskeys({});
+  replies["GET /v1/account"] = account;
+  replies["DELETE /v1/account/passkeys/pky_1"] = new Response(null, { status: 204 });
+  open("/settings");
+  fireEvent.click(await screen.findByRole("button", { name: "Remove Chrome on Mac" }));
+  expect(await screen.findByText(/your password alone logs you in again/)).toBeTruthy();
+  press("Remove");
+  expect(await screen.findByText("Removed Chrome on Mac")).toBeTruthy();
+});
+
+test("a password changes with the current one, and other browsers are logged out", async () => {
+  replies["GET /v1/account"] = account;
+  replies["POST /v1/account/logout-elsewhere"] = { sessions: 2 };
+  replies["POST /v1/account/password"] = () =>
+    problem(422, "invalid", "current: this is not your password");
+  open("/settings");
+  fireEvent.click(await screen.findByRole("button", { name: "Log out the others" }));
+  expect(await screen.findByText("Logged out in 2 browsers")).toBeTruthy();
+  press("Change password");
+  const dialog = await screen.findByRole("dialog", { name: "Change password" });
+  type("Current password", "a wrong password");
+  type("New password", "another horse battery");
+  fireEvent.submit(dialog.querySelector("form") as HTMLFormElement);
+  expect(await screen.findByText("This is not your password.")).toBeTruthy();
+  replies["POST /v1/account/password"] = new Response(null, { status: 204 });
+  type("Current password", "correct horse battery");
+  fireEvent.submit(dialog.querySelector("form") as HTMLFormElement);
+  expect(await screen.findByText("Changed your password")).toBeTruthy();
+  expect(calls.findLast((c) => c.route === "POST /v1/account/password")?.body).toEqual({
+    current: "correct horse battery",
+    password: "another horse battery",
+  });
+});
+
+test("the name of a passkey says where it was made", () => {
+  const safari = "Version/26.0 Mobile/15E148 Safari/604.1";
+  expect(thisBrowser(`Mozilla/5.0 (iPhone; CPU iPhone OS 26_0) ${safari}`)).toBe(
+    "Safari on iPhone",
+  );
+  expect(thisBrowser("Mozilla/5.0 (Windows NT 10.0) Chrome/150.0 Safari/537.36 Edg/150.0")).toBe(
+    "Edge on Windows",
+  );
+  expect(thisBrowser("curl")).toBe("This device");
 });

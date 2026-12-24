@@ -328,6 +328,12 @@
     transition-duration: 120ms;
   }
 
+  /* A question asked from a dialog takes its place until it is answered. */
+  &[data-nested-dialog-open] {
+    opacity: 0;
+    scale: 0.985;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     transition: none;
   }

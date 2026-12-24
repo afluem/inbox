@@ -308,7 +308,8 @@ func publicURL(c *Config, v string) error {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.User != nil {
 		return errors.New("use the address people open, such as https://inbox.example.com")
 	}
-	c.PublicURL = u.Scheme + "://" + u.Host
+	usual := map[string]string{"https": ":443", "http": ":80"}[u.Scheme]
+	c.PublicURL = u.Scheme + "://" + strings.TrimSuffix(strings.ToLower(u.Host), usual)
 	return nil
 }
 

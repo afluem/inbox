@@ -30,6 +30,8 @@ const (
 	argonMemory   = 19 << 10
 	argonThreads  = 1
 	touchInterval = time.Minute
+
+	longestPassword = 1000
 )
 
 // Start prepares the instance: its own domain exists, messages a stopped
@@ -108,7 +110,7 @@ func person(a store.Account) Actor {
 
 func (s *Service) session(ctx context.Context, q store.Q, a store.Account) (string, error) {
 	token := id.Secret("")
-	return token, store.InsertSession(ctx, q, id.Hash(token), a.ID, s.Now().Add(SessionLifetime))
+	return token, store.InsertSession(ctx, q, id.Hash(token), a.ID, s.Now(), s.Now().Add(SessionLifetime))
 }
 
 func (s *Service) derive(ctx context.Context, password string, salt []byte) ([]byte, error) {
@@ -144,10 +146,11 @@ func (s *Service) matches(ctx context.Context, password, hash string) (bool, err
 	return subtle.ConstantTimeCompare([]byte(base64.RawStdEncoding.EncodeToString(key)), []byte(parts[5])) == 1, err
 }
 
-// Login answers a session token for an email address and its password.
+// Login answers a session token for an email address and its password,
+// unless the account has a passkey.
 func (s *Service) Login(ctx context.Context, email, password string) (token string, err error) {
 	wrong := refuse(http.StatusUnauthorized, "wrong_credentials", "the email address or the password is wrong")
-	if len(password) > 1000 {
+	if len(password) > longestPassword {
 		return "", wrong
 	}
 	a, err := store.AccountByEmail(ctx, s.DB.Read(), strings.ToLower(strings.TrimSpace(email)))
@@ -173,6 +176,9 @@ func (s *Service) Login(ctx context.Context, email, password string) (token stri
 		if err != nil {
 			return err
 		}
+		if err := s.needsPasskey(ctx, q, now.ID); err != nil {
+			return err
+		}
 		if token, err = s.session(ctx, q, now); err != nil {
 			return err
 		}
@@ -181,7 +187,8 @@ func (s *Service) Login(ctx context.Context, email, password string) (token stri
 	return token, err
 }
 
-// ResetPassword sets a new password and logs the account out everywhere.
+// ResetPassword sets a new password, removes the passkeys of the account
+// and logs it out everywhere.
 func (s *Service) ResetPassword(ctx context.Context, email, password string) error {
 	hash, err := s.hash(ctx, password)
 	if err != nil {
@@ -189,8 +196,11 @@ func (s *Service) ResetPassword(ctx context.Context, email, password string) err
 	}
 	email = strings.ToLower(strings.TrimSpace(email))
 	return s.DB.Write(ctx, func(q store.Q) error {
-		if err := store.SetPassword(ctx, q, email, hash); err != nil {
-			_, err := found(0, err, "account")
+		a, err := foundPerson(store.AccountByEmail(ctx, q, email))
+		if err != nil {
+			return err
+		}
+		if err := s.recover(ctx, q, a.ID, hash); err != nil {
 			return err
 		}
 		return s.log(ctx, q, Actor{Kind: System, Name: "command line"}, "account.password_reset", email, "")
@@ -324,7 +334,7 @@ func (s *Service) CreateKey(ctx context.Context, a Actor, name, access string, i
 	}
 	secret := id.Secret(keyPrefix)
 	k.Hint = secret[len(secret)-4:]
-	err = s.write(ctx, a, func(q store.Q) error {
+	err = s.open(ctx, a, func(q store.Q) error {
 		if err := store.InsertKey(ctx, q, k, id.Hash(secret)); err != nil {
 			return err
 		}

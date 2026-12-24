@@ -10,7 +10,7 @@ shows.
 | `INBOX_HOSTNAME` | `localhost` | The name of the server. It turns on TLS and the standard ports |
 | `INBOX_RELAY_URL` | chosen in the console | How mail leaves: `smtp://user:password@host:587` (STARTTLS), `smtps://user:password@host:465`, or `direct` to [deliver it from this server](mail.md#deliver-from-this-server). `?tls=off` is for a server on a private network without a password. Once set, the console shows it and cannot change it |
 | `INBOX_DATA_DIR` | `data` | Where everything is stored |
-| `INBOX_PUBLIC_URL` | `https://<hostname>` | The address people and agents use, when it is another one |
+| `INBOX_PUBLIC_URL` | `https://<hostname>` | The address people and agents use, when it is another one. [Passkeys](people.md#passkeys) belong to its host |
 | `INBOX_TLS` | `auto` with a hostname | `off` when a proxy terminates TLS |
 | `INBOX_HTTP_ADDR` | `:8080` | Where the console and the API listen without TLS. With TLS they use 443 and 80 |
 | `INBOX_SMTP_ADDR` | `:25`, or `:2525` without a hostname | Where mail arrives |
@@ -29,7 +29,7 @@ shows.
 | Command | Does |
 | --- | --- |
 | `inbox` or `inbox serve` | runs the instance |
-| `inbox reset-password EMAIL` | sets a new password, read from standard input, and logs the person out everywhere |
+| `inbox reset-password EMAIL` | sets a new password, read from standard input, removes the passkeys and logs the person out everywhere |
 | `inbox backup FILE` | writes a [backup](operations.md#backup) while the instance runs |
 | `inbox healthcheck` | asks the running instance whether it answers; exit code 0 or 1 |
 | `inbox openapi` | prints the OpenAPI document |

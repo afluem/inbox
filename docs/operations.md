@@ -26,8 +26,9 @@ database, so make a backup before. Senders try again while it is down.
 
 ## Password
 
-An administrator makes a [link](people.md#forgotten-password) with which
-somebody chooses a new password. When no administrator can log in:
+An administrator makes a [link](people.md#lost-password-or-passkey) with which
+somebody chooses a new password. When no administrator can log in, this sets one
+and removes the passkeys of the account:
 
 ```
 inbox reset-password ana@example.com
@@ -78,7 +79,8 @@ They are fixed, except where a setting is named.
 | Tries of a notice | 8 in 24 hours, apart from other mail |
 | Text file that is masked for an agent | 5 MB |
 | Webhook events at once | 32, and 4 to one endpoint |
-| Log in | 5 in a row, then one every 12 seconds, from one address |
+| Passwords tried | 5 in a row, then one every 12 seconds, from one address |
+| Passkeys of a person | 20 |
 | OAuth clients nobody allowed | 1,000, each for a day |
 | Log of webhook events | 7 days |
 | Events that wait for a webhook that is off | 7 days |

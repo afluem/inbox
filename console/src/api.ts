@@ -4,6 +4,7 @@ import type { components, paths } from "./schema.d.ts";
 type Schemas = components["schemas"];
 
 export type Access = Schemas["NewKey"]["access"];
+export type Account = Schemas["Account"];
 export type ActivityEntry = Schemas["ActivityEntry"];
 export type ConnectedAgent = Schemas["ConnectedAgent"];
 export type ConsentAnswer = Schemas["ConsentAnswer"];
@@ -21,6 +22,10 @@ export type Key = Schemas["Key"];
 export type Limits = Schemas["Limits"];
 export type Message = Schemas["Message"];
 export type NewSending = Schemas["NewSending"];
+export type Passkey = Schemas["Passkey"];
+export type PasskeyChallenge = Schemas["PasskeyChallenge"];
+export type PasskeyOptions = Schemas["PasskeyOptions"];
+export type PasskeyProof = Schemas["PasskeyLogin"];
 export type Person = Schemas["Person"];
 export type Role = Instance["role"];
 export type Sending = Schemas["Sending"];

@@ -14,7 +14,9 @@ A person creates keys in **API keys**, with the access of an
 [agent](agents.md#access) or **Hand in mail**, for every inbox or some. The key is
 shown once. Approving, releasing, rules, keys, domains, agents, people and
 activity need a person: a key gets `403 person_required`, and a person whose
-[role](people.md) does not reach gets `403 role_required`. `GET /v1/me` says what a
+[role](people.md) does not reach gets `403 role_required`. A person who
+lets somebody in a while after they logged in gets `403 proof_required` until
+`POST /v1/account/proof` takes their password. `GET /v1/me` says what a
 key may do, with its `limits`, its `usage` in the last 24 hours and what is
 `left`.
 

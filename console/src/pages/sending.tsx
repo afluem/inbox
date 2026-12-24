@@ -24,7 +24,7 @@ import {
 } from "../kit/index.ts";
 import { domainPath } from "../paths.ts";
 import { domainsQuery, instanceQuery, sendingQuery, TEST_PATIENCE } from "../queries.ts";
-import { Confirm, FormError, LoadFailed, useAction, useTitle } from "../ui.tsx";
+import { Confirm, FormError, LoadFailed, Proof, useAction, useTitle } from "../ui.tsx";
 import {
   OWN,
   PRESETS,
@@ -186,6 +186,7 @@ function PresetForm({ preset, current, onNavigate }: { preset: Preset; current: 
           Connect
         </Button>
       </div>
+      <Proof before={connect} />
     </form>
   );
 }
@@ -289,6 +290,7 @@ function ServerForm({ current, onNavigate }: { current: Sending } & Go) {
           Connect
         </Button>
       </div>
+      <Proof before={connect} />
     </form>
   );
 }
@@ -335,6 +337,7 @@ function DirectForm({ local, onNavigate }: { local: boolean } & Go) {
           Check and turn on
         </Button>
       </div>
+      <Proof before={connect} />
     </form>
   );
 }

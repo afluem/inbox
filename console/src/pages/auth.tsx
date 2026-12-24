@@ -1,9 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useState } from "react";
-import { ApiError, ask, client, errorText } from "../api.ts";
+import { Fingerprint } from "lucide-react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { ApiError, ask, client, errorText, type PasskeyProof } from "../api.ts";
 import { ROLE } from "../format.ts";
 import { A, Alert, Button, CopyValue, Field, FORM, Input, KeyValue } from "../kit/index.ts";
+import { askPasskey, hasPasskeys } from "../passkey.ts";
 import { LOGIN } from "../paths.ts";
+import { passkeyLoginQuery } from "../queries.ts";
 import { Mark } from "../shell.tsx";
 import { FormError, useAction, useTitle } from "../ui.tsx";
 
@@ -130,7 +133,11 @@ export function LinkPage({
             },
           ]}
         />
-      ) : null}
+      ) : (
+        <p className="text-muted">
+          You are logged out in every other browser, and your passkeys are removed.
+        </p>
+      )}
       <form
         className={FORM}
         onSubmit={(event) => {
@@ -165,24 +172,79 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [lost, setLost] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const { data: challenge, refetch } = useQuery({
+    ...passkeyLoginQuery(),
+    ...(asking ? { refetchInterval: false } : {}),
+  });
+  const offer = useRef<AbortController>(undefined);
+  /** Whether a challenge was answered well. Any other end needs a new one. */
+  const enter = async (proof: PasskeyProof | undefined) => {
+    let entered = false;
+    try {
+      if (proof) {
+        await ask(client.POST("/v1/login/passkey", { body: proof }));
+        entered = true;
+      }
+    } finally {
+      if (!entered) void refetch();
+    }
+    return entered;
+  };
+  const withPasskey = async () => {
+    offer.current?.abort();
+    setAsking(true);
+    try {
+      return await enter(challenge && (await askPasskey(challenge)));
+    } finally {
+      setAsking(false);
+    }
+  };
+  const passkey = useAction({
+    run: (found: PasskeyProof | undefined) => (found ? enter(found) : withPasskey()),
+    onDone: (entered) => {
+      if (entered) onDone();
+    },
+  });
   const login = useAction({
-    run: () => ask(client.POST("/v1/login", { body: { email, password } })),
+    run: async () => {
+      try {
+        await ask(client.POST("/v1/login", { body: { email, password } }));
+      } catch (error) {
+        const needs = error instanceof ApiError && error.code === "passkey_required";
+        if (!needs || !hasPasskeys() || !(await withPasskey())) throw error;
+      }
+    },
     onDone,
   });
+  const { mutate } = passkey;
+  const { reset } = login;
+  useEffect(() => {
+    if (!challenge?.available) return;
+    const stop = new AbortController();
+    offer.current = stop;
+    void askPasskey(challenge, stop.signal).then((proof) => {
+      if (!proof) return;
+      reset();
+      mutate(proof);
+    });
+    return () => stop.abort();
+  }, [challenge, mutate, reset]);
   useTitle("Log in");
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    passkey.reset();
     login.mutate();
   };
   return (
     <Frame title="Log in">
       <form className={FORM} onSubmit={submit}>
-        <FormError title="You were not logged in." error={login.error} />
+        <FormError title="You were not logged in." error={login.error ?? passkey.error} />
         <Field label="Email">
           <Input
             required
             type="email"
-            autoComplete="username"
+            autoComplete="username webauthn"
             value={email}
             onChange={(e) => setEmail(e.currentTarget.value)}
           />
@@ -199,13 +261,25 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
         <Button variant="primary" type="submit" loading={login.isPending}>
           Log in
         </Button>
+        {challenge?.available ? (
+          <Button
+            loading={passkey.isPending}
+            onClick={() => {
+              reset();
+              mutate(undefined);
+            }}
+          >
+            <Fingerprint size={16} aria-hidden />
+            Log in with a passkey
+          </Button>
+        ) : null}
         {lost ? (
           <Alert title="Ask an administrator for a password link, or set a new one on the server.">
             <CopyValue mono>{`inbox reset-password ${email || "EMAIL"}`}</CopyValue>
           </Alert>
         ) : (
           <Button variant="ghost" onClick={() => setLost(true)}>
-            Forgot password?
+            {challenge?.available ? "Lost your password or passkey?" : "Forgot password?"}
           </Button>
         )}
       </form>

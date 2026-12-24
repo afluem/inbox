@@ -42,7 +42,7 @@ func (s *Service) People(ctx context.Context, a Actor) ([]store.Account, error) 
 	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return nil, err
 	}
-	return store.ListAccounts(ctx, s.DB.Read())
+	return store.ListAccounts(ctx, s.DB.Read(), s.site())
 }
 
 // Invitations answers who was invited and did not join yet.
@@ -99,7 +99,7 @@ func (s *Service) Invite(ctx context.Context, a Actor, email, role string, inbox
 	v := Invited{URL: s.Config.PublicURL + "/join#" + token, PasswordLink: store.PasswordLink{
 		ID: id.New("inv"), Email: strings.ToLower(p.Address), Role: role, Inboxes: ids, CreatedBy: a.Name, CreatedAt: now, ExpiresAt: now.Add(InvitationLifetime),
 	}}
-	err = s.write(ctx, a, func(q store.Q) error {
+	err = s.open(ctx, a, func(q store.Q) error {
 		own, err := store.DomainNames(ctx, q)
 		if err != nil {
 			return err
@@ -267,6 +267,11 @@ func (s *Service) ChangePerson(ctx context.Context, a Actor, ref string, role *s
 		if next.Role == p.Role && slices.Equal(next.Inboxes, p.Inboxes) {
 			return nil
 		}
+		if !person(p).covers(person(next)) {
+			if err := s.proved(ctx, q, a); err != nil {
+				return err
+			}
+		}
 		if p.Role != next.Role {
 			if err := s.leaves(ctx, q, p); err != nil {
 				return err
@@ -278,6 +283,9 @@ func (s *Service) ChangePerson(ctx context.Context, a Actor, ref string, role *s
 		}
 		return s.log(ctx, q, a, "person.changed", p.Email, s.described(ctx, q, p.Role, p.Inboxes))
 	})
+	if err == nil {
+		p.Passkeys, err = store.CountPasskeys(ctx, s.DB.Read(), p.ID, s.site())
+	}
 	return p, err
 }
 
@@ -303,15 +311,18 @@ func (s *Service) RemovePerson(ctx context.Context, a Actor, ref string) error {
 	})
 }
 
-// PasswordLink makes a link with which a person who has an account chooses
-// a new password. The old one works until then.
+// PasswordLink makes a link with which another person who has an account
+// chooses a new password. The old one works until then.
 func (s *Service) PasswordLink(ctx context.Context, a Actor, ref string) (url string, ends time.Time, err error) {
 	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return "", ends, err
 	}
+	if ref == a.ID {
+		return "", ends, refuse(http.StatusConflict, "own_account", "this is you; change your password in Settings")
+	}
 	token, now := id.Secret(passwordPrefix), s.Now()
 	ends = now.Add(PasswordLinkLifetime)
-	err = s.write(ctx, a, func(q store.Q) error {
+	err = s.open(ctx, a, func(q store.Q) error {
 		p, err := foundPerson(store.GetAccount(ctx, q, ref))
 		if err != nil {
 			return err
@@ -341,7 +352,7 @@ func (s *Service) Link(ctx context.Context, token string) (store.PasswordLink, e
 
 // UseLink sets the password that who has a link chose, which ends the
 // link, and logs them in. An invitation makes their account; a new
-// password logs them out everywhere else.
+// password logs them out everywhere else and removes their passkeys.
 func (s *Service) UseLink(ctx context.Context, token, password string) (session string, err error) {
 	if _, err := s.Link(ctx, token); err != nil {
 		return "", err
@@ -355,11 +366,8 @@ func (s *Service) UseLink(ctx context.Context, token, password string) (session 
 		if err != nil {
 			return err
 		}
-		if err := store.DeleteLink(ctx, q, l.ID); err != nil {
-			return err
-		}
 		if l.AccountID != "" {
-			if err := store.SetPassword(ctx, q, l.Email, hash); err != nil {
+			if err := s.recover(ctx, q, l.AccountID, hash); err != nil {
 				return err
 			}
 			p, err := store.GetAccount(ctx, q, l.AccountID)
@@ -370,6 +378,9 @@ func (s *Service) UseLink(ctx context.Context, token, password string) (session 
 				return err
 			}
 			return s.log(ctx, q, person(p), "account.password_reset", p.Email, "")
+		}
+		if err := store.DeleteLink(ctx, q, l.ID); err != nil {
+			return err
 		}
 		p := store.Account{ID: id.New("acc"), Email: l.Email, PasswordHash: hash, Role: l.Role, Inboxes: l.Inboxes, CreatedAt: s.Now()}
 		if err := store.InsertAccount(ctx, q, p); err != nil {

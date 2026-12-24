@@ -196,16 +196,36 @@ access downloads every message of its inboxes as it came.
   that reads its mail could use the link. Nor can an inbox have the address
   that invitations come from, where one to a mistyped address returns
   ([`key-takes-the-address-of-invitations`](evaluation.md#key-takes-the-address-of-invitations)).
-- Every write looks again at who asks, in the transaction that writes. A
+- A change looks again at who asks, in the transaction that writes it. A
   person who was removed, logged out or got another role, and a key that was
-  deleted, finish no request they began before.
+  deleted, change nothing with a request they began before. A test of sending
+  and a check of DNS that run already end on their own.
 - A link to join or to choose a password works once, ends after 7 days or 24
   hours, and stops when the administrator who made it is removed or gets
   another role. Its secret stands after the `#` of the address, which the
   browser sends to no server and no log.
+- A link to choose a password is as good as the passkeys it removes: an
+  administrator who makes one can log in as that person, and **Activity** shows
+  that they made it.
 - A reader who asks the API to approve, release or write gets `403
   role_required`, and a person limited to some inboxes gets `404` for the
   others.
+
+### Someone at a browser that is logged in
+
+- They read and decide as its person until the session ends: after 14 days,
+  or when the person logs out there, changes the password or logs out the
+  others.
+- What would last longer than the session needs the password, or a login less
+  than 15 minutes ago: an invitation, a link to choose a password, more access
+  for a person, an API key, an agent, a webhook or a new address for one,
+  another way to send mail, and removing a passkey. The API answers `403
+  proof_required` until then.
+- Adding a passkey and changing the password ask for the password each time.
+  Nobody makes a password link for themselves.
+- A new password ends the other sessions of the person and the links they
+  made. Their passkeys, and the API keys and agents they connected, stay:
+  whoever knew the old password may have added one, so look at them too.
 
 Open: who has a link joins as the person it was made for. **People** shows
 who joined and **Activity** when.
@@ -262,12 +282,18 @@ who joined and **Activity** when.
 
 - Passwords use Argon2id. Session, API key and OAuth tokens, and links to
   join, are stored as SHA-256 hashes of 256-bit random values.
+- A person with a [passkey](people.md#passkeys) does not log in with the
+  password alone. The server checks the address of the page, the host, that the
+  device verified the person, and the signature (ES256, Ed25519 or RS256), and
+  takes each challenge once, within 5 minutes. It asks for no attestation, so
+  it does not know the make of the device. The first passkey ends the sessions
+  that the password alone opened elsewhere.
 - OAuth has PKCE and rotates refresh tokens. A code used twice, or any
   refresh token used before, disconnects the agent. A request that names a
   wrong client or address stays on the instance and shows why: nobody is sent
   on to an address the client did not register.
-- Log in takes 5 tries in a row from an address and then one every 12
-  seconds. An address stands for its /64 network in IPv6.
+- A password can be tried 5 times in a row from an address and then once every
+  12 seconds. An address stands for its /64 network in IPv6.
 - The password of the sending service is stored with AES-256-GCM under a key
   that comes from the one of the instance, goes only to an encrypted
   connection or to the same machine, and is in no answer. It stays only while
@@ -321,6 +347,8 @@ who joined and **Activity** when.
   message that is really from its sender is malicious.
 - It does not stop an agent from doing harm with its other tools: see
   [prompt injection](agents.md#prompt-injection).
-- A second factor for the console is not there yet. Put the console behind
-  a VPN or an access proxy if you need one; agents need `/mcp`, `/oauth/`,
-  `/v1/` and `/.well-known/`.
+- It does not make people add a passkey: who has none logs in with a password.
+  **People** shows who has one.
+- It does not limit where the console is reached from. Put it behind a VPN or
+  an access proxy if you need that; agents need `/mcp`, `/oauth/`, `/v1/` and
+  `/.well-known/`.

@@ -31,13 +31,19 @@ type Account struct {
 	Inboxes      []string
 	CreatedAt    time.Time
 	LastSeenAt   time.Time
+
+	// Passkeys is how many the person has, in the list of people only.
+	Passkeys int
 }
 
 const accountColumns = "a.id, a.email, a.password_hash, a.role, a.inboxes, a.created_at, a.last_seen_at"
 
+func (a *Account) fields() []any {
+	return []any{&a.ID, &a.Email, &a.PasswordHash, &a.Role, asJSON[[]string]{&a.Inboxes}, millis{&a.CreatedAt}, millis{&a.LastSeenAt}}
+}
+
 func scanAccount(s scanner) (a Account, err error) {
-	err = s.Scan(&a.ID, &a.Email, &a.PasswordHash, &a.Role, asJSON[[]string]{&a.Inboxes}, millis{&a.CreatedAt}, millis{&a.LastSeenAt})
-	return a, err
+	return a, s.Scan(a.fields()...)
 }
 
 // CountAccounts answers how many people have an account.
@@ -57,22 +63,39 @@ func AccountByEmail(ctx context.Context, q Q, email string) (Account, error) {
 	return one(ctx, q, scanAccount, "SELECT "+accountColumns+" FROM accounts a WHERE a.email = ?", email)
 }
 
-// SetPassword replaces a password and signs the account out everywhere.
-func SetPassword(ctx context.Context, q Q, email, hash string) error {
-	a, err := AccountByEmail(ctx, q, email)
-	if err != nil {
-		return err
-	}
-	if _, err := exec(ctx, q, "DELETE FROM sessions WHERE account_id = ?", a.ID); err != nil {
-		return err
-	}
-	return must(ctx, q, "UPDATE accounts SET password_hash = ? WHERE id = ?", hash, a.ID)
+// SetPassword replaces the password of an account.
+func SetPassword(ctx context.Context, q Q, account, hash string) error {
+	return must(ctx, q, "UPDATE accounts SET password_hash = ? WHERE id = ?", hash, account)
 }
 
-// InsertSession signs an account in.
-func InsertSession(ctx context.Context, q Q, hash []byte, account string, expires time.Time) error {
-	_, err := exec(ctx, q, "INSERT INTO sessions (token_hash, account_id, expires_at) VALUES (?, ?, ?)", hash, account, ms(expires))
+// CountSessions answers in how many places an account is signed in, but
+// for the session with a hash.
+func CountSessions(ctx context.Context, q Q, account string, but []byte, now time.Time) (int, error) {
+	return one(ctx, q, value[int], "SELECT count(*) FROM sessions WHERE account_id = ? AND token_hash <> ? AND expires_at > ?", account, but, ms(now))
+}
+
+// DeleteSessions signs an account out everywhere, but for the session
+// with a hash, and answers of how many places.
+func DeleteSessions(ctx context.Context, q Q, account string, but []byte) (int64, error) {
+	return exec(ctx, q, "DELETE FROM sessions WHERE account_id = ? AND token_hash <> ?", account, but)
+}
+
+// InsertSession signs an account in, which proves now who it is.
+func InsertSession(ctx context.Context, q Q, hash []byte, account string, now, expires time.Time) error {
+	_, err := exec(ctx, q, "INSERT INTO sessions (token_hash, account_id, expires_at, proved_at) VALUES (?, ?, ?, ?)", hash, account, ms(expires), ms(now))
 	return err
+}
+
+// ProveSession stores when the person of a session last proved who they
+// are.
+func ProveSession(ctx context.Context, q Q, hash []byte, now time.Time) error {
+	return must(ctx, q, "UPDATE sessions SET proved_at = ? WHERE token_hash = ?", ms(now), hash)
+}
+
+// SessionProved answers when the person of a session last proved who they
+// are.
+func SessionProved(ctx context.Context, q Q, hash []byte) (time.Time, error) {
+	return one(ctx, q, func(s scanner) (at time.Time, err error) { return at, s.Scan(millis{&at}) }, "SELECT proved_at FROM sessions WHERE token_hash = ?", hash)
 }
 
 // SessionAccount answers the account of a session that has not expired.

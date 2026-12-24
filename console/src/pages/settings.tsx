@@ -1,22 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ask, client, type Instance } from "../api.ts";
-import { ROLE } from "../format.ts";
-import {
-  applyTheme,
-  Button,
-  Card,
-  Field,
-  Input,
-  KeyValue,
-  LINK,
-  PageHeader,
-  Section,
-  Segmented,
-  useTheme,
-} from "../kit/index.ts";
+import { Button, Card, Field, Input, KeyValue, LINK, PageHeader, Section } from "../kit/index.ts";
 import { instanceQuery } from "../queries.ts";
 import { FormError, useAction, useTitle } from "../ui.tsx";
+import { AccountCard } from "./account.tsx";
 
 const POLICY = {
   approval: "After approval",
@@ -75,37 +63,13 @@ function Notices({ instance }: { instance: Instance }) {
 /** The account, and the settings the instance started with: those change where it runs, not here. */
 export function SettingsPage() {
   const instance = useQuery(instanceQuery()).data;
-  const theme = useTheme();
   useTitle("Settings");
   if (!instance) return <PageHeader title="Settings" />;
   return (
     <>
       <PageHeader title="Settings" />
       <Section title="Account">
-        <Card flush>
-          <KeyValue
-            divided
-            items={[
-              { label: "Email", value: instance.email },
-              { label: "Role", value: ROLE[instance.role].label },
-              {
-                label: "Appearance",
-                value: (
-                  <Segmented
-                    label="Appearance"
-                    value={theme}
-                    onValueChange={applyTheme}
-                    options={[
-                      { value: "system", label: "Device" },
-                      { value: "light", label: "Light" },
-                      { value: "dark", label: "Dark" },
-                    ]}
-                  />
-                ),
-              },
-            ]}
-          />
-        </Card>
+        <AccountCard instance={instance} />
       </Section>
       {instance.role === "admin" ? (
         <Section title="Notices">

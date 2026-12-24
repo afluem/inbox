@@ -16,6 +16,7 @@ import (
 	"github.com/afluem/inbox/internal/blob"
 	"github.com/afluem/inbox/internal/config"
 	"github.com/afluem/inbox/internal/mailauth"
+	"github.com/afluem/inbox/internal/passkey"
 	"github.com/afluem/inbox/internal/store"
 	"github.com/afluem/inbox/internal/transport"
 )
@@ -39,6 +40,10 @@ type Service struct {
 	Notices chan struct{}
 	Masks   chan struct{}
 
+	// Passkeys is where people log in with passkeys, nil when browsers
+	// have none at the address of the instance.
+	Passkeys *passkey.Site
+
 	// Direct delivers mail without a relay, for an instance set to do so.
 	Direct transport.Direct
 
@@ -61,7 +66,7 @@ func New(db *store.DB, blobs blob.Dir, cfg config.Config, mail mailauth.Checker,
 	return &Service{
 		DB: db, Blobs: blobs, Config: cfg, Mail: mail, Key: key, Log: log, Now: func() time.Time { return time.Now().UTC().Truncate(time.Millisecond) },
 		Outbox: make(chan struct{}, 1), Hooks: make(chan struct{}, 1), Notices: make(chan struct{}, 1), Masks: make(chan struct{}, 1), changed: map[string]chan struct{}{}, hashing: make(chan struct{}, 2), parsing: make(chan struct{}, 4),
-		ending: make(chan struct{}),
+		ending: make(chan struct{}), Passkeys: passkey.New(cfg.PublicURL),
 	}
 }
 
@@ -142,6 +147,10 @@ var (
 func (a Actor) sees(inboxID string) bool {
 	return a.Inboxes == nil || slices.Contains(a.Inboxes, inboxID)
 }
+
+// here answers the hash of the session a person asks from, which no
+// session has for one who asks from none.
+func (a Actor) here() []byte { return append([]byte{}, a.session...) }
 
 // covers reports whether an actor may do all that another one may.
 func (a Actor) covers(b Actor) bool {
@@ -225,6 +234,35 @@ func (s *Service) write(ctx context.Context, a Actor, change func(store.Q) error
 		}
 		return change(q)
 	})
+}
+
+// open is write for a change that lets somebody in, or sends mail to
+// another place, for longer than the session of who makes it. Somebody
+// who finds a browser logged in cannot make one: a person proves who they
+// are first, with a login or their password.
+func (s *Service) open(ctx context.Context, a Actor, change func(store.Q) error) error {
+	return s.write(ctx, a, func(q store.Q) error {
+		if err := s.proved(ctx, q, a); err != nil {
+			return err
+		}
+		return change(q)
+	})
+}
+
+// proved answers an error when the person of a session proved who they are
+// more than ProofLasts ago.
+func (s *Service) proved(ctx context.Context, q store.Q, a Actor) error {
+	if a.Kind != Person || a.session == nil {
+		return nil
+	}
+	at, err := store.SessionProved(ctx, q, a.session)
+	if errors.Is(err, store.ErrNotFound) {
+		return errUnauthorized
+	}
+	if err == nil && s.Now().Sub(at) > ProofLasts {
+		return errProof
+	}
+	return err
 }
 
 func (s *Service) log(ctx context.Context, q store.Q, a Actor, action, subject, detail string) error {

@@ -318,7 +318,7 @@ func (s *server) console(api huma.API) {
 		token, err := s.Setup(ctx, r.Body.Code, r.Body.Email, r.Body.Password)
 		return s.cookie(token), err
 	})
-	add(s, api, route{"POST", "/v1/login", "logIn", anyone, tagConsole, "Log in", 204, 0, []int{401, 429}}, func(ctx context.Context, _ inbox.Actor, r *struct {
+	add(s, api, route{"POST", "/v1/login", "logIn", anyone, tagConsole, "Log in", 204, 0, []int{401, 403, 429}}, func(ctx context.Context, _ inbox.Actor, r *struct {
 		Visitor
 		Body Credentials
 	}) (*cookied, error) {
@@ -344,6 +344,7 @@ func (s *server) console(api huma.API) {
 	s.domains(api)
 	s.access(api)
 	s.people(api)
+	s.account(api)
 	add(s, api, route{"GET", "/v1/activity", "listActivity", admin, tagConsole, "List what people, keys and agents did", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *Paging) (*out[ActivityList], error) {
 		b, err := before(r.Cursor)
 		if err != nil {
