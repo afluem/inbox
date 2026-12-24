@@ -39,7 +39,10 @@ import (
 	"github.com/afluem/inbox/internal/webhook"
 )
 
-const shutdownTimeout = 20 * time.Second
+const (
+	shutdownTimeout = 20 * time.Second
+	slowStart       = 5 * time.Second
+)
 
 func open(ctx context.Context, cfg config.Config, log *slog.Logger) (*inbox.Service, func() error, error) {
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
@@ -91,6 +94,10 @@ func secretKey(cfg config.Config) ([]byte, error) {
 
 func serve(ctx context.Context, cfg config.Config) error {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	slow := time.AfterFunc(slowStart, func() {
+		log.Warn("still starting; a large database or a busy disk takes longer", "data", cfg.DataDir)
+	})
+	defer slow.Stop()
 	service, closeDB, err := open(ctx, cfg, log)
 	if err != nil {
 		return err
@@ -103,7 +110,10 @@ func serve(ctx context.Context, cfg config.Config) error {
 	if err != nil {
 		return errors.Join(err, closeDB())
 	}
-	err = listen(ctx, cfg, service, handler, log, func() { welcome(cfg, service.Relay(), setupCode) })
+	err = listen(ctx, cfg, service, handler, log, func() {
+		slow.Stop()
+		welcome(cfg, service.Relay(), setupCode)
+	})
 	return errors.Join(err, closeDB())
 }
 

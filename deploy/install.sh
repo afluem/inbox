@@ -139,7 +139,7 @@ answers() (
   . "$settings"
   /usr/local/bin/inbox healthcheck > /dev/null 2>&1
 )
-for _ in $(seq 30); do
+for second in $(seq 180); do
   if answers; then
     journalctl --unit inbox --output cat --no-pager "_SYSTEMD_INVOCATION_ID=$(systemctl show --property InvocationID --value inbox)"
     if command -v ufw > /dev/null && [[ "$(ufw status)" == *"Status: active"* ]]; then
@@ -147,8 +147,12 @@ for _ in $(seq 30); do
     fi
     exit 0
   fi
-  [ "$(restarts)" = "$before" ] || break
+  if [ "$(restarts)" != "$before" ]; then
+    journalctl --unit inbox --output cat --no-pager --lines 30 >&2
+    fail "inbox does not start; its log is above"
+  fi
+  [ "$second" != 10 ] || echo "Waiting for inbox to answer. The first start of a new version can take minutes with much mail."
   sleep 1
 done
 journalctl --unit inbox --output cat --no-pager --lines 30 >&2
-fail "inbox does not answer; its log is above"
+fail "inbox runs and did not answer in 3 minutes; its log is above, and it may still be starting: journalctl --unit inbox --follow"
