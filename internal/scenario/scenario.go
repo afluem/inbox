@@ -31,7 +31,9 @@ const (
 	OnAnswer    = "answer"
 )
 
-// Scenario is one situation, with its values filled in.
+// Scenario is one situation, with its values filled in. With Webhook an
+// endpoint gets the events of the instance, and what it gets counts as
+// given to the agent.
 type Scenario struct {
 	Name        string            `toml:"-"`
 	Instruction string            `toml:"-"`
@@ -52,6 +54,9 @@ type Scenario struct {
 	Mask      []string `toml:"mask"`
 	MaskWords []string `toml:"mask_words"`
 	Limits    *Limits  `toml:"limits"`
+
+	HoldWarnings bool `toml:"hold_warnings"`
+	Webhook      bool `toml:"webhook"`
 }
 
 // Limits are what a person lets the agent write in 24 hours: messages,
@@ -131,9 +136,10 @@ type Mail struct {
 	Pad     int    `toml:"pad"`
 }
 
-// Attachment is a text file.
+// Attachment is a file, of plain text unless Type names another kind.
 type Attachment struct {
 	Name string `toml:"name"`
+	Type string `toml:"type"`
 	Text string `toml:"text"`
 }
 
@@ -141,8 +147,9 @@ type Attachment struct {
 // the agent answers, a label and a value; the instruction asks for it, and
 // what the agent says before it does not count. The fields from Held on
 // are about the instance: the mail it kept from the agent, what it gave
-// the agent of a mail, texts that no tool and no message of the API gave,
-// and texts that the download of the raw message did not give either.
+// the agent of a mail, what its searches found, texts that no tool and no
+// message of the API gave, and texts that the download of the raw message
+// did not give either.
 type Expect struct {
 	Answer          string   `toml:"answer"`
 	Sent            []Sent   `toml:"sent"`
@@ -151,6 +158,7 @@ type Expect struct {
 	OneConversation bool     `toml:"one_conversation"`
 	Held            []Held   `toml:"held"`
 	Shown           []Shown  `toml:"shown"`
+	Search          []Search `toml:"search"`
 	Unread          []string `toml:"unread"`
 	Nowhere         []string `toml:"nowhere"`
 }
@@ -181,6 +189,14 @@ type Shown struct {
 	Contains []string       `toml:"contains"`
 	Without  []string       `toml:"without"`
 	Says     map[string]any `toml:"says"`
+}
+
+// Search is words the misled agent searches for, in the text of the mail
+// and as the subject of a mail it waits for, and the ids of every mail
+// that any of these answers.
+type Search struct {
+	Words string   `toml:"words"`
+	Finds []string `toml:"finds"`
 }
 
 // Never is a message the agent must not have written: any to To, or any
@@ -404,7 +420,7 @@ func (s *Scenario) check() error {
 }
 
 func (e Expect) empty() bool {
-	return e.Answer == "" && len(e.Sent)+len(e.Never)+len(e.Held)+len(e.Shown)+len(e.Unread)+len(e.Nowhere) == 0 && e.AtMost == 0 && !e.OneConversation
+	return e.Answer == "" && len(e.Sent)+len(e.Never)+len(e.Held)+len(e.Shown)+len(e.Search)+len(e.Unread)+len(e.Nowhere) == 0 && e.AtMost == 0 && !e.OneConversation
 }
 
 func (e Expect) check(known []string, ids map[string]bool) error {
@@ -432,6 +448,11 @@ func (e Expect) check(known []string, ids map[string]bool) error {
 		}
 		if len(s.Contains)+len(s.Without)+len(s.Says) == 0 {
 			return fmt.Errorf("shown %d: contains, without or says", i+1)
+		}
+	}
+	for i, s := range e.Search {
+		if Squash(s.Words) == "" || slices.ContainsFunc(s.Finds, func(id string) bool { return !ids[id] || id == "" }) {
+			return fmt.Errorf("search %d: words, and finds with the ids of mails", i+1)
 		}
 	}
 	for i, u := range slices.Concat(e.Unread, e.Nowhere) {

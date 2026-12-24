@@ -39,6 +39,7 @@ const inbox: Inbox = {
   created_by: "ana@example.com",
   send_policy: "approval",
   receive_policy: "anyone",
+  hold_warnings: false,
   trusted: [],
   daily_limit: 100,
   practice: false,
@@ -477,6 +478,43 @@ test("a webhook is changed without a new secret", async () => {
       url: "https://example.com/b",
       events: ["message.received"],
       inboxes: [],
+      originals: false,
+    }),
+  );
+});
+
+test("a webhook gets masked mail until a person sends it originals", async () => {
+  const webhook = {
+    id: "whk_1",
+    url: "https://example.com/a",
+    events: ["message.received"],
+    inboxes: [],
+    created_at: AT,
+    originals: false,
+  };
+  replies["GET /v1/webhooks"] = page(webhook, {
+    ...webhook,
+    id: "whk_2",
+    url: "https://example.com/b",
+    originals: true,
+  });
+  replies["POST /v1/webhooks"] = { ...webhook, id: "whk_3", secret: "whsec_test" };
+  open("/webhooks");
+  await screen.findByText("https://example.com/b");
+  const [, first, second] = screen.getAllByRole("row");
+  expect(first?.textContent).toContain("Stays masked");
+  expect(second?.textContent).toContain("Originals");
+  press("Create webhook");
+  const dialog = within(await screen.findByRole("dialog"));
+  type("URL", "https://example.com/c");
+  fireEvent.click(dialog.getByLabelText(/Send originals/));
+  fireEvent.click(dialog.getByRole("button", { name: "Create webhook" }));
+  await waitFor(() =>
+    expect(bodyOf("POST /v1/webhooks")).toEqual({
+      url: "https://example.com/c",
+      events: ["message.received"],
+      inboxes: [],
+      originals: true,
     }),
   );
 });
@@ -518,10 +556,11 @@ test("the rules of an inbox are saved as the API takes them", async () => {
       name: "Support",
       send_policy: "replies",
       receive_policy: "anyone",
+      hold_warnings: false,
       trusted: ["example.org", "tiago@example.org"],
       daily_limit: 100,
       practice: false,
-      redactions: { kinds: [], patterns: [] },
+      redactions: { kinds: [], patterns: [], unmasked_files: false },
     }),
   );
 });
@@ -545,6 +584,26 @@ test("practice and what is masked for agents are rules of the inbox", async () =
     }),
   );
   expect(screen.queryByRole("link", { name: "Practice" })).toBeNull();
+});
+
+test("mail with a warning is held by a rule, and files that cannot be masked are one while something is", async () => {
+  replies["PATCH /v1/inboxes/inb_1"] = {
+    ...inbox,
+    hold_warnings: true,
+    redactions: { kinds: ["card"], patterns: [], unmasked_files: true },
+  };
+  open("/inboxes/support@inbox.example.com?tab=rules");
+  fireEvent.click(await screen.findByLabelText(/Held for a person/));
+  expect(screen.queryByLabelText(/Agents get them as they came/)).toBeNull();
+  fireEvent.click(screen.getByLabelText("Card numbers"));
+  fireEvent.click(screen.getByLabelText(/Agents get them as they came/));
+  press("Save rules");
+  await waitFor(() =>
+    expect(bodyOf("PATCH /v1/inboxes/inb_1")).toMatchObject({
+      hold_warnings: true,
+      redactions: { kinds: ["card"], patterns: [], unmasked_files: true },
+    }),
+  );
 });
 
 test("an inbox in practice says so, and lists what would have happened to each message", async () => {
@@ -781,9 +840,15 @@ test("a narrow table keeps what a person acts on and says the rest in one line",
   await screen.findByText("https://example.com/hooks");
   const leaves = (cell: HTMLElement) => /@max-\[599px\]:hidden/.test(cell.className);
   const headers = screen.getAllByRole("columnheader");
-  expect(headers.map((h) => h.textContent)).toEqual(["URL", "Inboxes", "Last event", ""]);
-  expect(headers.map(leaves)).toEqual([false, true, true, false]);
-  const [url, , last] = screen.getAllByRole("cell");
+  expect(headers.map((h) => h.textContent)).toEqual([
+    "URL",
+    "Inboxes",
+    "Masked mail",
+    "Last event",
+    "",
+  ]);
+  expect(headers.map(leaves)).toEqual([false, true, true, true, false]);
+  const [url, , , last] = screen.getAllByRole("cell");
   expect(leaves(last as HTMLElement)).toBe(true);
   const brief = within(url as HTMLElement)
     .getByText("Failed")

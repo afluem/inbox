@@ -1,23 +1,21 @@
 package httpapi
 
 import (
-	"bytes"
 	"context"
-	"io"
-	"net/http"
-	"slices"
-	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/afluem/inbox/internal/inbox"
-	"github.com/afluem/inbox/internal/mail"
 	"github.com/afluem/inbox/internal/store"
 )
 
 const inPractice = "This inbox is in practice: the message was kept and did not leave, and it never will. would_have says what the rules would have done with it."
 
 const partsRemoved = "The inbox masks parts of its mail before you read it. Words in brackets such as [card number removed] stand where they were, and redacted names the kinds. A person reads the original in the console."
+
+const filesWithheld = "The inbox cannot mask the files that say withheld, so only a person can open them, at the url."
+
+const searchIncomplete = " What an inbox masks changed and its mail is being indexed again, so older mail may be missing from this search for a moment."
 
 // Usage is what an agent or an API key wrote in the last 24 hours.
 type Usage struct {
@@ -55,38 +53,11 @@ func remaining(l store.Limits, u store.Usage) Remaining {
 }
 
 func redactionsView(r store.Redactions) store.Redactions {
-	return store.Redactions{Kinds: append([]string{}, r.Kinds...), Patterns: append([]string{}, r.Patterns...)}
+	return store.Redactions{Kinds: append([]string{}, r.Kinds...), Patterns: append([]string{}, r.Patterns...), UnmaskedFiles: r.UnmaskedFiles}
 }
 
 func agentView(g store.Grant, u store.Usage) ConnectedAgent {
 	return ConnectedAgent{g.ID, g.ClientName, g.Access, g.Inboxes, g.Limits, usageView(u), g.CreatedAt, used(g.LastUsedAt)}
-}
-
-func textual(f store.Attachment) bool {
-	return strings.HasPrefix(f.ContentType, "text/") || slices.Contains([]string{"application/json", "application/xml", "application/yaml", "message/rfc822"}, f.ContentType)
-}
-
-// maskedFile answers a text attachment of a message as a caller who reads
-// the message masked may have it.
-func (s *server) maskedFile(a inbox.Actor, m store.Message, index int) (*huma.StreamResponse, error) {
-	f := m.Attachments[index]
-	if f.Size > maxFileText {
-		return nil, &inbox.Error{Status: http.StatusForbidden, Code: "redacted", Detail: "this inbox masks parts of its mail for " + a.Name + ", and " + f.Filename + " is too long a text to mask; a person can download it in the console"}
-	}
-	raw, err := s.Blobs.Get(m.ID)
-	if err != nil {
-		return nil, err
-	}
-	defer raw.Close()
-	var b bytes.Buffer
-	if err := mail.Attachment(raw, index, &b, func(store.Attachment) {}); err != nil {
-		return nil, err
-	}
-	text := s.MaskText(a, m, b.String())
-	return &huma.StreamResponse{Body: func(hc huma.Context) {
-		download(hc, f.ContentType, f.Filename)
-		_, _ = io.WriteString(hc.BodyWriter(), text)
-	}}, nil
 }
 
 func (s *server) control(api huma.API) {

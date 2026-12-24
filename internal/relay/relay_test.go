@@ -149,7 +149,7 @@ func TestSend(t *testing.T) {
 func TestSettleGivesUp(t *testing.T) {
 	m, now := store.Message{}, time.Now()
 	down := errors.New("connection refused")
-	for range retries {
+	for range inbox.Retries {
 		if event := settle(&m, transport.Result{}, down, now); event != "" || m.Status != store.Queued || !m.Next.After(now) {
 			t.Fatalf("attempt %d: %s, next %v", m.Attempts, m.Status, m.Next)
 		}
@@ -167,7 +167,7 @@ func TestSettlePartly(t *testing.T) {
 	if m.Status != store.Queued || len(m.Done) != 2 {
 		t.Fatalf("after a partial delivery: %s, done %v", m.Status, m.Done)
 	}
-	m.Attempts = len(retries)
+	m.Attempts = len(inbox.Retries)
 	if event := settle(&m, transport.Result{}, later, now); event != inbox.EventSent || m.Status != store.Sent || m.Error != "b@x: 550 no such user; The server answered 451: later" {
 		t.Errorf("at the end: %s %q, %q", m.Status, m.Error, event)
 	}
@@ -215,6 +215,45 @@ func TestSlowMessageHoldsUpNoOther(t *testing.T) {
 	close(srv.slow)
 	if m, err := s.Settled(t.Context(), inboxtest.Person, stuck, 5*time.Second); err != nil || m.Status != store.Sent {
 		t.Errorf("the slow message ends %s, %v", m.Status, err)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
+}
+
+func TestSlowNoticeHoldsUpNoOther(t *testing.T) {
+	srv, r := start(t)
+	srv.slow = make(chan struct{})
+	s := inboxtest.New(t, config.Config{Relay: r}, nil)
+	if _, err := s.CreateInbox(t.Context(), inboxtest.Person, "agent", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetNoticeAddress(t.Context(), inboxtest.Person, "slow@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	draft := inbox.Draft{Inbox: "agent@inbox.example", To: []string{"ana@example.com"}, Text: "x"}
+	if _, err := s.Send(t.Context(), inbox.Actor{Kind: inbox.Agent, ID: "agt_test", Name: "Claude", Access: store.AccessSend}, draft); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		done <- Worker{Service: s, Log: slog.New(slog.DiscardHandler), Interval: time.Hour}.Run(ctx)
+	}()
+	for range 6 {
+		m, err := s.Send(t.Context(), inboxtest.Person, draft)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m, err = s.Settled(t.Context(), inboxtest.Person, m.ID, 5*time.Second); err != nil || m.Status != store.Sent {
+			t.Errorf("beside a slow notice: %s, %v", m.Status, err)
+		}
+	}
+	select {
+	case srv.slow <- struct{}{}:
+	case <-time.After(5 * time.Second):
+		t.Error("no notice was on its way")
 	}
 	cancel()
 	if err := <-done; err != nil {

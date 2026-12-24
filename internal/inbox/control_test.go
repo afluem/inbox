@@ -268,9 +268,6 @@ func TestRedaction(t *testing.T) {
 		if err != nil || len(whole) == 0 || strings.Contains(whole[0].Text, "4111") || strings.Contains(whole[0].Text, "Heron") {
 			t.Errorf("%s reads the thread %+v, %v", name, whole, err)
 		}
-		if got := s.MaskText(a, verified, "card 5500005555555559"); got != "card [card number removed]" {
-			t.Errorf("%s reads a file as %q", name, got)
-		}
 	}
 	for name, a := range map[string]inbox.Actor{"the person": person, "a manage key": key(t, s, "manage")} {
 		got, err := s.Get(t.Context(), a, unverified.ID)
@@ -402,10 +399,6 @@ func TestNotices(t *testing.T) {
 	if got := notices(); len(got) != 2 {
 		t.Errorf("%d notices in the inbox after the address moved", len(got))
 	}
-	log, err = s.Activity(t.Context(), person, 0, 3)
-	if err != nil || !slices.ContainsFunc(log, func(e store.Activity) bool { return e.Action == "notice.failed" && e.Subject == "ana@example.com" }) {
-		t.Errorf("a notice the relay did not take: %+v, %v", log, err)
-	}
 	now = now.Add(time.Hour)
 	if _, err := s.SetNoticeAddress(t.Context(), person, ""); err != nil {
 		t.Fatal(err)
@@ -413,7 +406,8 @@ func TestNotices(t *testing.T) {
 	if _, err := s.Send(t.Context(), agent("send"), draft); err != nil {
 		t.Fatal(err)
 	}
-	if due, err := store.PendingNotices(t.Context(), s.DB.Read()); err != nil || len(due) != 0 {
+	notices()
+	if due, err := store.DueNotices(t.Context(), s.DB.Read(), now.Add(48*time.Hour)); err != nil || len(due) != 0 {
 		t.Errorf("%d notices due without an address, %v", len(due), err)
 	}
 }
@@ -427,9 +421,9 @@ func TestControlsWithTheOutboundCheck(t *testing.T) {
 	if got, err := s.Get(t.Context(), k, mail.ID); err != nil || strings.Contains(got.Text, "482913") || len(got.Codes) != 0 {
 		t.Fatalf("the key reads %q %v, %v", got.Text, got.Codes, err)
 	}
-	const found, limit = "This message has a one-time code that arrived in this inbox in the last 24 hours, so a person decides", "Outreach reached its limit of 0 messages in 24 hours"
+	const limit = "Outreach reached its limit of 0 messages in 24 hours"
 	both, err := s.Send(t.Context(), k, inbox.Draft{Inbox: i.ID, To: []string{"ana@example.com"}, Subject: "Hello", Text: "It is 482 913."})
-	if err != nil || both.Status != store.WaitingApproval || both.WaitingReason != found+". "+limit || both.Limit != store.LimitMessages {
+	if err != nil || both.Status != store.WaitingApproval || both.WaitingReason != "A person decides about this message. "+limit || both.Limit != store.LimitMessages {
 		t.Errorf("a code past a limit: %s %q %q, %v", both.Status, both.WaitingReason, both.Limit, err)
 	}
 	before := len(kindsOf(t, s, mail.ID))

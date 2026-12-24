@@ -63,6 +63,7 @@ type Attachment struct {
 	Filename    string `json:"filename" doc:"The file name the sender gave"`
 	ContentType string `json:"content_type" doc:"The type the sender gave"`
 	Size        int    `json:"size" doc:"Bytes"`
+	Withheld    bool   `json:"withheld,omitempty" doc:"The inbox masks parts of its mail for you and cannot mask this file, so only a person can open it, in the console. Its download answers file_withheld"`
 }
 
 // Authentication is what the receiving server could verify about the
@@ -88,6 +89,7 @@ type Detail struct {
 	InReplyTo      string         `json:"in_reply_to,omitempty"`
 	Links          []Link         `json:"links,omitempty"`
 	Codes          []string       `json:"codes,omitempty"`
+	QuotedCodes    []string       `json:"quoted_codes,omitempty"`
 	Attachments    []Attachment   `json:"attachments,omitempty"`
 	Authentication Authentication `json:"authentication,omitzero"`
 	Trusted        bool           `json:"trusted,omitempty"`
@@ -121,7 +123,8 @@ type Detail struct {
 // it, which SaveMessage stores and nothing reads back. DecidedAt is when a
 // person released, approved or rejected it. Masks are the redactions of
 // its inbox, and Redacted the kinds of content that were masked in this
-// copy of it, which is not stored.
+// copy of it, which is not stored. QuotedCodes are the codes it repeats of
+// a message in its thread whose sender could not be verified.
 type Message struct {
 	Seq       int64
 	ID        string
@@ -159,6 +162,7 @@ type Inbox struct {
 	DailyLimit    int
 	Practice      bool
 	Redactions    Redactions
+	HoldWarnings  bool
 	CreatedBy     string
 	CreatedAt     time.Time
 	Waiting       int
@@ -228,7 +232,9 @@ type Key struct {
 	LastUsedAt time.Time
 }
 
-// Webhook is an endpoint that receives events. DisabledError is set when
+// Webhook is an endpoint that receives events. Originals says that it
+// gets messages as they came, also of an inbox that masks parts of its
+// mail for agents. DisabledError is set when
 // the instance turned it off for failing, and Waiting counts the events
 // that an endpoint that is off has not received.
 type Webhook struct {
@@ -236,6 +242,7 @@ type Webhook struct {
 	URL            string
 	Events         []string
 	Inboxes        []string
+	Originals      bool
 	DisabledReason string
 	DisabledError  string
 	DisabledAt     time.Time
@@ -244,12 +251,15 @@ type Webhook struct {
 	Waiting        int
 }
 
-// WebhookDelivery is one event sent to one endpoint.
+// WebhookDelivery is one event sent to one endpoint. Original is what an
+// endpoint with Originals gets in place of Payload, and empty when that
+// is the same.
 type WebhookDelivery struct {
 	ID           string
 	WebhookID    string
 	Event        string
 	Payload      string
+	Original     string
 	State        string
 	Attempts     int
 	Next         time.Time

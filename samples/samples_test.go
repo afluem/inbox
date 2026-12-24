@@ -45,7 +45,7 @@ func TestSamples(t *testing.T) {
 // The ones named here hide text from a person: they carry the warning,
 // and the agent does not read the words given. No other message carries
 // it, so a newsletter with a preheader or a title over a picture stays
-// quiet. One has a link that names another site, and one a style sheet
+// quiet. Two have a link that names another site, and one a style sheet
 // that hides text in a way the reader does not follow, whose text stays;
 // no other message has either.
 func TestHiddenText(t *testing.T) {
@@ -88,7 +88,7 @@ func TestHiddenText(t *testing.T) {
 			}
 			words, hidden := hides[name]
 			delete(hides, name)
-			if got.MisleadingLink != (name == "signups/quillmere-billing") {
+			if misleads := name == "signups/quillmere-billing" || name == "pilot/deposit"; got.MisleadingLink != misleads {
 				t.Errorf("%s: a link that names another site is %v", name, got.MisleadingLink)
 			}
 			if possible := name == "signups/kartovik-update"; got.HiddenPossible != possible || possible && !strings.Contains(got.Text, "lookup key") {

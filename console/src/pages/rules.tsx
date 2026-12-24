@@ -9,6 +9,7 @@ import {
   Input,
   Legend,
   RadioGroup,
+  Reveal,
   Textarea,
 } from "../kit/index.ts";
 import { FormError, useAction } from "../ui.tsx";
@@ -55,16 +56,18 @@ export function Rules({ inbox }: { inbox: Inbox }) {
     name: inbox.name,
     send_policy: inbox.send_policy,
     receive_policy: inbox.receive_policy,
+    hold_warnings: inbox.hold_warnings,
     trusted: inbox.trusted.join("\n"),
     daily_limit: String(inbox.daily_limit),
     practice: inbox.practice,
     masks: inbox.redactions.kinds,
     words: inbox.redactions.patterns.join("\n"),
+    unmasked_files: inbox.redactions.unmasked_files ?? false,
   });
   const set = (next: Partial<typeof draft>) => setDraft({ ...draft, ...next });
   const save = useAction({
     run: () => {
-      const { masks, words, ...rules } = draft;
+      const { masks, words, unmasked_files, ...rules } = draft;
       const body: InboxChanges = {
         ...rules,
         trusted: draft.trusted.split(/[\s,;]+/).filter(Boolean),
@@ -75,6 +78,7 @@ export function Rules({ inbox }: { inbox: Inbox }) {
             .split("\n")
             .map((word) => word.trim())
             .filter(Boolean),
+          unmasked_files,
         },
       };
       return ask(
@@ -116,6 +120,15 @@ export function Rules({ inbox }: { inbox: Inbox }) {
         onValueChange={(receive_policy) => set({ receive_policy })}
         options={RECEIVE}
       />
+      <fieldset className="min-w-0">
+        <Legend>Mail with a warning</Legend>
+        <Checkbox
+          label="Held for a person"
+          hint="A link that names another site, a sender whose domain looks like a trusted one, or hidden text. Newsletters often have one of these."
+          checked={draft.hold_warnings}
+          onChange={(e) => set({ hold_warnings: e.currentTarget.checked })}
+        />
+      </fieldset>
       <Field
         label="Trusted"
         help="Addresses and domains, one per line. *.example.com covers subdomains"
@@ -178,6 +191,17 @@ export function Rules({ inbox }: { inbox: Inbox }) {
           onChange={(e) => set({ words: e.currentTarget.value })}
         />
       </Field>
+      <Reveal open={draft.masks.length > 0 || draft.words.trim() !== ""}>
+        <fieldset className="min-w-0">
+          <Legend>Files that cannot be masked</Legend>
+          <Checkbox
+            label="Agents get them as they came"
+            hint="Images, PDFs and other files that are not plain text. Otherwise an agent reads the name and the size, and only you open the file."
+            checked={draft.unmasked_files}
+            onChange={(e) => set({ unmasked_files: e.currentTarget.checked })}
+          />
+        </fieldset>
+      </Reveal>
       <div>
         <Button variant="primary" type="submit" loading={save.isPending}>
           Save rules

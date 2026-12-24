@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	webhookColumns = "SELECT id, url, events, inboxes, disabled_reason, disabled_error, disabled_at, created_at, "
+	webhookColumns = "SELECT id, url, events, inboxes, originals, disabled_reason, disabled_error, disabled_at, created_at, "
 	webhookSelect  = webhookColumns + "0 FROM webhooks "
 	webhookList    = webhookColumns + `(SELECT COUNT(*) FROM webhook_deliveries d WHERE webhooks.disabled_reason <> '' AND d.webhook_id = webhooks.id AND d.state = 'queued')
 		FROM webhooks ORDER BY created_at, id`
@@ -18,14 +18,14 @@ const (
 const KeptDeliveries = 7 * 24 * time.Hour
 
 func scanWebhook(s scanner) (w Webhook, err error) {
-	err = s.Scan(&w.ID, &w.URL, asJSON[[]string]{&w.Events}, asJSON[[]string]{&w.Inboxes}, &w.DisabledReason, &w.DisabledError, millis{&w.DisabledAt}, millis{&w.CreatedAt}, &w.Waiting)
+	err = s.Scan(&w.ID, &w.URL, asJSON[[]string]{&w.Events}, asJSON[[]string]{&w.Inboxes}, &w.Originals, &w.DisabledReason, &w.DisabledError, millis{&w.DisabledAt}, millis{&w.CreatedAt}, &w.Waiting)
 	return w, err
 }
 
-const deliverySelect = "SELECT id, webhook_id, event, payload, state, attempts, next_attempt_at, response_code, error, created_at FROM webhook_deliveries "
+const deliverySelect = "SELECT id, webhook_id, event, payload, original, state, attempts, next_attempt_at, response_code, error, created_at FROM webhook_deliveries "
 
 func scanDelivery(s scanner) (d WebhookDelivery, err error) {
-	err = s.Scan(&d.ID, &d.WebhookID, &d.Event, &d.Payload, &d.State, &d.Attempts, millis{&d.Next}, &d.ResponseCode, &d.Error, millis{&d.CreatedAt})
+	err = s.Scan(&d.ID, &d.WebhookID, &d.Event, &d.Payload, &d.Original, &d.State, &d.Attempts, millis{&d.Next}, &d.ResponseCode, &d.Error, millis{&d.CreatedAt})
 	return d, err
 }
 
@@ -61,15 +61,15 @@ func GetWebhook(ctx context.Context, q Q, id string) (Webhook, error) {
 
 // InsertWebhook adds an endpoint.
 func InsertWebhook(ctx context.Context, q Q, w Webhook) error {
-	_, err := exec(ctx, q, "INSERT INTO webhooks (id, url, events, inboxes, created_at) VALUES (?, ?, ?, ?, ?)", w.ID, w.URL, toJSON(w.Events), toJSON(w.Inboxes), ms(w.CreatedAt))
+	_, err := exec(ctx, q, "INSERT INTO webhooks (id, url, events, inboxes, originals, created_at) VALUES (?, ?, ?, ?, ?, ?)", w.ID, w.URL, toJSON(w.Events), toJSON(w.Inboxes), w.Originals, ms(w.CreatedAt))
 	return err
 }
 
 // SaveWebhook stores the address, the events and the inboxes of an
-// endpoint, and whether it is disabled.
+// endpoint, whether it gets originals and whether it is disabled.
 func SaveWebhook(ctx context.Context, q Q, w Webhook) error {
-	return must(ctx, q, "UPDATE webhooks SET url = ?, events = ?, inboxes = ?, disabled_reason = ?, disabled_error = ?, disabled_at = ? WHERE id = ?",
-		w.URL, toJSON(w.Events), toJSON(w.Inboxes), w.DisabledReason, w.DisabledError, ms(w.DisabledAt), w.ID)
+	return must(ctx, q, "UPDATE webhooks SET url = ?, events = ?, inboxes = ?, originals = ?, disabled_reason = ?, disabled_error = ?, disabled_at = ? WHERE id = ?",
+		w.URL, toJSON(w.Events), toJSON(w.Inboxes), w.Originals, w.DisabledReason, w.DisabledError, ms(w.DisabledAt), w.ID)
 }
 
 // DisableWebhook turns off an endpoint that is on, with the reason, the
@@ -96,8 +96,8 @@ func DeleteWebhook(ctx context.Context, q Q, id string) error {
 
 // InsertDelivery queues an event for an endpoint.
 func InsertDelivery(ctx context.Context, q Q, d WebhookDelivery) error {
-	_, err := exec(ctx, q, "INSERT INTO webhook_deliveries (id, webhook_id, event, payload, state, next_attempt_at, created_at) VALUES (?, ?, ?, ?, 'queued', ?, ?)",
-		d.ID, d.WebhookID, d.Event, d.Payload, ms(d.Next), ms(d.CreatedAt))
+	_, err := exec(ctx, q, "INSERT INTO webhook_deliveries (id, webhook_id, event, payload, original, state, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?, 'queued', ?, ?)",
+		d.ID, d.WebhookID, d.Event, d.Payload, d.Original, ms(d.Next), ms(d.CreatedAt))
 	return err
 }
 

@@ -18,6 +18,7 @@ import (
 	"github.com/afluem/inbox/internal/config"
 	"github.com/afluem/inbox/internal/id"
 	"github.com/afluem/inbox/internal/mail"
+	"github.com/afluem/inbox/internal/redact"
 	"github.com/afluem/inbox/internal/store"
 )
 
@@ -33,7 +34,11 @@ func (s *Service) Inboxes(ctx context.Context, a Actor, text, after string, limi
 	if err := a.Require(store.AccessRead); err != nil {
 		return nil, err
 	}
-	return store.ListInboxes(ctx, s.DB.Read(), a.Inboxes, text, after, limit)
+	list, err := store.ListInboxes(ctx, s.DB.Read(), a.Inboxes, text, after, limit)
+	for n, i := range list {
+		list[n] = a.told(i)
+	}
+	return list, err
 }
 
 // Inbox answers the inbox with an id or an address.
@@ -45,7 +50,7 @@ func (s *Service) Inbox(ctx context.Context, a Actor, ref string) (store.Inbox, 
 	if err == nil && !a.sees(i.ID) {
 		return store.Inbox{}, missing("inbox")
 	}
-	return found(i, err, "inbox")
+	return found(a.told(i), err, "inbox")
 }
 
 // CreateInbox adds an inbox. The address may leave out the domain, for
@@ -111,7 +116,8 @@ func (s *Service) CreateInbox(ctx context.Context, a Actor, address, name string
 	if err != nil {
 		return store.Inbox{}, err
 	}
-	return store.GetInbox(ctx, s.DB.Read(), i.ID)
+	i, err = store.GetInbox(ctx, s.DB.Read(), i.ID)
+	return a.told(i), err
 }
 
 func word(n int) string {
@@ -133,6 +139,7 @@ type Rules struct {
 	DailyLimit    *int
 	Practice      *bool
 	Redactions    *store.Redactions
+	HoldWarnings  *bool
 }
 
 // UpdateInbox changes an inbox. An API key with manage access may change
@@ -141,7 +148,7 @@ func (s *Service) UpdateInbox(ctx context.Context, a Actor, ref string, r Rules)
 	if err := a.Require(store.AccessManage); err != nil {
 		return store.Inbox{}, err
 	}
-	if r.ReceivePolicy != nil || r.SendPolicy != nil || r.Trusted != nil || r.DailyLimit != nil || r.Practice != nil || r.Redactions != nil {
+	if r.ReceivePolicy != nil || r.SendPolicy != nil || r.Trusted != nil || r.DailyLimit != nil || r.Practice != nil || r.Redactions != nil || r.HoldWarnings != nil {
 		if err := a.RequirePerson(); err != nil {
 			return store.Inbox{}, err
 		}
@@ -150,11 +157,13 @@ func (s *Service) UpdateInbox(ctx context.Context, a Actor, ref string, r Rules)
 	if err != nil {
 		return i, err
 	}
+	masks := false
 	err = s.DB.Write(ctx, func(q store.Q) error {
 		var err error
 		if i, err = foundInbox(store.GetInbox(ctx, q, i.ID)); err != nil {
 			return err
 		}
+		before := i.Redactions
 		changed, err := r.apply(&i)
 		if err != nil || len(changed) == 0 {
 			return err
@@ -162,9 +171,20 @@ func (s *Service) UpdateInbox(ctx context.Context, a Actor, ref string, r Rules)
 		if err := store.SaveInbox(ctx, q, i); err != nil {
 			return err
 		}
+		if masks = !before.Same(i.Redactions); masks {
+			if err := store.RenewMasks(ctx, q, i); err != nil {
+				return err
+			}
+		}
 		return s.log(ctx, q, a, "inbox.changed", i.Address, strings.Join(changed, "; "))
 	})
-	return i, err
+	if err == nil && masks {
+		if _, err := s.IndexMasks(ctx, i.ID); err != nil {
+			s.Log.ErrorContext(ctx, "search of masked mail", "inbox", i.Address, "error", err)
+		}
+		wake(s.Masks)
+	}
+	return a.told(i), err
 }
 
 func (r Rules) apply(i *store.Inbox) (changed []string, err error) {
@@ -237,7 +257,8 @@ func (s *Service) DeleteInbox(ctx context.Context, a Actor, ref string) error {
 }
 
 // scope narrows a filter to what the actor may read: an agent and an API
-// key see no held message and only their inboxes.
+// key see no held message and only their inboxes, and who reads an inbox
+// masked searches its masked text.
 func (s *Service) scope(ctx context.Context, a Actor, inbox string, f *store.Filter) error {
 	if err := a.Require(store.AccessRead); err != nil {
 		return err
@@ -256,7 +277,12 @@ func (s *Service) scope(ctx context.Context, a Actor, inbox string, f *store.Fil
 		}
 		f.Hide = store.Held
 	}
-	return nil
+	if !a.masked() || f.Query == "" {
+		return nil
+	}
+	var err error
+	f.Masked, err = store.MaskedInboxes(ctx, s.DB.Read(), f.Inboxes)
+	return err
 }
 
 var errHeld = &Error{Status: http.StatusForbidden, Code: "held", Detail: "held messages are for a person, who releases or deletes them in the console; an inbox says how many it has"}
@@ -288,17 +314,33 @@ func (s *Service) Threads(ctx context.Context, a Actor, inbox string, f store.Fi
 	}
 	each := make([]*store.Message, len(list))
 	for i := range list {
+		if err := s.maskThread(ctx, a, &list[i]); err != nil {
+			return nil, err
+		}
 		each[i] = &list[i].Last
 	}
-	if err := s.mask(ctx, a, false, each...); err != nil {
-		return nil, err
+	return list, s.mask(ctx, a, false, each...)
+}
+
+// maskThread masks what a thread says apart from its last message: the
+// name of who wrote, and the message that came back.
+func (s *Service) maskThread(ctx context.Context, a Actor, t *store.Thread) (err error) {
+	if !a.masked() || t.Last.Masks.Empty() {
+		return nil
 	}
-	for i, t := range list {
-		if t.Returned != nil {
-			list[i].Returned = &store.Returned{ID: t.Returned.ID, To: t.Returned.To, Subject: s.MaskText(a, t.Last, t.Returned.Subject)}
+	c := coverOf(t.Last)
+	if c.masker.Has(redact.Code) && t.Returned != nil {
+		if c.codes, err = store.UnverifiedCodes(ctx, s.DB.Read(), t.Last.ThreadID); err != nil {
+			return err
 		}
 	}
-	return list, nil
+	if t.From != nil {
+		t.From = &store.Address{Name: c.text(t.From.Name), Address: t.From.Address}
+	}
+	if t.Returned != nil {
+		t.Returned = &store.Returned{ID: t.Returned.ID, To: c.names(t.Returned.To), Subject: c.text(t.Returned.Subject)}
+	}
+	return nil
 }
 
 // Get answers one message, with what the inbox masks for the actor left

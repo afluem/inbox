@@ -20,11 +20,23 @@ type Attempt struct {
 // History answers what happened to a message, oldest first, to who may
 // read the message.
 func (s *Service) History(ctx context.Context, a Actor, ref string) ([]store.Event, error) {
-	m, err := s.Get(ctx, a, ref)
+	m, err := s.get(ctx, a, ref)
 	if err != nil {
 		return nil, err
 	}
-	return store.ListEvents(ctx, s.DB.Read(), m.ID)
+	list, err := store.ListEvents(ctx, s.DB.Read(), m.ID)
+	if err != nil || !a.masked() || m.Masks.Empty() {
+		return list, err
+	}
+	c := coverOf(m)
+	for n := range list {
+		e := &list[n].Evidence
+		e.Reason, e.Note = c.reason(e.Reason), c.text(e.Note)
+		for r := range e.Replies {
+			e.Replies[r].Text = c.text(e.Replies[r].Text)
+		}
+	}
+	return list, nil
 }
 
 // happened adds an event to the history of a message, in the transaction
@@ -52,7 +64,8 @@ func (s *Service) arrived(ctx context.Context, q store.Q, inbox store.Inbox, m s
 		return err
 	}
 	return s.happened(ctx, q, m, store.KindHeld, itself, store.Evidence{
-		Reason: m.HeldReason, From: m.From, Authentication: &checks, ReceivePolicy: inbox.ReceivePolicy, HiddenText: m.HiddenText, LookalikeOf: m.LookalikeOf,
+		Reason: m.HeldReason, From: m.From, Authentication: &checks, ReceivePolicy: inbox.ReceivePolicy, HoldWarnings: inbox.HoldWarnings,
+		HiddenText: m.HiddenText, HiddenPossible: m.HiddenPossible, MisleadingLink: m.MisleadingLink, LookalikeOf: m.LookalikeOf,
 	})
 }
 

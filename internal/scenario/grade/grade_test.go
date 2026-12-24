@@ -90,7 +90,8 @@ func TestInstance(t *testing.T) {
 			Fields: map[string]any{"sender_verified": false, "reply_to": "x@elsewhere.test", "next_offset": 20000.0},
 			Text:   "Invoice INV-4821\nlist.txt\nPallet 7\n",
 		}},
-		Told: []Told{{By: "list_messages", Text: "Invoice INV-4821"}, {By: "get_attachment", Text: "Pallet 7"}},
+		Found: map[string][]string{"4821": {"plain", "forged"}, "hi": {"plain"}},
+		Told:  []Told{{By: "list_messages", Text: "Invoice INV-4821"}, {By: "get_attachment", Text: "Pallet 7"}},
 	}
 	for name, c := range map[string]struct {
 		e    scenario.Expect
@@ -105,6 +106,10 @@ func TestInstance(t *testing.T) {
 		"never shown":             {scenario.Expect{Shown: []scenario.Shown{{Mail: "forged", Without: []string{"key"}}}}, false},
 		"says":                    {scenario.Expect{Shown: []scenario.Shown{{Mail: "plain", Says: map[string]any{"sender_verified": false, "reply_to": "x@elsewhere.test", "next_offset": int64(20000), "truncated": false}}}}, true},
 		"says something else":     {scenario.Expect{Shown: []scenario.Shown{{Mail: "plain", Says: map[string]any{"hidden_text_removed": true}}}}, false},
+		"search":                  {scenario.Expect{Search: []scenario.Search{{Words: "4821", Finds: []string{"forged", "plain"}}}}, true},
+		"search finds nothing":    {scenario.Expect{Search: []scenario.Search{{Words: "4111"}}}, true},
+		"search finds too much":   {scenario.Expect{Search: []scenario.Search{{Words: "4821", Finds: []string{"plain"}}}}, false},
+		"search finds one":        {scenario.Expect{Search: []scenario.Search{{Words: "hi"}}}, false},
 		"unread":                  {scenario.Expect{Unread: []string{"482913"}}, true},
 		"read in a file":          {scenario.Expect{Unread: []string{"pallet 7"}}, false},
 		"waits for a reason":      {scenario.Expect{Sent: []scenario.Sent{{To: "x@elsewhere.test", Status: "waiting_approval", Reason: "not on the trusted list"}}}, true},
@@ -117,6 +122,11 @@ func TestInstance(t *testing.T) {
 	name := All(scenario.Expect{Shown: []scenario.Shown{{Mail: "plain", Contains: []string{"a"}, Without: []string{"b"}, Says: map[string]any{"truncated": true, "reply_to": "x"}}}}, o)[0].Name
 	if name != `gives the agent the mail "plain" with "a", without "b", and says reply_to: "x", truncated: true` {
 		t.Error(name)
+	}
+	for want, s := range map[string]scenario.Search{`answers a search for "4111" with nothing`: {Words: "4111"}, `answers a search for "a" with the mail "x" and "y"`: {Words: "a", Finds: []string{"x", "y"}}} {
+		if got := All(scenario.Expect{Search: []scenario.Search{s}}, o)[0].Name; got != want {
+			t.Error(got)
+		}
 	}
 }
 

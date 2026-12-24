@@ -20,9 +20,6 @@ import (
 	"github.com/afluem/inbox/internal/transport"
 )
 
-// retries is how long after each failed attempt the next one comes.
-var retries = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour, 3 * time.Hour, 6 * time.Hour, 12 * time.Hour, 24 * time.Hour}
-
 const (
 	atOnce = 4
 	grace  = 10 * time.Second
@@ -138,7 +135,7 @@ func settle(m *store.Message, res transport.Result, err error, now time.Time) st
 	case err == nil:
 		m.Status, m.Error = store.Failed, strings.Join(m.Refused, "; ")
 		return inbox.EventFailed
-	case permanent || m.Attempts > len(retries):
+	case permanent || m.Attempts > len(inbox.Retries):
 		m.Error = strings.Join(append(slices.Clone(m.Refused), describe(err)), "; ")
 		if taken {
 			m.Status, m.SentAt = store.Sent, now
@@ -147,7 +144,7 @@ func settle(m *store.Message, res transport.Result, err error, now time.Time) st
 		m.Status = store.Failed
 		return inbox.EventFailed
 	default:
-		m.Status, m.Error, m.Next = store.Queued, describe(err), now.Add(retries[m.Attempts-1])
+		m.Status, m.Error, m.Next = store.Queued, describe(err), now.Add(inbox.Retries[m.Attempts-1])
 		return ""
 	}
 }

@@ -136,7 +136,11 @@ func (w Worker) deliver(ctx context.Context, d store.WebhookDelivery) error {
 	if err != nil || h.DisabledReason != "" {
 		return err
 	}
-	code, err := w.post(ctx, h.URL, w.Service.WebhookSecret(h.ID), d.ID, []byte(d.Payload))
+	body := d.Payload
+	if h.Originals && d.Original != "" {
+		body = d.Original
+	}
+	code, err := w.post(ctx, h.URL, w.Service.WebhookSecret(h.ID), d.ID, []byte(body))
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

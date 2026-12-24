@@ -23,8 +23,9 @@ type Relay struct {
 	Reply string
 	Port  int
 
-	mu   sync.Mutex
-	sent []Sent
+	mu      sync.Mutex
+	sent    []Sent
+	refusal error
 }
 
 // Sent is a message a Relay took.
@@ -61,6 +62,14 @@ func NewRelay(t testing.TB) *Relay {
 // Config is the setting that sends through the relay.
 func (r *Relay) Config() *config.Relay {
 	return &config.Relay{Addr: net.JoinHostPort("127.0.0.1", strconv.Itoa(r.Port)), Host: "127.0.0.1", Username: Login, Password: Login, Plain: true}
+}
+
+// Refuse makes the relay answer each message with err, and take it again
+// for nil.
+func (r *Relay) Refuse(err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.refusal = err
 }
 
 // Sent answers the messages it took.
@@ -110,6 +119,9 @@ func (s *relaySession) Data(r io.Reader) error {
 	s.now.Raw = string(raw)
 	s.relay.mu.Lock()
 	defer s.relay.mu.Unlock()
+	if s.relay.refusal != nil {
+		return s.relay.refusal
+	}
 	s.relay.sent = append(s.relay.sent, s.now)
 	return &smtp.SMTPError{Code: 250, EnhancedCode: smtp.EnhancedCode{2, 0, 0}, Message: s.relay.Reply}
 }

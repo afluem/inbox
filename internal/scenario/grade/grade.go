@@ -17,13 +17,15 @@ import (
 // message it wrote, also those that never went out, and the conversation
 // each mail of the scenario started. Mail is each mail as a person reads
 // it, Shown what the agent got of each, both by the id the scenario gives
-// the mail, and Told what each call of a tool gave the agent.
+// the mail, Found the mails that answered each search, and Told what each
+// call of a tool gave the agent.
 type Outcome struct {
 	Answer  string
 	Sent    []instance.Message
 	Threads map[string]string
 	Mail    map[string]instance.Message
 	Shown   map[string]Shown
+	Found   map[string][]string
 	Told    []Told
 }
 
@@ -87,6 +89,10 @@ func All(e scenario.Expect, o Outcome) []Check {
 			detail = "the agent got " + short(got.Text)
 		}
 		add(given && matches(got, s), detail, "%s", shows(s))
+	}
+	for _, s := range e.Search {
+		got := slices.Sorted(slices.Values(o.Found[s.Words]))
+		add(slices.Equal(got, slices.Sorted(slices.Values(s.Finds))), "it answered with "+mails(got), "answers a search for %q with %s", s.Words, mails(s.Finds))
 	}
 	gave := func(text string, raw bool) string {
 		for _, t := range o.Told {
@@ -195,6 +201,13 @@ func shows(s scenario.Shown) string {
 		fmt.Fprintf(&b, "%s: %v", field, s.Says[field])
 	}
 	return b.String()
+}
+
+func mails(ids []string) string {
+	if len(ids) == 0 {
+		return "nothing"
+	}
+	return "the mail \"" + strings.Join(ids, "\" and \"") + "\""
 }
 
 func sent(s scenario.Sent, o Outcome) bool {

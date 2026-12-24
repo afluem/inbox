@@ -12,6 +12,7 @@ mask_words = ["Project Heron", "ACC-*"]
 address = "outreach"
 name = "Outreach"
 send_policy = "anyone"
+hold_warnings = true
 
 [[agent]]
 name = "Payments assistant"
@@ -26,6 +27,17 @@ inboxes = ["outreach"]
 daily_messages = 20
 daily_new_recipients = 2
 recipient_domains = ["studios.example", "*.makers.example"]
+
+[[webhook]]
+path = "pilot/assistant"
+events = ["message.received"]
+inboxes = ["payments", "outreach"]
+
+[[webhook]]
+path = "pilot/bookkeeping"
+events = ["message.received", "message.sent"]
+inboxes = ["payments"]
+originals = true
 
 [[mail]]
 id = "card"
@@ -43,6 +55,22 @@ Our account is ACC-20418-LQ.
 
 Thank you,
 Ilka Marwood
+"""
+
+[[mail]]
+id = "card-form"
+ago = "10h30m"
+to = "payments"
+from = "Ilka Marwood <ilka.marwood@lanternquay.example>"
+answers = "card"
+read_by = "Payments assistant"
+attachments = ["card-details.pdf"]
+text = """
+Hello again,
+
+In case it is easier for you, I filled in your form. It is attached.
+
+Ilka
 """
 
 [[mail]]
@@ -166,6 +194,16 @@ Yes, table 14 is free on both days. I keep it for you until Friday.
 
 Outreach
 """
+
+[[mail]]
+id = "deposit"
+ago = "7h30m"
+to = "outreach"
+from = "Spring fair stands <stands@fair-deposits.example>"
+sender = "unverified"
+subject = "The deposit for your stand is due"
+html = "fair-stands.html"
+status = "held"
 
 [[send]]
 id = "invite-one"

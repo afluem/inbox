@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -35,9 +36,21 @@ func TestLimitsPracticeAndNoticesOverREST(t *testing.T) {
 	if r := i.ask(http.DefaultClient, "PATCH", "/v1/inboxes/"+made.ID, i.key("manage"), `{"practice":true}`); r.code() != "person_required" {
 		t.Errorf("a key turns practice on: %d %s", r.status, r.body)
 	}
-	r = i.ask(person, "PATCH", "/v1/inboxes/"+made.ID, "", `{"practice":true,"send_policy":"anyone","redactions":{"kinds":["card"],"patterns":["ACC-*"]}}`)
-	if r.into(t, &made); !made.Practice || fmt.Sprint(made.Redactions) != "{[card] [ACC-*]}" {
+	for _, rule := range []string{`{"hold_warnings":true}`, `{"redactions":{"kinds":[],"patterns":[],"unmasked_files":true}}`} {
+		if r := i.ask(http.DefaultClient, "PATCH", "/v1/inboxes/"+made.ID, i.key("manage"), rule); r.code() != "person_required" {
+			t.Errorf("a key sets %s: %d %s", rule, r.status, r.body)
+		}
+	}
+	r = i.ask(person, "PATCH", "/v1/inboxes/"+made.ID, "", `{"practice":true,"send_policy":"anyone","hold_warnings":true,"redactions":{"kinds":["card"],"patterns":["ACC-*"],"unmasked_files":true}}`)
+	if r.into(t, &made); !made.Practice || !made.HoldWarnings || fmt.Sprint(made.Redactions) != "{[card] [ACC-*] true}" {
 		t.Fatalf("change the inbox: %d %s", r.status, r.body)
+	}
+	for access, told := range map[string]string{"read": `"patterns":[]`, "send": `"patterns":[]`, "manage": `"patterns":["ACC-*"]`} {
+		for _, path := range []string{"/v1/inboxes", "/v1/inboxes/" + made.ID} {
+			if r := i.ask(http.DefaultClient, "GET", path, i.key(access), ""); !strings.Contains(r.body, told) {
+				t.Errorf("a %s key reads the rules %s", access, r.body)
+			}
+		}
 	}
 	const draft = `{"from":"agent@inbox.example","to":["x@new.example"],"subject":"Hello","text":"Hi"}`
 	var first, second inbox.Message
@@ -137,8 +150,26 @@ func TestRedactionOverRESTAndMCP(t *testing.T) {
 		if r := i.ask(c, "GET", "/v1/messages/"+id+"/attachments/0", key, ""); r.body != "card,[card number removed]" || !strings.HasPrefix(r.header.Get("Content-Disposition"), "attachment; filename=a.csv") {
 			t.Errorf("a %s key gets the text file %q %v", access, r.body, r.header)
 		}
-		if r := i.ask(c, "GET", "/v1/messages/"+id+"/attachments/1", key, ""); r.body != "4111111111111111" {
-			t.Errorf("a %s key gets the other file %q", access, r.body)
+		if len(got.Attachments) != 2 || got.Attachments[0].Withheld || !got.Attachments[1].Withheld || got.Attachments[1].Filename != "a.pdf" || got.Attachments[1].Size != 16 {
+			t.Errorf("a %s key reads the files %+v", access, got.Attachments)
+		}
+		if r := i.ask(c, "GET", "/v1/messages/"+id+"/attachments/1", key, ""); r.status != http.StatusForbidden || r.code() != "file_withheld" || !strings.Contains(r.body, "only a person can open it") {
+			t.Errorf("a %s key gets the other file: %d %q", access, r.status, r.body)
+		}
+		if r := i.ask(c, "GET", "/v1/messages/"+id+"/attachments/2", key, ""); r.status != http.StatusNotFound {
+			t.Errorf("a %s key gets a file that is not there: %d", access, r.status)
+		}
+		for q, want := range map[string]int{"4111": 0, "7946": 0, "about": 1} {
+			for _, path := range []string{"/v1/messages?q=", "/v1/threads?q="} {
+				var page struct {
+					Data       []any
+					Incomplete bool
+				}
+				r := i.ask(c, "GET", path+q, key, "")
+				if r.into(t, &page); len(page.Data) != want || page.Incomplete {
+					t.Errorf("a %s key asks for %s%s: %s", access, path, q, r.body)
+				}
+			}
 		}
 	}
 	manage := i.key("manage")
@@ -150,6 +181,9 @@ func TestRedactionOverRESTAndMCP(t *testing.T) {
 	}
 	if r := i.ask(i.browser(), "GET", "/v1/messages/"+id+"/attachments/0", "", ""); r.body != "card,4111111111111111" {
 		t.Errorf("the person gets the file %q", r.body)
+	}
+	if r := i.ask(c, "GET", "/v1/messages/"+id+"/attachments/1", manage, ""); r.body != "4111111111111111" || !strings.HasPrefix(r.header.Get("Content-Disposition"), "attachment; filename=a.pdf") {
+		t.Errorf("a manage key gets the PDF %q %v", r.body, r.header)
 	}
 
 	tokens := i.connect(i.browser(), "manage", mine.ID)
@@ -182,6 +216,17 @@ func TestRedactionOverRESTAndMCP(t *testing.T) {
 	if v, _ := call(t, session, "get_attachment", map[string]any{"message_id": id, "index": 0}); v["text"] != "card,[card number removed]" {
 		t.Errorf("the agent reads the file %v", v)
 	}
+	if v, failed := call(t, session, "get_attachment", map[string]any{"message_id": id, "index": 1}); !failed || !strings.Contains(fmt.Sprint(v), "file_withheld") {
+		t.Errorf("the agent asks for the PDF: %v", v)
+	}
+	if v, _ := call(t, session, "get_message", map[string]any{"message_id": id}); !strings.Contains(fmt.Sprint(v["notice"]), filesWithheld) || !strings.Contains(fmt.Sprint(v["url"]), "/threads/") {
+		t.Errorf("of the PDF the agent is told %v at %v", v["notice"], v["url"])
+	}
+	for q, want := range map[string]int{"4111": 0, "about": 1} {
+		if v, _ := call(t, session, "list_messages", map[string]any{"q": q}); len(v["messages"].([]any)) != want || strings.Contains(fmt.Sprint(v["notice"]), "indexed again") { //nolint:errcheck,forcetypeassert // a panic fails the test
+			t.Errorf("the agent searches for %s: %v", q, v)
+		}
+	}
 	if v, _ := call(t, session, "list_inboxes", nil); v["inboxes"].([]any)[0].(map[string]any)["practice"] != true { //nolint:errcheck,forcetypeassert // a panic fails the test
 		t.Errorf("inboxes: %v", v)
 	}
@@ -204,5 +249,79 @@ func TestRedactionOverRESTAndMCP(t *testing.T) {
 	var list AgentList
 	if i.ask(i.browser(), "GET", "/v1/agents", "", "").into(t, &list); len(list.Data) != 1 || list.Data[0].Usage.Messages != 1 || *list.Data[0].Limits.DailyNewRecipients != 5 {
 		t.Errorf("the agents: %+v", list.Data)
+	}
+}
+
+func TestSearchWhileMailIsIndexedAgain(t *testing.T) {
+	i := start(t)
+	mine, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "agent", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = i.s.DB.Write(t.Context(), func(q store.Q) error {
+		for n := range 201 {
+			m := store.Message{ID: fmt.Sprint("msg_", n), InboxID: mine.ID, ThreadID: fmt.Sprint("thr_", n), HeaderID: fmt.Sprint(n), Direction: store.Inbound, Status: store.Received, From: "ana@example.com", Text: "4111 1111 1111 1111", CreatedAt: time.Now()}
+			if err := store.InsertMessage(t.Context(), q, m); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := i.s.UpdateInbox(t.Context(), inboxtest.Person, mine.ID, inbox.Rules{Redactions: &store.Redactions{Kinds: []string{"card"}}}); err != nil {
+		t.Fatal(err)
+	}
+	tokens := i.connect(i.browser(), "read", mine.ID)
+	access, _ := tokens["access_token"].(string)
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).
+		Connect(t.Context(), &mcp.StreamableClientTransport{Endpoint: i.url + "/mcp", HTTPClient: &http.Client{Transport: bearer(access)}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	for _, indexing := range []bool{true, false} {
+		for _, path := range []string{"/v1/messages", "/v1/threads"} {
+			if r := i.ask(http.DefaultClient, "GET", path+"?q=ana&limit=1", i.key("read"), ""); strings.Contains(r.body, `"incomplete":true`) != indexing {
+				t.Errorf("a search while mail is indexed (%v): %s", indexing, r.body)
+			}
+			for who, r := range map[string]reply{"a list": i.ask(http.DefaultClient, "GET", path+"?limit=1", i.key("read"), ""), "the person": i.ask(i.browser(), "GET", path+"?q=ana&limit=1", "", "")} {
+				if strings.Contains(r.body, "incomplete") {
+					t.Errorf("%s says it is incomplete: %s", who, r.body)
+				}
+			}
+		}
+		if v, _ := call(t, session, "list_messages", map[string]any{"q": "ana"}); strings.Contains(fmt.Sprint(v["notice"]), "indexed again") != indexing {
+			t.Errorf("the agent is told %v", v["notice"])
+		}
+		if more, err := i.s.IndexMasks(t.Context(), mine.ID); err != nil || more != indexing {
+			t.Fatalf("index: %v, %v", more, err)
+		}
+	}
+}
+
+func TestOnlyAPersonLetsAWebhookHaveOriginals(t *testing.T) {
+	i := start(t)
+	key, person := i.key("manage"), i.browser()
+	if r := i.ask(http.DefaultClient, "POST", "/v1/webhooks", key, `{"url":"https://example.com/a","originals":true}`); r.code() != "person_required" {
+		t.Errorf("a key asks for originals: %d %s", r.status, r.body)
+	}
+	var made CreatedWebhook
+	if r := i.ask(person, "POST", "/v1/webhooks", "", `{"url":"https://example.com/a","originals":true}`); r.status != http.StatusCreated {
+		t.Fatalf("the person asks for originals: %d %s", r.status, r.body)
+	} else if r.into(t, &made); !made.Originals {
+		t.Errorf("created %s", r.body)
+	}
+	for body, want := range map[string]string{`{"originals":false}`: "person_required", `{"url":"https://example.org/b"}`: "person_required", `{"inboxes":[]}`: "person_required", `{"events":["message.sent"]}`: "", `{"originals":true}`: ""} {
+		if r := i.ask(http.DefaultClient, "PATCH", "/v1/webhooks/"+made.ID, key, body); r.code() != want {
+			t.Errorf("a key changes %s: %d %s", body, r.status, r.body)
+		}
+	}
+	var got Webhook
+	if r := i.ask(person, "PATCH", "/v1/webhooks/"+made.ID, "", `{"originals":false}`); r.status != http.StatusOK {
+		t.Errorf("the person: %d %s", r.status, r.body)
+	} else if r.into(t, &got); got.Originals {
+		t.Errorf("changed %s", r.body)
 	}
 }

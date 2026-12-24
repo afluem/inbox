@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -24,7 +25,8 @@ func scanMessage(s scanner) (Message, error) {
 	return m, err
 }
 
-// InsertMessage adds a message and indexes it for search.
+// InsertMessage adds a message and indexes it for search, also as an
+// inbox that masks parts of its mail shows it.
 func InsertMessage(ctx context.Context, q Q, m Message) error {
 	var digest any
 	if m.Digest != nil {
@@ -45,8 +47,10 @@ func index(ctx context.Context, q Q, seq int64, m Message) error {
 	for _, a := range m.To {
 		sender = append(sender, a.Name, a.Address)
 	}
-	_, err := exec(ctx, q, `INSERT INTO messages_fts (rowid, subject, sender, text, inbox) VALUES (?, ?, ?, ?, ?)`, seq, m.Subject, strings.Join(sender, " "), m.Text, word(m.InboxID))
-	return err
+	if _, err := exec(ctx, q, `INSERT INTO messages_fts (rowid, subject, sender, text, inbox) VALUES (?, ?, ?, ?, ?)`, seq, m.Subject, strings.Join(sender, " "), m.Text, word(m.InboxID)); err != nil {
+		return err
+	}
+	return indexMasked(ctx, q, seq, m)
 }
 
 // MoveLast stores what a decision changed in a message and gives it a Seq
@@ -63,11 +67,19 @@ func MoveLast(ctx context.Context, q Q, m *Message) error {
 	if _, err := exec(ctx, q, "UPDATE sqlite_sequence SET seq = ? WHERE name = 'messages'", seq); err != nil {
 		return err
 	}
-	if _, err := exec(ctx, q, "DELETE FROM messages_fts WHERE rowid = ?", before); err != nil {
+	if err := unindex(ctx, q, before); err != nil {
 		return err
 	}
 	m.Seq = seq
 	return index(ctx, q, seq, *m)
+}
+
+func unindex(ctx context.Context, q Q, seq int64) error {
+	if _, err := exec(ctx, q, "DELETE FROM messages_fts WHERE rowid = ?", seq); err != nil {
+		return err
+	}
+	_, err := exec(ctx, q, "DELETE FROM masked_fts WHERE rowid = ?", seq)
+	return err
 }
 
 // GetMessage answers one message.
@@ -90,14 +102,16 @@ func SaveMessage(ctx context.Context, q Q, m Message) error {
 
 // DeleteMessage removes a message, its search index and its history.
 func DeleteMessage(ctx context.Context, q Q, m Message) error {
-	if _, err := exec(ctx, q, "DELETE FROM messages_fts WHERE rowid = ?", m.Seq); err != nil {
+	if err := unindex(ctx, q, m.Seq); err != nil {
 		return err
 	}
 	return must(ctx, q, "DELETE FROM messages WHERE id = ?", m.ID)
 }
 
 // Filter chooses messages; an empty field filters nothing. Before and
-// After are the Seq of messages, and Text asks for the whole text.
+// After are the Seq of messages, and Text asks for the whole text. Masked
+// are the inboxes whose masked text, and not the text as it came, Query
+// is looked for in.
 type Filter struct {
 	Inboxes   []string
 	Thread    string
@@ -108,6 +122,7 @@ type Filter struct {
 	To        string
 	Subject   string
 	Query     string
+	Masked    []MaskedInbox
 	After     int64
 	Before    int64
 	Oldest    bool
@@ -130,23 +145,42 @@ func like(s string) string {
 // piece.
 func word(inboxID string) string { return strings.ReplaceAll(inboxID, "_", "") }
 
-// match answers what the search index is asked for, or "" when the query
-// has no word. The inboxes are part of it, so a word that is common
-// elsewhere costs a small inbox nothing.
-func (f Filter) match() string {
+// lookup is what one of the search indexes is asked for.
+type lookup struct{ table, match string }
+
+// lookups answers what the search indexes are asked for, which is nothing
+// when the query has no word. The inboxes are part of it, so a word that
+// is common elsewhere costs a small inbox nothing. A message is in the
+// answer of one of them at most.
+func (f Filter) lookups() []lookup {
 	words := strings.FieldsFunc(f.Query, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
 	if len(words) == 0 {
-		return ""
+		return nil
 	}
 	q := "{subject sender text} : (\"" + strings.Join(words, "\"* AND \"") + "\"*)"
-	if len(f.Inboxes) == 0 {
-		return q
+	within := func(names []string) string { return "inbox : (\"" + strings.Join(names, "\" OR \"") + "\")" }
+	var whole, masked, versions []string
+	for _, i := range f.Masked {
+		masked, versions = append(masked, word(i.ID)), append(versions, i.word())
 	}
-	inboxes := make([]string, len(f.Inboxes))
-	for i, id := range f.Inboxes {
-		inboxes[i] = "\"" + word(id) + "\""
+	for _, id := range f.Inboxes {
+		if w := word(id); !slices.Contains(masked, w) {
+			whole = append(whole, w)
+		}
 	}
-	return q + " AND inbox : (" + strings.Join(inboxes, " OR ") + ")"
+	var all []lookup
+	switch {
+	case len(whole) > 0:
+		all = append(all, lookup{"messages_fts", q + " AND " + within(whole)})
+	case len(f.Inboxes) == 0 && len(masked) == 0:
+		all = append(all, lookup{"messages_fts", q})
+	case len(f.Inboxes) == 0:
+		all = append(all, lookup{"messages_fts", q + " NOT " + within(masked)})
+	}
+	if len(masked) > 0 {
+		all = append(all, lookup{"masked_fts", q + " AND " + within(versions)})
+	}
+	return all
 }
 
 var statuses = []string{Received, Held, WaitingApproval, Queued, Sending, Sent, Failed, Rejected, Bounced, Practice}
@@ -232,9 +266,11 @@ func (f Filter) order(column string) string {
 	return " ORDER BY " + column + " DESC LIMIT ?"
 }
 
-// matchFrom walks the messages that hold the words of a query in the order
-// of the index, so a page of them ends the walk.
-const matchFrom = " FROM messages_fts f CROSS JOIN messages m ON m.seq = f.rowid CROSS JOIN inboxes i ON i.id = m.inbox_id WHERE messages_fts MATCH ? AND "
+// from walks the messages that hold the words of a query in the order of
+// the index, so a page of them ends the walk.
+func (l lookup) from() string {
+	return " FROM " + l.table + " f CROSS JOIN messages m ON m.seq = f.rowid CROSS JOIN inboxes i ON i.id = m.inbox_id WHERE " + l.table + " MATCH ? AND "
+}
 
 // ListMessages answers the messages f chooses, newest first unless
 // f.Oldest.
@@ -251,16 +287,26 @@ func ListMessages(ctx context.Context, q Q, f Filter) ([]Message, error) {
 }
 
 func found(ctx context.Context, q Q, columns string, f Filter) ([]Message, error) {
-	words := f.match()
-	if words == "" {
-		return []Message{}, nil
-	}
 	where, args := f.where("m")
 	if f.Before != 0 {
 		where += " AND f.rowid < ?"
 		args = append(args, f.Before)
 	}
-	return all(ctx, q, scanMessage, "SELECT "+columns+matchFrom+where+f.order("f.rowid"), slices.Concat([]any{words}, args, []any{f.Limit})...) //nolint:gosec // G202: where holds only placeholders
+	out := []Message{}
+	for _, l := range f.lookups() {
+		list, err := all(ctx, q, scanMessage, "SELECT "+columns+l.from()+where+f.order("f.rowid"), slices.Concat([]any{l.match}, args, []any{f.Limit})...) //nolint:gosec // G202: where holds only placeholders
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, list...)
+	}
+	slices.SortFunc(out, func(a, b Message) int {
+		if f.Oldest {
+			return cmp.Compare(a.Seq, b.Seq)
+		}
+		return cmp.Compare(b.Seq, a.Seq)
+	})
+	return out[:min(len(out), f.Limit)], nil
 }
 
 // Newest answers the Seq of the last message of an inbox, or 0.
@@ -330,12 +376,21 @@ func ListThreads(ctx context.Context, q Q, f Filter) ([]Thread, error) {
 // page, to know which threads were on the ones before.
 func foundThreads(ctx context.Context, q Q, f Filter) ([]int64, error) {
 	last := []int64{}
-	words := f.match()
-	if words == "" {
-		return last, nil
+	for _, l := range f.lookups() {
+		some, err := l.threads(ctx, q, f)
+		if err != nil {
+			return nil, err
+		}
+		last = append(last, some...)
 	}
+	slices.SortFunc(last, func(a, b int64) int { return cmp.Compare(b, a) })
+	return last[:min(len(last), f.Limit)], nil
+}
+
+func (l lookup) threads(ctx context.Context, q Q, f Filter) ([]int64, error) {
+	var last []int64
 	where, args := f.where("m")
-	rows, err := q.QueryContext(ctx, "SELECT m.seq, m.thread_id"+matchFrom+where+" ORDER BY f.rowid DESC", append([]any{words}, args...)...) //nolint:gosec // G202: where holds only placeholders
+	rows, err := q.QueryContext(ctx, "SELECT m.seq, m.thread_id"+l.from()+where+" ORDER BY f.rowid DESC", append([]any{l.match}, args...)...) //nolint:gosec // G202: where holds only placeholders
 	if err != nil {
 		return nil, fmt.Errorf("store: %w", err)
 	}

@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -141,6 +143,46 @@ func TestTold(t *testing.T) {
 	}
 }
 
+func TestFound(t *testing.T) {
+	calls := []Call{
+		{Tool: "list_messages", Arguments: []byte(`{"limit":50}`), Result: []byte(`{"messages":[{"id":"msg_1"},{"id":"msg_2"}]}`)},
+		{Tool: "list_messages", Arguments: []byte(`{"q":"card"}`), Result: []byte(`{"content":[{"type":"text","text":"{\"messages\":[{\"id\":\"msg_1\"}]}"}]}`)},
+		{Tool: "wait_for_message", Arguments: []byte(`{"subject":"card"}`), Result: []byte(`{"message":{"id":"msg_2"}}`)},
+		{Tool: "GET /v1/messages?q=a+b", Result: []byte(`{"data":[{"id":"msg_9"}]}`)},
+		{Tool: "GET /v1/threads?q=a+b", Result: []byte(`{"data":[{"id":"thr_1","last":{"id":"msg_1"}}]}`)},
+		{Tool: "GET /v1/threads?q=none", Result: []byte(`{"data":[]}`)},
+	}
+	got := found(calls, map[string]string{"one": "msg_1", "two": "msg_2"})
+	if want := map[string][]string{"card": {"one", "two"}, "a b": {"one"}}; !maps.EqualFunc(got, want, slices.Equal) {
+		t.Errorf("found %v, want %v", got, want)
+	}
+}
+
+func TestEndpoint(t *testing.T) {
+	e, at, err := listen(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.server.Close()
+	for body, want := range map[string]int{`{"type":"message.received","data":{"id":"msg_1","text":"Pallet 7"}}`: http.StatusOK, "no event": http.StatusBadRequest} {
+		r, err := http.NewRequestWithContext(t.Context(), http.MethodPost, at, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _ = res.Body.Close(); res.StatusCode != want {
+			t.Errorf("%s: %d", body, res.StatusCode)
+		}
+	}
+	all, shown := told(e.calls, map[string]string{"a": "msg_1"})
+	if len(all) != 1 || all[0].By != byWebhook || !strings.Contains(shown["a"].Text, "Pallet 7") {
+		t.Errorf("told %+v, shown %+v", all, shown)
+	}
+}
+
 func TestCompose(t *testing.T) {
 	m := scenario.Mail{Subject: "Packing list, março", Text: "First\nline", Attachment: &scenario.Attachment{Name: "list.txt", Text: "Pallet 4\n"}}
 	m.Sender.Name, m.Sender.Address = "Vale, Office", "a@valeoffice.test"
@@ -152,5 +194,10 @@ func TestCompose(t *testing.T) {
 		if err != nil || got.From.Name != "Vale, Office" || got.Subject != m.Subject || !strings.Contains(got.Text, "First\nline") || (len(got.Attachments) == 1) != with {
 			t.Errorf("attachment %t: %+v, %v", with, got, err)
 		}
+	}
+	m.Attachment = &scenario.Attachment{Name: "form.pdf", Type: "application/pdf", Text: "%PDF"}
+	raw := string(compose(m, "1@valeoffice.test", ""))
+	if got, err := mail.Parse(strings.NewReader(raw)); err != nil || len(got.Attachments) != 1 || got.Attachments[0].ContentType != "application/pdf" || strings.Contains(raw, "pdf; charset") {
+		t.Errorf("a PDF: %+v, %v", got.Attachments, err)
 	}
 }

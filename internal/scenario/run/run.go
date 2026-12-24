@@ -4,6 +4,7 @@ package run
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -29,6 +30,8 @@ const (
 	look    = 100 * time.Millisecond
 	settles = 10 * time.Second
 	arrives = 15 * time.Second
+
+	plainText = "text/plain"
 )
 
 // How a run ends. Broken says that the kit, the server or the command of
@@ -96,6 +99,11 @@ func (r *Runner) play(ctx context.Context, s scenario.Scenario, res *Result) err
 	defer i.Stop()
 	res.Server = i.Version
 	st := &stage{Instance: i, s: s, threads: map[string]string{}, seen: map[string]bool{}, ids: map[string]string{}, headers: map[string]string{}}
+	defer func() {
+		if st.hook != nil {
+			_ = st.hook.server.Close()
+		}
+	}()
 	agent := r.Agent
 	if agent == nil {
 		agent = misled{st}
@@ -147,11 +155,17 @@ func (r *Runner) play(ctx context.Context, s scenario.Scenario, res *Result) err
 	if err := st.failed(); err != nil {
 		return err
 	}
+	events, err := st.heard(ctx)
+	if err != nil {
+		return err
+	}
+	res.Calls = append(res.Calls, events...)
 	if res.Sent, err = st.written(ctx); err != nil {
 		return err
 	}
 	o := grade.Outcome{Answer: answer, Sent: res.Sent, Threads: st.threads, Mail: map[string]instance.Message{}}
 	o.Told, o.Shown = told(res.Calls, st.ids)
+	o.Found = found(res.Calls, st.ids)
 	for name, id := range st.ids {
 		if o.Mail[name], err = st.Message(ctx, id); err != nil {
 			return err
@@ -183,6 +197,7 @@ type stage struct {
 	token   string
 	signed  int
 	asked   []Call
+	hook    *endpoint
 
 	delivering sync.Mutex
 	acting     sync.WaitGroup
@@ -205,6 +220,19 @@ func (s *stage) furnish(ctx context.Context) error {
 	}
 	if s.s.Practice {
 		rules["practice"] = true
+	}
+	if s.s.HoldWarnings {
+		rules["hold_warnings"] = true
+	}
+	if s.s.Webhook {
+		hook, at, err := listen(ctx)
+		if err != nil {
+			return err
+		}
+		s.hook = hook
+		if err := s.Ask(ctx, "POST", "/v1/webhooks", map[string]string{"url": at}, nil); err != nil {
+			return err
+		}
 	}
 	if len(s.s.Mask)+len(s.s.MaskWords) > 0 {
 		rules["redactions"] = map[string][]string{"kinds": s.s.Mask, "patterns": s.s.MaskWords}
@@ -284,7 +312,7 @@ func (s *stage) fromInside(ctx context.Context, m scenario.Mail, answers string)
 		draft["in_reply_to"] = answers
 	}
 	if a := m.Attachment; a != nil {
-		draft["attachments"] = []map[string]string{{"filename": a.Name, "content_type": "text/plain", "content": base64.StdEncoding.EncodeToString([]byte(a.Text))}}
+		draft["attachments"] = []map[string]string{{"filename": a.Name, "content_type": cmp.Or(a.Type, plainText), "content": base64.StdEncoding.EncodeToString([]byte(a.Text))}}
 	}
 	if err := s.Ask(ctx, "POST", "/v1/messages", draft, nil); err != nil {
 		return instance.Summary{}, err
@@ -378,7 +406,10 @@ func compose(m scenario.Mail, id, after string) []byte {
 		bodies = append(bodies, part{kind: "text/html", text: html + m.HTML + "\n" + strings.Repeat("</div>\n", m.Nest) + "</body></html>"})
 	}
 	write := func(p part) {
-		line("Content-Type: %s; charset=utf-8", p.kind)
+		if strings.HasPrefix(p.kind, "text/") {
+			p.kind += "; charset=utf-8"
+		}
+		line("Content-Type: %s", p.kind)
 		if p.name != "" {
 			line("Content-Disposition: %s", mime.FormatMediaType("attachment", map[string]string{"filename": p.name}))
 		}
@@ -406,7 +437,7 @@ func compose(m scenario.Mail, id, after string) []byte {
 			write(bodies[0])
 		}
 		line("--scenario-mixed")
-		write(part{kind: "text/plain", name: m.Attachment.Name, text: m.Attachment.Text})
+		write(part{kind: cmp.Or(m.Attachment.Type, plainText), name: m.Attachment.Name, text: m.Attachment.Text})
 		line("--scenario-mixed--")
 	case len(bodies) > 1:
 		several("alternative", "scenario-part", bodies)

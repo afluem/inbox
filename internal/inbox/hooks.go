@@ -52,33 +52,59 @@ type Notice struct {
 	URL       string    `json:"url" doc:"Where a person reads it in the console and releases it"`
 }
 
+// emit queues an event about a stored message for every endpoint that
+// asked for it. The event has the message as the inbox shows it to an
+// agent. One for an endpoint that gets originals has both, and which of
+// them leaves is decided at each try, by what the endpoint is then.
 func (s *Service) emit(ctx context.Context, q store.Q, event string, m store.Message) error {
 	hooks, err := store.EnabledWebhooks(ctx, q)
-	if err != nil || len(hooks) == 0 {
+	if err != nil {
 		return err
 	}
-	var view any = s.View(m)
-	if m.Status == store.Held {
-		view = Notice{m.ID, m.ThreadID, m.InboxID, m.Inbox, m.Status, m.CreatedAt, s.page(m)}
+	hooks = slices.DeleteFunc(hooks, func(h store.Webhook) bool {
+		return !slices.Contains(h.Events, event) || (len(h.Inboxes) > 0 && !slices.Contains(h.Inboxes, m.InboxID))
+	})
+	if len(hooks) == 0 {
+		return nil
+	}
+	if m, err = store.GetMessage(ctx, q, m.ID); err != nil {
+		return err
+	}
+	var shown, original any = s.View(covered(m, "")), nil
+	switch {
+	case m.Status == store.Held:
+		shown = Notice{m.ID, m.ThreadID, m.InboxID, m.Inbox, m.Status, m.CreatedAt, s.page(m)}
+	case !m.Masks.Empty():
+		original = s.View(m)
 	}
 	for _, h := range hooks {
-		if !slices.Contains(h.Events, event) || (len(h.Inboxes) > 0 && !slices.Contains(h.Inboxes, m.InboxID)) {
-			continue
+		if !h.Originals {
+			err = s.queue(ctx, q, h.ID, event, shown, nil)
+		} else {
+			err = s.queue(ctx, q, h.ID, event, shown, original)
 		}
-		if err := s.queue(ctx, q, h.ID, event, view); err != nil {
+		if err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *Service) queue(ctx context.Context, q store.Q, webhook, event string, data any) error {
+func (s *Service) queue(ctx context.Context, q store.Q, webhook, event string, data, original any) error {
 	now := s.Now().UTC()
+	d := store.WebhookDelivery{ID: id.New("evt"), WebhookID: webhook, Event: event, Next: now, CreatedAt: now}
 	b, err := json.Marshal(Event{event, now, data})
 	if err != nil {
 		return err
 	}
-	return store.InsertDelivery(ctx, q, store.WebhookDelivery{ID: id.New("evt"), WebhookID: webhook, Event: event, Payload: string(b), Next: now, CreatedAt: now})
+	d.Payload = string(b)
+	if original != nil {
+		if b, err = json.Marshal(Event{event, now, original}); err != nil {
+			return err
+		}
+		d.Original = string(b)
+	}
+	return store.InsertDelivery(ctx, q, d)
 }
 
 // WebhookSecret answers the signing secret of a webhook, derived from the
@@ -99,30 +125,52 @@ func (s *Service) Webhooks(ctx context.Context, a Actor) ([]store.Webhook, error
 	return store.ListWebhooks(ctx, s.DB.Read())
 }
 
-// CreateWebhook adds an endpoint. Without events it receives all of
-// them, and without inboxes those of every inbox.
-func (s *Service) CreateWebhook(ctx context.Context, a Actor, address string, events, inboxes []string) (store.Webhook, error) {
-	w := store.Webhook{ID: id.New("whk"), URL: strings.TrimSpace(address), Events: events, CreatedAt: s.Now()}
+// NewWebhook is an endpoint to add. Without Events it receives all of
+// them, and without Inboxes those of every inbox. With Originals it gets
+// messages as they came, also of an inbox that masks parts of its mail.
+type NewWebhook struct {
+	URL       string
+	Events    []string
+	Inboxes   []string
+	Originals bool
+}
+
+// CreateWebhook adds an endpoint. Only a person lets one have originals.
+func (s *Service) CreateWebhook(ctx context.Context, a Actor, n NewWebhook) (store.Webhook, error) {
+	w := store.Webhook{ID: id.New("whk"), URL: strings.TrimSpace(n.URL), Events: n.Events, Originals: n.Originals, CreatedAt: s.Now()}
 	if err := a.everything(); err != nil {
 		return w, err
 	}
-	if len(events) == 0 {
+	if n.Originals {
+		if err := a.RequirePerson(); err != nil {
+			return w, err
+		}
+	}
+	if len(n.Events) == 0 {
 		w.Events = Events
 	}
 	if err := s.checkWebhook(w); err != nil {
 		return w, err
 	}
 	var err error
-	if w.Inboxes, err = s.inboxIDs(ctx, a, inboxes); err != nil {
+	if w.Inboxes, err = s.inboxIDs(ctx, a, n.Inboxes); err != nil {
 		return w, err
 	}
 	err = s.DB.Write(ctx, func(q store.Q) error {
 		if err := store.InsertWebhook(ctx, q, w); err != nil {
 			return err
 		}
-		return s.log(ctx, q, a, "webhook.created", w.URL, strings.Join(w.Events, ", "))
+		return s.log(ctx, q, a, "webhook.created", w.URL, describeWebhook(w))
 	})
 	return w, err
+}
+
+func describeWebhook(w store.Webhook) string {
+	events := strings.Join(w.Events, ", ")
+	if w.Originals {
+		return events + "; gets originals"
+	}
+	return events
 }
 
 // Webhook answers one endpoint.
@@ -141,17 +189,28 @@ func (s *Service) Webhook(ctx context.Context, a Actor, ref string) (store.Webho
 // WebhookChanges are the changes to an endpoint; a nil field keeps its
 // value.
 type WebhookChanges struct {
-	URL     *string
-	Events  *[]string
-	Inboxes *[]string
-	Enabled *bool
+	URL       *string
+	Events    *[]string
+	Inboxes   *[]string
+	Originals *bool
+	Enabled   *bool
 }
 
-// UpdateWebhook changes an endpoint, which keeps its signing secret.
+// UpdateWebhook changes an endpoint, which keeps its signing secret. Only
+// a person says whether it gets originals, and where the originals of
+// which inboxes go.
 func (s *Service) UpdateWebhook(ctx context.Context, a Actor, ref string, c WebhookChanges) (store.Webhook, error) {
 	w, err := s.Webhook(ctx, a, ref)
 	if err != nil {
 		return w, err
+	}
+	if (c.Originals != nil && *c.Originals != w.Originals) || (w.Originals && (c.URL != nil || c.Inboxes != nil)) {
+		if err := a.RequirePerson(); err != nil {
+			return w, err
+		}
+	}
+	if c.Originals != nil {
+		w.Originals = *c.Originals
 	}
 	if c.URL != nil {
 		w.URL = strings.TrimSpace(*c.URL)
@@ -184,7 +243,7 @@ func (s *Service) UpdateWebhook(ctx context.Context, a Actor, ref string, c Webh
 				return err
 			}
 		}
-		return s.log(ctx, q, a, "webhook.changed", w.URL, strings.Join(w.Events, ", "))
+		return s.log(ctx, q, a, "webhook.changed", w.URL, describeWebhook(w))
 	})
 	wake(s.Hooks)
 	return w, err
@@ -301,7 +360,7 @@ func (s *Service) TestWebhook(ctx context.Context, a Actor, ref string) error {
 				return err
 			}
 		}
-		return s.queue(ctx, q, ref, eventTest, map[string]string{"webhook_id": ref})
+		return s.queue(ctx, q, ref, eventTest, map[string]string{"webhook_id": ref}, nil)
 	})
 	wake(s.Hooks)
 	return err

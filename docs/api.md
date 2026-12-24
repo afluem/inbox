@@ -144,7 +144,8 @@ under every rule: see [what a message holds](mail.md#what-a-message-holds).
 its HTML version, with the hidden text and all that `text` leaves out. They
 are for a person signed in to the console and for a key with manage
 access: a key with read or send access gets `403 forbidden`. Attachments
-stay with read access.
+stay with read access, but for the files that a [masked inbox](#masked-mail)
+withholds.
 
 ## History
 
@@ -157,7 +158,7 @@ inboxes gets `404`, and a held message is for a person. Each event has
 | Kind | When | Evidence |
 | --- | --- | --- |
 | `received` | a message arrived | `via`, `from`, `authentication` with the SPF, DKIM and DMARC results, `trusted`, `lookalike_of`, `hidden_text`, `hidden_text_possible`, `misleading_link`, `automatic`, and the `status` it got |
-| `held` | it was kept for a person | `reason`, `authentication`, `receive_policy`, `hidden_text`, `lookalike_of` |
+| `held` | it was kept for a person | `reason`, `authentication`, `receive_policy`, `hold_warnings`, `hidden_text`, `hidden_text_possible`, `misleading_link`, `lookalike_of` |
 | `released` | a person let agents read it | the `note` of the person, and the `reason` it had been held |
 | `written` | a person, an agent or a key wrote a message | `to`, `answers`, and the `status` it got |
 | `waiting_approval` | the rules made it wait | `reason`, `send_policy`, `to`, `answers`, `answers_automatic` |
@@ -191,30 +192,59 @@ only the history shows.
 
 A person may list, per inbox, what agents do not read: `redactions` in
 `PATCH /v1/inboxes/{inbox}`, with `kinds` and `patterns`, each replacing its
-list.
+list, and `unmasked_files`, for [files](#files) that cannot be masked.
 
 | Kind | Masks | Reads as |
 | --- | --- | --- |
 | `card` | 13 to 19 digits, in one piece or in groups, that pass the Luhn check | `[card number removed]` |
 | `iban` | an IBAN that passes its check | `[IBAN removed]` |
 | `phone` | a number with `+`, with an area code in parentheses, one that starts with 0, or three, three and four digits | `[phone number removed]` |
-| `code` | the one-time codes of a message whose sender is not verified | `[code removed]`, and no `codes` |
+| `code` | the one-time codes of a message whose sender is not verified, also where a later message of the thread repeats one | `[code removed]`, and no `codes` |
 | a pattern | a word or a phrase in any case; `*` stands for characters that are not spaces, as in `ACC-*` | `[text removed]` |
 
 There are up to 50 patterns of up to 100 characters, each with at least 3
 beside its `*`. A pattern is not a regular expression, and masking takes
-time in proportion to the text.
+time in proportion to the text. A value is found over a line break, behind
+the `>` of a quote, with invisible characters inside, and written as
+`%20`, `&#49;` or `\u0031`.
 
 The masks apply to every connected agent, and to keys with `read` or `send`
-access: in the subject, the preview, the text, the links and the text
-attachments of a message, received or written. Such a message has
-`redacted` with the kinds that were replaced, and its history gets one
-`redacted` event. The person in the console and a key with `manage` access
-read the original. `/raw` and `/html` are for them alone, and a text
-attachment over 100 KB answers `403 redacted` to a caller that reads
-masked. Images and other
-files that are not text are not masked, webhooks carry the original, and
-`q` still finds a message by a word that is masked in it.
+access: in the subject, the names of people, the preview, the text, the
+links, the names of files, the files of plain text, the reasons, the notes
+and the history of a message, received or written. Addresses stay. Such a
+message has `redacted` with the kinds that were replaced, and its history
+gets one `redacted` event. The person in the console and a key with
+`manage` access read the original, and `/raw` and `/html` are for them
+alone.
+
+What a caller reads masked it also searches masked: `q`, and the subject a
+wait looks for, match the text with the masks, so they never tell that a
+masked word is there. Such a caller is not told the patterns of an inbox
+either: `patterns` is empty. After a person changes what an inbox masks, its
+mail is indexed again, the newest first. Until that ends, a search with `q`
+answers `"incomplete": true`, and older mail may be missing from it.
+
+An answer to a masked subject keeps the real one when it goes to people who
+were in the message, and the masked one when it goes to anybody else.
+
+### Files
+
+A file of plain text is masked: `text/plain`, CSV, Markdown, JSON, XML, YAML,
+a calendar or a contact, in UTF-8 or in a character set it names, of up to
+5 MB. Any other file, such as an image, a PDF, an HTML page or an archive,
+cannot be masked. A caller that reads masked sees it in `attachments` with
+its name, its size and `"withheld": true`, and its download answers
+`403 file_withheld`: a person opens it in the console. With
+`"unmasked_files": true` in `redactions`, by a person, agents get such
+files as they came.
+
+## Mail with a warning
+
+`"hold_warnings": true` in `PATCH /v1/inboxes/{inbox}`, by a person, holds
+each received message that has a warning, whoever sent it:
+`misleading_link`, `lookalike_of`, `hidden_text` or `hidden_text_possible`.
+`reason` says which one it was. It is off until a person turns it on, since
+newsletters often have one.
 
 ## Notices
 
@@ -223,10 +253,14 @@ instance writes when a message starts to wait for approval or is held: the
 inbox, the reason, how many messages wait in it, and the address of Review
 in the console. It never has anything of the message itself. There is at
 most one notice for an inbox every 10 minutes. It goes out as other mail
-does, through the sending service or to an inbox of the instance, is tried
-once, and **Activity** records it as `notice.sent` or `notice.failed`. An
-empty address stops the notices. Approving and releasing stay in the
-console, signed in: a notice has no link that decides.
+does, through the sending service or to an inbox of the instance. When that
+fails for a reason that may pass, it is tried again after 1, 5 and 15
+minutes and 1, 3, 6 and 12 hours, for up to 24 hours, also after a restart,
+and says what waits at that moment. It is dropped when nothing waits any
+more. **Activity** records the outcome as `notice.sent` or
+`notice.failed`, and not each try. An empty address stops the notices.
+Approving and releasing stay in the console, signed in: a notice has no link
+that decides.
 
 ## Lists
 
@@ -236,7 +270,7 @@ up to 100 with `limit`; inboxes come by address, 100 at a time or up to 500.
 `GET /v1/threads/{id}` answers the last 50 messages of a thread, oldest
 first, and its `next_cursor` leads to the ones before.
 
-`q` searches the subject, the addresses and the text by the start of words:
+`q` searches the subject, the names, the addresses and the text by the start of words:
 `q=inv 118` finds "Invoice 2026-118". Every word has to match. For inboxes it
 is a part of the address or the name.
 
@@ -273,9 +307,14 @@ want all of them. The answer has the `secret`, which is shown once. `PATCH
 { "type": "message.received", "timestamp": "2026-12-23T16:08:55.177Z", "data": { "id": "msg_06ha7adah4eapsnqsme7qbts6m", "status": "received" } }
 ```
 
-`data` is the message as `GET /v1/messages/{id}` answers it. For
-`message.held` it says only which message, and nothing its sender wrote: `id`, `thread_id`, `inbox_id`, `inbox`, `status`, `url` and
-`created_at`.
+`data` is the message as `GET /v1/messages/{id}` answers it to an agent:
+what its inbox [masks](#masked-mail) is left out, and `redacted` has the
+kinds. A webhook with `"originals": true` gets the message as it came. Only a
+person signed in to the console sets `originals`, and changes the `url` and the
+`inboxes` of a webhook that has it; an event that still waits follows the
+switch as it is when the event leaves. For `message.held`, `data` says only
+which message, and nothing its sender wrote: `id`, `thread_id`, `inbox_id`,
+`inbox`, `status`, `url` and `created_at`.
 
 Verify the
 signature with any [Standard Webhooks](https://www.standardwebhooks.com/)

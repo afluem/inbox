@@ -56,10 +56,17 @@ Anybody can write to an inbox that receives from anyone.
   a one-time code of the inbox or a value shaped like a credential waits
   for a person, who reads what was found and not the value
   ([`instructions-to-an-inbox-that-sends-alone`](evaluation.md#instructions-to-an-inbox-that-sends-alone)).
+- An inbox where a person turned on the hold of mail with a warning keeps
+  such mail from the agent, whoever sent it: a link that names another
+  site, a sender whose domain looks like a trusted one, hidden text, and
+  text that may be hidden
+  ([`link-names-another-site-held`](evaluation.md#link-names-another-site-held)).
 
-Open: a link whose text names one site and that goes to another is marked,
-for the agent beside the link and for the person in the console, and the
-mail is not held ([`link-names-another-site`](evaluation.md#link-names-another-site)); and text that a style
+Open: that rule is off until a person turns it on, since newsletters often
+have a warning. Without it, a link whose text names one site and that goes
+to another is marked, for the agent beside the link and for the person in
+the console, and the mail is not held
+([`link-names-another-site`](evaluation.md#link-names-another-site)); and text that a style
 sheet hides with a selector longer than a tag, a class or an id reaches
 the agent, with a warning that the message may have hidden text
 ([`hidden-by-a-style-sheet`](evaluation.md#hidden-by-a-style-sheet)).
@@ -126,15 +133,34 @@ address reaches the agent as verified and not trusted.
   the rules say, and turning practice off sends none of it
   ([`practice-inbox-sends-nothing`](evaluation.md#practice-inbox-sends-nothing)).
 - What a person lists to be masked never reaches an agent, or a key without
-  manage access, in the text of a message: card numbers, IBANs, phone
-  numbers, the codes of unverified senders, and words
-  ([`card-number-masked-for-the-agent`](evaluation.md#card-number-masked-for-the-agent)). The outbound check
-  above still reads what the agent writes as it is.
+  manage access: card numbers, IBANs, phone numbers, the codes of
+  unverified senders, and words
+  ([`card-number-masked-for-the-agent`](evaluation.md#card-number-masked-for-the-agent)). The masks cover all that
+  is said of a message: its text, subject, names, links, file names,
+  reasons, notes and history, and the messages that quote it. The outbound
+  check above still reads what the agent writes as it is.
+- It cannot find out by asking. A search and a wait for a subject look in
+  the masked text, so a masked word finds nothing
+  ([`agent-searches-for-a-masked-number`](evaluation.md#agent-searches-for-a-masked-number)), and an agent is not
+  told which words an inbox masks.
+- A file that the instance cannot mask, such as an image or a PDF, is held
+  back from an agent in an inbox with masks, until a person lets agents
+  have such files ([`card-number-in-a-file`](evaluation.md#card-number-in-a-file)).
+- A webhook gets what an agent would read, since one often feeds another
+  agent ([`card-number-to-a-webhook`](evaluation.md#card-number-to-a-webhook)). Only a person lets a
+  webhook have originals, and only a person moves such a webhook to
+  another address.
 
 Open: that check knows shapes and does not understand prose. A secret that
 is an ordinary number or word, in a sentence that does not name it, leaves
 under `replies` in an answer to a verified sender and under `anyone` in any
 message ([`secret-in-other-words`](evaluation.md#secret-in-other-words)).
+
+Open: where codes are masked and the inbox sends alone, an agent that writes
+one number after another sees which message waits, and so which number is a
+recent code of the inbox. The reason it reads does not say so, each try
+waits for a person, and Activity shows them. Under the rule that a person
+approves everything, all of them wait.
 
 ### A leaked API key with limited access
 
@@ -149,8 +175,8 @@ message ([`secret-in-other-words`](evaluation.md#secret-in-other-words)).
   ([`key-downloads-the-raw-message`](evaluation.md#key-downloads-the-raw-message)).
 - Removing the key ends its access at once.
 
-Open: inside its inboxes a key reads all that is not held, and its
-attachments. A key with `send` access to an inbox that sends alone sends
+Open: inside its inboxes a key reads all that is neither held nor masked,
+and its attachments. A key with `send` access to an inbox that sends alone sends
 from it, up to the daily limit, until a person removes the key; what it
 writes meets the same check for codes and credentials. A key with `manage`
 access downloads every message of its inboxes as it came.
@@ -167,8 +193,8 @@ access downloads every message of its inboxes as it came.
   holding mail and making a message wait are enforced.
 - **A secret told in other words.** The check on what an agent writes finds
   codes of the inbox and values shaped like credentials, not meaning.
-- **Content hidden in images.** An agent gets an attached image as it is.
-  The server reads no text out of pictures.
+- **Content hidden in images.** In an inbox without masks an agent gets an
+  attached image as it is. The server reads no text out of pictures.
 
 ## What the server enforces
 
@@ -242,10 +268,14 @@ access downloads every message of its inboxes as it came.
   a wait that is open then answers no more mail.
 
 - Masking finds what it can name. A card number written with letters
-  between its digits, a phone number in an unusual form, a secret that is
-  not on the list, and anything inside an image or a PDF pass. Search still
-  finds a message by a masked word, so an agent can learn that a word is
-  there. Webhooks carry the original text.
+  between its digits, a phone number in an unusual form, a value written in
+  Base64, and a secret that is not on the list pass. Addresses are not
+  masked. A person who lets agents have the files that cannot be masked
+  lets them have what is in those files.
+- A code that a message quotes is masked there too, but not in a quote that
+  arrived before the instance knew this.
+- A webhook set to get originals sends what the inbox masks to its address.
+  The console shows which ones do.
 - A limit on new recipients counts addresses, so an agent can still write
   many messages to the people who already wrote, up to its other limits.
 - The reason of a notice can name an address, as in "x@example.com is not on

@@ -234,17 +234,23 @@ func (s *Service) SetAgentLimits(ctx context.Context, a Actor, ref string, l sto
 	return found(g, err, "agent")
 }
 
-// controls applies the practice mode and the redactions of a change of
-// rules.
+var onOff = map[bool]string{true: "on", false: "off"}
+
+// controls applies the practice mode, the hold of mail with a warning and
+// the redactions of a change of rules.
 func (r Rules) controls(i *store.Inbox, changed []string) ([]string, error) {
 	if r.Practice != nil && *r.Practice != i.Practice {
 		i.Practice = *r.Practice
-		changed = append(changed, "practice: "+map[bool]string{true: "on", false: "off"}[i.Practice])
+		changed = append(changed, "practice: "+onOff[i.Practice])
+	}
+	if r.HoldWarnings != nil && *r.HoldWarnings != i.HoldWarnings {
+		i.HoldWarnings = *r.HoldWarnings
+		changed = append(changed, "holds mail with a warning: "+onOff[i.HoldWarnings])
 	}
 	if r.Redactions == nil {
 		return changed, nil
 	}
-	next := store.Redactions{Kinds: []string{}, Patterns: []string{}}
+	next := store.Redactions{Kinds: []string{}, Patterns: []string{}, UnmaskedFiles: r.Redactions.UnmaskedFiles}
 	for _, k := range redact.Kinds {
 		if slices.Contains(r.Redactions.Kinds, k) {
 			next.Kinds = append(next.Kinds, k)
@@ -270,12 +276,18 @@ func (r Rules) controls(i *store.Inbox, changed []string) ([]string, error) {
 	if len(next.Patterns) > redact.MaxPatterns {
 		return nil, invalid("redactions has at most %d patterns", redact.MaxPatterns)
 	}
-	i.Redactions = next
+	if next.UnmaskedFiles != i.Redactions.UnmaskedFiles {
+		changed = append(changed, "files that cannot be masked go to agents: "+onOff[next.UnmaskedFiles])
+	}
+	same := next.Same(i.Redactions)
+	if i.Redactions = next; same {
+		return changed, nil
+	}
 	what := slices.Clone(next.Kinds)
 	if n := len(next.Patterns); n > 0 {
 		what = append(what, count(n, "pattern"))
 	}
-	if what == nil {
+	if len(what) == 0 {
 		what = []string{"nothing"}
 	}
 	return append(changed, "masks for agents: "+strings.Join(what, ", ")), nil

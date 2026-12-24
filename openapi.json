@@ -121,6 +121,10 @@
             "description": "Bytes",
             "format": "int64",
             "type": "integer"
+          },
+          "withheld": {
+            "description": "The inbox masks parts of its mail for you and cannot mask this file, so only a person can open it, in the console. Its download answers file_withheld",
+            "type": "boolean"
           }
         },
         "required": [
@@ -481,6 +485,10 @@
             "description": "What the last try met before the instance turned it off",
             "type": "string"
           },
+          "originals": {
+            "description": "It gets messages as they came. Without it, it gets them as the inbox shows them to agents, with what the inbox masks left out",
+            "type": "boolean"
+          },
           "secret": {
             "description": "The Standard Webhooks signing secret, shown once",
             "type": "string"
@@ -510,6 +518,7 @@
           "url",
           "events",
           "inboxes",
+          "originals",
           "status",
           "created_at"
         ],
@@ -659,6 +668,10 @@
           },
           "hidden_text_possible": {
             "description": "A style sheet of the message hides text in a way the instance does not follow",
+            "type": "boolean"
+          },
+          "hold_warnings": {
+            "description": "On held, the inbox held mail with a warning: hidden_text, hidden_text_possible, misleading_link or lookalike_of",
             "type": "boolean"
           },
           "limit": {
@@ -907,6 +920,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "hold_warnings": {
+            "description": "While true, received mail with a warning is held for a person, whoever sent it: hidden_text, hidden_text_possible, misleading_link or lookalike_of",
+            "type": "boolean"
+          },
           "id": {
             "description": "The id of the inbox",
             "examples": [
@@ -942,7 +959,7 @@
           },
           "redactions": {
             "$ref": "#/components/schemas/Redactions",
-            "description": "What is masked in the mail that agents, and API keys without manage access, read"
+            "description": "What is masked in the mail that agents, and API keys without manage access, read and search. To those callers patterns is always empty"
           },
           "send_policy": {
             "description": "What goes out without a person: nothing, answers to verified senders and mail to trusted ones, or everything",
@@ -977,6 +994,7 @@
           "daily_limit",
           "practice",
           "redactions",
+          "hold_warnings",
           "waiting_approval",
           "held",
           "practice_messages",
@@ -992,6 +1010,10 @@
             "description": "The most messages it sends in 24 hours",
             "format": "int64",
             "type": "integer"
+          },
+          "hold_warnings": {
+            "description": "Whether received mail with a warning is held for a person",
+            "type": "boolean"
           },
           "name": {
             "description": "The name recipients see",
@@ -1011,7 +1033,7 @@
           },
           "redactions": {
             "$ref": "#/components/schemas/Redactions",
-            "description": "What to mask in the mail agents read, replacing both lists"
+            "description": "What to mask in the mail agents read, replacing both lists and unmasked_files"
           },
           "send_policy": {
             "description": "What goes out without a person",
@@ -1098,7 +1120,7 @@
             "type": "boolean"
           },
           "notice_address": {
-            "description": "Where the instance writes when a message starts to wait for approval or is held, at most once per inbox every 10 minutes",
+            "description": "Where the instance writes when a message starts to wait for approval or is held, at most once per inbox every 10 minutes. A notice that fails for a reason that may pass is tried again for up to 24 hours",
             "type": "string"
           },
           "public_url": {
@@ -1602,7 +1624,7 @@
         "properties": {
           "data": {
             "$ref": "#/components/schemas/Message",
-            "description": "The message as it was then"
+            "description": "The message as it was then, with what its inbox masks for agents left out and the kinds in redacted, unless a person set the webhook to get originals"
           },
           "timestamp": {
             "description": "When it happened",
@@ -1646,6 +1668,10 @@
               "$ref": "#/components/schemas/Summary"
             },
             "type": "array"
+          },
+          "incomplete": {
+            "description": "Only with q, to a caller that reads masked text: what an inbox masks changed, its mail is still being indexed again, and older mail may be missing. Ask again in a moment",
+            "type": "boolean"
           },
           "next_cursor": {
             "description": "The cursor of the next page, absent on the last",
@@ -1940,6 +1966,10 @@
             },
             "type": "array"
           },
+          "originals": {
+            "description": "Send messages as they came, also of inboxes that mask parts of their mail. Only a person signed in to the console may ask for it",
+            "type": "boolean"
+          },
           "url": {
             "description": "An https address",
             "examples": [
@@ -2014,6 +2044,7 @@
               "daily_limit",
               "domain_exists",
               "domain_in_use",
+              "file_withheld",
               "forbidden",
               "held",
               "idempotency_key_reused",
@@ -2097,6 +2128,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "unmasked_files": {
+            "description": "Give agents also the files that cannot be masked, such as images and PDFs, as they came. Without it those are for a person while anything is masked",
+            "type": "boolean"
           }
         },
         "required": [
@@ -2453,6 +2488,10 @@
             },
             "type": "array"
           },
+          "incomplete": {
+            "description": "Only with q, to a caller that reads masked text: what an inbox masks changed, its mail is still being indexed again, and older mail may be missing. Ask again in a moment",
+            "type": "boolean"
+          },
           "next_cursor": {
             "description": "The cursor of the next page, absent on the last",
             "type": "string"
@@ -2548,6 +2587,10 @@
             "description": "What the last try met before the instance turned it off",
             "type": "string"
           },
+          "originals": {
+            "description": "It gets messages as they came. Without it, it gets them as the inbox shows them to agents, with what the inbox masks left out",
+            "type": "boolean"
+          },
           "status": {
             "description": "on; off when a person turned it off; stopped when the instance turned it off because it kept failing",
             "enum": [
@@ -2572,6 +2615,7 @@
           "url",
           "events",
           "inboxes",
+          "originals",
           "status",
           "created_at"
         ],
@@ -2606,6 +2650,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "originals": {
+            "description": "Whether it gets messages as they came. Only a person signed in to the console changes it, and also the url and the inboxes of a webhook that has it. Events that wait follow it",
+            "type": "boolean"
           },
           "url": {
             "description": "An https address",
@@ -5420,12 +5468,12 @@
             }
           },
           {
-            "description": "Words in the subject, the addresses or the text",
+            "description": "Words in the subject, the names, the addresses or the text. A caller that reads masked text finds only words that it reads",
             "explode": false,
             "in": "query",
             "name": "q",
             "schema": {
-              "description": "Words in the subject, the addresses or the text",
+              "description": "Words in the subject, the names, the addresses or the text. A caller that reads masked text finds only words that it reads",
               "type": "string"
             }
           },
@@ -7261,12 +7309,12 @@
             }
           },
           {
-            "description": "Words in the subject, the addresses or the text",
+            "description": "Words in the subject, the names, the addresses or the text. A caller that reads masked text finds only words that it reads",
             "explode": false,
             "in": "query",
             "name": "q",
             "schema": {
-              "description": "Words in the subject, the addresses or the text",
+              "description": "Words in the subject, the names, the addresses or the text. A caller that reads masked text finds only words that it reads",
               "type": "string"
             }
           },

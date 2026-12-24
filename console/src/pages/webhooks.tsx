@@ -56,11 +56,12 @@ function WebhookDialog({
   const [url, setURL] = useState(webhook?.url ?? "");
   const [events, setEvents] = useState<string[]>(webhook?.events ?? ["message.received"]);
   const [inboxes, setInboxes] = useState(webhook?.inboxes ?? []);
+  const [originals, setOriginals] = useState(webhook?.originals ?? false);
   const first = useRef<HTMLInputElement>(null);
   const action = webhook ? "Save webhook" : "Create webhook";
   const save = useAction({
     run: async () => {
-      const body = { url: url.trim(), events: events as WebhookEvent[], inboxes };
+      const body = { url: url.trim(), events: events as WebhookEvent[], inboxes, originals };
       if (!webhook) return onCreated?.(await ask(client.POST("/v1/webhooks", { body })));
       await ask(client.PATCH("/v1/webhooks/{id}", { params: { path: { id: webhook.id } }, body }));
     },
@@ -111,6 +112,15 @@ function WebhookDialog({
               ))}
             </fieldset>
             <InboxScope value={inboxes} onValueChange={setInboxes} />
+            <fieldset>
+              <Legend>Masked mail</Legend>
+              <Checkbox
+                label="Send originals"
+                hint="The events carry what the rules of an inbox mask. Leave this off when an agent reads them."
+                checked={originals}
+                onChange={(e) => setOriginals(e.currentTarget.checked)}
+              />
+            </fieldset>
           </Dialog.Body>
           <Dialog.Footer>
             <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
@@ -160,6 +170,10 @@ function LastDelivery({ webhook }: { webhook: Webhook }) {
     <Status status={last.error ? "warn" : "info"}>{last.error ? "Retrying" : "Sending"}</Status>
   );
 }
+
+/** Whether its events carry what an inbox masks for agents. */
+const Mail = ({ webhook }: { webhook: Webhook }) =>
+  webhook.originals ? <span className="text-ink">Originals</span> : "Stays masked";
 
 /** A webhook the instance turned off for failing: why, when, and the way back. */
 function Stopped({ webhook }: { webhook: Webhook }) {
@@ -269,7 +283,12 @@ export function WebhooksPage() {
       header: "URL",
       cell: (w) => <span title={w.url}>{w.url}</span>,
       detail: (w) => w.disabled_reason ?? w.last_delivery?.error ?? w.events.join(", "),
-      brief: (w) => <LastDelivery webhook={w} />,
+      brief: (w) => (
+        <span className="flex items-center gap-3">
+          <LastDelivery webhook={w} />
+          {w.originals ? <Mail webhook={w} /> : null}
+        </span>
+      ),
     },
     {
       id: "inboxes",
@@ -277,6 +296,13 @@ export function WebhooksPage() {
       width: 208,
       wide: true,
       cell: (w) => <Scope ids={w.inboxes} />,
+    },
+    {
+      id: "masked",
+      header: "Masked mail",
+      width: 128,
+      wide: true,
+      cell: (w) => <Mail webhook={w} />,
     },
     {
       id: "last",

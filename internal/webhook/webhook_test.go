@@ -42,7 +42,7 @@ func TestDeliver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := s.CreateWebhook(t.Context(), inboxtest.Person, srv.URL, []string{"message.received"}, nil)
+	h, err := s.CreateWebhook(t.Context(), inboxtest.Person, inbox.NewWebhook{URL: srv.URL, Events: []string{"message.received"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,6 +91,54 @@ func TestDeliver(t *testing.T) {
 	}
 }
 
+func TestOriginalsFollowTheWebhook(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		got = append(got, string(b))
+	}))
+	defer srv.Close()
+	s := inboxtest.New(t, config.Config{PrivateWebhooks: true}, nil)
+	i, err := s.CreateInbox(t.Context(), inboxtest.Person, "a", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateInbox(t.Context(), inboxtest.Person, i.ID, inbox.Rules{Redactions: &store.Redactions{Patterns: []string{"receives mail"}}}); err != nil {
+		t.Fatal(err)
+	}
+	h, err := s.CreateWebhook(t.Context(), inboxtest.Person, inbox.NewWebhook{URL: srv.URL, Events: []string{"message.received"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := Worker{Service: s, Client: Client(true), Log: slog.New(slog.DiscardHandler)}
+	for _, tc := range []struct {
+		name              string
+		queued, delivered bool
+		want              string
+	}{
+		{"by default", false, false, "This inbox [text removed]."},
+		{"with originals", true, true, "This inbox receives mail."},
+		{"with originals turned off since", true, false, "This inbox [text removed]."},
+		{"with originals turned on since", false, true, "This inbox [text removed]."},
+	} {
+		set := func(originals bool) {
+			t.Helper()
+			if _, err := s.UpdateWebhook(t.Context(), inboxtest.Person, h.ID, inbox.WebhookChanges{Originals: &originals}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got = nil
+		set(tc.queued)
+		if _, err := s.SendTest(t.Context(), inboxtest.Person, i.ID); err != nil {
+			t.Fatal(err)
+		}
+		set(tc.delivered)
+		if round(t, w); len(got) != 1 || !strings.Contains(got[0], tc.want) || strings.Contains(got[0], `"redacted":["custom"]`) != strings.Contains(tc.want, "removed") {
+			t.Errorf("%s it gets %s", tc.name, got)
+		}
+	}
+}
+
 func TestStoppedWebhookKeepsItsEvents(t *testing.T) {
 	var answer, calls atomic.Int32
 	answer.Store(http.StatusServiceUnavailable)
@@ -107,7 +155,7 @@ func TestStoppedWebhookKeepsItsEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := s.CreateWebhook(ctx, inboxtest.Person, srv.URL, []string{"message.received"}, nil)
+	h, err := s.CreateWebhook(ctx, inboxtest.Person, inbox.NewWebhook{URL: srv.URL, Events: []string{"message.received"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +279,7 @@ func TestSlowEndpointHoldsUpNoOther(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, url := range []string{stuck.URL, quick.URL} {
-		if _, err := s.CreateWebhook(t.Context(), inboxtest.Person, url, nil, nil); err != nil {
+		if _, err := s.CreateWebhook(t.Context(), inboxtest.Person, inbox.NewWebhook{URL: url}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -284,7 +332,7 @@ func TestFailedWriteDoesNotRepeatAnEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateWebhook(t.Context(), inboxtest.Person, srv.URL, nil, nil); err != nil {
+	if _, err := s.CreateWebhook(t.Context(), inboxtest.Person, inbox.NewWebhook{URL: srv.URL}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.SendTest(t.Context(), inboxtest.Person, i.ID); err != nil {

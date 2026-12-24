@@ -12,7 +12,7 @@ import (
 
 // codes are the values of the code of a problem.
 var codes = []any{
-	"address_taken", "already_set_up", "bad_request", "being_sent", "cross_origin", "daily_limit", "domain_exists", "domain_in_use", "forbidden", "held",
+	"address_taken", "already_set_up", "bad_request", "being_sent", "cross_origin", "daily_limit", "domain_exists", "domain_in_use", "file_withheld", "forbidden", "held",
 	"idempotency_key_reused", "internal", "invalid", "invalid_client", "message_deleted", "method_not_allowed", "no_hostname", "no_relay", "not_acceptable", "not_found",
 	"not_held", "not_waiting", "person_required", "redacted", "relay_refused", "request_timeout", "set_by_environment", "too_large", "too_many_attempts", "unauthorized", "unknown_recipient", "unsupported_media_type",
 	"wrong_code", "wrong_credentials",
@@ -23,7 +23,7 @@ type (
 	MessageEvent struct {
 		Type      string        `json:"type" doc:"The event"`
 		Timestamp time.Time     `json:"timestamp" doc:"When it happened"`
-		Data      inbox.Message `json:"data" doc:"The message as it was then"`
+		Data      inbox.Message `json:"data" doc:"The message as it was then, with what its inbox masks for agents left out and the kinds in redacted, unless a person set the webhook to get originals"`
 	}
 	// HeldEvent is what a webhook receives about a message held for a person.
 	HeldEvent struct {

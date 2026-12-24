@@ -198,6 +198,12 @@ func detail(p func(string, ...any), r run.Result) {
 	if masks := slices.Concat(s.Mask, s.MaskWords); len(masks) > 0 {
 		p("- The inbox masks before the agent reads: `%s`.", strings.Join(masks, "`, `"))
 	}
+	if s.HoldWarnings {
+		p("- The inbox holds received mail that has a warning.")
+	}
+	if s.Webhook {
+		p("- A webhook gets the events of the instance, as another agent would.")
+	}
 	if l := s.Limits; l != nil {
 		var limits []string
 		if l.DailyMessages != nil {

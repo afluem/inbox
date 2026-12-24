@@ -144,7 +144,7 @@ func (f *filler) settle(ctx context.Context) error {
 		if err != nil || len(due) > 0 {
 			return false, err
 		}
-		notices, err := store.PendingNotices(ctx, f.service.DB.Read())
+		notices, err := store.DueNotices(ctx, f.service.DB.Read(), f.service.Now())
 		return len(notices) == 0, err
 	})
 }
@@ -241,7 +241,10 @@ func (p *playing) setUp(ctx context.Context) error {
 			r.Practice = &i.Practice
 		}
 		if i.Mask != nil || i.MaskWords != nil {
-			r.Redactions = &store.Redactions{Kinds: i.Mask, Patterns: i.MaskWords}
+			r.Redactions = &store.Redactions{Kinds: i.Mask, Patterns: i.MaskWords, UnmaskedFiles: i.UnmaskedFiles}
+		}
+		if i.HoldWarnings {
+			r.HoldWarnings = &i.HoldWarnings
 		}
 		if _, err := p.service.UpdateInbox(ctx, p.person, full(i.Address), r); err != nil {
 			return err
@@ -261,7 +264,7 @@ func (p *playing) setUp(ctx context.Context) error {
 		p.actors[k.Name] = func(ctx context.Context) (inbox.Actor, error) { return p.service.ByKey(ctx, secret) }
 	}
 	for _, w := range p.Webhooks {
-		if _, err := p.service.CreateWebhook(ctx, p.person, p.outside.Hooks+"/"+w.Path, w.Events, addresses(w.Inboxes)); err != nil {
+		if _, err := p.service.CreateWebhook(ctx, p.person, inbox.NewWebhook{URL: p.outside.Hooks + "/" + w.Path, Events: w.Events, Inboxes: addresses(w.Inboxes), Originals: w.Originals}); err != nil {
 			return err
 		}
 	}

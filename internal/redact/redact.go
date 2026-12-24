@@ -1,7 +1,8 @@
 // Package redact masks parts of a text before an agent reads it: card
 // numbers, IBANs, phone numbers, one-time codes and the words a person
-// lists. Every kind is found in one pass over the text, in time that grows
-// with its length and not faster, and a person writes no regular
+// lists. It finds them also where a line breaks, where the name of a file
+// or an address writes them, and where two overlap. The time grows with the
+// length of the text and not faster, and a person writes no regular
 // expression.
 package redact
 
@@ -9,6 +10,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -64,21 +66,37 @@ type span struct {
 	kind     string
 }
 
+// phrase is a pattern as the finders look for it: the parts between its *,
+// each in lower case. One of several words is looked for among words that
+// something else than a space may join.
+type phrase struct {
+	parts        []string
+	open, closed bool
+}
+
 // Masker masks the kinds and the patterns of one inbox.
 type Masker struct {
 	kinds    []string
-	patterns [][]string
-	open     []bool
-	closed   []bool
+	patterns []phrase
 }
 
 // New answers a masker for kinds and patterns that Pattern accepted.
 func New(kinds, patterns []string) Masker {
 	m := Masker{kinds: kinds}
 	for _, p := range patterns {
-		parts := strings.Split(fold(p), "*")
-		m.open, m.closed = append(m.open, parts[0] == ""), append(m.closed, parts[len(parts)-1] == "")
-		m.patterns = append(m.patterns, slices.DeleteFunc(parts, func(s string) bool { return s == "" }))
+		parts := strings.Split(fold(read(p, false).plain), "*")
+		one := phrase{open: parts[0] == "", closed: parts[len(parts)-1] == ""}
+		for _, part := range parts {
+			if strings.Contains(part, " ") {
+				part = loosen(part)
+			}
+			if part != "" {
+				one.parts = append(one.parts, part)
+			}
+		}
+		if len(one.parts) > 0 {
+			m.patterns = append(m.patterns, one)
+		}
 	}
 	return m
 }
@@ -91,148 +109,259 @@ func (m Masker) Has(kind string) bool { return slices.Contains(m.kinds, kind) }
 // codes of the message, masked wherever they stand when the kind is on
 // and the caller passes them.
 func (m Masker) Mask(text string, codes []string) (string, []string) {
-	var found [][]span
-	if m.Has(Card) || m.Has(Phone) {
-		cards, phones := numbers(text, m.Has(Card), m.Has(Phone))
-		found = append(found, cards, phones)
+	return replace(text, m.find(text, codes), Label)
+}
+
+// Blank answers text without its matches and without a label for them, as
+// the search of who reads it masked knows it.
+func (m Masker) Blank(text string, codes []string) string {
+	out, _ := replace(text, m.find(text, codes), func(string) string { return " " })
+	return out
+}
+
+// Quoted answers which of the codes stand in text, as Mask finds them.
+func Quoted(text string, codes []string) []string {
+	var out []string
+	views := []view{read(text, false)}
+	if strings.ContainsAny(text, escapes) {
+		views = append(views, read(text, true))
+	}
+	for _, v := range views {
+		loose := loosen(fold(v.plain))
+		for _, c := range codes {
+			if !slices.Contains(out, c) && len(code(loose, loosen(fold(c)))) > 0 {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
+// Sure answers the start of a masked text that was cut without its end,
+// where a part to mask may begin that was not found.
+func Sure(s string) string {
+	s = s[:max(len(s)-utf8.UTFMax*MaxPatternLength, 0)]
+	return s[:max(strings.LastIndexAny(s, " \n\t"), 0)]
+}
+
+// escapes are the characters that start one that is written as others.
+const escapes = "%\\&"
+
+// find answers every match in text, in order. Two that overlap are one,
+// with the kind of the first, so no part of either is left. A text with
+// characters written as escapes, as an address and JSON have them, is
+// read a second time with those decoded.
+func (m Masker) find(text string, codes []string) []span {
+	if text == "" || (len(m.kinds) == 0 && len(m.patterns) == 0) {
+		return nil
+	}
+	found := m.in(read(text, false), codes)
+	if strings.ContainsAny(text, escapes) {
+		found = append(found, m.in(read(text, true), codes)...)
+	}
+	slices.SortStableFunc(found, func(a, b span) int { return a.from - b.from })
+	out := found[:0]
+	for _, s := range found {
+		if last := len(out) - 1; last >= 0 && s.from < out[last].to {
+			out[last].to = max(out[last].to, s.to)
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func (m Masker) in(v view, codes []string) []span {
+	var found, numbered []span
+	if m.Has(Card) {
+		numbered = cards(v.plain)
+		found = append(found, numbered...)
 	}
 	if m.Has(IBAN) {
-		found = append(found, ibans(text))
+		found = append(found, ibans(v.plain)...)
 	}
-	folded := ""
+	if m.Has(Phone) {
+		found = append(found, phones(v.plain, numbered)...)
+	}
+	folded, loose := "", ""
 	if len(m.patterns) > 0 || (m.Has(Code) && len(codes) > 0) {
-		folded = fold(text)
+		folded = fold(v.plain)
+		loose = loosen(folded)
 	}
 	if m.Has(Code) {
 		for _, c := range codes {
-			found = append(found, code(folded, fold(c))...)
+			found = append(found, code(loose, loosen(fold(c)))...)
 		}
 	}
-	for i, parts := range m.patterns {
-		found = append(found, words(folded, parts, m.open[i], m.closed[i]))
+	for _, p := range m.patterns {
+		found = append(found, p.in(folded, loose)...)
+	}
+	for i, s := range found {
+		found[i].from, found[i].to = int(v.at[s.from]), int(v.at[s.to])
+	}
+	return found
+}
+
+func replace(text string, found []span, with func(kind string) string) (string, []string) {
+	if len(found) == 0 {
+		return text, nil
 	}
 	var b strings.Builder
 	var kinds []string
 	at := 0
-	for {
-		next := -1
-		for i, list := range found {
-			for len(list) > 0 && list[0].from < at {
-				list = list[1:]
-			}
-			found[i] = list
-			if len(list) > 0 && (next < 0 || list[0].from < found[next][0].from) {
-				next = i
-			}
-		}
-		if next < 0 {
-			break
-		}
-		s := found[next][0]
+	for _, s := range found {
 		b.WriteString(text[at:s.from])
-		b.WriteString(labels[s.kind])
+		b.WriteString(with(s.kind))
 		at = s.to
 		if !slices.Contains(kinds, s.kind) {
 			kinds = append(kinds, s.kind)
 		}
 	}
-	if kinds == nil {
-		return text, nil
-	}
 	b.WriteString(text[at:])
-	order := append(slices.Clone(Kinds), Custom)
-	slices.SortFunc(kinds, func(a, b string) int { return slices.Index(order, a) - slices.Index(order, b) })
-	return b.String(), kinds
+	return b.String(), Order(kinds)
 }
 
-// fold answers s with its ASCII capitals in lower case, byte for byte.
+// Order sorts kinds as Kinds has them, Custom last.
+func Order(kinds []string) []string {
+	order := append(slices.Clone(Kinds), Custom)
+	slices.SortFunc(kinds, func(a, b string) int { return slices.Index(order, a) - slices.Index(order, b) })
+	return kinds
+}
+
+// fold answers s in lower case, with every character as long as before.
 func fold(s string) string {
-	for i := 0; i < len(s); i++ {
-		if s[i] >= 'A' && s[i] <= 'Z' {
-			b := []byte(s)
-			for j := i; j < len(b); j++ {
-				if b[j] >= 'A' && b[j] <= 'Z' {
-					b[j] += 'a' - 'A'
-				}
-			}
-			return string(b)
+	return strings.Map(func(r rune) rune {
+		if low := unicode.ToLower(r); utf8.RuneLen(low) == utf8.RuneLen(r) {
+			return low
+		}
+		return r
+	}, s)
+}
+
+// loosen answers s with a space for each character that joins words, as
+// in the name of a file or in an address, and for a line break.
+func loosen(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if joiner(c) {
+			b[i] = ' '
 		}
 	}
-	return s
+	return string(b)
+}
+
+func joiner(c byte) bool {
+	return space(c) || c == '-' || c == '_' || c == '.' || c == '+'
 }
 
 func digit(c byte) bool { return c >= '0' && c <= '9' }
 
-func letter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= utf8.RuneSelf }
+func capital(c byte) bool { return c >= 'A' && c <= 'Z' }
 
-func space(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' }
+func small(c byte) bool { return c >= 'a' && c <= 'z' }
+
+func letter(c byte) bool { return capital(c) || small(c) }
+
+func alnum(c byte) bool { return digit(c) || letter(c) }
+
+func space(c byte) bool { return c == ' ' || c == '\t' || c == '\n' }
 
 // group is a run of digits in a text.
 type group struct{ from, to int }
 
-// numbers finds card numbers and phone numbers. It reads the text as runs
-// of digit groups with one space or hyphen between them, and looks in each
-// run for a card number first.
-func numbers(text string, cards, phones bool) (card, phone []span) {
+func (g group) size() int { return g.to - g.from }
+
+// groups answers the digit groups from i on that one character between
+// each two of them joins, as joins allows, and where they end.
+func groups(text string, i int, run []group, joins func(before group, at int) bool) ([]group, int) {
+	for {
+		g := group{from: i}
+		for i < len(text) && digit(text[i]) {
+			i++
+		}
+		g.to = i
+		run = append(run, g)
+		if i+1 >= len(text) || !digit(text[i+1]) || !joins(g, i) {
+			return run, i
+		}
+		i++
+	}
+}
+
+// apart reports whether the digits from one group to another stand alone:
+// no letter touches them, and they are no digits after a decimal mark.
+func apart(text string, first, last group) bool {
+	from, to := first.from, last.to
+	if from > 1 && (text[from-1] == '.' || text[from-1] == ',') && digit(text[from-2]) && first.size() > 6 {
+		return false
+	}
+	return (from == 0 || !letter(text[from-1])) && (to == len(text) || !letter(text[to]))
+}
+
+// cards finds card numbers: 13 to 19 digits that pass the Luhn check, in
+// one piece or in groups with a space or a hyphen between them. A dot, an
+// underscore or a plus joins only groups as long as those of a card, and a
+// line break joins them once.
+func cards(text string) []span {
+	joins := func(before group, at int) bool {
+		switch text[at] {
+		case ' ', '-', '\n':
+			return true
+		case '.', '_', '+':
+			next := at + 1
+			for next < len(text) && next-at < 8 && digit(text[next]) {
+				next++
+			}
+			after := next - at - 1
+			return before.size() >= 4 && before.size() <= 6 && after >= 3 && after <= 6
+		}
+		return false
+	}
+	var out []span
 	var run []group
 	for i := 0; i < len(text); {
 		if !digit(text[i]) {
 			i++
 			continue
 		}
-		start := i
-		run = run[:0]
-		for {
-			from := i
-			for i < len(text) && digit(text[i]) {
-				i++
-			}
-			run = append(run, group{from, i})
-			if i+1 < len(text) && (text[i] == ' ' || text[i] == '-') && digit(text[i+1]) {
-				i++
+		run, i = groups(text, i, run[:0], joins)
+		for g := 0; g < len(run); g++ {
+			n, sure := cardAt(text, run[g:])
+			if n == 0 {
 				continue
 			}
-			break
-		}
-		decimal := start > 1 && (text[start-1] == '.' || text[start-1] == ',') && digit(text[start-2])
-		if (start > 0 && letter(text[start-1])) || decimal || (i < len(text) && letter(text[i])) {
-			continue
-		}
-		taken := 0
-		if cards {
-			for g := 0; g < len(run); g++ {
-				if end := cardAt(text, run[g:]); end > 0 {
-					card = append(card, span{run[g].from, run[g+end-1].to, Card})
-					if phones && g > taken {
-						phone = phoneIn(text, run[taken:g], phone)
-					}
-					g += end - 1
-					taken = g + 1
-				}
+			out = append(out, span{run[g].from, run[g+n-1].to, Card})
+			if sure {
+				g += n - 1
 			}
 		}
-		if phones && taken < len(run) {
-			phone = phoneIn(text, run[taken:], phone)
-		}
 	}
-	return card, phone
+	return out
 }
 
-// cardAt answers how many of the first groups make a card number: 13 to
-// 19 digits that pass the Luhn check, the longest such start.
-func cardAt(text string, run []group) int {
+// cardAt answers how many of the first groups make a card number, the
+// longest such start, and whether their lengths are those of one. Of
+// groups of other lengths, a number that starts later may be the card.
+func cardAt(text string, run []group) (best int, sure bool) {
 	var digits [19]byte
-	n, best := 0, 0
+	n, lines, shaped := 0, 0, true
 	for g, r := range run {
-		if n+r.to-r.from > len(digits) {
+		if n+r.size() > len(digits) {
 			break
 		}
-		n += copy(digits[n:], text[r.from:r.to])
-		if n >= 13 && luhn(digits[:n]) {
-			best = g + 1
+		if g > 0 {
+			shaped = shaped && run[g-1].size() >= 4
+			if text[r.from-1] == '\n' {
+				lines++
+			}
 		}
+		n += copy(digits[n:], text[r.from:r.to])
+		if n < 13 || lines > 1 || (lines == 1 && g < 2) || !luhn(digits[:n]) || !apart(text, run[0], r) {
+			continue
+		}
+		best, sure = g+1, shaped
 	}
-	return best
+	return best, sure
 }
 
 func luhn(digits []byte) bool {
@@ -250,13 +379,76 @@ func luhn(digits []byte) bool {
 	return sum%10 == 0 && !zeros
 }
 
+// phones finds phone numbers in the digit groups that are no card number.
+// A dot or an underscore joins groups only after a + or when there are
+// three, three and four digits.
+func phones(text string, cards []span) []span {
+	end := len(text)
+	joins := func(marks string) func(group, int) bool {
+		return func(_ group, at int) bool { return at+1 < end && strings.IndexByte(marks, text[at]) >= 0 }
+	}
+	narrow, wide := joins(" -"), joins(" -._")
+	var out []span
+	var run, dotted []group
+	for i := 0; i < len(text); {
+		if !digit(text[i]) {
+			i++
+			continue
+		}
+		for len(cards) > 0 && cards[0].to <= i {
+			cards = cards[1:]
+		}
+		end = len(text)
+		if len(cards) > 0 {
+			if cards[0].from <= i {
+				i = cards[0].to
+				continue
+			}
+			end = cards[0].from
+		}
+		start := i
+		run, i = groups(text, start, run[:0], narrow)
+		if i+1 < end && (text[i] == '.' || text[i] == '_') && digit(text[i+1]) {
+			var after int
+			dotted, after = groups(text, start, dotted[:0], wide)
+			if before := len(out); (start > 0 && text[start-1] == '+' && len(dotted) > 2) || local(dotted) {
+				if out = phoneIn(text, whole(text, dotted), out); len(out) > before {
+					i = after
+					continue
+				}
+			}
+		}
+		out = phoneIn(text, whole(text, run), out)
+	}
+	return out
+}
+
+// whole answers a run without a first or a last group that belongs to
+// something else, such as a word or a price.
+func whole(text string, run []group) []group {
+	if from := run[0].from; from > 0 && (letter(text[from-1]) || (from > 1 && (text[from-1] == '.' || text[from-1] == ',') && digit(text[from-2]))) {
+		run = run[1:]
+	}
+	if n := len(run); n > 0 && run[n-1].to < len(text) && letter(text[run[n-1].to]) {
+		run = run[:n-1]
+	}
+	return run
+}
+
+func local(run []group) bool {
+	return len(run) == 3 && run[0].size() == 3 && run[1].size() == 3 && run[2].size() == 4
+}
+
 // phoneIn adds the phone number a run of digit groups is, if it is one:
 // 8 to 15 digits after a +, 8 to 15 after an area code in parentheses, 9
 // to 15 that start with 0, or three, three and four digits.
 func phoneIn(text string, run []group, out []span) []span {
+	if len(run) == 0 {
+		return out
+	}
 	n := 0
 	for _, r := range run {
-		n += r.to - r.from
+		n += r.size()
 	}
 	from, to := run[0].from, run[len(run)-1].to
 	plus := from > 0 && text[from-1] == '+'
@@ -284,37 +476,43 @@ func phoneIn(text string, run []group, out []span) []span {
 			}
 		}
 	}
-	local := len(run) == 3 && run[0].to-run[0].from == 3 && run[1].to-run[1].from == 3 && run[2].to-run[2].from == 4
 	switch {
 	case plus && n >= 8 && n <= 15, area && n >= 8 && n <= 15:
 		return append(out, span{from - 1, to, Phone})
-	case text[from] == '0' && n >= 9 && n <= 15 && (len(run) > 1 || n >= 10), local:
+	case text[from] == '0' && n >= 9 && n <= 15 && (len(run) > 1 || n >= 10), local(run):
 		return append(out, span{from, to, Phone})
 	}
 	return out
 }
 
 // ibans finds IBANs: two capitals, two digits and 11 to 30 capitals or
-// digits, in one piece or in groups with a space between, that pass the
-// check of ISO 13616.
+// digits, in one piece or in groups with one character between, that pass
+// the check of ISO 13616. In lower case it finds those in one piece.
 func ibans(text string) []span {
 	var out []span
 	for i := 0; i+15 <= len(text); i++ {
-		if !capital(text[i]) || !capital(text[i+1]) || !digit(text[i+2]) || !digit(text[i+3]) || (i > 0 && (letter(text[i-1]) || digit(text[i-1]))) {
+		if !letter(text[i]) || capital(text[i]) != capital(text[i+1]) || !letter(text[i+1]) || !digit(text[i+2]) || !digit(text[i+3]) || (i > 0 && alnum(text[i-1])) {
 			continue
+		}
+		part, joined := capital, true
+		if small(text[i]) {
+			part, joined = small, false
 		}
 		var compact [34]byte
 		var ends [34]int
 		n, j, best := 0, i, 0
 		for j < len(text) && n < len(compact) {
 			c := text[j]
-			if capital(c) || digit(c) {
+			if part(c) || digit(c) {
+				if small(c) {
+					c -= 'a' - 'A'
+				}
 				compact[n], ends[n] = c, j+1
 				n++
 				j++
 				continue
 			}
-			if c == ' ' && j+1 < len(text) && (capital(text[j+1]) || digit(text[j+1])) {
+			if joined && joiner(c) && c != '\t' && j+1 < len(text) && (capital(text[j+1]) || digit(text[j+1])) {
 				j++
 				continue
 			}
@@ -322,8 +520,7 @@ func ibans(text string) []span {
 		}
 		for size := n; size >= 15; size-- {
 			end := ends[size-1]
-			whole := end == len(text) || !capital(text[end]) && !digit(text[end]) && !letter(text[end])
-			if whole && mod97(compact[:size]) {
+			if (end == len(text) || !alnum(text[end])) && mod97(compact[:size]) {
 				best = end
 				break
 			}
@@ -335,8 +532,6 @@ func ibans(text string) []span {
 	}
 	return out
 }
-
-func capital(c byte) bool { return c >= 'A' && c <= 'Z' }
 
 func mod97(iban []byte) bool {
 	rest := 0
@@ -352,78 +547,78 @@ func mod97(iban []byte) bool {
 }
 
 // code finds a one-time code where it stands alone, also written in two
-// halves with a space or a hyphen between them: a list for each way to
-// write it.
-func code(folded, c string) [][]span {
+// halves with one character between them.
+func code(loose, c string) []span {
 	if len(c) < 4 {
 		return nil
 	}
-	var all [][]span
 	forms := []string{c}
-	if len(c) == 6 || len(c) == 8 {
-		half := len(c) / 2
-		forms = append(forms, c[:half]+" "+c[half:], c[:half]+"-"+c[half:])
+	if half := len(c) / 2; (len(c) == 6 || len(c) == 8) && !strings.Contains(c, " ") {
+		forms = append(forms, c[:half]+" "+c[half:])
 	}
+	var out []span
 	for _, f := range forms {
-		var out []span
 		for at := 0; ; {
-			i := strings.Index(folded[at:], f)
+			i := strings.Index(loose[at:], f)
 			if i < 0 {
 				break
 			}
 			from, to := at+i, at+i+len(f)
 			at = to
-			if (from > 0 && alnum(folded[from-1])) || (to < len(folded) && alnum(folded[to])) {
-				continue
+			if (from == 0 || !alnum(loose[from-1])) && (to == len(loose) || !alnum(loose[to])) {
+				out = append(out, span{from, to, Code})
 			}
-			out = append(out, span{from, to, Code})
 		}
-		all = append(all, out)
 	}
-	return all
+	return out
 }
 
-func alnum(c byte) bool { return digit(c) || letter(c) }
-
-// words finds a pattern: its parts in order within one run of characters
+// in finds a pattern: its parts in order within one run of characters
 // that are not spaces, except that a part may itself have spaces. A run
 // that has the first part and not the rest is not looked at again, so the
 // time grows with the text and not with the two together.
-func words(folded string, parts []string, open, closed bool) []span {
+func (p phrase) in(folded, loose string) []span {
+	where := func(part string) string {
+		if strings.Contains(part, " ") {
+			return loose
+		}
+		return folded
+	}
 	var out []span
+	first := p.parts[0]
 	for at := 0; at < len(folded); {
-		i := strings.Index(folded[at:], parts[0])
+		i := strings.Index(where(first)[at:], first)
 		if i < 0 {
 			break
 		}
 		from := at + i
-		to := from + len(parts[0])
+		to := from + len(first)
 		ok := true
-		for _, p := range parts[1:] {
+		for _, part := range p.parts[1:] {
 			end := to
 			for end < len(folded) && !space(folded[end]) {
 				end++
 			}
-			limit := min(end+len(p), len(folded))
-			j := strings.Index(folded[to:limit], p)
+			limit := min(end+len(part), len(folded))
+			j := strings.Index(where(part)[to:limit], part)
 			if j < 0 || to+j > end {
 				ok, to = false, end
 				break
 			}
-			to += j + len(p)
+			to += j + len(part)
 		}
 		if !ok {
-			if at = to; strings.Contains(parts[0], " ") {
+			if at = to; strings.Contains(first, " ") {
 				at = from + 1
 			}
 			continue
 		}
-		if open {
+		if p.open {
 			for from > at && !space(folded[from-1]) {
 				from--
 			}
 		}
-		if closed {
+		if p.closed {
 			for to < len(folded) && !space(folded[to]) {
 				to++
 			}

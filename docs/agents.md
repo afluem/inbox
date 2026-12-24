@@ -99,7 +99,12 @@ says `practice: true`, and `send_message` answers status `practice` with a
 **Masked mail.** Where the inbox [masks](api.md#masked-mail) card numbers,
 IBANs, phone numbers, codes of unverified senders or listed words, the
 agent reads `[card number removed]` and the like in their place, a `notice`
-says so, and `redacted` names the kinds.
+says so, and `redacted` names the kinds. It searches that text too, so a
+search never tells that a masked word is there. An image, a PDF or another
+file that cannot be masked is listed with `withheld: true`, and a person
+opens it at the `url` of the message; `get_attachment` answers
+`file_withheld`. Webhooks that feed an agent get the same masked text,
+unless a person set one to get [originals](api.md#webhooks).
 
 **Repeating.** With an `idempotency_key`, calling `send_message` again
 sends nothing more for 24 hours, so an agent that lost the answer can repeat
@@ -122,7 +127,8 @@ what those can do:
   says `sender_trusted`, and `lookalike_of` when the domain of its sender
   imitates a trusted one; a link whose text names another site than it
   goes to has a notice, and `hidden_text_removed` and
-  `hidden_text_possible` say that the page had text for the agent alone;
+  `hidden_text_possible` say that the page had text for the agent alone.
+  An inbox can [hold such mail](api.md#mail-with-a-warning) for a person;
 - what the agent sends waits for a person, by default, and under every
   rule when it has a one-time code of the inbox or what looks like a
   credential.
