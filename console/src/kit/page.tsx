@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Info } from "lucide-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { cx } from "./cx.ts";
 import { A } from "./link.tsx";
@@ -12,7 +12,7 @@ export function Page({ children }: { children: ReactNode }) {
       data-scroll-restoration-id="page"
       className="scroll-quiet relative min-h-0 flex-1 overflow-y-auto [view-transition-name:page]"
     >
-      <div className="mx-auto flex w-full max-w-[880px] flex-col gap-8 px-4 pt-6 pb-16 sm:px-8 sm:pt-10">
+      <div className="mx-auto flex w-full max-w-[896px] flex-col gap-8 px-4 pt-6 pb-16 sm:px-8 sm:pt-10">
         {children}
       </div>
     </main>
@@ -82,19 +82,23 @@ export function PageHeader({
       {back ? (
         <A
           href={back.href}
-          className="-ml-1 inline-flex w-fit items-center gap-1.5 rounded-sm px-1 text-muted text-sm hover:text-ink"
+          className="-ml-1 inline-flex min-h-6 w-fit items-center gap-1.5 rounded-sm px-1 text-muted text-sm transition-colors duration-100 hover:text-ink"
         >
           <ArrowLeft size={14} aria-hidden />
           {back.label}
         </A>
       ) : null}
-      <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-3">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="font-medium text-2xl [overflow-wrap:anywhere]">{title}</h1>
-          {count ? <span className="pt-1 text-faint text-lg tabular-nums">{count}</span> : null}
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="flex min-w-0 items-baseline gap-2.5">
+            <h1 className="min-w-0 font-medium text-xl [overflow-wrap:anywhere] sm:text-2xl">
+              {title}
+            </h1>
+            {count ? <span className="text-faint text-lg tabular-nums">{count}</span> : null}
+          </div>
           {status}
         </div>
-        {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
+        {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
       </div>
     </header>
   );
@@ -110,9 +114,9 @@ export function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="flex min-w-0 flex-col gap-2">
+    <section className="flex min-w-0 flex-col gap-3">
       <div className="flex min-h-7 items-center justify-between gap-3">
-        <h2 className="font-medium text-lg">{title}</h2>
+        <h2 className="min-w-0 font-medium text-lg [overflow-wrap:anywhere]">{title}</h2>
         {aside}
       </div>
       {children}
@@ -120,12 +124,42 @@ export function Section({
   );
 }
 
-export function Card({ className, ...rest }: ComponentProps<"section">) {
+/** A frame around what belongs together. `flush` leaves the padding to what is inside, such as rows with lines between them. */
+export function Card({
+  flush,
+  className,
+  ...rest
+}: ComponentProps<"section"> & { flush?: boolean }) {
   return (
     <section
-      className={cx("min-w-0 rounded-lg border border-line p-5 sm:p-6", className)}
+      className={cx(
+        "min-w-0 overflow-hidden rounded-lg border border-line",
+        !flush && "p-4 sm:p-5",
+        className,
+      )}
       {...rest}
     />
+  );
+}
+
+/** The first line of a card that is `flush`: what it is about, and one thing beside it. */
+export function CardHeader({
+  title,
+  detail,
+  aside,
+}: {
+  title: ReactNode;
+  detail?: ReactNode;
+  aside?: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-line border-b bg-sunken px-4 py-2.5">
+      <div className="min-w-0 [overflow-wrap:anywhere]">
+        <h2 className="font-medium">{title}</h2>
+        {detail ? <p className="text-muted text-sm">{detail}</p> : null}
+      </div>
+      {aside}
+    </div>
   );
 }
 
@@ -172,10 +206,10 @@ export const Count = ({ children }: { children: ReactNode }) => (
 );
 
 const TONE = {
-  info: ["border-line bg-sunken", "info"],
-  warn: ["border-warn-line bg-warn-wash", "warn"],
-  fail: ["border-fail-line bg-fail-wash", "fail"],
-} as const;
+  info: "border-line bg-sunken",
+  warn: "border-warn-line bg-warn-wash",
+  fail: "border-fail-line bg-fail-wash",
+};
 
 /** One fact a person needs before going on, and the button that deals with it. */
 export function Alert({
@@ -189,23 +223,28 @@ export function Alert({
   action?: ReactNode;
   children?: ReactNode;
 }) {
-  const [look, icon] = TONE[tone];
   return (
     <div
       role={tone === "fail" ? "alert" : "status"}
       className={cx(
-        "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border px-3.5 py-3",
-        look,
+        "arrive flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2.5 rounded-lg border py-3 pr-3 pl-3.5",
+        TONE[tone],
       )}
     >
       <div className="flex min-w-0 flex-1 basis-60 items-start gap-2.5">
-        <StatusIcon status={icon} size={16} className="mt-0.5" />
+        {tone === "info" ? (
+          <Info size={16} aria-hidden className="mt-0.5 text-muted" />
+        ) : (
+          <StatusIcon status={tone} size={16} className="mt-0.5" />
+        )}
         <div className="min-w-0 [overflow-wrap:anywhere]">
           <p className="font-medium">{title}</p>
-          {children ? <div className="text-muted">{children}</div> : null}
+          {children ? <div className="text-muted text-sm">{children}</div> : null}
         </div>
       </div>
-      {action}
+      {action ? (
+        <div className="flex shrink-0 items-center gap-2 pl-[26px] sm:pl-0">{action}</div>
+      ) : null}
     </div>
   );
 }
@@ -223,10 +262,10 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center gap-4 px-6 py-20 text-center">
+    <div className="arrive flex flex-col items-center gap-4 px-6 py-(--empty-pad,5rem) text-center">
       <span
         aria-hidden
-        className="grid size-10 place-items-center rounded-lg border border-line-strong text-muted shadow-control"
+        className="grid size-10 place-items-center rounded-lg border border-line-strong bg-surface text-muted shadow-control"
       >
         {icon}
       </span>

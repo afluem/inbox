@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { Bot, KeyRound, type LucideIcon, Server, User } from "lucide-react";
 import type { ActivityEntry } from "../api.ts";
 import { when } from "../format.ts";
 import {
@@ -12,13 +12,13 @@ import {
   Timestamp,
 } from "../kit/index.ts";
 import { activityQuery } from "../queries.ts";
-import { LoadFailed, rowsOf, useNarrow, useTitle } from "../ui.tsx";
+import { LoadFailed, rowsOf, useTitle } from "../ui.tsx";
 
-const KIND: Record<ActivityEntry["actor_kind"], string> = {
-  person: "Person",
-  api_key: "API key",
-  agent: "Agent",
-  system: "Instance",
+const KIND: Record<ActivityEntry["actor_kind"], { word: string; icon: LucideIcon }> = {
+  person: { word: "Person", icon: User },
+  api_key: { word: "API key", icon: KeyRound },
+  agent: { word: "Agent", icon: Bot },
+  system: { word: "Instance", icon: Server },
 };
 
 const ACTION: Record<string, string> = {
@@ -49,50 +49,48 @@ const ACTION: Record<string, string> = {
 
 type Row = ActivityEntry & { key: string };
 
-/** What an entry is about: for a message, who it is to or from before its ID. */
-function about(e: ActivityEntry): { main: string; detail: ReactNode } {
-  if (!e.subject.startsWith("msg_") || !e.detail) return { main: e.subject, detail: e.detail };
-  return {
-    main: e.detail.charAt(0).toUpperCase() + e.detail.slice(1),
-    detail: <span className="font-mono text-xs">{e.subject}</span>,
-  };
+/** What an entry is about, after its action: for a message, who it is to or from instead of its ID. */
+const about = (e: ActivityEntry) =>
+  e.subject.startsWith("msg_") && e.detail
+    ? e.detail
+    : [e.subject, e.detail].filter(Boolean).join(", ");
+
+/** An entry in one line: what was done in ink, and to what beside it. The whole of it shows on hover. */
+function What({ entry }: { entry: ActivityEntry }) {
+  const action = ACTION[entry.action] ?? entry.action;
+  const rest = about(entry);
+  const id = entry.subject.startsWith("msg_") ? ` (${entry.subject})` : "";
+  return (
+    <span title={`${action} ${rest}${id}`}>
+      {action}
+      {rest ? <span className="font-normal text-muted">{` ${rest}`}</span> : null}
+    </span>
+  );
+}
+
+/** Who did it, with what kind of actor that is as an icon. */
+function Who({ entry }: { entry: ActivityEntry }) {
+  const { word, icon: Icon } = KIND[entry.actor_kind];
+  return (
+    <span className="flex min-w-0 items-center gap-2" title={`${word}: ${entry.actor}`}>
+      <Icon size={14} aria-label={word} className="text-faint" />
+      <span className="truncate">{entry.actor}</span>
+    </span>
+  );
 }
 
 const COLUMNS: Column<Row>[] = [
-  { id: "action", header: "Action", width: 180, cell: (e) => ACTION[e.action] ?? e.action },
   {
-    id: "subject",
+    id: "what",
     header: "What",
-    cell: (e) => about(e).main,
-    detail: (e) => about(e).detail,
+    cell: (e) => <What entry={e} />,
+    brief: (e) => <Who entry={e} />,
   },
-  {
-    id: "actor",
-    header: "Who",
-    width: 160,
-    cell: (e) => e.actor,
-    detail: (e) => KIND[e.actor_kind],
-  },
+  { id: "who", header: "Who", width: 208, wide: true, cell: (e) => <Who entry={e} /> },
   {
     id: "at",
     header: "When",
-    width: 72,
-    align: "end",
-    cell: (e) => <Timestamp value={e.at}>{when(e.at)}</Timestamp>,
-  },
-];
-
-const NARROW: Column<Row>[] = [
-  {
-    id: "action",
-    header: "Action",
-    cell: (e) => ACTION[e.action] ?? e.action,
-    detail: (e) => [...new Set([about(e).main, e.actor])].join(" · "),
-  },
-  {
-    id: "at",
-    header: "When",
-    width: 64,
+    width: 80,
     align: "end",
     cell: (e) => <Timestamp value={e.at}>{when(e.at)}</Timestamp>,
   },
@@ -100,25 +98,24 @@ const NARROW: Column<Row>[] = [
 
 export function ActivityPage() {
   const list = useInfiniteQuery(activityQuery());
-  const narrow = useNarrow();
   const { rows, more } = rowsOf(list);
   useTitle("Activity");
   return (
     <>
       <PageHeader title="Activity" />
-      {list.isError && !list.data ? <LoadFailed what="The activity" error={list.error} /> : null}
-      {rows.length > 0 ? (
+      {list.isError && !list.data ? (
+        <LoadFailed what="The activity" error={list.error} />
+      ) : (
         <DataTable
           label="Activity"
-          columns={narrow ? NARROW : COLUMNS}
+          columns={COLUMNS}
           rows={rows.map((entry, i) => ({ ...entry, key: `${rows.length - i}` }))}
           rowKey={(e) => e.key}
+          loading={list.isPending}
+          empty={<EmptyState icon={<PageIcon name="receipt" />} title="No activity yet." />}
           footer={more ? <LoadMore {...more} /> : undefined}
         />
-      ) : null}
-      {list.data && rows.length === 0 ? (
-        <EmptyState icon={<PageIcon name="receipt" />} title="No activity yet." />
-      ) : null}
+      )}
     </>
   );
 }

@@ -16,11 +16,11 @@ import {
   Menu,
   PageIcon,
   type PageIconName,
-  readTheme,
   Status,
   type Theme,
   useShortcut,
   useShortcutsHelp,
+  useTheme,
 } from "./kit/index.ts";
 import {
   ACTIVITY,
@@ -84,7 +84,7 @@ export const Mark = ({ size = 24 }: { size?: number }) => (
 
 /** The account: the look of the console, its shortcuts, and the way out. */
 export function AccountMenu({ email, rail }: { email: string; rail?: boolean }) {
-  const [theme, setTheme] = useState(readTheme);
+  const theme = useTheme();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const openHelp = useShortcutsHelp();
@@ -107,13 +107,7 @@ export function AccountMenu({ email, rail }: { email: string; rail?: boolean }) 
       </Menu.Trigger>
       <Menu.Popup>
         <Menu.Label>{rail ? email : "Appearance"}</Menu.Label>
-        <Menu.RadioGroup
-          value={theme}
-          onValueChange={(next: Theme) => {
-            applyTheme(next);
-            setTheme(next);
-          }}
-        >
+        <Menu.RadioGroup value={theme} onValueChange={(next: Theme) => applyTheme(next)}>
           <Menu.RadioItem value="system">Same as the device</Menu.RadioItem>
           <Menu.RadioItem value="light">Light</Menu.RadioItem>
           <Menu.RadioItem value="dark">Dark</Menu.RadioItem>

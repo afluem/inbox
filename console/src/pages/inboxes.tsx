@@ -1,19 +1,22 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Check, Circle, Plus, Search } from "lucide-react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { ask, client, type Inbox } from "../api.ts";
 import { when } from "../format.ts";
 import {
   Button,
+  type Column,
+  DataTable,
   Dialog,
   EmptyState,
   Field,
   Input,
   ItemList,
-  LinkList,
+  KeyValue,
   ListSearch,
   LoadMore,
   PageHeader,
+  PageIcon,
   Section,
   Select,
   Status,
@@ -37,6 +40,7 @@ function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
   const [name, setName] = useState("");
   const first = useRef<HTMLInputElement>(null);
   const domains = useQuery(domainsQuery()).data?.data ?? [];
+  const policy = useQuery(instanceQuery()).data?.default_send_policy;
   const domain = chosen || (domains.find((d) => d.main) ?? domains[0])?.name || "";
   const create = useAction({
     run: () =>
@@ -75,33 +79,46 @@ function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
             create.mutate();
           }}
         >
-          <Dialog.Body>
+          <Dialog.Header>
             <Dialog.Title>Create inbox</Dialog.Title>
+          </Dialog.Header>
+          <Dialog.Body>
             <FormError title="The inbox was not created." error={create.error} />
             <Field label="Address" help="Empty picks a random one">
-              <Input
-                ref={first}
-                mono
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                pattern="[A-Za-z0-9](?:[A-Za-z0-9._\-]*[A-Za-z0-9])?"
-                title="Letters, digits, dots, hyphens and underscores"
-                suffix={domains.length > 1 ? undefined : `@${domain}`}
-                value={local}
-                onChange={(e) => setLocal(e.currentTarget.value)}
-              />
+              <div
+                className={
+                  domains.length > 1
+                    ? "grid gap-2 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+                    : undefined
+                }
+              >
+                <Input
+                  ref={first}
+                  mono
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  pattern="[A-Za-z0-9](?:[A-Za-z0-9._\-]*[A-Za-z0-9])?"
+                  title="Letters, digits, dots, hyphens and underscores"
+                  suffix={domains.length > 1 ? "@" : `@${domain}`}
+                  value={local}
+                  onChange={(e) => setLocal(e.currentTarget.value)}
+                />
+                {domains.length > 1 ? (
+                  <Select
+                    id={undefined}
+                    aria-label="Domain"
+                    value={domain}
+                    onChange={(e) => setDomain(e.currentTarget.value)}
+                  >
+                    {domains.map((d) => (
+                      <option key={d.name}>{d.name}</option>
+                    ))}
+                  </Select>
+                ) : null}
+              </div>
             </Field>
-            {domains.length > 1 ? (
-              <Field label="Domain">
-                <Select value={domain} onChange={(e) => setDomain(e.currentTarget.value)}>
-                  {domains.map((d) => (
-                    <option key={d.name}>{d.name}</option>
-                  ))}
-                </Select>
-              </Field>
-            ) : null}
-            <Field label="Name" help="Shown as the sender. Optional">
+            <Field label="Name" help="Recipients see it as the sender" optional>
               <Input
                 autoComplete="off"
                 maxLength={100}
@@ -109,6 +126,7 @@ function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
                 onChange={(e) => setName(e.currentTarget.value)}
               />
             </Field>
+            {policy ? <KeyValue items={[{ label: "Sends", value: SENDS[policy] }]} /> : null}
           </Dialog.Body>
           <Dialog.Footer>
             <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
@@ -129,16 +147,20 @@ const SERVER_GUIDE = "https://github.com/afluem/inbox/blob/main/docs/install.md"
 function FirstSteps({
   inboxes,
   onNavigate,
+  otherwise,
 }: {
   inboxes: number;
   onNavigate: (href: string) => void;
+  /** What stands there when there are no steps to show. */
+  otherwise: ReactNode;
 }) {
   const [hidden, setHidden] = useState(() => localStorage.getItem(HIDDEN) !== null);
   const instance = useQuery(instanceQuery()).data;
   const agents = useQuery(agentsQuery()).data?.data;
   const keys = useQuery(keysQuery()).data?.data;
   const domains = useQuery(domainsQuery()).data?.data;
-  if (hidden || !instance || !agents || !keys || !domains) return null;
+  if (!instance || !agents || !keys || !domains) return null;
+  if (hidden) return otherwise;
   const go = (label: string, href: string) => (
     <Button size="sm" onClick={() => onNavigate(href)}>
       {label}
@@ -172,7 +194,7 @@ function FirstSteps({
       end: go("Set up sending", SENDING),
     },
   ];
-  if (steps.every((s) => s.done)) return null;
+  if (steps.every((s) => s.done)) return otherwise;
   return (
     <Section
       title="First steps"
@@ -204,13 +226,52 @@ function FirstSteps({
   );
 }
 
-function end(inbox: Inbox) {
-  if (inbox.waiting_approval > 0)
-    return <Status status="warn">{`${inbox.waiting_approval} to approve`}</Status>;
-  if (inbox.held > 0) return <Status status="warn">{`${inbox.held} held`}</Status>;
-  if (!inbox.last_message_at) return <span className="text-muted">No mail</span>;
-  return <Timestamp value={inbox.last_message_at}>{when(inbox.last_message_at)}</Timestamp>;
+/** What an inbox sends without a person, in the words of its rules. */
+const SENDS: Record<Inbox["send_policy"], string> = {
+  approval: "After approval",
+  replies: "Answers and trusted recipients",
+  anyone: "To anyone",
+};
+
+/** What waits for a person in an inbox; nothing when nothing does. */
+function Waits({ inbox }: { inbox: Inbox }) {
+  const words = [
+    inbox.waiting_approval > 0 ? `${inbox.waiting_approval} to approve` : "",
+    inbox.held > 0 ? `${inbox.held} held` : "",
+  ].filter(Boolean);
+  return words.length > 0 ? <Status status="warn">{words.join(", ")}</Status> : null;
 }
+
+const waits = (inbox: Inbox) => inbox.waiting_approval + inbox.held > 0;
+
+const COLUMNS: Column<Inbox>[] = [
+  {
+    id: "inbox",
+    header: "Inbox",
+    cell: (inbox) => inbox.address,
+    detail: (inbox) => inbox.name || undefined,
+    brief: (inbox) => (waits(inbox) ? <Waits inbox={inbox} /> : inbox.name || undefined),
+  },
+  {
+    id: "waits",
+    header: "Waits",
+    width: 168,
+    wide: true,
+    cell: (inbox) => <Waits inbox={inbox} />,
+  },
+  {
+    id: "last",
+    header: "Last mail",
+    width: 88,
+    align: "end",
+    cell: (inbox) =>
+      inbox.last_message_at ? (
+        <Timestamp value={inbox.last_message_at}>{when(inbox.last_message_at)}</Timestamp>
+      ) : (
+        <span className="text-faint">None</span>
+      ),
+  },
+];
 
 export function InboxesPage({
   q,
@@ -223,7 +284,7 @@ export function InboxesPage({
 }) {
   const list = useInfiniteQuery(inboxPagesQuery(q));
   const { rows, more } = rowsOf(list);
-  const some = q !== "" || rows.length > 0;
+  const some = q !== "" || rows.length > 0 || list.isPending;
   useTitle("Inboxes");
   return (
     <>
@@ -232,30 +293,39 @@ export function InboxesPage({
         count={list.data && !q && !list.hasNextPage ? rows.length : undefined}
         actions={<CreateInbox onNavigate={onNavigate} />}
       />
-      {list.data && !q ? <FirstSteps inboxes={rows.length} onNavigate={onNavigate} /> : null}
+      {list.data && !q ? (
+        <FirstSteps
+          inboxes={rows.length}
+          onNavigate={onNavigate}
+          otherwise={
+            rows.length === 0 ? (
+              <EmptyState icon={<PageIcon name="envelope" />} title="No inboxes yet." />
+            ) : null
+          }
+        />
+      ) : null}
       {list.isError && !list.data ? <LoadFailed what="The inboxes" error={list.error} /> : null}
-      {list.data && some ? (
-        <div className="flex flex-col gap-4">
-          <ListSearch value={q} onSearch={onSearch} label="Search address or name" />
-          {rows.length > 0 ? (
-            <LinkList
-              label="Inboxes"
-              navigation
-              rows={rows.map((inbox) => ({
-                id: inbox.id,
-                href: inboxPath(inbox.address),
-                title: inbox.address,
-                detail: inbox.name || undefined,
-                end: end(inbox),
-              }))}
-              footer={more ? <LoadMore {...more} /> : undefined}
-            />
-          ) : (
-            <EmptyState
-              icon={<Search size={16} aria-hidden />}
-              title={`No inbox matches "${q}".`}
-            />
-          )}
+      {some && !(list.isError && !list.data) ? (
+        <div className="flex flex-col gap-3">
+          <div className="sm:max-w-80">
+            <ListSearch value={q} onSearch={onSearch} label="Search address or name" />
+          </div>
+          <DataTable
+            label="Inboxes"
+            navigation
+            columns={COLUMNS}
+            rows={rows}
+            rowKey={(inbox) => inbox.id}
+            rowHref={(inbox) => inboxPath(inbox.address)}
+            loading={list.isPending}
+            empty={
+              <EmptyState
+                icon={<Search size={16} aria-hidden />}
+                title={`No inbox matches "${q}".`}
+              />
+            }
+            footer={more ? <LoadMore {...more} /> : undefined}
+          />
         </div>
       ) : null}
     </>

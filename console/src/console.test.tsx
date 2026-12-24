@@ -403,6 +403,39 @@ test("a new inbox opens at its page", async () => {
   expect(bodyOf("POST /v1/inboxes")).toEqual({ address: "support@inbox.example.com" });
 });
 
+test("the list of inboxes says what waits in each, and a click beside the address opens it", async () => {
+  replies["GET /v1/inboxes"] = page(
+    { ...inbox, waiting_approval: 2 },
+    { ...inbox, id: "inb_2", address: "quiet@inbox.example.com", held: 0, waiting_approval: 0 },
+  );
+  const router = open("/inboxes");
+  const link = await screen.findByRole("link", { name: "support@inbox.example.com" });
+  const [busy, quiet] = screen.getAllByRole("row").slice(1) as HTMLElement[];
+  expect(within(busy as HTMLElement).getAllByText("2 to approve, 1 held")).toHaveLength(2);
+  expect((quiet as HTMLElement).textContent).not.toMatch(/approve|held/);
+  fireEvent.click(link.closest("tr")?.lastElementChild as HTMLElement);
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/inboxes/support%40inbox.example.com"),
+  );
+});
+
+test("a table with no rows says so inside its frame", async () => {
+  open("/keys");
+  const table = await screen.findByRole("table", { name: "API keys" });
+  expect(await within(table).findByText("No API keys yet.")).toBeTruthy();
+  expect(within(table).getAllByRole("columnheader")).toHaveLength(4);
+});
+
+test("the appearance changes in Settings, and the account menu follows", async () => {
+  open("/settings");
+  fireEvent.click(await screen.findByLabelText("Dark"));
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  expect(localStorage.getItem("inbox.theme")).toBe("dark");
+  fireEvent.click(screen.getByLabelText("Device"));
+  expect(document.documentElement.dataset.theme).toBeUndefined();
+  expect(screen.getByText("INBOX_HOSTNAME")).toBeTruthy();
+});
+
 test("the instance searches inboxes and gives them in pages", async () => {
   replies["GET /v1/inboxes"] = (request: Request) => {
     const { searchParams } = new URL(request.url);
@@ -577,26 +610,27 @@ test("an instance with an account asks to log in, also at the setup page", async
   expect(router.state.location.pathname).toBe("/login");
 });
 
-test("on a phone a table keeps what a person acts on", async () => {
-  const wide = window.matchMedia;
-  window.matchMedia = (media) =>
-    ({ media, matches: true, addEventListener() {}, removeEventListener() {} }) as never;
-  try {
-    replies["GET /v1/webhooks"] = page({
-      id: "whk_1",
-      url: "https://example.com/hooks",
-      events: ["message.sent"],
-      inboxes: [],
-      created_at: AT,
-      last_delivery: { state: "failed", attempts: 7, created_at: AT, error: "gone" },
-    });
-    open("/webhooks");
-    await screen.findByText("https://example.com/hooks");
-    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["URL", ""]);
-    expect(screen.getByRole("table").textContent).toContain("Failed");
-  } finally {
-    window.matchMedia = wide;
-  }
+test("a narrow table keeps what a person acts on and says the rest in one line", async () => {
+  replies["GET /v1/webhooks"] = page({
+    id: "whk_1",
+    url: "https://example.com/hooks",
+    events: ["message.sent"],
+    inboxes: [],
+    created_at: AT,
+    last_delivery: { state: "failed", attempts: 7, created_at: AT, error: "gone" },
+  });
+  open("/webhooks");
+  await screen.findByText("https://example.com/hooks");
+  const leaves = (cell: HTMLElement) => /@max-\[599px\]:hidden/.test(cell.className);
+  const headers = screen.getAllByRole("columnheader");
+  expect(headers.map((h) => h.textContent)).toEqual(["URL", "Inboxes", "Last event", ""]);
+  expect(headers.map(leaves)).toEqual([false, true, true, false]);
+  const [url, , last] = screen.getAllByRole("cell");
+  expect(leaves(last as HTMLElement)).toBe(true);
+  const brief = within(url as HTMLElement)
+    .getByText("Failed")
+    .closest("div") as HTMLElement;
+  expect(brief.className).toMatch(/@min-\[600px\]:hidden/);
 });
 
 const off: Sending = { mode: "off", fixed: false, has_password: false };
