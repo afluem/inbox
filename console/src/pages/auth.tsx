@@ -6,8 +6,8 @@ import { FormError, useAction, useTitle } from "../ui.tsx";
 
 export function Frame({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main className="flex min-h-dvh items-start justify-center px-4 pt-[max(48px,14dvh)] pb-12">
-      <div className="flex w-full max-w-[380px] flex-col gap-7">
+    <main className="scroll-quiet flex h-dvh items-start justify-center overflow-y-auto px-4 pt-[max(48px,14dvh)]">
+      <div className="flex w-full max-w-[380px] flex-col gap-7 pb-12">
         <div className="flex flex-col gap-6">
           <Mark size={32} />
           <h1 className="font-medium text-2xl [overflow-wrap:anywhere]">{title}</h1>

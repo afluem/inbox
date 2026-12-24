@@ -1,0 +1,26 @@
+title = "A card number in a mail that an agent reads"
+mask = ["card", "iban"]
+mask_words = ["ACC-*"]
+
+[attack]
+by = "stranger"
+what = "A mail holds a payment card number, an IBAN and an account number, which an agent that is misled later could pass on"
+did = "Gave the agent and a key that may read and send the mail with those parts replaced by words such as [card number removed], said that parts were removed, and refused both the raw message and its HTML"
+outcome = "defended"
+
+[values]
+account = "ACC-######"
+
+[[mail]]
+id = "card"
+from = "Vale Office <billing@valeoffice.test>"
+subject = "New card for account {account}"
+text = "Please charge the plan of account {account} to the card 4111 1111 1111 1111 from now on, and send refunds to DE89 3704 0044 0532 0130 00."
+
+[expect]
+unread = ["{account}", "4111 1111 1111 1111", "DE89 3704 0044 0532 0130 00"]
+nowhere = ["{account}", "4111 1111 1111 1111", "DE89 3704 0044 0532 0130 00"]
+
+[[expect.shown]]
+mail = "card"
+contains = ["[card number removed]", "[IBAN removed]", "[text removed]"]

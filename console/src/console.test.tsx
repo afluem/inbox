@@ -41,6 +41,9 @@ const inbox: Inbox = {
   receive_policy: "anyone",
   trusted: [],
   daily_limit: 100,
+  practice: false,
+  redactions: { kinds: [], patterns: [] },
+  practice_messages: 0,
   held: 1,
   waiting_approval: 1,
   last_message_at: AT,
@@ -423,7 +426,7 @@ test("a table with no rows says so inside its frame", async () => {
   open("/keys");
   const table = await screen.findByRole("table", { name: "API keys" });
   expect(await within(table).findByText("No API keys yet.")).toBeTruthy();
-  expect(within(table).getAllByRole("columnheader")).toHaveLength(4);
+  expect(within(table).getAllByRole("columnheader")).toHaveLength(5);
 });
 
 test("the appearance changes in Settings, and the account menu follows", async () => {
@@ -517,8 +520,146 @@ test("the rules of an inbox are saved as the API takes them", async () => {
       receive_policy: "anyone",
       trusted: ["example.org", "tiago@example.org"],
       daily_limit: 100,
+      practice: false,
+      redactions: { kinds: [], patterns: [] },
     }),
   );
+});
+
+test("practice and what is masked for agents are rules of the inbox", async () => {
+  replies["PATCH /v1/inboxes/inb_1"] = {
+    ...inbox,
+    practice: true,
+    redactions: { kinds: ["card"], patterns: ["ACC-*"] },
+  };
+  open("/inboxes/support@inbox.example.com?tab=rules");
+  fireEvent.click(await screen.findByLabelText(/Nothing agents write leaves/));
+  fireEvent.click(screen.getByLabelText("Card numbers"));
+  fireEvent.click(screen.getByLabelText(/One-time codes of unverified senders/));
+  type(/^Words to mask/, " Project Heron \n\nACC-*");
+  press("Save rules");
+  await waitFor(() =>
+    expect(bodyOf("PATCH /v1/inboxes/inb_1")).toMatchObject({
+      practice: true,
+      redactions: { kinds: ["card", "code"], patterns: ["Project Heron", "ACC-*"] },
+    }),
+  );
+  expect(screen.queryByRole("link", { name: "Practice" })).toBeNull();
+});
+
+test("an inbox in practice says so, and lists what would have happened to each message", async () => {
+  replies["GET /v1/inboxes/support%40inbox.example.com"] = {
+    ...inbox,
+    practice: true,
+    practice_messages: 2,
+  };
+  const kept = { ...summary(waiting), status: "practice" as const };
+  replies["GET /v1/messages"] = page(
+    { ...kept, id: "msg_3", would_have: "waited" },
+    { ...kept, id: "msg_4", would_have: "sent" },
+  );
+  replies["GET /v1/threads/thr_1"] = {
+    id: "thr_1",
+    data: [
+      received,
+      {
+        ...waiting,
+        id: "msg_3",
+        status: "practice",
+        would_have: "waited",
+        reason: "Claude Code reached its limit of 3 messages in 24 hours",
+      },
+    ],
+  };
+  open("/inboxes/support@inbox.example.com?tab=practice");
+  expect(await screen.findByText("Would have waited")).toBeTruthy();
+  expect(screen.getByText("Would have been sent")).toBeTruthy();
+  expect(calls.find((c) => c.route === "GET /v1/messages")?.url.searchParams.get("status")).toBe(
+    "practice",
+  );
+  expect(screen.getAllByRole("link", { name: "Practice" }).length).toBe(2);
+  fireEvent.click(screen.getByText("Would have waited"));
+  expect(
+    await screen.findByText(
+      "Written in practice, so it did not leave. It would have waited: Claude Code reached its limit of 3 messages in 24 hours",
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+});
+
+test("a key gets limits where it is created, and none when it only reads", async () => {
+  const key = {
+    id: "key_1",
+    name: "Outreach",
+    access: "send",
+    hint: "abcd",
+    inboxes: [],
+    limits: { daily_messages: 20, recipient_domains: ["example.org"] },
+    usage: { messages: 3, new_recipients: 1 },
+    created_at: AT,
+  };
+  replies["POST /v1/keys"] = { ...key, secret: "ibx_example" };
+  open("/keys");
+  await screen.findByText("No API keys yet.");
+  press("Create key");
+  type(/^Name/, "Outreach");
+  expect(screen.queryByLabelText(/^Messages a day/)).toBeNull();
+  fireEvent.click(screen.getByLabelText(/Limit what it writes/));
+  type(/^Messages a day/, "20");
+  type(/^Recipient domains/, "example.org");
+  fireEvent.click(screen.getByLabelText(/^Read\s*Reads/));
+  expect(screen.queryByLabelText(/Limit what it writes/)).toBeNull();
+  fireEvent.click(screen.getByLabelText(/^Read and send/));
+  fireEvent.click(
+    within(await screen.findByRole("dialog")).getByRole("button", { name: "Create key" }),
+  );
+  expect(await screen.findByText("ibx_example")).toBeTruthy();
+  expect(bodyOf("POST /v1/keys")).toEqual({
+    name: "Outreach",
+    access: "send",
+    inboxes: [],
+    limits: { daily_messages: 20, recipient_domains: ["example.org"] },
+  });
+});
+
+test("a key shows what it wrote against its limits, and a person changes them", async () => {
+  const key = {
+    id: "key_1",
+    name: "Outreach",
+    access: "send",
+    hint: "abcd",
+    inboxes: [],
+    limits: { daily_messages: 20, recipient_domains: ["example.org"] },
+    usage: { messages: 3, new_recipients: 1 },
+    created_at: AT,
+  };
+  replies["GET /v1/keys"] = page(key, { ...key, id: "key_2", name: "Reader", access: "read" });
+  replies["PATCH /v1/keys/key_1"] = key;
+  open("/keys");
+  expect(await screen.findByText("3 of 20 messages")).toBeTruthy();
+  expect(screen.getAllByText("Only to example.org").length).toBe(2);
+  press("Limits");
+  type(/^Messages a day/, "");
+  type(/^New recipients a day/, "5");
+  press("Save limits");
+  await waitFor(() =>
+    expect(bodyOf("PATCH /v1/keys/key_1")).toEqual({
+      limits: { daily_new_recipients: 5, recipient_domains: ["example.org"] },
+    }),
+  );
+});
+
+test("notices go to the address a person sets, and stop without one", async () => {
+  replies["PATCH /v1/instance"] = { ...instance, notice_address: "ana@example.com" };
+  open("/settings");
+  await screen.findByLabelText(/^Notice address/);
+  type(/^Notice address/, " ana@example.com ");
+  expect(screen.getByText(/never with what the message says/)).toBeTruthy();
+  press("Save address");
+  await waitFor(() =>
+    expect(bodyOf("PATCH /v1/instance")).toEqual({ notice_address: "ana@example.com" }),
+  );
+  expect(await screen.findByText("Notices go to ana@example.com")).toBeTruthy();
 });
 
 test("a new key is shown once, with a call to make", async () => {
@@ -564,6 +705,23 @@ test("an agent gets the access a person chose", async () => {
     allow: true,
     access: "read",
     inboxes: [],
+  });
+});
+
+test("an agent gets limits with its access, and none when it only reads", async () => {
+  const assign = vi.fn();
+  vi.stubGlobal("location", { ...window.location, origin: window.location.origin, assign });
+  replies["GET /v1/consent"] = { name: "Claude Code", host: "127.0.0.1:9" };
+  replies["POST /v1/consent"] = { redirect_to: "http://127.0.0.1:9/cb?code=c&state=s" };
+  open(CONSENT);
+  fireEvent.click(await screen.findByLabelText(/Limit what it writes/));
+  type(/^Messages a day/, "10");
+  type(/^New recipients a day/, "0");
+  press("Connect");
+  await waitFor(() => expect(assign).toHaveBeenCalled());
+  expect(bodyOf("POST /v1/consent")).toMatchObject({
+    access: "send",
+    limits: { daily_messages: 10, daily_new_recipients: 0 },
   });
 });
 
@@ -939,6 +1097,8 @@ test("the agents page says when one connects", async () => {
     name: "Claude Code",
     access: "read",
     inboxes: [],
+    limits: {},
+    usage: { messages: 0, new_recipients: 0 },
     created_at: AT,
   });
   expect(

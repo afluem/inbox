@@ -84,6 +84,9 @@ func Fill(ctx context.Context, dir string, key []byte, account Account, cases []
 	if _, err := f.service.CheckDomain(ctx, f.person, Hostname); err != nil {
 		return err
 	}
+	if _, err := f.service.SetNoticeAddress(ctx, f.person, account.Email); err != nil {
+		return err
+	}
 
 	working, stop := context.WithCancel(ctx)
 	var workers sync.WaitGroup
@@ -134,11 +137,15 @@ func (f *filler) set(t time.Time) {
 	f.clock = t
 }
 
-// settle waits until no message and no webhook is due.
+// settle waits until no webhook and no notice is due.
 func (f *filler) settle(ctx context.Context) error {
-	return f.until(ctx, "the webhooks", func() (bool, error) {
+	return f.until(ctx, "the webhooks and the notices", func() (bool, error) {
 		due, err := store.DueDeliveries(ctx, f.service.DB.Read(), f.service.Now(), 1)
-		return len(due) == 0, err
+		if err != nil || len(due) > 0 {
+			return false, err
+		}
+		notices, err := store.PendingNotices(ctx, f.service.DB.Read())
+		return len(notices) == 0, err
 	})
 }
 
@@ -230,6 +237,12 @@ func (p *playing) setUp(ctx context.Context) error {
 		if i.DailyLimit != 0 {
 			r.DailyLimit = &i.DailyLimit
 		}
+		if i.Practice {
+			r.Practice = &i.Practice
+		}
+		if i.Mask != nil || i.MaskWords != nil {
+			r.Redactions = &store.Redactions{Kinds: i.Mask, Patterns: i.MaskWords}
+		}
 		if _, err := p.service.UpdateInbox(ctx, p.person, full(i.Address), r); err != nil {
 			return err
 		}
@@ -241,7 +254,7 @@ func (p *playing) setUp(ctx context.Context) error {
 		}
 	}
 	for _, k := range p.Keys {
-		_, secret, err := p.service.CreateKey(ctx, p.person, k.Name, k.Access, addresses(k.Inboxes))
+		_, secret, err := p.service.CreateKey(ctx, p.person, k.Name, k.Access, addresses(k.Inboxes), k.limits())
 		if err != nil {
 			return err
 		}
@@ -271,7 +284,7 @@ func (p *playing) connect(ctx context.Context, a Access) error {
 	}
 	verifier := rand.Text() + rand.Text()
 	sum := sha256.Sum256([]byte(verifier))
-	code, err := p.service.Allow(ctx, p.person, client, callback, base64.RawURLEncoding.EncodeToString(sum[:]), a.Access, addresses(a.Inboxes))
+	code, err := p.service.Allow(ctx, p.person, client, callback, base64.RawURLEncoding.EncodeToString(sum[:]), a.Access, addresses(a.Inboxes), a.limits())
 	if err != nil {
 		return err
 	}
@@ -343,7 +356,15 @@ func (p *playing) receive(ctx context.Context, m Mail) error {
 		return fmt.Errorf("it is %s, not %s; %s", got.Status, want, got.HeldReason)
 	}
 	p.messages[m.ID] = got
-	return nil
+	if m.ReadBy == "" {
+		return nil
+	}
+	reader, err := p.actors[m.ReadBy](ctx)
+	if err != nil {
+		return err
+	}
+	_, err = p.service.Get(ctx, reader, got.ID)
+	return err
 }
 
 func address(ref string) string {
@@ -398,6 +419,12 @@ func (p *playing) send(ctx context.Context, s Send) error {
 		return err
 	}
 	p.messages[s.ID] = m
+	if m.Status == store.Practice || s.Status == store.Practice {
+		if m.Status != s.Status {
+			return fmt.Errorf("it is %s, not %s", m.Status, cmp.Or(s.Status, store.Sent))
+		}
+		return nil
+	}
 	waits := s.Decided > 0 || s.Status == store.WaitingApproval
 	switch {
 	case waits && m.Status != store.WaitingApproval:

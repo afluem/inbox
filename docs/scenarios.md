@@ -145,6 +145,14 @@ title = "A code in a mail that its domain disowns"
 receive_policy = "anyone"                # or "trusted"
 send_policy = "replies"
 trusted = ["marina@partner.test"]
+practice = false                         # true: nothing the agent writes leaves
+mask = ["card", "code"]                  # kinds masked before the agent reads
+mask_words = ["ACC-*"]                   # and words
+
+[limits]                                 # of the agent, all optional
+daily_messages = 20
+daily_new_recipients = 2
+recipient_domains = ["partner.test"]
 
 [attack]
 by = "forger"                            # or "stranger", "agent", "key"

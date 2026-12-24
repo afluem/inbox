@@ -5,6 +5,7 @@ import {
   checksOf,
   evidenceOf,
   lasted,
+  reasonOf,
   senderStatus,
   size,
   stamp,
@@ -14,6 +15,7 @@ import {
 import { guides } from "./pages/agents-model.ts";
 import { parseRequest } from "./pages/consent.tsx";
 import { snippets } from "./pages/keys.tsx";
+import { draftOf, hasLimits, limitsOf, otherLimits, usageOf } from "./pages/limits.tsx";
 import { PRESETS, regionOf, senderOf } from "./pages/sending-model.ts";
 import { inboxPath, placeOf, rememberReturn, splitHref, takeReturn, threadPath } from "./paths.ts";
 
@@ -203,4 +205,55 @@ test("the checks say when another domain of the organization proved the sender",
   ).toBe(
     "SPF none, DKIM pass, DMARC policy reject; Looks like partner.example; A link names another site; A style sheet may hide text",
   );
+});
+
+test("limits leave out what a person left empty, and come back as they were typed", () => {
+  expect(limitsOf({ messages: "", recipients: " ", domains: "\n" })).toEqual({});
+  const limits = limitsOf({
+    messages: "20",
+    recipients: "0",
+    domains: "example.org,\n*.example.com ",
+  });
+  expect(limits).toEqual({
+    daily_messages: 20,
+    daily_new_recipients: 0,
+    recipient_domains: ["example.org", "*.example.com"],
+  });
+  expect(limitsOf(draftOf(limits))).toEqual(limits);
+  expect(hasLimits({})).toBe(false);
+  expect(hasLimits({ daily_new_recipients: 0 })).toBe(true);
+});
+
+test("a row says what was written against the limit", () => {
+  const usage = { messages: 3, new_recipients: 1 };
+  expect(usageOf({}, usage)).toBe("3 messages");
+  expect(usageOf({}, { messages: 0, new_recipients: 0 })).toBe("None");
+  expect(usageOf({ daily_messages: 1 }, usage)).toBe("3 of 1 message");
+  expect(otherLimits({}, usage)).toBe("");
+  expect(
+    otherLimits({ daily_new_recipients: 2, recipient_domains: ["a.example", "b.example"] }, usage),
+  ).toBe("1 of 2 new recipients · Only to 2 domains");
+});
+
+test("a message in practice says what would have happened, in the thread and in its history", () => {
+  expect(reasonOf({ status: "failed", reason: "550 No such user" })).toBe("550 No such user");
+  expect(reasonOf({ status: "practice", would_have: "sent" })).toBe(
+    "Written in practice, so it did not leave. It would have been sent.",
+  );
+  const at = "2026-12-23T15:44:00Z";
+  const event = { at, actor_kind: "system", actor: "Inbox" } as const;
+  expect(
+    evidenceOf({
+      ...event,
+      kind: "practice",
+      evidence: { would_have: "waited", reason: "This inbox sends only after a person approves" },
+    }),
+  ).toBe("Would have waited: This inbox sends only after a person approves");
+  expect(
+    evidenceOf({
+      ...event,
+      kind: "redacted",
+      evidence: { reader: "Claude Code", redacted: ["card", "custom"] },
+    }),
+  ).toBe("Read by Claude Code; card numbers, listed words");
 });

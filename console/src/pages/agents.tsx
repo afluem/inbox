@@ -19,6 +19,7 @@ import {
 import { agentsQuery, inboxesQuery, instanceQuery } from "../queries.ts";
 import { Confirm, LoadFailed, Scope, useAction, useScopeText, useTitle } from "../ui.tsx";
 import { type AgentClientId, agentsPath, guides, prompts } from "./agents-model.ts";
+import { EditLimits, otherLimits, usageOf } from "./limits.tsx";
 
 function Disconnect({ agent }: { agent: ConnectedAgent }) {
   const disconnect = useAction({
@@ -63,15 +64,27 @@ export function AgentsPage({ current }: { current: AgentClientId }) {
       header: "Agent",
       cell: (a) => a.name,
       brief: (a) =>
-        `${ACCESS[a.access].label} · ${a.inboxes.length ? scope(a.inboxes) : "Every inbox"}`,
+        `${a.access === "read" ? "" : `${usageOf(a.limits, a.usage)} in 24 hours · `}${ACCESS[a.access].label} · ${a.inboxes.length ? scope(a.inboxes) : "Every inbox"}`,
     },
     {
       id: "access",
       header: "Access",
-      width: 240,
+      width: 176,
       wide: true,
       cell: (a) => ACCESS[a.access].label,
       detail: (a) => <Scope ids={a.inboxes} />,
+    },
+    {
+      id: "today",
+      header: "Last 24 hours",
+      width: 216,
+      wide: true,
+      cell: (a) =>
+        a.access === "read" ? <span className="text-faint">-</span> : usageOf(a.limits, a.usage),
+      detail: (a) => {
+        const rest = otherLimits(a.limits, a.usage);
+        return rest ? <span title={rest}>{rest}</span> : undefined;
+      },
     },
     {
       id: "used",
@@ -89,10 +102,28 @@ export function AgentsPage({ current }: { current: AgentClientId }) {
     {
       id: "actions",
       header: "",
-      width: 112,
+      width: 172,
       align: "end",
       control: true,
-      cell: (a) => <Disconnect agent={a} />,
+      cell: (a) => (
+        <span className="flex items-center justify-end">
+          {a.access === "read" ? null : (
+            <EditLimits
+              name={a.name}
+              limits={a.limits}
+              save={(limits) =>
+                ask(
+                  client.PATCH("/v1/agents/{id}", {
+                    params: { path: { id: a.id } },
+                    body: { limits },
+                  }),
+                )
+              }
+            />
+          )}
+          <Disconnect agent={a} />
+        </span>
+      ),
     },
   ];
   return (

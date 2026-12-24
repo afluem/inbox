@@ -1,6 +1,16 @@
 import { useState } from "react";
 import { ask, client, type Inbox, type InboxChanges } from "../api.ts";
-import { Alert, Button, Field, FORM, Input, RadioGroup, Textarea } from "../kit/index.ts";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Field,
+  FORM,
+  Input,
+  Legend,
+  RadioGroup,
+  Textarea,
+} from "../kit/index.ts";
 import { FormError, useAction } from "../ui.tsx";
 
 const SEND: { value: Inbox["send_policy"]; label: string; hint: string }[] = [
@@ -26,6 +36,19 @@ const RECEIVE: { value: Inbox["receive_policy"]; label: string; hint: string }[]
   },
 ];
 
+type Mask = Inbox["redactions"]["kinds"][number];
+
+const MASKS: { value: Mask; label: string; hint?: string }[] = [
+  { value: "card", label: "Card numbers" },
+  { value: "iban", label: "IBANs" },
+  { value: "phone", label: "Phone numbers" },
+  {
+    value: "code",
+    label: "One-time codes of unverified senders",
+    hint: "A code from a verified sender stays, so that an agent can sign up.",
+  },
+];
+
 /** What an inbox may send and receive without a person. */
 export function Rules({ inbox }: { inbox: Inbox }) {
   const [draft, setDraft] = useState({
@@ -34,21 +57,33 @@ export function Rules({ inbox }: { inbox: Inbox }) {
     receive_policy: inbox.receive_policy,
     trusted: inbox.trusted.join("\n"),
     daily_limit: String(inbox.daily_limit),
+    practice: inbox.practice,
+    masks: inbox.redactions.kinds,
+    words: inbox.redactions.patterns.join("\n"),
   });
   const set = (next: Partial<typeof draft>) => setDraft({ ...draft, ...next });
   const save = useAction({
     run: () => {
+      const { masks, words, ...rules } = draft;
       const body: InboxChanges = {
-        ...draft,
+        ...rules,
         trusted: draft.trusted.split(/[\s,;]+/).filter(Boolean),
         daily_limit: Number(draft.daily_limit),
+        redactions: {
+          kinds: masks,
+          patterns: words
+            .split("\n")
+            .map((word) => word.trim())
+            .filter(Boolean),
+        },
       };
       return ask(
         client.PATCH("/v1/inboxes/{inbox}", { params: { path: { inbox: inbox.id } }, body }),
       );
     },
     done: () => "Saved the rules",
-    onDone: (saved) => set({ trusted: saved.trusted.join("\n") }),
+    onDone: (saved) =>
+      set({ trusted: saved.trusted.join("\n"), words: saved.redactions.patterns.join("\n") }),
   });
   return (
     <form
@@ -101,6 +136,46 @@ export function Rules({ inbox }: { inbox: Inbox }) {
           suffix="messages"
           value={draft.daily_limit}
           onChange={(e) => set({ daily_limit: e.currentTarget.value })}
+        />
+      </Field>
+      <fieldset className="min-w-0">
+        <Legend>Practice</Legend>
+        <Checkbox
+          label="Nothing agents write leaves"
+          hint="Agents and API keys work as usual. Each message is kept in Practice with what would have happened to it. Turning this off sends none of them."
+          checked={draft.practice}
+          onChange={(e) => set({ practice: e.currentTarget.checked })}
+        />
+      </fieldset>
+      <fieldset className="min-w-0">
+        <Legend>Mask before agents read</Legend>
+        {MASKS.map(({ value, label, hint }) => (
+          <Checkbox
+            key={value}
+            label={label}
+            hint={hint}
+            checked={draft.masks.includes(value)}
+            onChange={(e) =>
+              set({
+                masks: e.currentTarget.checked
+                  ? [...draft.masks, value]
+                  : draft.masks.filter((mask) => mask !== value),
+              })
+            }
+          />
+        ))}
+      </fieldset>
+      <Field
+        label="Words to mask"
+        help="One per line, in any case. * stands for characters that are not spaces, as in ACC-*. You and API keys with manage access read the original"
+        optional
+      >
+        <Textarea
+          mono
+          spellCheck={false}
+          placeholder={"Project Heron\nACC-*"}
+          value={draft.words}
+          onChange={(e) => set({ words: e.currentTarget.value })}
         />
       </Field>
       <div>

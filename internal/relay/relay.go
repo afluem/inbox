@@ -42,6 +42,7 @@ func (w Worker) Run(ctx context.Context) error {
 	defer t.Stop()
 	var wg sync.WaitGroup
 	defer wg.Wait()
+	wg.Go(func() { w.Service.Notify(ctx, w.Interval) })
 	done := make(chan struct{}, atOnce)
 	for busy := 0; ; {
 		due, err := w.claim(ctx, atOnce-busy)

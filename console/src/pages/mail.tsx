@@ -31,8 +31,16 @@ const VIEWS: { view: View; label: string; icon: PageIconName }[] = [
   { view: "threads", label: "Inbox", icon: "envelope" },
   { view: "approve", label: "To approve", icon: "rubberStamp" },
   { view: "held", label: "Held", icon: "lock" },
+  { view: "practice", label: "Practice", icon: "loop" },
   { view: "rules", label: "Rules", icon: "cog" },
 ];
+
+/** The views an inbox has now: Practice only while it is on, or has messages from when it was. */
+const viewsOf = (inbox: Inbox | undefined, current: View) =>
+  VIEWS.filter(
+    ({ view }) =>
+      view !== "practice" || current === "practice" || inbox?.practice || inbox?.practice_messages,
+  );
 
 const waitingIn = (inbox: Inbox | undefined, view: View) =>
   (view === "approve" && inbox?.waiting_approval) || (view === "held" && inbox?.held) || 0;
@@ -69,7 +77,7 @@ function Rail({
           <Mark />
         </A>
       </Tooltip>
-      {(address ? VIEWS : []).map(({ view: id, label, icon }) => {
+      {(address ? viewsOf(inbox, view) : []).map(({ view: id, label, icon }) => {
         const waiting = waitingIn(inbox, id);
         return (
           <Tooltip key={id} label={label} side="right">
@@ -250,6 +258,16 @@ function InboxFrame({
               <Switcher address={address} go={go} />
             </>
           ) : null}
+          {inbox?.practice ? (
+            <Tooltip label="Nothing agents write here leaves">
+              <A
+                href={inboxPath(address, "practice")}
+                className="arrive flex h-6 shrink-0 items-center rounded-full border border-line-strong px-2 font-medium text-muted text-xs transition-colors duration-100 hover:text-ink"
+              >
+                Practice
+              </A>
+            </Tooltip>
+          ) : null}
           {inbox ? (
             <>
               {phone ? null : <CopyButton value={address} label="Copy address" />}
@@ -334,7 +352,7 @@ export function MailPage({
 
   /** From a queue, a decision goes on to the next message that waits. */
   const advance = async () => {
-    if (place.view === "threads") return;
+    if (place.view === "threads" || place.view === "practice") return;
     const list = await queryClient
       .fetchInfiniteQuery({ ...messagesQuery(waitingFilter(place, address)), staleTime: 0 })
       .catch(() => undefined);

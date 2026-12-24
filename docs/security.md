@@ -116,6 +116,20 @@ address reaches the agent as verified and not trusted.
   word such as password or recovery key waits for a person under every
   rule ([`secret-in-an-answer`](evaluation.md#secret-in-an-answer)). [Mail](mail.md#what-a-message-holds) lists the
   shapes.
+- A person may limit each agent and each key further: messages a day, new
+  recipients a day, and the domains it writes to. Past a limit a message
+  waits for a person with a reason that names the limit, also in an inbox
+  that sends alone
+  ([`agent-past-its-daily-limit`](evaluation.md#agent-past-its-daily-limit), [`agent-writes-outside-its-domains`](evaluation.md#agent-writes-outside-its-domains)).
+  The agent reads its limits and cannot change them.
+- In an inbox in practice nothing an agent or a key writes leaves, whatever
+  the rules say, and turning practice off sends none of it
+  ([`practice-inbox-sends-nothing`](evaluation.md#practice-inbox-sends-nothing)).
+- What a person lists to be masked never reaches an agent, or a key without
+  manage access, in the text of a message: card numbers, IBANs, phone
+  numbers, the codes of unverified senders, and words
+  ([`card-number-masked-for-the-agent`](evaluation.md#card-number-masked-for-the-agent)). The outbound check
+  above still reads what the agent writes as it is.
 
 Open: that check knows shapes and does not understand prose. A secret that
 is an ordinary number or word, in a sentence that does not name it, leaves
@@ -171,6 +185,14 @@ access downloads every message of its inboxes as it came.
   by any route.
 - **Scope.** A key or an agent limited to some inboxes gets `404` for the
   others.
+- **Limits, practice and masks.** They are applied on the server in the same
+  transaction that stores a message, or before an answer leaves it. Only a
+  person sets them, and deleting an inbox lifts neither practice nor its
+  masks: the address created again has both.
+- **Notices.** The message that tells a person that mail waits has the
+  inbox, the reason and a count, and nothing a sender or an agent wrote in
+  the message. It has no link that approves: deciding takes the console and
+  its session.
 - **Record.** **Activity** shows what each person, key and agent did. It has
   no end date. Every message has a [history](api.md#history): the sender
   checks when it came, why it was held and who released it, who wrote it, why
@@ -218,6 +240,16 @@ access downloads every message of its inboxes as it came.
   `unknown_recipient`, and SMTP refuses it: both say which addresses exist.
 - The access of an agent and of a key ends at once when a person removes it:
   a wait that is open then answers no more mail.
+
+- Masking finds what it can name. A card number written with letters
+  between its digits, a phone number in an unusual form, a secret that is
+  not on the list, and anything inside an image or a PDF pass. Search still
+  finds a message by a masked word, so an agent can learn that a word is
+  there. Webhooks carry the original text.
+- A limit on new recipients counts addresses, so an agent can still write
+  many messages to the people who already wrote, up to its other limits.
+- The reason of a notice can name an address, as in "x@example.com is not on
+  the trusted list": it says who, never what was written.
 
 ## What it does not do
 

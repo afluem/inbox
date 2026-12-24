@@ -257,13 +257,17 @@ function Waits({ inbox }: { inbox: Inbox }) {
 
 const waits = (inbox: Inbox) => inbox.waiting_approval + inbox.held > 0;
 
+/** The name of an inbox, and that it is in practice while it is. */
+const noteOf = (inbox: Inbox) =>
+  [inbox.name, inbox.practice ? "In practice" : ""].filter(Boolean).join(" · ") || undefined;
+
 const COLUMNS: Column<Inbox>[] = [
   {
     id: "inbox",
     header: "Inbox",
     cell: (inbox) => inbox.address,
-    detail: (inbox) => inbox.name || undefined,
-    brief: (inbox) => (waits(inbox) ? <Waits inbox={inbox} /> : inbox.name || undefined),
+    detail: (inbox) => noteOf(inbox),
+    brief: (inbox) => (waits(inbox) ? <Waits inbox={inbox} /> : noteOf(inbox)),
   },
   {
     id: "waits",

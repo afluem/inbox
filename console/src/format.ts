@@ -43,6 +43,30 @@ export const STATUS: Record<MessageStatus, { kind: StatusKind; word: string }> =
   failed: { kind: "fail", word: "Failed" },
   bounced: { kind: "fail", word: "Bounced" },
   rejected: { kind: "unknown", word: "Rejected" },
+  practice: { kind: "unknown", word: "Practice" },
+};
+
+/** What a message written in practice would have done, and why it would have waited. */
+export const WOULD = {
+  sent: { kind: "ok", word: "Would have been sent" },
+  waited: { kind: "warn", word: "Would have waited" },
+} as const;
+
+/** Why a message is in its state, in one line; for one written in practice, what the rules would have done. */
+export function reasonOf(m: Pick<Message, "status" | "reason" | "would_have">): string {
+  if (m.status !== "practice") return m.reason ?? "";
+  const kept = "Written in practice, so it did not leave.";
+  return m.would_have === "waited"
+    ? `${kept} It would have waited: ${m.reason ?? "a person decides"}`
+    : `${kept} It would have been sent.`;
+}
+
+const MASKED = {
+  card: "card numbers",
+  iban: "IBANs",
+  phone: "phone numbers",
+  code: "one-time codes",
+  custom: "listed words",
 };
 
 /** What the history of a message calls each thing that happened to it. */
@@ -59,6 +83,8 @@ export const EVENT: Record<HistoryEvent["kind"], { kind: StatusKind; word: strin
   deferred: { kind: "info", word: "Tries again" },
   failed: { kind: "fail", word: "Failed" },
   bounced: { kind: "fail", word: "Bounced" },
+  practice: { kind: "unknown", word: "Kept in practice" },
+  redacted: { kind: "ok", word: "Masked for an agent" },
 };
 
 /** What a list says about a message: only what a person may act on. */
@@ -68,6 +94,7 @@ export const NOTABLE: ReadonlySet<MessageStatus> = new Set([
   "failed",
   "bounced",
   "rejected",
+  "practice",
 ]);
 
 export const ACCESS: Record<Access, { label: string; hint: string }> = {
@@ -165,6 +192,15 @@ export function evidenceOf({ kind, evidence: e }: HistoryEvent): string {
     );
   else if (kind === "failed" || kind === "bounced")
     parts.push(...(replies.length ? replies : [e.reason]));
+  else if (kind === "practice")
+    parts.push(
+      e.would_have === "waited" ? `Would have waited: ${e.reason}` : "Would have been sent",
+    );
+  else if (kind === "redacted")
+    parts.push(
+      e.reader && `Read by ${e.reader}`,
+      (e.redacted ?? []).map((mask) => MASKED[mask]).join(", "),
+    );
   else parts.push(e.note || (kind === "released" ? "" : e.reason));
   return parts.filter(Boolean).join("; ");
 }

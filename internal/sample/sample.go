@@ -56,16 +56,27 @@ type Inbox struct {
 	SendPolicy    string   `toml:"send_policy"`
 	Trusted       []string `toml:"trusted"`
 	DailyLimit    int      `toml:"daily_limit"`
+	Practice      bool     `toml:"practice"`
+	Mask          []string `toml:"mask"`
+	MaskWords     []string `toml:"mask_words"`
 }
 
 // Full answers the whole address of the inbox.
 func (i Inbox) Full() string { return full(i.Address) }
 
-// Access is a connected agent or an API key. Without inboxes it uses all.
+// Access is a connected agent or an API key. Without inboxes it uses all,
+// and without limits it writes what the rules of an inbox allow.
 type Access struct {
-	Name    string   `toml:"name"`
-	Access  string   `toml:"access"`
-	Inboxes []string `toml:"inboxes"`
+	Name               string   `toml:"name"`
+	Access             string   `toml:"access"`
+	Inboxes            []string `toml:"inboxes"`
+	DailyMessages      *int     `toml:"daily_messages"`
+	DailyNewRecipients *int     `toml:"daily_new_recipients"`
+	RecipientDomains   []string `toml:"recipient_domains"`
+}
+
+func (a Access) limits() store.Limits {
+	return store.Limits{DailyMessages: a.DailyMessages, DailyNewRecipients: a.DailyNewRecipients, RecipientDomains: a.RecipientDomains}
 }
 
 // Webhook is an endpoint on this machine. One whose path starts with down
@@ -99,6 +110,7 @@ type Mail struct {
 	Automatic   bool     `toml:"automatic"`
 	Status      string   `toml:"status"`
 	Released    Ago      `toml:"released"`
+	ReadBy      string   `toml:"read_by"`
 }
 
 // Send is a message that an agent, an API key or, without By, the person
@@ -312,6 +324,9 @@ func (c Case) check() error {
 		}
 	}
 	for _, m := range c.Mail {
+		if !slices.Contains(writers[1:], m.ReadBy) && m.ReadBy != "" {
+			bad("%s: no agent or key %q here", m.ID, m.ReadBy)
+		}
 		carries(m.ID, m.Text, m.HTML, m.Answers, m.Ago, m.Attachments)
 		one(m.ID, m.Sender, Verified, Unverified, Forged)
 		one(m.ID, m.Status, store.Received, store.Held)
@@ -328,7 +343,7 @@ func (c Case) check() error {
 	}
 	for _, s := range c.Sends {
 		carries(s.ID, s.Text, s.HTML, s.Answers, s.Ago, s.Attachments)
-		one(s.ID, s.Status, store.Sent, store.WaitingApproval, store.Rejected, store.Failed, store.Queued, store.Bounced)
+		one(s.ID, s.Status, store.Sent, store.WaitingApproval, store.Rejected, store.Failed, store.Queued, store.Bounced, store.Practice)
 		if !own[full(s.Inbox)] {
 			bad("%s: no inbox %s here", s.ID, s.Inbox)
 		}
@@ -340,6 +355,9 @@ func (c Case) check() error {
 		}
 		for _, a := range slices.Concat(s.To, s.Cc) {
 			outside(s.ID, a)
+		}
+		if s.Status == store.Practice && (s.By == "" || s.Decided > 0) {
+			bad("%s: a message in practice is written by an agent or a key, and nobody decides about it", s.ID)
 		}
 		if s.Decided >= s.Ago {
 			bad("%s: it is decided before now", s.ID)

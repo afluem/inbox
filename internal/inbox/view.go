@@ -14,12 +14,14 @@ type Summary struct {
 	ThreadID    string        `json:"thread_id" doc:"The conversation it belongs to"`
 	Inbox       string        `json:"inbox" example:"agent@inbox.example.com" doc:"The address of the inbox"`
 	Direction   string        `json:"direction" enum:"inbound,outbound" doc:"inbound was received, outbound was written here"`
-	Status      string        `json:"status" enum:"received,held,waiting_approval,queued,sending,sent,failed,rejected,bounced" doc:"held waits for a person to release it; waiting_approval waits for a person to approve it"`
+	Status      string        `json:"status" enum:"received,held,waiting_approval,queued,sending,sent,failed,rejected,bounced,practice" doc:"held waits for a person to release it; waiting_approval waits for a person to approve it; practice was written while the inbox was in practice, and never leaves"`
 	From        store.Address `json:"from" doc:"Who wrote it"`
 	To          []string      `json:"to" doc:"Who it is for"`
 	Subject     string        `json:"subject" doc:"The subject"`
 	Preview     string        `json:"preview" doc:"The first characters of the text"`
 	Attachments int           `json:"attachments" doc:"How many files it has"`
+	Redacted    []string      `json:"redacted,omitempty" enum:"card,iban,phone,code,custom" doc:"The kinds of content masked in the subject and the preview for the caller"`
+	WouldHave   string        `json:"would_have,omitempty" enum:"sent,waited" doc:"What the rules would have done with a message written in practice"`
 	CreatedAt   time.Time     `json:"created_at" doc:"When it was received or written"`
 }
 
@@ -30,7 +32,7 @@ type Message struct {
 	InboxID        string                `json:"inbox_id" doc:"The id of the inbox"`
 	Inbox          string                `json:"inbox" example:"agent@inbox.example.com" doc:"The address of the inbox"`
 	Direction      string                `json:"direction" enum:"inbound,outbound" doc:"inbound was received, outbound was written here"`
-	Status         string                `json:"status" enum:"received,held,waiting_approval,queued,sending,sent,failed,rejected,bounced" doc:"held waits for a person to release it; waiting_approval waits for a person to approve it"`
+	Status         string                `json:"status" enum:"received,held,waiting_approval,queued,sending,sent,failed,rejected,bounced,practice" doc:"held waits for a person to release it; waiting_approval waits for a person to approve it; practice was written while the inbox was in practice, and never leaves"`
 	From           store.Address         `json:"from" doc:"Who wrote it"`
 	To             []store.Address       `json:"to" doc:"The To addresses"`
 	Cc             []store.Address       `json:"cc,omitempty" doc:"The Cc addresses"`
@@ -52,7 +54,10 @@ type Message struct {
 	Truncated      bool                  `json:"truncated,omitempty" doc:"text holds only the start of the message; the raw message has all of it"`
 	HasHTML        bool                  `json:"has_html,omitempty" doc:"The message has an HTML version"`
 	TextDiffers    bool                  `json:"text_differs,omitempty" doc:"The text and the HTML of a message written here have different words, and a recipient sees one or the other"`
-	Reason         string                `json:"reason,omitempty" doc:"Why the message is held, waits for approval, is tried again, failed or bounced, or which recipients the relay refused"`
+	Reason         string                `json:"reason,omitempty" doc:"Why the message is held, waits for approval, is tried again, failed or bounced, which recipients the relay refused, or why one written in practice would have waited"`
+	Limit          string                `json:"limit,omitempty" enum:"daily_messages,daily_new_recipients,recipient_domains" doc:"The limit of the agent or the API key that makes it wait, or would have in practice"`
+	WouldHave      string                `json:"would_have,omitempty" enum:"sent,waited" doc:"What the rules would have done with a message written in practice: sent it, or made it wait for the reason"`
+	Redacted       []string              `json:"redacted,omitempty" enum:"card,iban,phone,code,custom" doc:"The kinds of content the inbox masks for the caller that were replaced in this message, by words such as [card number removed]. A person in the console reads the original"`
 	HeldReason     string                `json:"held_reason,omitempty" doc:"Why a message that a person released had been held"`
 	Note           string                `json:"note,omitempty" doc:"What the person who rejected the message wrote"`
 	CreatedBy      string                `json:"created_by,omitempty" doc:"Who wrote a message sent from here"`
@@ -89,7 +94,7 @@ func Summarize(m store.Message) Summary {
 	}
 	return Summary{
 		ID: m.ID, ThreadID: m.ThreadID, Inbox: m.Inbox, Direction: m.Direction, Status: m.Status, From: store.Address{Name: m.FromName, Address: m.From},
-		To: to, Subject: m.Subject, Preview: m.Preview, Attachments: len(m.Attachments), CreatedAt: m.CreatedAt,
+		To: to, Subject: m.Subject, Preview: m.Preview, Attachments: len(m.Attachments), Redacted: m.Redacted, WouldHave: m.Would, CreatedAt: m.CreatedAt,
 	}
 }
 
@@ -105,6 +110,7 @@ func (s *Service) View(m store.Message) Message {
 		From: store.Address{Name: m.FromName, Address: m.From}, To: m.To, Cc: m.Cc, Bcc: m.Bcc, ReplyTo: m.ReplyTo, Subject: m.Subject, Text: m.Text,
 		Codes: m.Codes, Links: m.Links, Attachments: m.Attachments, Trusted: m.Trusted, Automatic: m.Automatic, Test: m.Test, HiddenText: m.HiddenText, HiddenPossible: m.HiddenPossible, MisleadingLink: m.MisleadingLink, LookalikeOf: m.LookalikeOf,
 		Truncated: m.Truncated, HasHTML: m.HTML, TextDiffers: m.Differs, Note: m.Note, CreatedBy: m.CreatedBy, DecidedBy: m.DecidedBy, Size: m.Size, CreatedAt: m.CreatedAt,
+		Redacted: m.Redacted, WouldHave: m.Would,
 	}
 	if v.To == nil {
 		v.To = []store.Address{}
@@ -115,8 +121,8 @@ func (s *Service) View(m store.Message) Message {
 	switch m.Status {
 	case store.Held:
 		v.Reason = m.HeldReason
-	case store.WaitingApproval:
-		v.Reason = m.WaitingReason
+	case store.WaitingApproval, store.Practice:
+		v.Reason, v.Limit = m.WaitingReason, m.Limit
 	default:
 		v.Reason = m.Error
 		if m.Direction == store.Inbound {

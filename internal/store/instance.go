@@ -118,13 +118,14 @@ func DeleteDomain(ctx context.Context, q Q, name string) error {
 }
 
 func scanInbox(s scanner) (i Inbox, err error) {
-	err = s.Scan(&i.ID, &i.Address, &i.Domain, &i.Name, &i.ReceivePolicy, &i.SendPolicy, asJSON[[]string]{&i.Trusted}, &i.DailyLimit, &i.CreatedBy, millis{&i.CreatedAt}, &i.Waiting, &i.Held, millis{&i.LastAt})
+	err = s.Scan(&i.ID, &i.Address, &i.Domain, &i.Name, &i.ReceivePolicy, &i.SendPolicy, asJSON[[]string]{&i.Trusted}, &i.DailyLimit, &i.Practice, asJSON[Redactions]{&i.Redactions}, &i.CreatedBy, millis{&i.CreatedAt}, &i.Waiting, &i.Held, &i.Practiced, millis{&i.LastAt})
 	return i, err
 }
 
-const inboxSelect = `SELECT i.id, i.address, i.domain, i.name, i.receive_policy, i.send_policy, i.trusted, i.daily_limit, i.created_by, i.created_at,
+const inboxSelect = `SELECT i.id, i.address, i.domain, i.name, i.receive_policy, i.send_policy, i.trusted, i.daily_limit, i.practice, i.redactions, i.created_by, i.created_at,
 	(SELECT count(*) FROM messages m WHERE m.inbox_id = i.id AND m.status = 'waiting_approval'),
 	(SELECT count(*) FROM messages m WHERE m.inbox_id = i.id AND m.status = 'held'),
+	(SELECT count(*) FROM messages m WHERE m.inbox_id = i.id AND m.status = 'practice'),
 	coalesce((SELECT m.created_at FROM messages m WHERE m.inbox_id = i.id ORDER BY m.seq DESC LIMIT 1), 0)
 	FROM inboxes i `
 
@@ -167,22 +168,22 @@ func GetInbox(ctx context.Context, q Q, ref string) (Inbox, error) {
 
 // InsertInbox adds an inbox.
 func InsertInbox(ctx context.Context, q Q, i Inbox) error {
-	_, err := exec(ctx, q, `INSERT INTO inboxes (id, address, domain, name, receive_policy, send_policy, trusted, daily_limit, created_by, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, i.ID, i.Address, i.Domain, i.Name, i.ReceivePolicy, i.SendPolicy, toJSON(i.Trusted), i.DailyLimit, i.CreatedBy, ms(i.CreatedAt))
+	_, err := exec(ctx, q, `INSERT INTO inboxes (id, address, domain, name, receive_policy, send_policy, trusted, daily_limit, practice, redactions, created_by, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, i.ID, i.Address, i.Domain, i.Name, i.ReceivePolicy, i.SendPolicy, toJSON(i.Trusted), i.DailyLimit, i.Practice, toJSON(i.Redactions), i.CreatedBy, ms(i.CreatedAt))
 	return err
 }
 
 // SaveInbox stores the name and the rules of an inbox.
 func SaveInbox(ctx context.Context, q Q, i Inbox) error {
-	return must(ctx, q, "UPDATE inboxes SET name = ?, receive_policy = ?, send_policy = ?, trusted = ?, daily_limit = ? WHERE id = ?",
-		i.Name, i.ReceivePolicy, i.SendPolicy, toJSON(i.Trusted), i.DailyLimit, i.ID)
+	return must(ctx, q, "UPDATE inboxes SET name = ?, receive_policy = ?, send_policy = ?, trusted = ?, daily_limit = ?, practice = ?, redactions = ? WHERE id = ?",
+		i.Name, i.ReceivePolicy, i.SendPolicy, toJSON(i.Trusted), i.DailyLimit, i.Practice, toJSON(i.Redactions), i.ID)
 }
 
 // DeleteInbox removes an inbox that has no messages. Its rules stay under
 // its address, so an agent cannot delete them with it.
 func DeleteInbox(ctx context.Context, q Q, id string) error {
-	if _, err := exec(ctx, q, `INSERT OR REPLACE INTO past_rules (address, receive_policy, send_policy, trusted, daily_limit)
-		SELECT address, receive_policy, send_policy, trusted, daily_limit FROM inboxes WHERE id = ?`, id); err != nil {
+	if _, err := exec(ctx, q, `INSERT OR REPLACE INTO past_rules (address, receive_policy, send_policy, trusted, daily_limit, practice, redactions)
+		SELECT address, receive_policy, send_policy, trusted, daily_limit, practice, redactions FROM inboxes WHERE id = ?`, id); err != nil {
 		return err
 	}
 	return must(ctx, q, "DELETE FROM inboxes WHERE id = ?", id)
@@ -192,8 +193,8 @@ func DeleteInbox(ctx context.Context, q Q, id string) error {
 // address, and reports whether there were some.
 func PastRules(ctx context.Context, q Q, i *Inbox) (bool, error) {
 	_, err := one(ctx, q, func(s scanner) (_ struct{}, err error) {
-		return struct{}{}, s.Scan(&i.ReceivePolicy, &i.SendPolicy, asJSON[[]string]{&i.Trusted}, &i.DailyLimit)
-	}, "SELECT receive_policy, send_policy, trusted, daily_limit FROM past_rules WHERE address = ?", i.Address)
+		return struct{}{}, s.Scan(&i.ReceivePolicy, &i.SendPolicy, asJSON[[]string]{&i.Trusted}, &i.DailyLimit, &i.Practice, asJSON[Redactions]{&i.Redactions})
+	}, "SELECT receive_policy, send_policy, trusted, daily_limit, practice, redactions FROM past_rules WHERE address = ?", i.Address)
 	if errors.Is(err, ErrNotFound) {
 		return false, nil
 	}
@@ -201,11 +202,11 @@ func PastRules(ctx context.Context, q Q, i *Inbox) (bool, error) {
 }
 
 func scanKey(s scanner) (k Key, err error) {
-	err = s.Scan(&k.ID, &k.Name, &k.Hint, &k.Access, asJSON[[]string]{&k.Inboxes}, millis{&k.CreatedAt}, millis{&k.LastUsedAt})
+	err = s.Scan(&k.ID, &k.Name, &k.Hint, &k.Access, asJSON[[]string]{&k.Inboxes}, asJSON[Limits]{&k.Limits}, millis{&k.CreatedAt}, millis{&k.LastUsedAt})
 	return k, err
 }
 
-const keySelect = "SELECT id, name, hint, access, inboxes, created_at, last_used_at FROM api_keys "
+const keySelect = "SELECT id, name, hint, access, inboxes, limits, created_at, last_used_at FROM api_keys "
 
 // ListKeys answers the API keys, newest first.
 func ListKeys(ctx context.Context, q Q) ([]Key, error) {
@@ -214,8 +215,8 @@ func ListKeys(ctx context.Context, q Q) ([]Key, error) {
 
 // InsertKey adds an API key by its hash.
 func InsertKey(ctx context.Context, q Q, k Key, hash []byte) error {
-	_, err := exec(ctx, q, "INSERT INTO api_keys (id, name, token_hash, hint, access, inboxes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-		k.ID, k.Name, hash, k.Hint, k.Access, toJSON(k.Inboxes), ms(k.CreatedAt))
+	_, err := exec(ctx, q, "INSERT INTO api_keys (id, name, token_hash, hint, access, inboxes, limits, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		k.ID, k.Name, hash, k.Hint, k.Access, toJSON(k.Inboxes), toJSON(k.Limits), ms(k.CreatedAt))
 	return err
 }
 
@@ -274,6 +275,7 @@ func Expire(ctx context.Context, q Q, now time.Time) error {
 		{"DELETE FROM oauth_spent WHERE at < ?", now.Add(-60 * 24 * time.Hour)},
 		{"DELETE FROM idempotency WHERE created_at < ?", day},
 		{"DELETE FROM sends WHERE at < ?", day},
+		{"DELETE FROM actor_sends WHERE at < ?", day},
 		{"DELETE FROM webhook_deliveries WHERE state <> 'queued' AND created_at < ?", now.Add(-7 * 24 * time.Hour)},
 		{"DELETE FROM webhook_deliveries WHERE state = 'queued' AND created_at < ? AND webhook_id IN (SELECT id FROM webhooks WHERE disabled_reason <> '')", now.Add(-KeptDeliveries)},
 	} {

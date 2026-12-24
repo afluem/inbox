@@ -131,6 +131,8 @@ type Rules struct {
 	SendPolicy    *string
 	Trusted       *[]string
 	DailyLimit    *int
+	Practice      *bool
+	Redactions    *store.Redactions
 }
 
 // UpdateInbox changes an inbox. An API key with manage access may change
@@ -139,7 +141,7 @@ func (s *Service) UpdateInbox(ctx context.Context, a Actor, ref string, r Rules)
 	if err := a.Require(store.AccessManage); err != nil {
 		return store.Inbox{}, err
 	}
-	if r.ReceivePolicy != nil || r.SendPolicy != nil || r.Trusted != nil || r.DailyLimit != nil {
+	if r.ReceivePolicy != nil || r.SendPolicy != nil || r.Trusted != nil || r.DailyLimit != nil || r.Practice != nil || r.Redactions != nil {
 		if err := a.RequirePerson(); err != nil {
 			return store.Inbox{}, err
 		}
@@ -207,7 +209,7 @@ func (r Rules) apply(i *store.Inbox) (changed []string, err error) {
 		}
 		changed = append(changed, "daily limit")
 	}
-	return changed, nil
+	return r.controls(i, changed)
 }
 
 // DeleteInbox removes an inbox with its mail, also when the caller does
@@ -264,7 +266,15 @@ func (s *Service) List(ctx context.Context, a Actor, inbox string, f store.Filte
 	if err := s.scope(ctx, a, inbox, &f); err != nil {
 		return nil, err
 	}
-	return store.ListMessages(ctx, s.DB.Read(), f)
+	list, err := store.ListMessages(ctx, s.DB.Read(), f)
+	if err != nil {
+		return nil, err
+	}
+	each := make([]*store.Message, len(list))
+	for i := range list {
+		each[i] = &list[i]
+	}
+	return list, s.mask(ctx, a, f.Text, each...)
 }
 
 // Threads answers the conversations with a message the filter chooses.
@@ -272,11 +282,36 @@ func (s *Service) Threads(ctx context.Context, a Actor, inbox string, f store.Fi
 	if err := s.scope(ctx, a, inbox, &f); err != nil {
 		return nil, err
 	}
-	return store.ListThreads(ctx, s.DB.Read(), f)
+	list, err := store.ListThreads(ctx, s.DB.Read(), f)
+	if err != nil {
+		return nil, err
+	}
+	each := make([]*store.Message, len(list))
+	for i := range list {
+		each[i] = &list[i].Last
+	}
+	if err := s.mask(ctx, a, false, each...); err != nil {
+		return nil, err
+	}
+	for i, t := range list {
+		if t.Returned != nil {
+			list[i].Returned = &store.Returned{ID: t.Returned.ID, To: t.Returned.To, Subject: s.MaskText(a, t.Last, t.Returned.Subject)}
+		}
+	}
+	return list, nil
 }
 
-// Get answers one message.
+// Get answers one message, with what the inbox masks for the actor left
+// out.
 func (s *Service) Get(ctx context.Context, a Actor, ref string) (store.Message, error) {
+	m, err := s.get(ctx, a, ref)
+	if err != nil {
+		return m, err
+	}
+	return m, s.mask(ctx, a, true, &m)
+}
+
+func (s *Service) get(ctx context.Context, a Actor, ref string) (store.Message, error) {
 	if err := a.Require(store.AccessRead); err != nil {
 		return store.Message{}, err
 	}

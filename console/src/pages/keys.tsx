@@ -30,6 +30,14 @@ import {
   useScopeText,
   useTitle,
 } from "../ui.tsx";
+import {
+  EditLimits,
+  LimitChoice,
+  type LimitDraft,
+  limitsOf,
+  otherLimits,
+  usageOf,
+} from "./limits.tsx";
 
 const LEVELS: Access[] = ["read", "send", "manage", "ingest"];
 
@@ -92,15 +100,28 @@ function CreateKey() {
   const [name, setName] = useState("");
   const [access, setAccess] = useState<Access>("send");
   const [inboxes, setInboxes] = useState<string[]>([]);
+  const [limits, setLimits] = useState<LimitDraft>();
+  const writes = access === "send" || access === "manage";
   const [created, setCreated] = useState<CreatedKey>();
   const first = useRef<HTMLInputElement>(null);
   const create = useAction({
-    run: () => ask(client.POST("/v1/keys", { body: { name, access, inboxes } })),
+    run: () =>
+      ask(
+        client.POST("/v1/keys", {
+          body: {
+            name,
+            access,
+            inboxes,
+            ...(writes && limits ? { limits: limitsOf(limits) } : {}),
+          },
+        }),
+      ),
     onDone: (key) => {
       setOpen(false);
       setName("");
       setAccess("send");
       setInboxes([]);
+      setLimits(undefined);
       setCreated(key);
     },
   });
@@ -146,6 +167,7 @@ function CreateKey() {
                 options={LEVELS.map((value) => ({ value, ...ACCESS[value] }))}
               />
               <InboxScope value={inboxes} onValueChange={setInboxes} />
+              {writes ? <LimitChoice value={limits} onValueChange={setLimits} /> : null}
             </Dialog.Body>
             <Dialog.Footer>
               <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
@@ -186,6 +208,8 @@ function Revoke({ apiKey }: { apiKey: Key }) {
   );
 }
 
+const writes = (k: { access: Access }) => k.access === "send" || k.access === "manage";
+
 export function KeysPage() {
   const keys = useQuery(keysQuery());
   const scope = useScopeText();
@@ -197,15 +221,26 @@ export function KeysPage() {
       cell: (k) => k.name,
       detail: (k) => <span className="font-mono text-xs">{`ibx_...${k.hint}`}</span>,
       brief: (k) =>
-        `${ACCESS[k.access].label} · ${k.inboxes.length ? scope(k.inboxes) : "Every inbox"}`,
+        `${writes(k) ? `${usageOf(k.limits, k.usage)} in 24 hours · ` : ""}${ACCESS[k.access].label} · ${k.inboxes.length ? scope(k.inboxes) : "Every inbox"}`,
     },
     {
       id: "access",
       header: "Access",
-      width: 240,
+      width: 176,
       wide: true,
       cell: (k) => ACCESS[k.access].label,
       detail: (k) => <Scope ids={k.inboxes} />,
+    },
+    {
+      id: "today",
+      header: "Last 24 hours",
+      width: 216,
+      wide: true,
+      cell: (k) => (writes(k) ? usageOf(k.limits, k.usage) : <span className="text-faint">-</span>),
+      detail: (k) => {
+        const rest = otherLimits(k.limits, k.usage);
+        return rest ? <span title={rest}>{rest}</span> : undefined;
+      },
     },
     {
       id: "used",
@@ -223,10 +258,28 @@ export function KeysPage() {
     {
       id: "actions",
       header: "",
-      width: 88,
+      width: 148,
       align: "end",
       control: true,
-      cell: (k) => <Revoke apiKey={k} />,
+      cell: (k) => (
+        <span className="flex items-center justify-end">
+          {writes(k) ? (
+            <EditLimits
+              name={k.name}
+              limits={k.limits}
+              save={(limits) =>
+                ask(
+                  client.PATCH("/v1/keys/{id}", {
+                    params: { path: { id: k.id } },
+                    body: { limits },
+                  }),
+                )
+              }
+            />
+          ) : null}
+          <Revoke apiKey={k} />
+        </span>
+      ),
     },
   ];
   return (

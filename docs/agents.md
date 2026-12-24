@@ -44,6 +44,12 @@ Access covers every inbox or only some. An agent limited to some inboxes
 also sees the ones it creates. No access lets an agent approve a message,
 release a held one or change the rules of an inbox.
 
+Where a person connects an agent with send or manage access, they may also
+limit what it writes: messages a day, new recipients a day, and the only
+domains it writes to. **Agents** shows what each wrote in the last 24 hours
+against its limits, and changes them. Past a limit a message waits for a
+person; see [limits](api.md#limits-of-a-key-or-an-agent).
+
 **Agents** lists who is connected and disconnects them. An access token
 lasts an hour, and an agent that does not come back for 60 days has to ask
 again.
@@ -61,7 +67,8 @@ again.
 | `get_message_history` | lists what happened to a message and why: checks, holds, decisions, and what the other server answered |
 | `get_thread` | reads a conversation without repeated quotes |
 | `get_attachment` | reads a text file of up to 100 KB, or a PNG, JPEG, GIF or WebP image of up to 3 MB |
-| `send_message` | sends or answers, the sender alone or with `reply_all` everyone; says whether it went out or waits for a person |
+| `send_message` | sends or answers, the sender alone or with `reply_all` everyone; says whether it went out, waits for a person, or was kept in practice |
+| `get_limits` | reads the limits a person set for the agent, what it used in 24 hours and what is left |
 
 **Waiting.** `wait_for_message` waits 45 seconds, or up to 300 with
 `timeout_seconds`. The first call also counts the last five minutes, so an
@@ -79,6 +86,20 @@ sender alone. With `reply_all` the others in `to` and `cc` of that message
 get a copy, and the result lists them in `cc`. They did not write the
 message, so under the `replies` rule the answer waits for a person unless
 each of them is trusted.
+
+**Limits.** A message past a limit of the agent comes back as
+`waiting_approval` with a `reason` that names the limit. `get_limits` says
+beforehand what is left.
+
+**Practice.** In an inbox in [practice](api.md#practice), `list_inboxes`
+says `practice: true`, and `send_message` answers status `practice` with a
+`notice` that the message was kept and did not leave, and `would_have`:
+`sent`, or `waited` with the `reason`.
+
+**Masked mail.** Where the inbox [masks](api.md#masked-mail) card numbers,
+IBANs, phone numbers, codes of unverified senders or listed words, the
+agent reads `[card number removed]` and the like in their place, a `notice`
+says so, and `redacted` names the kinds.
 
 **Repeating.** With an `idempotency_key`, calling `send_message` again
 sends nothing more for 24 hours, so an agent that lost the answer can repeat

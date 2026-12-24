@@ -32,6 +32,7 @@ const (
 	Failed          = "failed"
 	Rejected        = "rejected"
 	Bounced         = "bounced"
+	Practice        = "practice"
 )
 
 // Access levels of API keys and connected agents, each with the ones
@@ -103,6 +104,9 @@ type Detail struct {
 	Handed         bool           `json:"handed,omitempty"`
 	HeldReason     string         `json:"held_reason,omitempty"`
 	WaitingReason  string         `json:"waiting_reason,omitempty"`
+	Limit          string         `json:"limit,omitempty"`
+	Would          string         `json:"would,omitempty"`
+	Masked         []string       `json:"masked,omitempty"`
 	CreatedBy      string         `json:"created_by,omitempty"`
 	DecidedBy      string         `json:"decided_by,omitempty"`
 	Note           string         `json:"note,omitempty"`
@@ -115,7 +119,9 @@ type Detail struct {
 // Message is one message of an inbox, received or sent. In a list, Text is
 // empty unless the filter asks for it. Relayed are the names the relay gave
 // it, which SaveMessage stores and nothing reads back. DecidedAt is when a
-// person released, approved or rejected it.
+// person released, approved or rejected it. Masks are the redactions of
+// its inbox, and Redacted the kinds of content that were masked in this
+// copy of it, which is not stored.
 type Message struct {
 	Seq       int64
 	ID        string
@@ -136,6 +142,8 @@ type Message struct {
 	CreatedAt time.Time
 	SentAt    time.Time
 	DecidedAt time.Time
+	Masks     Redactions
+	Redacted  []string
 	Detail
 }
 
@@ -149,10 +157,13 @@ type Inbox struct {
 	SendPolicy    string
 	Trusted       []string
 	DailyLimit    int
+	Practice      bool
+	Redactions    Redactions
 	CreatedBy     string
 	CreatedAt     time.Time
 	Waiting       int
 	Held          int
+	Practiced     int
 	LastAt        time.Time
 }
 
@@ -212,6 +223,7 @@ type Key struct {
 	Hint       string
 	Access     string
 	Inboxes    []string
+	Limits     Limits
 	CreatedAt  time.Time
 	LastUsedAt time.Time
 }
@@ -260,6 +272,7 @@ type Grant struct {
 	ClientName       string
 	Access           string
 	Inboxes          []string
+	Limits           Limits
 	RedirectURI      string
 	Challenge        string
 	CodeExpiresAt    time.Time

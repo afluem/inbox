@@ -34,6 +34,9 @@ type Service struct {
 	Outbox chan struct{}
 	Hooks  chan struct{}
 
+	// Notices gets a value when a notice to a person is due.
+	Notices chan struct{}
+
 	// Direct delivers mail without a relay, for an instance set to do so.
 	Direct transport.Direct
 
@@ -55,7 +58,7 @@ type Service struct {
 func New(db *store.DB, blobs blob.Dir, cfg config.Config, mail mailauth.Checker, key []byte, log *slog.Logger) *Service {
 	return &Service{
 		DB: db, Blobs: blobs, Config: cfg, Mail: mail, Key: key, Log: log, Now: func() time.Time { return time.Now().UTC().Truncate(time.Millisecond) },
-		Outbox: make(chan struct{}, 1), Hooks: make(chan struct{}, 1), changed: map[string]chan struct{}{}, hashing: make(chan struct{}, 2), parsing: make(chan struct{}, 4),
+		Outbox: make(chan struct{}, 1), Hooks: make(chan struct{}, 1), Notices: make(chan struct{}, 1), changed: map[string]chan struct{}{}, hashing: make(chan struct{}, 2), parsing: make(chan struct{}, 4),
 		ending: make(chan struct{}),
 	}
 }

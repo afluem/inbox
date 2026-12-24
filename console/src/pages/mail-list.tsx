@@ -2,7 +2,7 @@ import { type InfiniteData, useInfiniteQuery, useQueryClient } from "@tanstack/r
 import { Paperclip, Reply, Search } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import type { MessageStatus, Summary, Thread } from "../api.ts";
-import { NOTABLE, nameOf, partyOf, STATUS, subjectOf, when } from "../format.ts";
+import { NOTABLE, nameOf, partyOf, STATUS, subjectOf, WOULD, when } from "../format.ts";
 import {
   A,
   Button,
@@ -46,6 +46,8 @@ export interface Entry {
   at: string;
   attachments: number;
   inbox: string;
+  /** What the rules would have done with a message written in practice. */
+  would?: Summary["would_have"];
 }
 
 const entryOf = (m: Summary, place: Place) => ({
@@ -58,6 +60,7 @@ const entryOf = (m: Summary, place: Place) => ({
   at: m.created_at,
   attachments: m.attachments,
   inbox: m.inbox,
+  would: m.would_have,
   messages: 1,
   href: threadPath(m.thread_id, m.id, place),
 });
@@ -81,7 +84,7 @@ const threadEntry = (thread: Thread, place: Place): Entry => ({
 /** What the list of a view asks the instance for. */
 export const waitingFilter = (place: Place, inbox: string | undefined): MailFilter => ({
   ...(place.review ? {} : { inbox }),
-  status: place.view === "held" ? "held" : "waiting_approval",
+  status: place.view === "approve" ? "waiting_approval" : (place.view as "held" | "practice"),
   ...(place.q ? { q: place.q } : {}),
 });
 
@@ -94,7 +97,7 @@ export function useEntries(place: Place, inbox: string | undefined) {
   });
   const messages = useInfiniteQuery({
     ...messagesQuery(waitingFilter(place, inbox)),
-    enabled: (view === "approve" || view === "held") && Boolean(review || inbox),
+    enabled: view !== "threads" && view !== "rules" && Boolean(review || inbox),
   });
   if (view === "threads") {
     const { rows, more } = rowsOf(threads);
@@ -108,6 +111,7 @@ const EMPTY: Record<View, { title: string; icon: PageIconName }> = {
   threads: { title: "No mail yet.", icon: "envelope" },
   approve: { title: "Nothing waits for approval.", icon: "rubberStamp" },
   held: { title: "No held messages.", icon: "lock" },
+  practice: { title: "Nothing was written in practice.", icon: "loop" },
   rules: { title: "", icon: "cog" },
 };
 
@@ -163,6 +167,9 @@ function Row({ entry, current, place }: { entry: Entry; current: boolean; place:
           {place.review ? <span className="truncate text-muted text-sm">{entry.inbox}</span> : null}
           {place.view === "threads" && NOTABLE.has(entry.status) ? (
             <Status status={status.kind}>{status.word}</Status>
+          ) : null}
+          {place.view === "practice" && entry.would ? (
+            <Status status={WOULD[entry.would].kind}>{WOULD[entry.would].word}</Status>
           ) : null}
         </span>
       </A>

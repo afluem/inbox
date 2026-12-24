@@ -1,7 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { ask, client, type Instance } from "../api.ts";
 import {
   applyTheme,
+  Button,
   Card,
+  Field,
+  Input,
   KeyValue,
   LINK,
   PageHeader,
@@ -10,7 +15,7 @@ import {
   useTheme,
 } from "../kit/index.ts";
 import { instanceQuery } from "../queries.ts";
-import { useTitle } from "../ui.tsx";
+import { FormError, useAction, useTitle } from "../ui.tsx";
 
 const POLICY = {
   approval: "After approval",
@@ -24,6 +29,47 @@ const setBy = (name: string) => (
     {name}
   </code>
 );
+
+/** Where the instance writes when mail starts to wait for a person. */
+function Notices({ instance }: { instance: Instance }) {
+  const [address, setAddress] = useState(instance.notice_address ?? "");
+  const save = useAction({
+    run: () => ask(client.PATCH("/v1/instance", { body: { notice_address: address.trim() } })),
+    done: (saved) =>
+      saved.notice_address ? `Notices go to ${saved.notice_address}` : "Turned notices off",
+    onDone: (saved) => setAddress(saved.notice_address ?? ""),
+  });
+  return (
+    <Card>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate();
+        }}
+      >
+        <FormError title="The address was not saved." error={save.error} />
+        <Field
+          label="Notice address"
+          help="When a message starts to wait for approval or is held, the instance writes here: which inbox, why, how many wait, and a link to Review. At most once per inbox every 10 minutes, and never with what the message says. Approving stays here, signed in. Empty turns notices off"
+        >
+          <Input
+            type="email"
+            autoComplete="off"
+            placeholder="you@example.com"
+            value={address}
+            onChange={(e) => setAddress(e.currentTarget.value)}
+          />
+        </Field>
+        <div>
+          <Button type="submit" loading={save.isPending}>
+            Save address
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
 
 /** The account, and the settings the instance started with: those change where it runs, not here. */
 export function SettingsPage() {
@@ -58,6 +104,9 @@ export function SettingsPage() {
             ]}
           />
         </Card>
+      </Section>
+      <Section title="Notices">
+        <Notices instance={instance} />
       </Section>
       <Section title="Instance">
         <Card flush>
