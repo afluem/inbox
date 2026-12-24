@@ -117,7 +117,46 @@ func serve(ctx context.Context, cfg config.Config) error {
 	return errors.Join(err, closeDB())
 }
 
+// bind listens on every address, or on none.
+func bind(ctx context.Context, addrs ...string) ([]net.Listener, error) {
+	var (
+		config  net.ListenConfig
+		open    []net.Listener
+		problem error
+	)
+	for _, addr := range addrs {
+		l, err := config.Listen(ctx, "tcp", addr)
+		if err != nil {
+			problem = errors.Join(problem, fmt.Errorf("%w; see docs/configuration.md for the ports", err))
+			continue
+		}
+		open = append(open, l)
+	}
+	if problem != nil {
+		for _, l := range open {
+			_ = l.Close()
+		}
+		return nil, problem
+	}
+	return open, nil
+}
+
+// listen serves until ctx ends. At the end it closes the listener for mail
+// itself: Shutdown misses one that Serve has not taken yet, and that Serve
+// would never end.
 func listen(ctx context.Context, cfg config.Config, service *inbox.Service, handler http.Handler, log *slog.Logger, ready func()) error {
+	mailTLS, err := selfSigned(cfg.Hostname)
+	if err != nil {
+		return err
+	}
+	addrs := []string{cfg.SMTPAddr, cfg.HTTPAddr}
+	if cfg.TLS {
+		addrs = []string{cfg.SMTPAddr, ":443", ":80"}
+	}
+	open, err := bind(ctx, addrs...)
+	if err != nil {
+		return err
+	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	var (
@@ -132,15 +171,6 @@ func listen(ctx context.Context, cfg config.Config, service *inbox.Service, hand
 			mu.Unlock()
 			stop()
 		}
-	}
-	var listeners net.ListenConfig
-	bind := func(addr string) net.Listener {
-		l, err := listeners.Listen(ctx, "tcp", addr)
-		if err != nil {
-			fail(fmt.Errorf("%w; see docs/configuration.md for the ports", err))
-			return nil
-		}
-		return l
 	}
 	serveHTTP := func(l net.Listener, h http.Handler, t *tls.Config) *http.Server {
 		srv := &http.Server{
@@ -161,33 +191,21 @@ func listen(ctx context.Context, cfg config.Config, service *inbox.Service, hand
 		return srv
 	}
 
-	mailTLS, err := selfSigned(cfg.Hostname)
-	if err != nil {
-		return err
-	}
 	var web []*http.Server
-	mailListener := bind(cfg.SMTPAddr)
 	if cfg.TLS {
 		c := newCertificates(cfg.Hostname, cfg.DataDir, mailTLS)
-		if l := bind(":443"); l != nil {
-			web = append(web, serveHTTP(l, handler, c.manager.TLSConfig()))
-		}
-		if l := bind(":80"); l != nil {
-			web = append(web, serveHTTP(l, c.Plain(handler), nil))
-		}
+		web = append(web, serveHTTP(open[1], handler, c.manager.TLSConfig()), serveHTTP(open[2], c.Plain(handler), nil))
 		mailTLS = c.Mail()
 		wg.Go(func() { c.Obtain(ctx, log) })
-	} else if l := bind(cfg.HTTPAddr); l != nil {
-		web = append(web, serveHTTP(l, handler, nil))
+	} else {
+		web = append(web, serveHTTP(open[1], handler, nil))
 	}
 	mail := smtpd.New(service, mailTLS, log)
-	if mailListener != nil {
-		wg.Go(func() {
-			if err := mail.Serve(smtpd.Limit(mailListener)); !errors.Is(err, smtp.ErrServerClosed) && ctx.Err() == nil {
-				fail(err)
-			}
-		})
-	}
+	wg.Go(func() {
+		if err := mail.Serve(smtpd.Limit(open[0])); !errors.Is(err, smtp.ErrServerClosed) && ctx.Err() == nil {
+			fail(err)
+		}
+	})
 	wg.Go(func() { fail(relay.Worker{Service: service, Log: log, Interval: 5 * time.Second}.Run(ctx)) })
 	wg.Go(func() {
 		fail(webhook.Worker{Service: service, Client: webhook.Client(cfg.PrivateWebhooks), Log: log, Interval: 5 * time.Second}.Run(ctx))
@@ -209,6 +227,7 @@ func listen(ctx context.Context, cfg config.Config, service *inbox.Service, hand
 	if err := mail.Shutdown(end); err != nil {
 		_ = mail.Close()
 	}
+	_ = open[0].Close()
 	wg.Wait()
 	return problem
 }

@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -137,6 +138,29 @@ func TestBackupRestores(t *testing.T) {
 	}
 }
 
+func TestServeStopsAsItStarts(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+	cfg := settings(t, filepath.Join(t.TempDir(), "data"))
+	s, closeDB, err := open(t.Context(), cfg, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDB() //nolint:errcheck // the test ends here
+	for range 100 {
+		ctx, stop := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() { done <- listen(ctx, cfg, s, http.NotFoundHandler(), log, stop) }()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("the instance hangs")
+		}
+	}
+}
+
 func TestServeStops(t *testing.T) {
 	cfg := settings(t, filepath.Join(t.TempDir(), "data"))
 	l, err := net.Listen("tcp", "127.0.0.1:0") //nolint:noctx // a free port
@@ -175,10 +199,25 @@ func TestServeSaysWhichAddressIsTaken(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	cfg := settings(t, filepath.Join(t.TempDir(), "data"))
-	cfg.SMTPAddr = l.Addr().String()
-	if err := serve(t.Context(), cfg); err == nil || !strings.Contains(err.Error(), cfg.SMTPAddr) {
-		t.Errorf("got %v, want the address %s", err, cfg.SMTPAddr)
+	taken := l.Addr().String()
+	for name, set := range map[string]func(*config.Config){
+		"mail": func(c *config.Config) { c.SMTPAddr = taken },
+		"web":  func(c *config.Config) { c.HTTPAddr = taken },
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := settings(t, filepath.Join(t.TempDir(), "data"))
+			set(&cfg)
+			done := make(chan error, 1)
+			go func() { done <- serve(t.Context(), cfg) }()
+			select {
+			case err := <-done:
+				if err == nil || !strings.Contains(err.Error(), taken) {
+					t.Errorf("got %v, want the address %s", err, taken)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("the instance hangs")
+			}
+		})
 	}
 }
 
