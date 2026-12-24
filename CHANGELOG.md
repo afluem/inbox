@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.0](https://github.com/afluem/inbox/compare/v0.2.0...v0.3.0) (2026-12-24)
+
+
+### Added
+
+* **console:** new default look and split inbox ([#4](https://github.com/afluem/inbox/issues/4)) ([d9dbb92](https://github.com/afluem/inbox/commit/d9dbb92a402367c3b584ed1cd039e8f7cef96a01))
+* **console:** smooth transitions and layout fixes ([#11](https://github.com/afluem/inbox/issues/11)) ([cc3057c](https://github.com/afluem/inbox/commit/cc3057c46eb8f344a31c241141c1a855efe9df54))
+* just demo with sample mail ([#9](https://github.com/afluem/inbox/issues/9)) ([1c180e1](https://github.com/afluem/inbox/commit/1c180e1dbab422a830d9f375111402411c1f830a))
+* say which message came back ([#10](https://github.com/afluem/inbox/issues/10)) ([0221aea](https://github.com/afluem/inbox/commit/0221aea3101f8c5b8a7e83bb523a4370c1407c43))
+
+
+### Fixed
+
+* answers keep the name of the person ([#7](https://github.com/afluem/inbox/issues/7)) ([efaacbb](https://github.com/afluem/inbox/commit/efaacbba79facd87f71dc3a6bf850274261346cc))
+* order numbers are not one-time codes ([#6](https://github.com/afluem/inbox/issues/6)) ([04dcbba](https://github.com/afluem/inbox/commit/04dcbba111cf6ded5b06568abcc6b676171142b9))
+* read text inside cells without a font size ([#8](https://github.com/afluem/inbox/issues/8)) ([e9fbb47](https://github.com/afluem/inbox/commit/e9fbb475899fe41228e76f22550a28327679b245))
+
 ## [0.2.0](https://github.com/afluem/inbox/compare/v0.1.0...v0.2.0) (2026-12-23)
 
 
