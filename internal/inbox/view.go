@@ -50,11 +50,13 @@ type Message struct {
 	HasHTML        bool                  `json:"has_html,omitempty" doc:"The message has an HTML version"`
 	TextDiffers    bool                  `json:"text_differs,omitempty" doc:"The text and the HTML of a message written here have different words, and a recipient sees one or the other"`
 	Reason         string                `json:"reason,omitempty" doc:"Why the message is held, waits for approval, is tried again, failed or bounced, or which recipients the relay refused"`
+	HeldReason     string                `json:"held_reason,omitempty" doc:"Why a message that a person released had been held"`
 	Note           string                `json:"note,omitempty" doc:"What the person who rejected the message wrote"`
 	CreatedBy      string                `json:"created_by,omitempty" doc:"Who wrote a message sent from here"`
 	DecidedBy      string                `json:"decided_by,omitempty" doc:"Who approved, rejected or released it"`
 	Size           int                   `json:"size" doc:"Bytes of the raw message"`
-	CreatedAt      time.Time             `json:"created_at" doc:"When it was received or written"`
+	CreatedAt      time.Time             `json:"created_at" doc:"When it was received or written; a release or an approval does not change it"`
+	DecidedAt      *time.Time            `json:"decided_at,omitempty" doc:"When a person released, approved or rejected it"`
 	SentAt         *time.Time            `json:"sent_at,omitempty" doc:"When the relay took it"`
 	URL            string                `json:"url" doc:"Where a person reads it in the console, and approves or releases it"`
 }
@@ -114,6 +116,12 @@ func (s *Service) View(m store.Message) Message {
 		v.Reason = m.WaitingReason
 	default:
 		v.Reason = m.Error
+		if m.Direction == store.Inbound {
+			v.HeldReason = m.HeldReason
+		}
+	}
+	if !m.DecidedAt.IsZero() {
+		v.DecidedAt = &m.DecidedAt
 	}
 	if !m.SentAt.IsZero() {
 		v.SentAt = &m.SentAt

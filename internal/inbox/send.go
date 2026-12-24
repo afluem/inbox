@@ -141,6 +141,9 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 		if err := store.InsertMessage(ctx, q, m); err != nil {
 			return err
 		}
+		if err := s.wrote(ctx, q, a, inbox, m, replied); err != nil {
+			return err
+		}
 		if d.Key != "" {
 			if err := store.SaveIdempotent(ctx, q, a.ID, d.Key, hash[:], m.ID, now); err != nil {
 				return err
@@ -336,26 +339,38 @@ func waits(a Actor, inbox store.Inbox, replied *store.Message, recipients []stri
 	return ""
 }
 
-// Approve lets a waiting message go out.
-func (s *Service) Approve(ctx context.Context, a Actor, ref string) (store.Message, error) {
-	return s.decide(ctx, a, ref, "message.approved", func(m *store.Message) (string, error) {
+// Approve lets a waiting message go out. Its history keeps note, which
+// nobody else reads.
+func (s *Service) Approve(ctx context.Context, a Actor, ref, note string) (store.Message, error) {
+	return s.decide(ctx, a, ref, "message.approved", store.KindApproved, note, func(m *store.Message, _ string) string {
 		m.Status, m.Next = store.Queued, s.Now()
-		return "", nil
+		return ""
 	})
 }
 
 // Reject refuses a waiting message. The agent that wrote it reads note.
 func (s *Service) Reject(ctx context.Context, a Actor, ref, note string) (store.Message, error) {
-	return s.decide(ctx, a, ref, "message.rejected", func(m *store.Message) (string, error) {
-		if utf8.RuneCountInString(note) > 1000 {
-			return "", invalid("note has at most 1000 characters")
-		}
-		m.Status, m.Note = store.Rejected, strings.TrimSpace(note)
-		return EventRejected, nil
+	return s.decide(ctx, a, ref, "message.rejected", store.KindRejected, note, func(m *store.Message, note string) string {
+		m.Status, m.Note = store.Rejected, note
+		return EventRejected
 	})
 }
 
-func (s *Service) decide(ctx context.Context, a Actor, ref, action string, change func(*store.Message) (string, error)) (store.Message, error) {
+// wrote adds to the history of a new message who wrote it, and why it
+// waits for a person when it does.
+func (s *Service) wrote(ctx context.Context, q store.Q, a Actor, inbox store.Inbox, m store.Message, replied *store.Message) error {
+	e := store.Evidence{Status: m.Status, To: m.Recipients()}
+	if replied != nil {
+		e.Answers, e.AnswersAutomatic = replied.ID, replied.Automatic
+	}
+	if err := s.happened(ctx, q, m, store.KindWritten, a, e); err != nil || m.Status != store.WaitingApproval {
+		return err
+	}
+	e.Reason, e.SendPolicy = m.WaitingReason, inbox.SendPolicy
+	return s.happened(ctx, q, m, store.KindWaiting, itself, e)
+}
+
+func (s *Service) decide(ctx context.Context, a Actor, ref, action, kind, note string, change func(*store.Message, string) string) (store.Message, error) {
 	var m store.Message
 	if err := a.RequirePerson(); err != nil {
 		return m, err
@@ -368,12 +383,15 @@ func (s *Service) decide(ctx context.Context, a Actor, ref, action string, chang
 		if m.Status != store.WaitingApproval {
 			return refuse(http.StatusConflict, "not_waiting", "this message is %s, not waiting for approval", strings.ReplaceAll(m.Status, "_", " "))
 		}
-		event, err := change(&m)
-		if err != nil {
+		if note, err = noted(note); err != nil {
 			return err
 		}
-		m.DecidedBy = a.Name
+		event := change(&m, note)
+		m.DecidedBy, m.DecidedAt = a.Name, s.Now()
 		if err := store.SaveMessage(ctx, q, m); err != nil {
+			return err
+		}
+		if err := s.happened(ctx, q, m, kind, a, store.Evidence{Status: m.Status, Note: note}); err != nil {
 			return err
 		}
 		if m.Status == store.Rejected {

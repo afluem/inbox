@@ -348,6 +348,24 @@ type WholeThread struct {
 	NextCursor string          `json:"next_cursor,omitempty" doc:"The cursor of the messages before these, absent at the start"`
 }
 
+// HistoryEvent is one thing that happened to a message.
+type HistoryEvent struct {
+	At        time.Time      `json:"at" doc:"When it happened"`
+	Kind      string         `json:"kind" enum:"received,held,released,written,waiting_approval,approved,rejected,handed,delivered,deferred,failed,bounced" doc:"What happened: received, held and released for a message that came; written, waiting_approval, approved and rejected for one written here; handed when the sending service took it, delivered when the server of the recipients or an inbox of the instance did, deferred when it is tried again, failed when it is not, and bounced when it came back"`
+	ActorKind string         `json:"actor_kind" enum:"person,api_key,agent,system" doc:"What kind of actor did it"`
+	Actor     string         `json:"actor" doc:"Who did it; the instance itself is instance"`
+	Evidence  store.Evidence `json:"evidence" doc:"What the instance knew then"`
+}
+
+// MessageHistory is everything that happened to a message, oldest first.
+type MessageHistory struct {
+	Data []HistoryEvent `json:"data" doc:"The events, oldest first"`
+}
+
+func historyView(e store.Event) HistoryEvent {
+	return HistoryEvent{e.At, e.Kind, e.ActorKind, e.ActorName, e.Evidence}
+}
+
 // NewAttachment is a file to send.
 type NewAttachment struct {
 	Filename    string `json:"filename" minLength:"1" maxLength:"200" example:"invoice.pdf" doc:"The name of the file"`
@@ -433,6 +451,10 @@ func (s *server) messages(api huma.API) {
 	})
 	add(s, api, route{"DELETE", "/v1/messages/{id}", "deleteMessage", store.AccessManage, tagMessages, "Delete a message", 204, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *ByID) (*nothing, error) {
 		return nil, s.DeleteMessage(ctx, a, r.ID)
+	})
+	add(s, api, route{"GET", "/v1/messages/{id}/history", "getMessageHistory", store.AccessRead, tagMessages, "List what happened to a message and why", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*out[MessageHistory], error) {
+		list, err := s.History(ctx, a, r.ID)
+		return answer(MessageHistory{views(list, historyView)}, err)
 	})
 	add(s, api, route{"GET", "/v1/messages/{id}/raw", "getRawMessage", store.AccessRead, tagMessages, "Download a message as it came (RFC 5322)", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *ByID) (*huma.StreamResponse, error) {
 		return s.stream(ctx, a, r.ID, func(hc huma.Context, raw io.Reader) error {

@@ -240,6 +240,18 @@ type Rejection struct {
 	Note string `json:"note,omitempty" maxLength:"1000" doc:"What the agent should do instead; it reads this"`
 }
 
+// Decision is what a person may add to an approval or a release.
+type Decision struct {
+	Note string `json:"note,omitempty" maxLength:"1000" doc:"Why; it stays in the history of the message"`
+}
+
+func (d *Decision) note() string {
+	if d == nil {
+		return ""
+	}
+	return d.Note
+}
+
 // Visitor is the request of a person who is not logged in yet.
 type Visitor struct{ request *http.Request }
 
@@ -334,8 +346,11 @@ func (s *server) console(api huma.API) {
 }
 
 func (s *server) decisions(api huma.API) {
-	add(s, api, route{"POST", "/v1/messages/{id}/approve", "approveMessage", person, tagConsole, "Approve a message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *ByID) (*out[inbox.Message], error) {
-		m, err := s.Approve(ctx, a, r.ID)
+	add(s, api, route{"POST", "/v1/messages/{id}/approve", "approveMessage", person, tagConsole, "Approve a message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *struct {
+		ByID
+		Body *Decision
+	}) (*out[inbox.Message], error) {
+		m, err := s.Approve(ctx, a, r.ID, r.Body.note())
 		return answer(s.View(m), err)
 	})
 	add(s, api, route{"POST", "/v1/messages/{id}/reject", "rejectMessage", person, tagConsole, "Reject a message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *struct {
@@ -345,8 +360,11 @@ func (s *server) decisions(api huma.API) {
 		m, err := s.Reject(ctx, a, r.ID, r.Body.Note)
 		return answer(s.View(m), err)
 	})
-	add(s, api, route{"POST", "/v1/messages/{id}/release", "releaseMessage", person, tagConsole, "Let agents read a held message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *ByID) (*out[inbox.Message], error) {
-		m, err := s.Release(ctx, a, r.ID)
+	add(s, api, route{"POST", "/v1/messages/{id}/release", "releaseMessage", person, tagConsole, "Let agents read a held message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *struct {
+		ByID
+		Body *Decision
+	}) (*out[inbox.Message], error) {
+		m, err := s.Release(ctx, a, r.ID, r.Body.note())
 		return answer(s.View(m), err)
 	})
 }

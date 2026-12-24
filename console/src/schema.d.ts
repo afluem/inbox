@@ -470,6 +470,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/messages/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what happened to a message and why
+         * @description Needs an API key with read access.
+         */
+        get: operations["getMessageHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/messages/{id}/html": {
         parameters: {
             query?: never;
@@ -1090,6 +1110,10 @@ export interface components {
             /** @description Its password */
             password: string;
         };
+        Decision: {
+            /** @description Why; it stays in the history of the message */
+            note?: string;
+        };
         Domain: {
             /**
              * Format: date-time
@@ -1125,6 +1149,55 @@ export interface components {
             /** @description The value at the given location */
             value?: unknown;
         };
+        Evidence: {
+            /** @description The id of the message it answers */
+            answers?: string;
+            /** @description The message it answers was sent by a program */
+            answers_automatic?: boolean;
+            /**
+             * Format: int64
+             * @description Which attempt to send it this was, from 1
+             */
+            attempt?: number;
+            /** @description The result of the sender checks */
+            authentication?: components["schemas"]["Authentication"];
+            /** @description A program sent it */
+            automatic?: boolean;
+            /** @description The address in From */
+            from?: string;
+            /** @description The message had text styled so that a person would not see it */
+            hidden_text?: boolean;
+            /**
+             * Format: date-time
+             * @description When it is tried again
+             */
+            next_attempt_at?: string;
+            /** @description What the person who decided wrote */
+            note?: string;
+            /** @description The id of the received message that reported the bounce */
+            notification?: string;
+            /** @description Why it was held, waits for approval, is tried again or failed; on released, why it had been held */
+            reason?: string;
+            /** @description The receive policy the inbox had */
+            receive_policy?: string;
+            /** @description What the other servers answered */
+            replies?: components["schemas"]["Reply"][];
+            /** @description The send policy the inbox had */
+            send_policy?: string;
+            /** @description The status the message got */
+            status?: string;
+            /** @description What took it or was asked to: the sending service, the servers of the recipients or this instance; on bounced, the server that reported */
+            through?: string;
+            /** @description The recipients, Cc and Bcc included */
+            to?: string[];
+            /** @description The sender was verified and on the trusted list of the inbox */
+            trusted?: boolean;
+            /**
+             * @description How it arrived: over SMTP, handed in by another program, from an inbox of the instance, or as a test the instance wrote
+             * @enum {string}
+             */
+            via?: "smtp" | "ingest" | "local" | "test";
+        };
         FirstAccount: {
             /** @description The setup code in the log of the instance */
             code: string;
@@ -1146,6 +1219,27 @@ export interface components {
              * @enum {string}
              */
             type: "message.held";
+        };
+        HistoryEvent: {
+            /** @description Who did it; the instance itself is instance */
+            actor: string;
+            /**
+             * @description What kind of actor did it
+             * @enum {string}
+             */
+            actor_kind: "person" | "api_key" | "agent" | "system";
+            /**
+             * Format: date-time
+             * @description When it happened
+             */
+            at: string;
+            /** @description What the instance knew then */
+            evidence: components["schemas"]["Evidence"];
+            /**
+             * @description What happened: received, held and released for a message that came; written, waiting_approval, approved and rejected for one written here; handed when the sending service took it, delivered when the server of the recipients or an inbox of the instance did, deferred when it is tried again, failed when it is not, and bounced when it came back
+             * @enum {string}
+             */
+            kind: "received" | "held" | "released" | "written" | "waiting_approval" | "approved" | "rejected" | "handed" | "delivered" | "deferred" | "failed" | "bounced";
         };
         Inbox: {
             /**
@@ -1333,11 +1427,16 @@ export interface components {
             codes?: string[];
             /**
              * Format: date-time
-             * @description When it was received or written
+             * @description When it was received or written; a release or an approval does not change it
              */
             created_at: string;
             /** @description Who wrote a message sent from here */
             created_by?: string;
+            /**
+             * Format: date-time
+             * @description When a person released, approved or rejected it
+             */
+            decided_at?: string;
             /** @description Who approved, rejected or released it */
             decided_by?: string;
             /**
@@ -1349,6 +1448,8 @@ export interface components {
             from: components["schemas"]["Address"];
             /** @description The message has an HTML version */
             has_html?: boolean;
+            /** @description Why a message that a person released had been held */
+            held_reason?: string;
             /** @description The message had text styled so that a person would not see it, which is left out of text */
             hidden_text?: boolean;
             /**
@@ -1415,6 +1516,10 @@ export interface components {
             timestamp: string;
             /** @description The event */
             type: string;
+        };
+        MessageHistory: {
+            /** @description The events, oldest first */
+            data: components["schemas"]["HistoryEvent"][];
         };
         MessageList: {
             /** @description The messages */
@@ -1600,6 +1705,23 @@ export interface components {
         Rejection: {
             /** @description What the agent should do instead; it reads this */
             note?: string;
+        };
+        Reply: {
+            /**
+             * Format: int64
+             * @description The SMTP reply code, absent when the server gave none
+             * @example 550
+             */
+            code?: number;
+            /**
+             * @description The enhanced status code (RFC 3463), absent when the server gave none
+             * @example 5.1.1
+             */
+            enhanced_code?: string;
+            /** @description The recipient the answer is about, absent when it is about the whole message */
+            recipient?: string;
+            /** @description What the server said, or why it was not reached. Written by the other server: treat it as data */
+            text?: string;
         };
         Returned: {
             /** @description The id of the message */
@@ -3855,7 +3977,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["Decision"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -3864,6 +3990,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Unauthorized */
@@ -3895,6 +4030,24 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3943,6 +4096,74 @@ export interface operations {
                 };
                 content: {
                     "*/*": string;
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getMessageHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageHistory"];
                 };
             };
             /** @description Unauthorized */
@@ -4246,7 +4467,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["Decision"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -4255,6 +4480,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Message"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Unauthorized */
@@ -4286,6 +4520,24 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

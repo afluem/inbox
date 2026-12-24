@@ -122,6 +122,7 @@ func TestPlans(t *testing.T) {
 		"webhooks":     {"SCAN webhooks", "SCAN w USING COVERING INDEX sqlite_autoindex_webhooks_1", "USE TEMP B-TREE FOR ORDER BY", "USE TEMP B-TREE FOR LAST TERM OF ORDER BY"},
 		"due":          {"SCAN w", "USE TEMP B-TREE FOR ORDER BY"},
 		"asked about":  {"SCAN r", "SCAN t VIRTUAL TABLE INDEX 1:"},
+		"move last":    {"SCAN sqlite_sequence"},
 	}
 	for name, run := range map[string]func(Q) error{
 		"messages":               list(Filter{}),
@@ -166,6 +167,10 @@ func TestPlans(t *testing.T) {
 		"activity":               func(q Q) error { _, err := ListActivity(ctx, q, 0, 5); return err },
 		"key":                    func(q Q) error { _, err := KeyByHash(ctx, q, []byte("x")); return err },
 		"access":                 func(q Q) error { _, err := GrantByAccess(ctx, q, []byte("x")); return err },
+		"history":                func(q Q) error { _, err := ListEvents(ctx, q, "msg_0_0"); return err },
+		"add to history":         func(q Q) error { return InsertEvent(ctx, q, Event{MessageID: "msg_0_0", Kind: KindReceived}) },
+		"delete message":         func(q Q) error { return DeleteMessage(ctx, q, Message{ID: "msg_0_1", Seq: 2}) },
+		"move last":              func(q Q) error { return MoveLast(ctx, q, &Message{ID: "msg_0_2", Seq: 3, InboxID: "inb_0"}) },
 	} {
 		e := &explained{t: t}
 		if err := db.Write(ctx, func(q Q) error { e.Q = q; return run(e) }); err != nil && !errors.Is(err, ErrNotFound) {
@@ -177,7 +182,7 @@ func TestPlans(t *testing.T) {
 				t.Errorf("%s: %s, in\n%s", name, step, strings.Join(e.plans, "\n"))
 			}
 		}
-		if e.count > 2 && name != "delete inbox" {
+		if e.count > 2 && name != "delete inbox" && name != "move last" {
 			t.Errorf("%s takes %d queries", name, e.count)
 		}
 	}

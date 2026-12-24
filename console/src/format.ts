@@ -1,4 +1,4 @@
-import type { Access, Message, MessageStatus, Summary } from "./api.ts";
+import type { Access, HistoryEvent, Message, MessageStatus, Summary } from "./api.ts";
 import type { StatusKind } from "./kit/status.tsx";
 
 /** A moment on the clock of the reader, as tables show it: "2026-12-23 15:44". Its tooltip has UTC. */
@@ -45,6 +45,22 @@ export const STATUS: Record<MessageStatus, { kind: StatusKind; word: string }> =
   rejected: { kind: "unknown", word: "Rejected" },
 };
 
+/** What the history of a message calls each thing that happened to it. */
+export const EVENT: Record<HistoryEvent["kind"], { kind: StatusKind; word: string }> = {
+  received: { kind: "ok", word: "Received" },
+  held: { kind: "warn", word: "Held" },
+  released: { kind: "ok", word: "Released" },
+  written: { kind: "ok", word: "Written" },
+  waiting_approval: { kind: "warn", word: "Waits for approval" },
+  approved: { kind: "ok", word: "Approved" },
+  rejected: { kind: "unknown", word: "Rejected" },
+  handed: { kind: "ok", word: "Handed over" },
+  delivered: { kind: "ok", word: "Delivered" },
+  deferred: { kind: "info", word: "Tries again" },
+  failed: { kind: "fail", word: "Failed" },
+  bounced: { kind: "fail", word: "Bounced" },
+};
+
 /** What a list says about a message: only what a person may act on. */
 export const NOTABLE: ReadonlySet<MessageStatus> = new Set([
   "held",
@@ -82,4 +98,30 @@ export function senderStatus(m: Message): { kind: StatusKind; word: string } {
   if (m.authentication?.result === "pass") return { kind: "ok", word: "Verified sender" };
   if (m.authentication?.result === "fail") return { kind: "fail", word: "Forged sender" };
   return { kind: "unknown", word: "Unverified sender" };
+}
+
+const VIA = { smtp: "", ingest: "Handed in", local: "", test: "Test message" };
+
+/** Why an event of a history happened, or what was known then, in one line. */
+export function evidenceOf({ kind, evidence: e }: HistoryEvent): string {
+  const replies = (e.replies ?? []).map((r) =>
+    [r.recipient ? `${r.recipient}:` : "", r.code, r.enhanced_code, r.text]
+      .filter(Boolean)
+      .join(" "),
+  );
+  const parts: (string | undefined)[] = [];
+  if (kind === "received")
+    parts.push(e.via && VIA[e.via], e.authentication && checksOf(e.authentication));
+  else if (kind === "written") parts.push(e.to?.length ? `To ${e.to.join(", ")}` : "");
+  else if (kind === "handed" || kind === "delivered")
+    parts.push(e.through && `To ${e.through}`, ...replies);
+  else if (kind === "deferred")
+    parts.push(
+      ...(replies.length ? replies : [e.reason]),
+      e.next_attempt_at && `Next attempt ${stamp(e.next_attempt_at)}`,
+    );
+  else if (kind === "failed" || kind === "bounced")
+    parts.push(...(replies.length ? replies : [e.reason]));
+  else parts.push(e.note || (kind === "released" ? "" : e.reason));
+  return parts.filter(Boolean).join("; ");
 }

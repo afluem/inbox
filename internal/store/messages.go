@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	briefColumns   = `m.seq, m.id, m.inbox_id, i.address, m.thread_id, m.direction, m.status, m.from_address, m.subject, m.preview, m.header_id, m.digest, m.attempts, m.next_attempt_at, m.created_at, m.sent_at, m.detail, `
+	briefColumns   = `m.seq, m.id, m.inbox_id, i.address, m.thread_id, m.direction, m.status, m.from_address, m.subject, m.preview, m.header_id, m.digest, m.attempts, m.next_attempt_at, m.created_at, m.sent_at, m.decided_at, m.detail, `
 	messageColumns = briefColumns + "m.text"
 	listedColumns  = briefColumns + "''"
 )
@@ -20,7 +20,7 @@ const messageFrom = ` FROM messages m JOIN inboxes i ON i.id = m.inbox_id `
 func scanMessage(s scanner) (Message, error) {
 	var m Message
 	err := s.Scan(&m.Seq, &m.ID, &m.InboxID, &m.Inbox, &m.ThreadID, &m.Direction, &m.Status, &m.From, &m.Subject, &m.Preview,
-		&m.HeaderID, &m.Digest, &m.Attempts, millis{&m.Next}, millis{&m.CreatedAt}, millis{&m.SentAt}, asJSON[Detail]{&m.Detail}, &m.Text)
+		&m.HeaderID, &m.Digest, &m.Attempts, millis{&m.Next}, millis{&m.CreatedAt}, millis{&m.SentAt}, millis{&m.DecidedAt}, asJSON[Detail]{&m.Detail}, &m.Text)
 	return m, err
 }
 
@@ -37,12 +37,37 @@ func InsertMessage(ctx context.Context, q Q, m Message) error {
 	if err != nil {
 		return err
 	}
+	return index(ctx, q, seq, m)
+}
+
+func index(ctx context.Context, q Q, seq int64, m Message) error {
 	sender := []string{m.FromName, m.From}
 	for _, a := range m.To {
 		sender = append(sender, a.Name, a.Address)
 	}
-	_, err = exec(ctx, q, `INSERT INTO messages_fts (rowid, subject, sender, text, inbox) VALUES (?, ?, ?, ?, ?)`, seq, m.Subject, strings.Join(sender, " "), m.Text, word(m.InboxID))
+	_, err := exec(ctx, q, `INSERT INTO messages_fts (rowid, subject, sender, text, inbox) VALUES (?, ?, ?, ?, ?)`, seq, m.Subject, strings.Join(sender, " "), m.Text, word(m.InboxID))
 	return err
+}
+
+// MoveLast stores what a decision changed in a message and gives it a Seq
+// after every other, so that who reads an inbox from a cursor meets it as
+// new. It stays the same message, with its id, its times and its history.
+// m needs its Text, which the search index takes again.
+func MoveLast(ctx context.Context, q Q, m *Message) error {
+	before := m.Seq
+	seq, err := one(ctx, q, value[int64], `UPDATE messages SET seq = (SELECT seq + 1 FROM sqlite_sequence WHERE name = 'messages'), status = ?, detail = ?, decided_at = ?
+		WHERE id = ? RETURNING seq`, m.Status, toJSON(m.Detail), ms(m.DecidedAt), m.ID)
+	if err != nil {
+		return err
+	}
+	if _, err := exec(ctx, q, "UPDATE sqlite_sequence SET seq = ? WHERE name = 'messages'", seq); err != nil {
+		return err
+	}
+	if _, err := exec(ctx, q, "DELETE FROM messages_fts WHERE rowid = ?", before); err != nil {
+		return err
+	}
+	m.Seq = seq
+	return index(ctx, q, seq, *m)
 }
 
 // GetMessage answers one message.
@@ -53,8 +78,8 @@ func GetMessage(ctx context.Context, q Q, id string) (Message, error) {
 // SaveMessage stores what a decision or an attempt changed: the status,
 // the detail, the attempts, the times and the names a relay gave it.
 func SaveMessage(ctx context.Context, q Q, m Message) error {
-	err := must(ctx, q, `UPDATE messages SET status = ?, detail = ?, attempts = ?, next_attempt_at = ?, sent_at = ? WHERE id = ?`,
-		m.Status, toJSON(m.Detail), m.Attempts, ms(m.Next), ms(m.SentAt), m.ID)
+	err := must(ctx, q, `UPDATE messages SET status = ?, detail = ?, attempts = ?, next_attempt_at = ?, sent_at = ?, decided_at = ? WHERE id = ?`,
+		m.Status, toJSON(m.Detail), m.Attempts, ms(m.Next), ms(m.SentAt), ms(m.DecidedAt), m.ID)
 	for _, relayID := range m.Relayed {
 		if err == nil {
 			_, err = exec(ctx, q, "INSERT OR IGNORE INTO relay_ids (inbox_id, relay_id, message_id) VALUES (?, ?, ?)", m.InboxID, relayID, m.ID)
@@ -63,7 +88,7 @@ func SaveMessage(ctx context.Context, q Q, m Message) error {
 	return err
 }
 
-// DeleteMessage removes a message and its search index.
+// DeleteMessage removes a message, its search index and its history.
 func DeleteMessage(ctx context.Context, q Q, m Message) error {
 	if _, err := exec(ctx, q, "DELETE FROM messages_fts WHERE rowid = ?", m.Seq); err != nil {
 		return err
@@ -244,9 +269,11 @@ func Newest(ctx context.Context, q Q, inboxID string) (int64, error) {
 }
 
 // NewestBefore answers the Seq of the last message an inbox had at t, or
-// 0. It reads back from the newest, which for a recent t is a short way.
+// 0. A message a person released counts from then, since that is when
+// agents got it. It reads back from the newest, which for a recent t is a
+// short way.
 func NewestBefore(ctx context.Context, q Q, inboxID string, t time.Time) (int64, error) {
-	return one(ctx, q, value[int64], "SELECT coalesce((SELECT seq FROM messages WHERE inbox_id = ? AND created_at < ? ORDER BY seq DESC LIMIT 1), 0)", inboxID, ms(t))
+	return one(ctx, q, value[int64], "SELECT coalesce((SELECT seq FROM messages WHERE inbox_id = ? AND max(created_at, decided_at) < ? ORDER BY seq DESC LIMIT 1), 0)", inboxID, ms(t))
 }
 
 // Thread is a conversation of an inbox, as its last message. From wrote
