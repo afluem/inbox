@@ -126,7 +126,9 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ env.IMAGE }}:${{ needs.release-please.outputs.tag }}
+          tags: |
+            ${{ env.IMAGE }}:${{ needs.release-please.outputs.tag }}
+            ${{ env.IMAGE }}:latest
           build-args: VERSION=${{ needs.release-please.outputs.tag }}
           sbom: true
           provenance: mode=max

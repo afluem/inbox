@@ -23,23 +23,22 @@ enforced by the server, not by the prompt.
 
 ## Try it on your machine
 
-Requirements: [mise](https://mise.jdx.dev/) and [just](https://github.com/casey/just).
-
+<!-- x-release-please-start-version -->
 ```
-mise install
-just setup
-just build
-bin/inbox
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/afluem/inbox:v0.7.0 demo
 ```
+<!-- x-release-please-end -->
 
-Open the link it prints, create your account, create an inbox and choose
-**Send test message**. Nothing leaves your machine, and all of it is in
-`data/`.
-
-To see it in use first, `just demo` runs an instance full of
+It prints an address and a password. The instance is full of
 [sample mail](samples/README.md): support of a shop, hiring, invoices, alerts,
-a hotel and more, with drafts to approve and messages to release. It prints the
-address and the password.
+a hotel and more, with drafts to approve and messages to release. Nothing leaves
+your machine, and Ctrl-C removes it all.
+
+Without Docker, [download the program](docs/install.md#binary) for macOS or
+Linux and run `./inbox demo`. `./inbox` alone starts an empty instance that keeps
+its mail in `data/`: open the link it prints, create an inbox and choose **Send
+test message**. To build it yourself, see
+[Contributing](.github/CONTRIBUTING.md).
 
 ## Run it on a server
 

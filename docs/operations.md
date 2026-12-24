@@ -45,7 +45,7 @@ synced to disk; measure on your own server before relying on it:
 | Memory while it received 2,800 messages | 78 MB |
 | Memory while 20 agents sent a file of 10 MB at once | 263 MB |
 | Messages a second, received and stored | 99 |
-| Binary | 19 MB |
+| Binary | 20 MB |
 
 In a database with 500,000 messages, 100,000 of them in one inbox:
 

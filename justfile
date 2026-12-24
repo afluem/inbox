@@ -30,8 +30,8 @@ demo *cases: console
     set -euo pipefail
     dir="$(mktemp -d)"
     trap 'rm -rf "$dir"' EXIT
-    go build -o "$dir/" ./cmd/inbox ./cmd/inbox-demo
-    "$dir/inbox-demo" -server "$dir/inbox" {{cases}}
+    go build -o "$dir/inbox" ./cmd/inbox
+    "$dir/inbox" demo {{cases}}
 
 [doc("Regenerate openapi.json from the Go types and the console's types from it")]
 gen:
@@ -164,18 +164,22 @@ evaluation-check:
 image:
     docker build -t inbox:dev .
 
-[doc("Run an image (default inbox:dev) as compose.yaml does and wait until it is healthy")]
+[doc("Run an image (default inbox:dev) as compose.yaml does, then its demo, and wait until each is healthy")]
 image-check image="inbox:dev":
     #!/usr/bin/env -S mise exec -- bash
     set -euo pipefail
-    id="$(docker run -d --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true -v /data --health-interval 1s {{quote(image)}})"
-    trap 'docker rm -fv "$id" > /dev/null' EXIT
-    for _ in $(seq 1 30); do
-      if [ "$(docker inspect -f '{{{{.State.Health.Status}}' "$id")" = healthy ]; then echo "image-check: healthy"; exit 0; fi
-      sleep 1
+    ids=()
+    trap 'docker rm -fv "${ids[@]}" > /dev/null' EXIT
+    for command in serve demo; do
+      id="$(docker run -d --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true -v /data -p 127.0.0.1::8080 --health-interval 1s {{quote(image)}} "$command")"
+      ids+=("$id")
+      for _ in $(seq 1 30); do
+        [ "$(docker inspect -f '{{{{.State.Health.Status}}' "$id")" = healthy ] && break
+        sleep 1
+      done
+      curl --fail --silent --show-error "http://$(docker port "$id" 8080)/healthz" > /dev/null || { docker logs "$id" >&2; exit 1; }
+      echo "image-check: $command is healthy"
     done
-    docker logs "$id" >&2
-    exit 1
 
 [doc("Check that a pull request title is a Conventional Commit; squash merge makes it the commit on main")]
 title-check title:

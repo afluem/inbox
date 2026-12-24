@@ -2,9 +2,8 @@
 
 ## Scope
 
-Inbox gives agents email inboxes on one server. IMAP, newsletters, spam
-scoring and direct delivery to other servers are out of scope; open an issue
-first if you are unsure.
+Inbox gives agents email inboxes on one server. IMAP, newsletters and spam
+scoring are out of scope; open an issue first if you are unsure.
 
 ## Development
 

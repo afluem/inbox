@@ -29,6 +29,7 @@ shows.
 | Command | Does |
 | --- | --- |
 | `inbox` or `inbox serve` | runs the instance |
+| `inbox demo [USE CASE ...]` | runs an instance full of [sample mail](../samples/README.md) and removes it at the end. It reads `INBOX_HTTP_ADDR` and `INBOX_PUBLIC_URL` and no other setting. Without the first only this machine reaches it; where others do, its password is random |
 | `inbox reset-password EMAIL` | sets a new password, read from standard input, removes the passkeys and logs the person out everywhere |
 | `inbox backup FILE` | writes a [backup](operations.md#backup) while the instance runs |
 | `inbox healthcheck` | asks the running instance whether it answers; exit code 0 or 1 |
