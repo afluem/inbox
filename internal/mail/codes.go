@@ -14,9 +14,26 @@ var (
 	prefixed  = regexp.MustCompile(`^[A-Z]-(\d{4,8})$`)
 	standing  = regexp.MustCompile(`^((?:[A-Z0-9]{1,4}-)?[A-Z0-9]{3,8}|\d{3} \d{3})(?:\W*$|[^\p{L}\p{N}]+\p{Ll})`)
 	year      = regexp.MustCompile(`^(?:19|20)\d\d$`)
-	filed     = regexp.MustCompile(`(?i)^(?:orders?|invoices?|bookings?|reservations?|tickets?|rooms?|pedidos?|encomendas?|faturas?|facturas?|reservas?|bestellung|buchung|rechnung|zimmer|commande|facture)$`)
-	number    = regexp.MustCompile(`(?i)^(?:no|nr|number|número|numero|nummer|numéro)$`)
+	filed     = regexp.MustCompile(`(?i)(?:(?:^|[^\p{L}\p{N}])(?:` + filedWords + `)|` + filedUnspaced + `)` + labeled(numberWords+`|`+codeNouns))
+	confirmed = regexp.MustCompile(`(?i)(?:(?:^|[^\p{L}\p{N}])(?:` + confirmedWords + `)|` + confirmedUnspaced + `)` + labeled(numberWords))
+	coded     = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])(?:` + codeNouns + `)(?:[^\p{L}\p{N}]|$)`)
+	compound  = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])(?:` + codeNouns + `)(?:\s+(?:d[aeo]s?|del|du|di|of|for))?(?:\s+(?:la|el|le|the|an?|o))?\s*$`)
+	priced    = regexp.MustCompile(`(?i)(?:[\x{20ac}\x{a3}\x{a5}]|(?:^|[^\p{L}])(?:eur|usd|gbp|brl|jpy|chf|r\$))\s*$`)
+	counted   = regexp.MustCompile(`(?i)^\s*(?:[\x{20ac}\x{a3}\x{a5}%]|\x{5186}|\x{540d}|\x{4eba}|\x{6cca}|\x{53f7}\x{5ba4}|\x{30e6}\x{30fc}\x{30ed}|\x{64a}\x{648}\x{631}\x{648}|\x{62f}\x{648}\x{644}\x{627}\x{631}|\x{631}\x{64a}\x{627}\x{644}|\x{62f}\x{631}\x{647}\x{645}|\x{644}\x{64a}\x{627}\x{644}|\x{644}\x{64a}\x{644}\x{629}|(?:eur|usd|gbp|brl|jpy|chf|euros?|dollars?|d[o\x{f3}]lares|reais|pounds?|yen|nights?|noites?|nuits?|n[a\x{e4}]chte?|guests?|people|persons?|pessoas?|personnes?|personen|h[o\x{f3}]spedes|hu[e\x{e9}]spedes|adults?|adultos?)(?:[^\p{L}]|$))`)
 )
+
+const (
+	filedWords        = `orders?|invoices?|bookings?|reservations?|tickets?|rooms?|suites?|references?|refs?|locators?|pnr|itinerar(?:y|ies)|trips?|flights?|trains?|tracking|parcels?|shipments?|receipts?|tables?|part(?:y|ies)(?:\s+of)?|pedidos?|encomendas?|faturas?|facturas?|reservas?|bilhetes?|billetes?|boletos?|quartos?|habitaci[o\x{f3}]n(?:es)?|refer[e\x{ea}]ncias?|localizador(?:es)?|recibos?|mesas?|voos?|vuelos?|commande(?:s)?|factures?|r[e\x{e9}]servations?|billets?|cham(?:bre)s?|r[e\x{e9}]f[e\x{e9}]rences?|dossiers?|vols?|bestellung|buchung|rechnung|reservierung|zimmer|referenz|tisch|flug|(?:bestell|buchungs|rechnungs|reservierungs|zimmer|ticket|referenz|vorgangs|auftrags|flug|sendungs)(?:nummer|nr|code|referenz)|best[a\x{e4}]tigungs(?:nummer|nr)`
+	filedUnspaced     = `\x{4e88}\x{7d04}|\x{6ce8}\x{6587}|\x{8acb}\x{6c42}\x{66f8}?|\x{90e8}\x{5c4b}|\x{30c1}\x{30b1}\x{30c3}\x{30c8}|\x{53d7}\x{4ed8}|(?:\x{627}\x{644})?(?:\x{62d}\x{62c}\x{632}|\x{62d}\x{62c}\x{648}\x{632}\x{627}\x{62a}|\x{637}\x{644}\x{628}|\x{641}\x{627}\x{62a}\x{648}\x{631}\x{629}|\x{62a}\x{630}\x{643}\x{631}\x{629}|\x{63a}\x{631}\x{641}\x{629}|\x{645}\x{631}\x{62c}\x{639})`
+	confirmedWords    = `confirmations?|confirma[c\x{e7}][a\x{e3}]o|confirma[c\x{e7}][o\x{f5}]es|confirmaci[o\x{f3}]n|best[a\x{e4}]tigung`
+	confirmedUnspaced = `\x{78ba}\x{8a8d}|(?:\x{627}\x{644})?\x{62a}\x{623}\x{643}\x{64a}\x{62f}`
+	numberWords       = `numbers?|nos?|nr|num|n[\x{ba}o\x{b0}]|n\.[\x{ba}o\x{b0}]|n\x{fa}m|n\x{fa}mero|numero|nummer|num\x{e9}ro|id|\x{631}\x{642}\x{645}|\x{756a}\x{53f7}`
+	codeNouns         = `codes?|c[o\x{f3}]digos?|pin|otp|passcode|token|senha|clave|einmalcode|kode|\x{631}\x{645}\x{632}|\x{643}\x{648}\x{62f}|\x{30b3}\x{30fc}\x{30c9}`
+)
+
+func labeled(labels string) string {
+	return `(?:[\s:#]*(?:` + labels + `)\.?)*(?:\s*(?:is|are|was|\x{e9}|es|est|ist|lautet|\x{306f}|\x{647}\x{648}))?[\s:#\x{ff1a}=-]*$`
+}
 
 const maxCodes = 5
 
@@ -24,17 +41,17 @@ const maxCodes = 5
 // candidate first: digits or capitals near a word such as code or OTP.
 func Codes(subject, text string) []string {
 	var out []string
-	add := func(line string, alone bool) {
-		for _, c := range inLine(line, alone) {
+	add := func(line, above string, alone bool) {
+		for _, c := range inLine(line, above, alone) {
 			if !slices.Contains(out, c) && len(out) < maxCodes {
 				out = append(out, c)
 			}
 		}
 	}
 	if codeWord.MatchString(subject) {
-		add(subject, false)
+		add(subject, "", false)
 	}
-	near := 0
+	near, above := 0, ""
 	for line := range strings.SplitSeq(text, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -47,8 +64,11 @@ func Codes(subject, text string) []string {
 		if near > 0 {
 			near--
 			if len(line) <= 400 {
-				add(line, !named)
+				add(line, above, !named)
 			}
+		}
+		if above = line; len(line) > 400 {
+			above = ""
 		}
 	}
 	return out
@@ -56,12 +76,13 @@ func Codes(subject, text string) []string {
 
 // inLine answers the candidates of a line. One that does not name a code
 // has to start with it, and a street that starts with a number is none.
-func inLine(line string, alone bool) []string {
+// What stands above it says what such a line is the number of.
+func inLine(line, above string, alone bool) []string {
 	var out []string
 	line = strings.TrimLeft(inText.ReplaceAllString(line, " "), "> *")
 	if alone {
 		if m := standing.FindStringSubmatch(line); m != nil {
-			return inPhrase(m[1])
+			return inPhrase(above+" ", m[1], line[len(m[1]):])
 		}
 		return nil
 	}
@@ -72,22 +93,28 @@ func inLine(line string, alone bool) []string {
 		if at[1]+1 < len(line) && strings.ContainsRune(",.:/@", rune(line[at[1]])) && line[at[1]+1] != ' ' {
 			continue
 		}
-		out = append(out, inPhrase(line[at[0]:at[1]])...)
+		out = append(out, inPhrase(line[:at[0]], line[at[0]:at[1]], line[at[1]:])...)
 	}
 	return out
 }
 
-func inPhrase(phrase string) []string {
+func inPhrase(before, phrase, after string) []string {
 	var out []string
 	words := strings.Split(phrase, " ")
+	end := 0
 	for i := 0; i < len(words); i++ {
-		word := words[i]
-		if named(words[:i]) {
+		word, start := words[i], end
+		end = min(start+len(word)+1, len(phrase))
+		if named(before + phrase[:start]) {
 			continue
 		}
 		if i+1 < len(words) && len(word) == 3 && digits.MatchString(word+" "+words[i+1]) {
 			out = append(out, word+words[i+1])
+			end = min(end+len(words[i+1])+1, len(phrase))
 			i++
+			continue
+		}
+		if priced.MatchString(before+phrase[:start]) || counted.MatchString(phrase[start+len(word):]+after) {
 			continue
 		}
 		switch g := prefixed.FindStringSubmatch(word); {
@@ -102,13 +129,26 @@ func inPhrase(phrase string) []string {
 	return out
 }
 
-// named reports whether what follows words is the number of an order or
-// the like, which no one asks for as a code.
-func named(words []string) bool {
-	if n := len(words); n > 0 && number.MatchString(words[n-1]) {
-		words = words[:n-1]
+// named reports whether what follows before is the number of an order, a
+// booking or the like, which no one asks for as a code. A confirmation
+// has a number and a code, and only the number is one; a sentence that
+// names a code before the order, as in "the code to confirm your order",
+// is about the code.
+func named(before string) bool {
+	for _, re := range []*regexp.Regexp{filed, confirmed} {
+		at := re.FindStringIndex(before)
+		if at == nil {
+			continue
+		}
+		clause := before[:at[0]]
+		if cut := strings.LastIndexAny(clause, ".!?;\u3002"); cut >= 0 {
+			clause = clause[cut:]
+		}
+		if !coded.MatchString(clause) || re == filed && compound.MatchString(clause) {
+			return true
+		}
 	}
-	return len(words) > 0 && filed.MatchString(words[len(words)-1])
+	return false
 }
 
 var quoteIntro = regexp.MustCompile(`(?i)^(?:(?:on|em|el|le|am|il|op)\b.{5,200}\b(?:wrote|escreveu|escribió|a écrit|schrieb|ha scritto|schreef)\s*:|-{2,}\s*(?:original message|mensagem original|forwarded message)\s*-{2,})$`)
