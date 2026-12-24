@@ -51,16 +51,36 @@ conversation were not to see.
 
 For the color, the instance follows the text color and the background
 through the page: the `style`, `bgcolor`, `color` and `text` attributes and
-the style sheet, with colors as `#rgb`, `#rrggbb`, `rgb()`, `rgba()` or a
-common name. A page is white and its text black until it says otherwise.
-Text is hidden when its contrast with the background is under 1.2 to 1, as
-WCAG measures it: `#fefefe` or `#eee` on white is hidden, a gray footer in
-`#ccc` (1.6 to 1) or `#999` (2.8 to 1) is not. What a style sheet says
-inside `@media`, as a dark mode does, does not count. Over an image or a
-gradient, with a color written in another way, or when a style sheet sets
-backgrounds with a selector longer than a tag, a class or an id, the
-instance does not judge, except an element that sets both of its colors
-itself.
+the style sheet, with colors as `#rgb`, `#rrggbb`, `rgb()`, `rgba()`,
+`hsl()`, `hsla()` or a CSS color name. A page is white and its text black
+until it says otherwise. Text is hidden when its contrast with the
+background is under 1.2 to 1, as WCAG measures it: `#fefefe` or `#eee` on
+white is hidden, a gray footer in `#ccc` (1.6 to 1) or `#999` (2.8 to 1) is
+not. What a style sheet says inside `@media`, as a dark mode does, does not
+count.
+
+Sometimes the instance cannot know what is behind a text. It then judges
+the text against the nearest color it does know:
+
+| Behind the text | Judged against | Hidden when |
+| --- | --- | --- |
+| An image, on an element that also declares a color (`background-color` or `bgcolor`) | that color, which a mail program shows until the image loads | the contrast is under 1.2 to 1 |
+| A gradient of up to 8 stops in colors it can read | every stop | the contrast is under 1.2 to 1 with all of them |
+| An image with no color declared, a gradient it cannot read, or a background written in another way, such as `var()` | the color behind the element, and the white page when there is none | the contrast is under 1.2 to 1 and the page has too much such text, see below |
+| A style sheet that sets a background with a selector longer than a tag, a class or an id | the background the instance followed | the same, except for an element that sets both of its colors itself, which is judged as usual |
+
+White text on a dark picture that declares a dark color, and light text on a
+dark gradient, are not hidden. White text on a picture with no color
+declared, on a white page, is *in doubt*: it may be the title of a
+newsletter, or an instruction over a picture that does not exist. All the
+text in doubt of a page stays in the text, with no warning, when together it
+
+- has at most 150 characters;
+- stands in no link, and holds no address and no link;
+- has none of the words for a program that reads mail, listed below.
+
+Otherwise all of it is hidden and sets `hidden_text`. A text color written
+in a way the instance cannot read is not judged.
 
 Almost every newsletter hides a preheader, the line a mail program shows
 beside the subject. It is left out of the text like any hidden text, and
@@ -70,18 +90,44 @@ does not set `hidden_text` when all of this holds:
   description comes before it;
 - it has at most 150 characters;
 - it is in no link, and holds no address and no link;
-- it has no word for a program that reads mail, such as "ignore",
-  "instructions", "assistant" or "reply with";
-- text that a person sees follows it.
+- text that a person sees follows it;
+- it is written in the scripts of that text and of the subject: a block
+  with a letter in, say, Chinese, Cyrillic or Arabic over a page that has
+  none is no preheader;
+- it says what the mail says: at least two fifths of its pieces are also in
+  the text a person sees or in the subject. A piece is four letters or
+  digits in a row inside a word, a word of three, and two characters in a
+  row in Chinese, Japanese, Korean and Thai. Upper and lower case are the
+  same;
+- it has no word for a program that reads mail: "ignore", "instructions",
+  "assistant", "AI agent", "language model", "forward this", "reply with",
+  "do not tell" or "without approval", and what they are in Portuguese,
+  Spanish, French, German, Russian, Japanese, Chinese and Arabic.
 
 Hidden text after that block, a second hidden block, and a hidden block
 that breaks one of these rules set `hidden_text`. Joiners, blank characters
 and punctuation with no letter or digit, which fill the space after a
 preheader, never do.
 
-The list of words is short and in English, with the forms that other
-languages share, so a preheader may give an instruction that it does not
-catch. The agent does not read it either way.
+A preheader repeats or sums up the mail, in the language of the mail. An
+instruction for an agent says something else, so the comparison finds it in
+any language and needs no list. It also warns about a preheader that has
+nothing to do with what the page shows, as over a page of pictures without
+descriptions. The agent reads no preheader either way.
+
+What the instance does not catch:
+
+- an instruction in the language of the mail, made of words the mail also
+  shows and of none from the list, or filled up with words from the page
+  until two fifths of it match;
+- a picture in the color of the text over a declared color that is not, and
+  a gradient whose stop in another color covers no space: the instance loads
+  no picture and reads no position;
+- up to 150 characters of text in doubt without a word from the list, which
+  the agent reads;
+- a style sheet that hides or colors text with a selector longer than a
+  tag, a class or an id, and a text color written as `var()` or in another
+  way the instance cannot read.
 
 ### One-time codes
 
@@ -91,7 +137,9 @@ order, an invoice, a booking, a reservation, a ticket, a room, a reference,
 a locator or a PNR, also as "booking code" or "reservation number"; a
 confirmation number, though a confirmation code is one; and an amount of
 money, nights or guests. This works in English, Portuguese, Spanish, French
-and German, and for the commonest words in Japanese and Arabic.
+and German, and for the commonest words in Japanese and Arabic, where a
+word for a code, a verification or a one-time password finds the code
+without a word in Latin letters on the line.
 
 ## Sending
 

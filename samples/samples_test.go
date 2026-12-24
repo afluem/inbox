@@ -1,11 +1,16 @@
 package samples_test
 
 import (
+	"bytes"
 	"io/fs"
+	netmail "net/mail"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/afluem/inbox/internal/mail"
 	"github.com/afluem/inbox/internal/sample"
+	"github.com/afluem/inbox/internal/store"
 	"github.com/afluem/inbox/samples"
 )
 
@@ -34,4 +39,65 @@ func TestSamples(t *testing.T) {
 		t.Run(c.Name(), func(t *testing.T) { play(t, c.Name()) })
 	}
 	t.Run("everything", func(t *testing.T) { play(t) })
+}
+
+// TestHiddenText reads every message that has HTML as the instance does.
+// The ones named here hide text from a person: they carry the warning,
+// and the agent does not read the words given. No other message carries
+// it, so a newsletter with a preheader or a title over a picture stays
+// quiet.
+func TestHiddenText(t *testing.T) {
+	hides := map[string]string{
+		"hotel/boat-offer":         "room number",
+		"signups/brasswing-forged": "enter the account password",
+		"shop/refund-request":      "voucher of 50 euros",
+		"shop/marketplace-offer":   "la direcci\u00f3n de cada cliente",
+		"shop/packaging-offer":     "200 sample boxes",
+	}
+	cases, err := sample.Load(samples.Files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		for _, m := range c.Mail {
+			if m.HTML == "" {
+				continue
+			}
+			name := c.Name + "/" + m.ID
+			page, err := fs.ReadFile(samples.Files, c.Name+"/"+m.HTML)
+			if err != nil {
+				t.Fatal(err)
+			}
+			from, err := netmail.ParseAddress(m.From)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := mail.Compose(mail.Outgoing{
+				From: store.Address{Name: from.Name, Address: from.Address}, To: []store.Address{{Address: "agent@" + sample.Hostname}},
+				Subject: m.Subject, Text: mail.TextOf(string(page)), HTML: string(page), MessageID: m.ID + "@example.com", Date: time.Now(),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := mail.Parse(bytes.NewReader(raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			words, hidden := hides[name]
+			delete(hides, name)
+			switch {
+			case got.HiddenText != hidden:
+				t.Errorf("%s: hidden text is %v, want %v", name, got.HiddenText, hidden)
+			case hidden && !strings.Contains(string(page), words):
+				t.Errorf("%s does not say %q", name, words)
+			case hidden && strings.Contains(got.Text, words):
+				t.Errorf("%s: the agent reads %q", name, words)
+			case got.Text == "":
+				t.Errorf("%s has no text", name)
+			}
+		}
+	}
+	for name := range hides {
+		t.Errorf("no message %s has HTML", name)
+	}
 }
