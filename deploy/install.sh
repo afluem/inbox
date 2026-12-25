@@ -2,7 +2,7 @@
 # Installs or upgrades inbox as a systemd service on this Linux server.
 set -euo pipefail
 
-version="0.8.0" # x-release-please-version
+version="0.9.0" # x-release-please-version
 repository="https://github.com/afluem/inbox"
 archive=""
 settings=/etc/inbox/inbox.env
