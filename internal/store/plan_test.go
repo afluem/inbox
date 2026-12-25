@@ -118,6 +118,8 @@ func TestPlans(t *testing.T) {
 	}
 	expected := map[string][]string{
 		"messages":            {"SCAN m"},
+		"secrets":             {"SCAN (subquery-1)", "SCAN (subquery-3)", "SCAN (subquery-5)"},
+		"codes":               {"SCAN (subquery-1)", "SCAN (subquery-3)", "SCAN (subquery-5)"},
 		"threads":             {"SCAN m"},
 		"activity":            {"SCAN activity"},
 		"oldest since":        {"SCAN messages"},
@@ -257,6 +259,8 @@ func TestPlans(t *testing.T) {
 		"index masked": func(q Q) error {
 			return IndexMasked(ctx, q, MaskedInbox{ID: "inb_0", Masks: Redactions{Kinds: []string{"card"}}}, []MaskedEntry{{seq: 1, id: "msg_0_0"}}, 0)
 		},
+		"secrets":          func(q Q) error { _, err := Secrets(ctx, q, "inb_0", 9); return err },
+		"codes":            func(q Q) error { _, err := Codes(ctx, q, "inb_0", 1, 9); return err },
 		"unverified codes": func(q Q) error { _, err := UnverifiedCodes(ctx, q, "thr_0_0"); return err },
 	} {
 		e := &explained{t: t}

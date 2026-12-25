@@ -18,6 +18,7 @@ import (
 	"github.com/emersion/go-message/mail"
 	"golang.org/x/net/idna"
 
+	"github.com/afluem/inbox/internal/link"
 	"github.com/afluem/inbox/internal/store"
 )
 
@@ -62,6 +63,10 @@ type Message struct {
 	HiddenPossible bool
 	MisleadingLink bool
 	Automatic      bool
+
+	// Named has the sites that the misleading links name, also those of
+	// links that Links has no room for.
+	Named []string
 }
 
 // Parse reads a message. It refuses one without exactly one author, which
@@ -116,6 +121,20 @@ func Recipients(r io.Reader) ([]string, error) {
 	return out, nil
 }
 
+// cut leaves the addresses of misleading links that Links has no room for
+// out of a text and of what else the message shows, since nothing else
+// would say where they go.
+func (m *Message) cut(text string, extra []string) string {
+	clean := func(s string) string { return link.Cut(s, link.With("[link left out]"), extra...) }
+	m.Subject, m.From.Name = clean(m.Subject), clean(m.From.Name)
+	for _, list := range [][]store.Address{m.To, m.Cc} {
+		for i := range list {
+			list[i].Name = clean(list[i].Name)
+		}
+	}
+	return clean(text)
+}
+
 func automatic(h mail.Header) bool {
 	if v := strings.ToLower(strings.TrimSpace(h.Get("Auto-Submitted"))); v != "" && v != "no" {
 		return true
@@ -149,17 +168,21 @@ func (m *Message) body(e *message.Entity) error {
 		return err
 	}
 	text := strings.TrimSpace(plain.String())
+	var extra []string
 	if m.HTML {
 		page := fromHTML(rich.String(), m.Subject)
 		m.Links, m.HiddenText, m.Truncated = page.links, page.hidden, m.Truncated || page.cut
-		m.HiddenPossible, m.MisleadingLink = page.veiled, page.misleading
-		if page.text != "" {
+		m.HiddenPossible, m.MisleadingLink, m.Named = page.veiled, len(page.named) > 0, page.named
+		if extra = page.extra; page.text != "" {
 			text = page.text
 		}
 	}
 	text, removed := visible(text)
 	m.HiddenText = m.HiddenText || removed
-	m.Links = mergeLinks(m.Links, slices.DeleteFunc(textLinks(text), func(written store.Link) bool {
+	if len(extra) > 0 {
+		text = m.cut(text, extra)
+	}
+	m.Links, _ = mergeLinks(m.Links, slices.DeleteFunc(textLinks(text), func(written store.Link) bool {
 		return slices.ContainsFunc(m.Links, func(l store.Link) bool { return l.Names != "" && strings.Contains(l.Text, written.URL) })
 	}))
 	m.Codes = Codes(m.Subject, text)

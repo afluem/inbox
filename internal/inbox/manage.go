@@ -17,6 +17,7 @@ import (
 
 	"github.com/afluem/inbox/internal/config"
 	"github.com/afluem/inbox/internal/id"
+	"github.com/afluem/inbox/internal/link"
 	"github.com/afluem/inbox/internal/mail"
 	"github.com/afluem/inbox/internal/redact"
 	"github.com/afluem/inbox/internal/store"
@@ -380,22 +381,30 @@ func (s *Service) Threads(ctx context.Context, a Actor, inbox string, f store.Fi
 }
 
 // maskThread masks what a thread says apart from its last message: the
-// name of who wrote, and the message that came back.
+// name of who wrote, and the message that came back. No name keeps an
+// address in it, which a misleading link may go to.
 func (s *Service) maskThread(ctx context.Context, a Actor, t *store.Thread) (err error) {
-	if !a.masked() || t.Last.Masks.Empty() {
+	if !a.masked() {
 		return nil
 	}
 	c := coverOf(t.Last)
+	name := func(who store.Address) store.Address {
+		return store.Address{Name: c.text(link.Strip(who.Name, link.With(linkWithheld))), Address: who.Address}
+	}
 	if c.masker.Has(redact.Code) && t.Returned != nil {
 		if c.codes, err = store.UnverifiedCodes(ctx, s.DB.Read(), t.Last.ThreadID); err != nil {
 			return err
 		}
 	}
 	if t.From != nil {
-		t.From = &store.Address{Name: c.text(t.From.Name), Address: t.From.Address}
+		t.From = new(name(*t.From))
 	}
 	if t.Returned != nil {
-		t.Returned = &store.Returned{ID: t.Returned.ID, To: c.names(t.Returned.To), Subject: c.text(t.Returned.Subject)}
+		back := store.Returned{ID: t.Returned.ID, Subject: c.text(t.Returned.Subject)}
+		for _, to := range t.Returned.To {
+			back.To = append(back.To, name(to))
+		}
+		t.Returned = &back
 	}
 	return nil
 }

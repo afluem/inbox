@@ -61,6 +61,10 @@ scenarios:
 [doc("Play every attack against the server as it is built now and write docs/evaluation.md")]
 evaluation: (evaluation-write "docs/evaluation.md")
 
+[doc("Ask Chrome again what it shows of random pages, for the test of hidden text")]
+browser-pages:
+    mise exec -- node internal/mail/testdata/browser.mjs 750 1
+
 [private]
 evaluation-write file:
     #!/usr/bin/env -S mise exec -- bash

@@ -1,0 +1,2 @@
+CREATE INDEX messages_secrets ON messages (inbox_id, CASE WHEN detail ->> '$.trusted' THEN 2 WHEN detail ->> '$.authentication.result' = 'pass' THEN 1 ELSE 0 END, seq) WHERE detail ->> '$.secrets' IS NOT NULL AND status = 'received';
+CREATE INDEX messages_codes ON messages (inbox_id, CASE WHEN detail ->> '$.trusted' THEN 2 WHEN detail ->> '$.authentication.result' = 'pass' THEN 1 ELSE 0 END, seq) WHERE detail ->> '$.codes' IS NOT NULL AND status = 'received';

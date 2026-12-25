@@ -52,7 +52,7 @@ import {
   Tooltip,
   useShortcut,
 } from "../kit/index.ts";
-import { SENDING } from "../paths.ts";
+import { SENDING, threadPath } from "../paths.ts";
 import { domainsQuery, historyQuery, instanceQuery, threadQuery } from "../queries.ts";
 import {
   Confirm,
@@ -498,6 +498,11 @@ function MessageView({
         </Status>
         {m.reason ? (
           <span className="min-w-0 text-muted text-sm [overflow-wrap:anywhere]">{m.reason}</span>
+        ) : null}
+        {m.found_in ? (
+          <A href={threadPath(m.found_in.thread_id, m.found_in.id)} className={cx(LINK, "text-sm")}>
+            Show where it arrived
+          </A>
         ) : null}
         {approval && !decides ? <Status status={approval.kind}>{approval.word}</Status> : null}
       </div>

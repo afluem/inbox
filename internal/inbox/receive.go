@@ -69,6 +69,9 @@ func (s *Service) Receive(ctx context.Context, env Envelope, raw io.ReadSeeker) 
 	if !env.Local && !env.Test {
 		auth = s.Mail.Check(ctx, env.Envelope, a.From.Address, raw)
 	}
+	if !env.Local && auth.Result == "pass" && auth.Exact {
+		a.Links, a.MisleadingLink = owned(a.Links, a.Named, a.From.Address)
+	}
 	var ids, done []string
 	for _, to := range env.To {
 		if !env.Local && s.returned(to, auth) {
@@ -89,7 +92,7 @@ func (s *Service) Receive(ctx context.Context, env Envelope, raw io.ReadSeeker) 
 			ID: id.New("msg"), InboxID: inbox.ID, Inbox: inbox.Address, Direction: store.Inbound, From: a.From.Address, Subject: a.Subject, Preview: preview(a.Text, 160),
 			Text: a.Text, HeaderID: a.MessageID, Digest: a.digest, CreatedAt: s.Now(),
 			Detail: store.Detail{
-				FromName: a.From.Name, To: a.To, Cc: a.Cc, ReplyTo: a.ReplyTo, References: a.References, InReplyTo: a.InReplyTo, Links: a.Links, Codes: a.Codes,
+				FromName: a.From.Name, To: a.To, Cc: a.Cc, ReplyTo: a.ReplyTo, References: a.References, InReplyTo: a.InReplyTo, Links: a.Links, Codes: a.Codes, Secrets: a.kept,
 				Attachments: a.Attachments, Authentication: auth, Automatic: a.Automatic, HiddenText: a.HiddenText, HiddenPossible: a.HiddenPossible, MisleadingLink: a.MisleadingLink, Truncated: a.Truncated, HTML: a.HTML, Local: env.Local, Test: env.Test, Handed: env.Handed, Size: a.size,
 			},
 		}
@@ -109,11 +112,39 @@ func (s *Service) Receive(ctx context.Context, env Envelope, raw io.ReadSeeker) 
 	return ids, nil
 }
 
+// shared has the domains where anyone gets an address, so that who writes
+// from one does not speak for its sites.
+var shared = strings.Fields(`gmail.com googlemail.com outlook.com hotmail.com live.com msn.com yahoo.com ymail.com rocketmail.com aol.com
+	icloud.com me.com mac.com proton.me protonmail.com pm.me tuta.com tutanota.com fastmail.com hey.com zoho.com zohomail.com gmx.com gmx.net gmx.de web.de mail.com
+	t-online.de freenet.de posteo.de mailbox.org orange.fr wanadoo.fr free.fr laposte.net sfr.fr libero.it virgilio.it tiscali.it terra.com.br uol.com.br bol.com.br ig.com.br globo.com
+	globomail.com mail.ru bk.ru list.ru inbox.ru yandex.ru yandex.com ya.ru rambler.ru wp.pl o2.pl onet.pl interia.pl seznam.cz centrum.cz qq.com foxmail.com 163.com 126.com sina.com
+	sohu.com naver.com daum.net hanmail.net kakao.com rediffmail.com comcast.net verizon.net att.net btinternet.com sky.com telus.net shaw.ca bigpond.com optusnet.com.au`)
+
+// owned takes the warning from the links that name the domain of a verified
+// sender, or a host under it: who writes for a site chose where a link that
+// names it goes, such as a service that counts clicks. At a domain where
+// anyone gets an address the sender is not who writes for the site. Named
+// has every site that a link of the message names, past those in links.
+func owned(links []store.Link, named []string, from string) (list []store.Link, misleading bool) {
+	_, domain, _ := strings.Cut(strings.ToLower(from), "@")
+	mine := func(site string) bool {
+		return !slices.Contains(shared, domain) && !strings.HasPrefix(domain, "yahoo.") && (site == domain || strings.HasSuffix(site, "."+domain))
+	}
+	list = slices.Clone(links)
+	for i, l := range list {
+		if mine(l.Names) {
+			list[i].Names = ""
+		}
+	}
+	return list, slices.ContainsFunc(named, func(site string) bool { return !mine(site) })
+}
+
 type arrived struct {
 	mail.Message
 	digest []byte
 	size   int
 	dsn    *bounce.DSN
+	kept   []string
 }
 
 // read parses a message, a few at a time, since each may take as much
@@ -130,6 +161,7 @@ func (s *Service) read(ctx context.Context, raw io.ReadSeeker) (a arrived, err e
 	if _, err = raw.Seek(0, io.SeekStart); err != nil {
 		return a, err
 	}
+	a.kept = secrets(a.Message)
 	a.dsn, _ = bounce.ParseDSN(raw)
 	if _, err = raw.Seek(0, io.SeekStart); err != nil {
 		return a, err

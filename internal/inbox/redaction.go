@@ -1,6 +1,7 @@
 package inbox
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/afluem/inbox/internal/link"
 	"github.com/afluem/inbox/internal/mail"
 	"github.com/afluem/inbox/internal/redact"
 	"github.com/afluem/inbox/internal/store"
@@ -17,6 +19,8 @@ import (
 const (
 	// previewed is how much of a text the preview of a list is made from.
 	previewed = 4000
+
+	linkWithheld = "[link withheld]"
 
 	// reindexed is how many messages IndexMasks takes at a time.
 	reindexed = 200
@@ -83,15 +87,47 @@ func (c *cover) names(list []store.Address) []store.Address {
 	return list
 }
 
-// reason leaves out of why a message waits that it has a one-time code of
-// a received one, when codes are masked: who writes numbers to see which
-// of them is one would learn it.
+// reason leaves out of why a message waits that it has a value of a
+// received one that may be masked: who writes values to see which of them
+// is one would learn it.
 func (c *cover) reason(s string) string {
+	hidden := []string{foundSecret}
 	if c.masker.Has(redact.Code) {
-		s = strings.ReplaceAll(s, withFound("", foundCode), "A person decides about this message")
-		s = strings.ReplaceAll(s, ". This message has "+foundCode, "")
+		hidden = append(hidden, foundCode)
+	}
+	for _, found := range hidden {
+		s = strings.ReplaceAll(s, withFound("", found), "A person decides about this message")
+		s = strings.ReplaceAll(s, ". This message has "+found, "")
 	}
 	return c.text(s)
+}
+
+// withhold leaves out of a copy of m the address of each link that names
+// another site than it goes to, also where another link, the subject, the
+// text or a name has an address of that site.
+func withhold(m store.Message, start string) (store.Message, string) {
+	if !m.Withheld() {
+		return m, start
+	}
+	var targets []string
+	for _, l := range m.Links {
+		if l.Names != "" {
+			targets = append(targets, l.URL)
+		}
+	}
+	m, start = m.Cut(link.With(linkWithheld)), link.Cut(start, link.With(linkWithheld), targets...)
+	m.Links = slices.Clone(m.Links)
+	for i, l := range m.Links {
+		l.Text = link.Cut(l.Text, link.With(linkWithheld), targets...)
+		if slices.ContainsFunc(targets, func(t string) bool { return link.Same(l.URL, t) }) {
+			l = store.Link{Text: l.Text, Names: l.Names, Site: link.Site(l.URL), Withheld: true}
+		}
+		m.Links[i] = l
+	}
+	if whole := cmp.Or(m.Text, start); whole != "" {
+		m.Preview = preview(whole, 160)
+	}
+	return m, start
 }
 
 // covered answers a copy of m as its inbox shows it to who reads it
@@ -121,7 +157,8 @@ func covered(m store.Message, start string) store.Message {
 	m.FromName, m.To, m.Cc = c.text(m.FromName), c.names(m.To), c.names(m.Cc)
 	m.Links = slices.Clone(m.Links)
 	for i, l := range m.Links {
-		m.Links[i] = store.Link{URL: c.text(l.URL), Text: c.text(l.Text), Names: c.text(l.Names)}
+		l.URL, l.Text, l.Names = c.text(l.URL), c.text(l.Text), c.text(l.Names)
+		m.Links[i] = l
 	}
 	m.Attachments = slices.Clone(m.Attachments)
 	for i, f := range m.Attachments {
@@ -135,6 +172,7 @@ func covered(m store.Message, start string) store.Message {
 		}
 		m.Codes = left
 	}
+	m.FoundIn = nil
 	m.WaitingReason, m.HeldReason, m.Error, m.Note = c.reason(m.WaitingReason), c.text(m.HeldReason), c.text(m.Error), c.text(m.Note)
 	m.Redacted = redact.Order(c.kinds)
 	return m
@@ -152,7 +190,7 @@ func (s *Service) mask(ctx context.Context, a Actor, whole bool, list ...*store.
 	if !whole {
 		var ids []string
 		for _, m := range list {
-			if !m.Masks.Empty() {
+			if !m.Masks.Empty() || m.Withheld() {
 				ids = append(ids, m.ID)
 			}
 		}
@@ -165,7 +203,7 @@ func (s *Service) mask(ctx context.Context, a Actor, whole bool, list ...*store.
 	}
 	var noted []*store.Message
 	for _, m := range list {
-		*m = covered(*m, starts[m.ID])
+		*m = covered(withhold(*m, starts[m.ID]))
 		if whole && slices.ContainsFunc(m.Redacted, func(k string) bool { return !slices.Contains(m.Masked, k) }) {
 			noted = append(noted, m)
 		}
@@ -270,12 +308,12 @@ func (s *Service) KeepIndexed(ctx context.Context, every time.Duration) {
 // subjectHas reports whether a message matches the subject a wait of who
 // reads masked text looks for.
 func subjectHas(m store.Message, part string) bool {
-	return strings.Contains(strings.ToLower(covered(m, "").Subject), strings.ToLower(part))
+	return strings.Contains(strings.ToLower(covered(withhold(m, "")).Subject), strings.ToLower(part))
 }
 
-// replyTitle answers the subject of an answer that a masked reader left
-// to the instance. Who had no part in the message it answers gets the one
-// the writer reads.
+// replyTitle answers the subject of an answer to r that a masked reader
+// left to the instance. Who had no part in r gets the one the writer
+// reads.
 func replyTitle(r store.Message, recipients []store.Address) string {
 	known := append([]string{r.From, r.ReplyTo, r.Inbox}, r.Recipients()...)
 	for _, to := range recipients {

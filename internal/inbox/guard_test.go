@@ -1,9 +1,15 @@
 package inbox
 
 import (
+	"encoding/binary"
+	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
+	"time"
+	"unicode/utf16"
 
+	"github.com/afluem/inbox/internal/mail"
 	"github.com/afluem/inbox/internal/store"
 )
 
@@ -43,6 +49,81 @@ func TestCredential(t *testing.T) {
 	}
 }
 
+func TestSecretsOfAMessage(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string][]string{
+		"Password: 482913": {"482913"},
+		"Your password is 482913, and the code is 771204.":          {"482913"},
+		"Your password reset code is 739164.":                       nil,
+		"Your temporary password for the portal is: Summer24":       {"Summer24"},
+		"The password for the guest network is 12345678":            {"12345678"},
+		"The recovery key of the vault is 48291357. Keep it here.":  {"48291357"},
+		"Your password was reset. Ticket: TCK-12345":                nil,
+		"About the password of order: ORD-10045":                    nil,
+		"Lost your password? Phone: +1-800-555-0199":                nil,
+		"The secret budget is 1200000":                              nil,
+		"password: a1b2c3d4\npassword: a1b2c3d4\ntoken: z9y8x7w6v5": {"a1b2c3d4", "z9y8x7w6v5"},
+	} {
+		m := mail.Message{Text: text, Codes: mail.Codes("", text)}
+		if got := secrets(m); !slices.Equal(got, want) {
+			t.Errorf("secrets(%q) = %q, want %q", text, got, want)
+		}
+	}
+}
+
+// TestSecretsOfALongText has texts that say a word for a secret again and
+// again. One that is four times as long takes about four times as long.
+func TestSecretsOfALongText(t *testing.T) {
+	const size, growth, most, tries = 1 << 15, 4, 8, 8
+	for name, text := range map[string]func(n int) string{
+		"one word":       func(n int) string { return strings.Repeat("password,", n/9) },
+		"with a colon":   func(n int) string { return strings.Repeat("password: ", n/10) },
+		"in lines":       func(n int) string { return strings.Repeat("password\n", n/9) },
+		"before blanks":  func(n int) string { return strings.Repeat("password", n/16) + strings.Repeat(" ", n/2) },
+		"before commas":  func(n int) string { return strings.Repeat("password ", n/18) + strings.Repeat(",", n/2) },
+		"without a stop": func(n int) string { return "password: " + strings.Repeat("a1", n/2) },
+	} {
+		took := func(n int, least time.Duration) time.Duration {
+			m := mail.Message{Text: text(n)}
+			start := time.Now()
+			secrets(m)
+			return min(least, time.Since(start))
+		}
+		short, long := time.Hour, time.Hour
+		for try := 0; try < tries && (try < 3 || long > most*max(short, time.Millisecond)); try++ {
+			short, long = took(size, short), took(growth*size, long)
+		}
+		if long > most*max(short, time.Millisecond) {
+			t.Errorf("%s: %v for a text, and %v for one %d times as long", name, short, long, growth)
+		}
+	}
+}
+
+func TestOwned(t *testing.T) {
+	t.Parallel()
+	links := []store.Link{{URL: "https://clicks.example/7", Names: "shop.example"}, {URL: "https://clicks.example/8", Names: "login.shop.example"}}
+	for _, tc := range []struct {
+		name, from string
+		named      []string
+		left       int
+		misleading bool
+	}{
+		{"its own site", "news@shop.example", []string{"shop.example", "login.shop.example"}, 0, false},
+		{"another site", "news@other.example", []string{"shop.example", "login.shop.example"}, 2, true},
+		{"one more link than the list has", "news@shop.example", []string{"shop.example", "login.shop.example", "bank.example"}, 0, true},
+	} {
+		list, misleading := owned(links, tc.named, tc.from)
+		if left := len(slices.DeleteFunc(list, func(l store.Link) bool { return l.Names == "" })); left != tc.left || misleading != tc.misleading {
+			t.Errorf("%s: %d links name another site, misleading = %v", tc.name, left, misleading)
+		}
+	}
+	for _, domain := range []string{"gmail.com", "yahoo.co.uk", "uol.com.br"} {
+		if _, misleading := owned([]store.Link{{URL: "https://evil.example/", Names: "login." + domain}}, []string{"login." + domain}, "x@"+domain); !misleading {
+			t.Errorf("anyone at %s speaks for its sites", domain)
+		}
+	}
+}
+
 func TestCarries(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -57,9 +138,103 @@ func TestCarries(t *testing.T) {
 		{"Call 4829130 today", "482913", false},
 		{"ref A482913B", "482913", false},
 		{"nothing here", "482913", false},
+		{"The code is 482\xc2\xa0913.", "482913", true},
+		{"\xe9\xaa\x8c\xe8\xaf\x81\xe7\xa0\x81\xe4\xb8\xba482913\xe8\xaf\xb7", "482913", true},
+		{"The key is 4829 1357 2046", "4829-1357-2046", true},
+		{"Order 148291357 shipped", "48291357", false},
+		{"ref A48291357B", "48291357", true},
+		{"xtr0ub4dorx", "tr0ub4dor", true},
+		{"482\n913", "482913", false},
 	} {
-		if got := carries(tc.text, tc.code); got != tc.want {
+		if got := writtenIn(Draft{Text: tc.text}, nil).carries([]store.Kept{{Value: tc.code}}); (got != nil) != tc.want {
 			t.Errorf("carries(%q, %q) = %v, want %v", tc.text, tc.code, got, tc.want)
+		}
+	}
+}
+
+// TestFinder compares the finder with a search for each value on its own,
+// over texts and values of few letters, where many of them overlap.
+func TestFinder(t *testing.T) {
+	t.Parallel()
+	random := rand.New(rand.NewPCG(1, 2))
+	word := func(letters string, most int) string {
+		b := make([]byte, 1+random.IntN(most))
+		for i := range b {
+			b[i] = letters[random.IntN(len(letters))]
+		}
+		return string(b)
+	}
+	stands := func(text, value string) bool {
+		for at := range len(text) - len(value) + 1 {
+			if text[at:at+len(value)] != value {
+				continue
+			}
+			around := " " + text + " "
+			beside := string([]byte{around[at], around[at+len(value)+1]})
+			if digits(value) && !strings.ContainsAny(beside, "012") && (len(value) >= wholeSize || !strings.ContainsAny(beside, "ab")) ||
+				!digits(value) && (len(value) >= wholeSize || !strings.ContainsAny(beside, "012ab")) {
+				return true
+			}
+		}
+		return false
+	}
+	found := 0
+	for range 20_000 {
+		letters := []string{"012 ", "ab01 ", "a0-"}[random.IntN(3)]
+		var values []string
+		for range 1 + random.IntN(8) {
+			values = append(values, word(letters, 12))
+		}
+		text := word(letters, 60)
+		at := newFinder(values).find(text)
+		if want := slices.ContainsFunc(values, func(v string) bool { return stands(text, v) }); want != (at >= 0) || at >= 0 && !stands(text, values[at]) {
+			t.Fatalf("%q in %q: %d, want one = %v", values, text, at, want)
+		}
+		if at >= 0 {
+			found++
+		}
+	}
+	if found < 2_000 || found > 18_000 {
+		t.Errorf("%d of 20,000 texts have a value", found)
+	}
+}
+
+func TestReadable(t *testing.T) {
+	t.Parallel()
+	const text = "Senha: tr0ub4dor, \xc3\xa9"
+	units := utf16.Encode([]rune(text))
+	little, big := []byte{}, []byte{0xfe, 0xff}
+	for _, u := range units {
+		little, big = binary.LittleEndian.AppendUint16(little, u), binary.BigEndian.AppendUint16(big, u)
+	}
+	for name, content := range map[string][]byte{"UTF-8": []byte(text), "UTF-16": little, "UTF-16 the other way": big, "Latin-1": append([]byte("Senha: tr0ub4dor, "), 0xe9)} {
+		if got, ok := readable(content); !ok || strings.TrimPrefix(got, "\xef\xbb\xbf") != text {
+			t.Errorf("%s: %q, %v", name, got, ok)
+		}
+	}
+	if got, ok := readable([]byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 'I', 'H', 'D', 'R', 0xff, 1, 2, 3}); ok {
+		t.Errorf("an image is read as %q", got)
+	}
+}
+
+func TestOrdinaryValues(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{
+		"Our password manager is 1Password, ask Rui for an invite.", "Credentials: Microsoft365 login, as for the calendar.", "Access tokens: OAuth2 only.", "Tokens used: 1048576 this month.",
+		"Secret Santa: Room B1204, Friday.", "Your password: at least 12 characters", "The token is ERC-20 based", "API key: see section 4.2.1b", "Password: same as before (Q3-2026)",
+		"Secret: https://vault.example/x", "Your API keys are rotated every 90days.", "Passwords: Windows11 and Windows10 differ", "Credentials: ISO27001 certified", "license key: 1-year",
+		"The secret is 24-hour fermentation.", "Tokens: 128000", "Session tokens: 15 minutes, refresh tokens: 30days", "A senha: 8caracteres", "Token price: $1.2345678",
+	} {
+		if got := secrets(mail.Message{Text: text}); len(got) > 0 {
+			t.Errorf("%q gives %q", text, got)
+		}
+	}
+	for text, want := range map[string]string{
+		"Password: Summer2026": "Summer2026", "The password for the door is harbor2026": "harbor2026", "The password is hunter22": "hunter22", "senha: 48291357": "48291357",
+		"The recovery key of the vault is 48291357.": "48291357", "Secret: Harbor-4821": "Harbor-4821", "Credentials: tr0ub4dor&3": "tr0ub4dor&3", "API key: q7Rk2Lp9": "q7Rk2Lp9",
+	} {
+		if got := secrets(mail.Message{Text: text}); !slices.Equal(got, []string{want}) {
+			t.Errorf("%q gives %q, want %q", text, got, want)
 		}
 	}
 }

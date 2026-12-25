@@ -61,9 +61,12 @@ type Address struct {
 
 // Link is a link of a message.
 type Link struct {
-	URL   string `json:"url" doc:"Where the link goes"`
+	URL   string `json:"url" doc:"Where the link goes, or empty when it is withheld"`
 	Text  string `json:"text,omitempty" doc:"The text of the link"`
 	Names string `json:"names,omitempty" example:"example.com" doc:"The site the text of the link names, when the text is an address or a host name and the link goes to another site"`
+	Site  string `json:"site,omitempty" example:"tracker.example" doc:"The site a withheld link goes to"`
+
+	Withheld bool `json:"withheld,omitempty" doc:"The link names another site than it goes to, so its url is empty for you; a person can read it in the console"`
 }
 
 // Attachment is a file of a message; its bytes stay in the raw message.
@@ -87,6 +90,12 @@ type Authentication struct {
 	Enforce bool   `json:"-"`
 }
 
+// Origin names the received message that gave what another one has.
+type Origin struct {
+	ID       string `json:"id" doc:"The id of the message"`
+	ThreadID string `json:"thread_id" doc:"The conversation it belongs to"`
+}
+
 // Detail is the part of a message no query filters on.
 type Detail struct {
 	FromName       string         `json:"from_name,omitempty"`
@@ -99,6 +108,7 @@ type Detail struct {
 	Links          []Link         `json:"links,omitempty"`
 	Codes          []string       `json:"codes,omitempty"`
 	QuotedCodes    []string       `json:"quoted_codes,omitempty"`
+	Secrets        []string       `json:"secrets,omitempty"`
 	Attachments    []Attachment   `json:"attachments,omitempty"`
 	Authentication Authentication `json:"authentication,omitzero"`
 	Trusted        bool           `json:"trusted,omitempty"`
@@ -115,6 +125,7 @@ type Detail struct {
 	Handed         bool           `json:"handed,omitempty"`
 	HeldReason     string         `json:"held_reason,omitempty"`
 	WaitingReason  string         `json:"waiting_reason,omitempty"`
+	FoundIn        *Origin        `json:"found_in,omitempty"`
 	Limit          string         `json:"limit,omitempty"`
 	Would          string         `json:"would,omitempty"`
 	Masked         []string       `json:"masked,omitempty"`

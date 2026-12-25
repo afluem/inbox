@@ -13,21 +13,30 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"github.com/afluem/inbox/internal/link"
 	"github.com/afluem/inbox/internal/store"
 )
 
+// page is what a reader answers. Named has the sites that misleading links
+// name, and extra where those go that links has no room for.
 type page struct {
-	text       string
-	links      []store.Link
-	hidden     bool
-	cut        bool
-	misleading bool
-	veiled     bool
+	text   string
+	links  []store.Link
+	hidden bool
+	cut    bool
+	named  []string
+	extra  []string
+	veiled bool
 }
 
 const (
-	maxOpen = 512
-	maxURL  = 4000
+	maxOpen     = 512
+	maxReleased = 8
+	maxAround   = 3
+	maxAttrs    = 200
+	maxURL      = 4000
+	maxNamed    = 100
+	maxExtra    = 200
 
 	maxPreheader = 150
 	maxDoubt     = 150
@@ -47,10 +56,15 @@ var (
 		atom.P, atom.Div, atom.Br, atom.Tr, atom.Table, atom.Li, atom.Ul, atom.Ol, atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6,
 		atom.Blockquote, atom.Pre, atom.Hr, atom.Section, atom.Article, atom.Header, atom.Footer, atom.Address, atom.Dl, atom.Dt, atom.Dd,
 	}
-	tight    = []atom.Atom{atom.Br, atom.Li, atom.Tr, atom.Hr}
-	voids    = []atom.Atom{atom.Area, atom.Base, atom.Br, atom.Col, atom.Embed, atom.Hr, atom.Img, atom.Input, atom.Link, atom.Meta, atom.Param, atom.Source, atom.Track, atom.Wbr}
-	unread   = []atom.Atom{atom.Script, atom.Style, atom.Title, atom.Template}
-	unshown  = []atom.Atom{atom.Datalist, atom.Object, atom.Iframe, atom.Svg, atom.Noscript, atom.Noembed, atom.Noframes}
+	tight   = []atom.Atom{atom.Br, atom.Li, atom.Tr, atom.Hr}
+	voids   = []atom.Atom{atom.Area, atom.Base, atom.Br, atom.Col, atom.Embed, atom.Hr, atom.Img, atom.Input, atom.Link, atom.Meta, atom.Param, atom.Source, atom.Track, atom.Wbr}
+	unread  = []atom.Atom{atom.Script, atom.Style, atom.Title, atom.Template}
+	unshown = []atom.Atom{
+		atom.Datalist, atom.Object, atom.Iframe, atom.Svg, atom.Noscript, atom.Noembed, atom.Noframes, atom.Rp, atom.Canvas, atom.Meter, atom.Progress,
+	}
+	// partly are elements that show some of what is in them, or that show it
+	// for a while or in some programs.
+	partly   = []atom.Atom{atom.Option, atom.Marquee, atom.Math, atom.Details, atom.Video, atom.Audio}
 	cells    = []atom.Atom{atom.Td, atom.Th, atom.Caption}
 	lasting  = []atom.Atom{atom.A, atom.B, atom.Big, atom.Code, atom.Em, atom.Font, atom.I, atom.Nobr, atom.S, atom.Small, atom.Strike, atom.Strong, atom.Tt, atom.U}
 	siblings = map[atom.Atom][]atom.Atom{
@@ -58,6 +72,8 @@ var (
 		atom.Tbody: {atom.Tbody, atom.Thead, atom.Tfoot}, atom.Thead: {atom.Tbody, atom.Thead, atom.Tfoot}, atom.Tfoot: {atom.Tbody, atom.Thead, atom.Tfoot},
 		atom.Button: {atom.Button},
 	}
+	items    = []atom.Atom{atom.Li, atom.Dt, atom.Dd}
+	loose    = []atom.Atom{atom.Address, atom.Div, atom.P}
 	holders  = []atom.Atom{atom.Table, atom.Ul, atom.Ol, atom.Dl}
 	sections = []atom.Atom{atom.Tbody, atom.Thead, atom.Tfoot}
 	frames   = []atom.Atom{
@@ -67,11 +83,17 @@ var (
 	tabular  = []atom.Atom{atom.Td, atom.Th, atom.Tr, atom.Tbody, atom.Thead, atom.Tfoot, atom.Caption, atom.Colgroup, atom.Col}
 	bare     = []atom.Atom{atom.Table, atom.Tbody, atom.Thead, atom.Tfoot, atom.Tr, atom.Colgroup}
 	headings = []atom.Atom{atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6}
-	walls    = []atom.Atom{atom.Html, atom.Body, atom.Button, atom.Object, atom.Marquee, atom.Select, atom.Template}
-	heads    = []atom.Atom{atom.Base, atom.Link, atom.Meta, atom.Title, atom.Style, atom.Script, atom.Noscript, atom.Template}
+	walls    = []atom.Atom{atom.Html, atom.Body, atom.Button, atom.Object, atom.Marquee, atom.Select, atom.Template, atom.Applet, atom.Listing, atom.Xmp, atom.Hgroup}
+	// scopes are elements that keep an end tag inside them from ending what
+	// they stand in.
+	scopes = []atom.Atom{atom.Object, atom.Marquee, atom.Select, atom.Template, atom.Applet}
+	heads  = []atom.Atom{atom.Base, atom.Link, atom.Meta, atom.Title, atom.Style, atom.Script, atom.Noscript, atom.Template}
 )
 
-var rooted = regexp.MustCompile(`(?i)<(?:style|body|html)`)
+var rooted = regexp.MustCompile(`(?i)<(?:style|body|html|link)`)
+
+// strict is a doctype under which a table ends an open paragraph.
+var strict = regexp.MustCompile(`(?i)^\s*html(?:\s*$|\s+system\b|\s+public\s+["'](?:[^"']*(?:xhtml 1|html 4\.01//)|[^"']*html 4\.01[^"']*["']\s+["']))`)
 
 var speck = regexp.MustCompile(`(?i)^\s*0*[01](?:\.\d*)?(?:px)?\s*$`)
 
@@ -256,12 +278,15 @@ type ground struct {
 // paint is a color as it stands on the page. For a background, stops has
 // the colors of a gradient, and doubt says that an image or something
 // the reader cannot read lies over the color, which is then the nearest
-// one known.
+// one known. It is a guess when that hangs on a rule the reader is not sure
+// of, and others are the colors it would have without such rules.
 type paint struct {
 	id int
 	color
-	stops []color
-	doubt bool
+	stops  []color
+	doubt  bool
+	guess  bool
+	others []option
 }
 
 type sight int
@@ -306,17 +331,66 @@ var (
 		"violet": 0xee82ee, "wheat": 0xf5deb3, "white": 0xffffff, "whitesmoke": 0xf5f5f5, "yellow": 0xffff00, "yellowgreen": 0x9acd32,
 		"canvas": 0xffffff, "canvastext": 0x000000, "window": 0xffffff, "windowtext": 0x000000, "field": 0xffffff, "fieldtext": 0x000000, "buttontext": 0x000000, "linktext": 0x0000ee,
 	}
-	paper = solid(0xffffff)
-	black = solid(0x000000)
-	link  = solid(0x0000ee)
+	paper   = solid(0xffffff)
+	black   = solid(0x000000)
+	linkInk = solid(0x0000ee)
 )
 
 func solid(hex uint32) color {
 	return color{float64(hex>>16&0xff) / 255, float64(hex>>8&0xff) / 255, float64(hex&0xff) / 255, 1, known}
 }
 
-// colorOf reads one color. An attribute may leave out the "#".
-func colorOf(value string, bare bool) color {
+// attributeColor reads the color of an attribute such as bgcolor. A browser
+// makes a color of any value: what is no digit counts as 0.
+func attributeColor(value string) color {
+	value = strings.ToLower(strings.TrimSpace(value))
+	if value == "" || value == "transparent" {
+		return color{}
+	}
+	if hex, ok := colors[value]; ok {
+		return solid(hex)
+	}
+	if len(value) == 4 && value[0] == '#' {
+		if c := colorOf(value); c.state == known {
+			return c
+		}
+	}
+	var digits []byte
+	for _, c := range value {
+		switch {
+		case c > 0xffff:
+			digits = append(digits, '0', '0')
+		case c >= '0' && c <= '9' || c >= 'a' && c <= 'f':
+			digits = append(digits, string(c)...)
+		default:
+			digits = append(digits, '0')
+		}
+	}
+	digits = digits[:min(len(digits), 128)]
+	if value[0] == '#' {
+		digits = digits[1:]
+	}
+	for len(digits) == 0 || len(digits)%3 != 0 {
+		digits = append(digits, '0')
+	}
+	size := len(digits) / 3
+	parts := [3][]byte{digits[:size], digits[size : 2*size], digits[2*size:]}
+	for i, p := range parts {
+		parts[i] = p[max(0, len(p)-8):]
+	}
+	for len(parts[0]) > 2 && parts[0][0] == '0' && parts[1][0] == '0' && parts[2][0] == '0' {
+		parts = [3][]byte{parts[0][1:], parts[1][1:], parts[2][1:]}
+	}
+	var hex uint32
+	for _, p := range parts {
+		n, _ := strconv.ParseUint(string(p[:min(len(p), 2)]), 16, 8)
+		hex = hex<<8 | uint32(n)
+	}
+	return solid(hex)
+}
+
+// colorOf reads one color as a style has it.
+func colorOf(value string) color {
 	value = strings.ToLower(strings.TrimSpace(value))
 	switch value {
 	case "", "inherit", "initial", "unset", "revert", "currentcolor", "none":
@@ -327,7 +401,7 @@ func colorOf(value string, bare bool) color {
 	if hex, ok := colors[value]; ok {
 		return solid(hex)
 	}
-	if d, marked := strings.CutPrefix(value, "#"); marked || bare {
+	if d, marked := strings.CutPrefix(value, "#"); marked {
 		if len(d) == 3 || len(d) == 4 {
 			var wide []byte
 			for i := range len(d) {
@@ -416,7 +490,7 @@ func groundOf(value string) ground {
 		value = value[at[1]:]
 		name, called := strings.CutSuffix(token, "(")
 		if !called {
-			if c := colorOf(token, false); c.state == known {
+			if c := colorOf(token); c.state == known {
 				g.color = c
 			}
 			continue
@@ -432,7 +506,7 @@ func groundOf(value string) ground {
 				g.layer = gradient
 			}
 		case name == "rgb" || name == "rgba" || name == "hsl" || name == "hsla":
-			g.color = colorOf(token+inner+")", false)
+			g.color = colorOf(token + inner + ")")
 		case name == "url" || name == "element" || name == "cross-fade" || strings.Contains(name, "image"):
 			g.layer, g.stops = picture, nil
 		default:
@@ -468,7 +542,7 @@ func stopsOf(inner string) []color {
 		return nil
 	}
 	for _, token := range tokens {
-		c := colorOf(token, false)
+		c := colorOf(token)
 		switch {
 		case strings.HasSuffix(token, "("):
 			return nil
@@ -510,7 +584,9 @@ func contrast(a, b color) float64 {
 // open is an element whose end has not come. In a stack of formatting
 // elements, one without a name marks a table cell. It is stray once the
 // block it started in has ended without it, and away in a cell, where a
-// browser does not open a stray one again.
+// browser does not open a stray one again. Clear is how much of what is
+// behind it shows through, from 0 to 1, and letters the size of its font
+// in pixels.
 type open struct {
 	name    atom.Atom
 	tag     string
@@ -523,35 +599,48 @@ type open struct {
 	away    bool
 	view    effect
 	font    effect
-	ink     color
+	ink     paint
+	inked   bool
 	ground  paint
 	laid    bool
 	id      int
 	node    *node
 	scope   *scope
 	token   html.Token
+	clear   float64
+	letters float64
 }
 
 type look struct {
 	hidden, spared, tiny, suspect, doubt bool
 	view, font                           effect
+	clear, letters, em                   float64
 	ink                                  color
 	ground                               ground
-	inks                                 []color
-	grounds                              []color
+	inks                                 []option
+	grounds                              []option
 	scope                                *scope
 }
 
-// reader follows the tags of a page in one pass, without a tree, so the
-// work and the memory grow with the length of the page and nothing else.
-// The style sheets are read before, since one at the end of the page
-// styles all of it.
+// reader follows the tags of a page in one pass, so the work and the
+// memory grow with the length of the page and nothing else. The style
+// sheets are read before, since one at the end of the page styles all of
+// it. When a rule of theirs depends on what comes after an element, or an
+// element of the page moves, the page is read again: a survey learns where
+// each element stands, and the reading after it takes them from its trail.
 type reader struct {
 	page
+	survey    bool
+	strict    bool
+	moved     bool
+	trail     []*node
+	at        int
 	out       strings.Builder
 	aside     strings.Builder
 	sheet     *sheet
 	found     []*selector
+	sources   []source
+	claims    [props][]claim
 	linked    color
 	head      *node
 	elements  []open
@@ -583,46 +672,110 @@ type reader struct {
 // no link, no address and no word for the program that reads the mail,
 // which has enough in common with the text and the subject.
 func fromHTML(source, subject string) page {
-	r := reader{link: -1, linked: link, sheet: newSheet()}
-	r.begin(source)
+	base, body, sheet := sheets(source, false)
+	if !sheet.late {
+		r := reader{link: -1, linked: linkInk, sheet: sheet}
+		r.begin(base, body)
+		if r.follow(source); !r.moved || !r.rooted() {
+			return r.finish(subject)
+		}
+	}
+	first := reader{link: -1, linked: linkInk, sheet: newSheet(), survey: true}
+	first.begin(base, body)
+	first.follow(source)
+	r := reader{link: -1, linked: linkInk, trail: first.trail}
+	base, body, r.sheet = sheets(source, true)
+	r.sheet.over = r.sheet.over || first.sheet.over
+	r.begin(base, body)
+	r.follow(source)
+	return r.finish(subject)
+}
+
+// follow reads a page from its start to its end, or to where it has too
+// many elements open.
+func (r *reader) follow(source string) {
 	z := html.NewTokenizer(strings.NewReader(source))
+	r.strict = !r.sheet.quirky
+	templates := 0
 	for !r.cut {
 		switch z.Next() {
 		case html.ErrorToken:
 			r.endLink()
-			return r.finish(subject)
+			return
 		case html.TextToken:
-			r.write(string(z.Text()))
+			if templates == 0 {
+				r.write(string(z.Text()))
+			}
 		case html.StartTagToken, html.SelfClosingTagToken:
-			if t := z.Token(); !slices.Contains(roots, t.DataAtom) {
+			t := z.Token()
+			if t.DataAtom == atom.Template {
+				if templates++; templates == 1 {
+					r.start(t)
+					r.end(t.DataAtom, t.Data)
+				}
+			}
+			if templates > 0 {
+				_, shadow := lookup(t, "shadowrootmode")
+				r.veiled = r.veiled || t.DataAtom == atom.Template && shadow
+				continue
+			}
+			if len(t.Attr) > maxAttrs {
+				r.veiled, t.Attr = true, t.Attr[:maxAttrs]
+			}
+			r.veiled = r.veiled || t.DataAtom == atom.Frameset
+			if !slices.Contains(roots, t.DataAtom) {
 				r.start(t)
 			} else if t.DataAtom == atom.Body {
 				r.head = nil
 			}
 		case html.EndTagToken:
 			name, _ := z.TagName()
-			if tag := atom.Lookup(name); !slices.Contains(roots, tag) {
+			switch tag := atom.Lookup(name); {
+			case tag == atom.Template:
+				templates = max(templates-1, 0)
+			case templates == 0 && !slices.Contains(roots, tag):
 				r.end(tag, string(name))
 			}
 		}
 	}
 	r.hidden = true
-	return r.finish(subject)
 }
 
-func (r *reader) begin(source string) {
-	base := html.Token{DataAtom: atom.Html, Data: "html"}
-	body := html.Token{DataAtom: atom.Body, Data: "body"}
+// sheets reads the style sheets of a page, and the attributes of its html
+// and body. With known, the reader will know what comes after an element.
+func sheets(source string, known bool) (base, body html.Token, s *sheet) {
+	base = html.Token{DataAtom: atom.Html, Data: "html"}
+	body = html.Token{DataAtom: atom.Body, Data: "body"}
+	s = newSheet()
+	s.known, s.quirky = known, quirky(source)
 	if rooted.MatchString(source) {
-		r.sheet.gather(source, true, &base, &body)
+		s.gather(source, true, &base, &body)
 	}
-	if c := colorOf(attribute(body, "link"), true); c.state == known {
+	return base, body, s
+}
+
+// quirky reports whether a browser reads a page as one of the nineties,
+// since it has no doctype or an old one.
+func quirky(source string) bool {
+	z := html.NewTokenizer(strings.NewReader(source))
+	for {
+		switch next := z.Next(); {
+		case next == html.DoctypeToken:
+			return !strict.MatchString(z.Token().Data)
+		case next != html.CommentToken && (next != html.TextToken || strings.TrimLeftFunc(string(z.Raw()), blankRune) != ""):
+			return true
+		}
+	}
+}
+
+func (r *reader) begin(base, body html.Token) {
+	if c := attributeColor(attribute(body, "link")); c.state == known {
 		r.linked = c
 	}
 	r.push(base)
 	var head *node
-	if r.sheet.size > 0 {
-		head = r.branch(html.Token{Data: "head"}, r.elements[0].node)
+	if r.rooted() {
+		head = r.branch(html.Token{Data: "head"}, r.elements[0].node, nil)
 	}
 	r.push(body)
 	r.head = head
@@ -642,7 +795,7 @@ func (r *reader) finish(subject string) page {
 	}
 	r.hidden = r.hidden || foreign(r.aside.String(), subject+"\n"+shown)
 	r.veiled = r.veiled || r.sheet.over
-	r.links = mergeLinks(r.links)
+	r.links, r.extra = mergeLinks(r.links)
 	r.text = tidy(shown)
 	return r.page
 }
@@ -707,8 +860,8 @@ func (r *reader) count(o open, by int) {
 		if o.view != inherits {
 			r.views = append(r.views, o)
 		}
-		if o.ink.state != unset {
-			r.inks = append(r.inks, paint{id: o.id, color: o.ink})
+		if o.inked {
+			r.inks = append(r.inks, o.ink)
 		}
 		if o.laid {
 			r.grounds = append(r.grounds, o.ground)
@@ -721,7 +874,7 @@ func (r *reader) count(o open, by int) {
 	if o.view != inherits {
 		r.views = leave(r.views, o.id)
 	}
-	if o.ink.state != unset {
+	if o.inked {
 		r.inks = wipe(r.inks, o.id)
 	}
 	if o.laid {
@@ -755,15 +908,12 @@ func wipe(paints []paint, id int) []paint {
 // and for a color the reader cannot read, the color behind stands in and
 // doubt says so.
 func (r *reader) lay(g ground, id int) (paint, bool) {
-	p := paint{color: paper}
-	if n := len(r.grounds); n > 0 {
-		p = r.grounds[n-1]
-	}
+	p := r.behind()
 	p.id = id
 	own := g.state == known && g.a == 1
 	switch {
 	case own:
-		p.color, p.stops, p.doubt = g.color, nil, false
+		p.color, p.stops, p.doubt, p.guess, p.others = g.color, nil, false, false, nil
 	case g.state == known && g.a > 0:
 		p.color, p.stops = g.over(p.color), blend(g.color, p.stops)
 	case g.state == unknown:
@@ -803,25 +953,37 @@ func (r *reader) sight() sight {
 	if len(r.inks) == 0 && len(r.grounds) == 0 {
 		return distinct
 	}
-	ink, ground := paint{color: black}, paint{color: paper}
-	if n := len(r.inks); n > 0 {
-		ink = r.inks[n-1]
-	}
-	if n := len(r.grounds); n > 0 {
-		ground = r.grounds[n-1]
-	}
-	if ink.state != known || contrast(ink.over(ground.color), ground.color) >= minContrast {
+	ink, ground := r.ink(), r.behind()
+	switch {
+	case !ink.fades(ground):
 		return distinct
-	}
-	for _, c := range ground.stops {
-		if contrast(ink.over(c), c) >= minContrast {
-			return distinct
-		}
-	}
-	if ground.doubt {
+	case ground.doubt:
 		return doubtful
 	}
 	return faint
+}
+
+// ink answers the color of text here.
+func (r *reader) ink() paint {
+	if n := len(r.inks); n > 0 {
+		return r.inks[n-1]
+	}
+	return paint{color: black}
+}
+
+// behind answers the background here.
+func (r *reader) behind() paint {
+	if n := len(r.grounds); n > 0 {
+		return r.grounds[n-1]
+	}
+	return paint{color: paper}
+}
+
+// fades reports whether text of a color has almost the one of what is
+// behind it, which for a gradient is every one of its stops.
+func (c color) fades(ground paint) bool {
+	return c.state == known && contrast(c.over(ground.color), ground.color) < minContrast &&
+		!slices.ContainsFunc(ground.stops, func(s color) bool { return contrast(c.over(s), s) >= minContrast })
 }
 
 // conceal takes text a person does not see. It may be the preheader as
@@ -895,11 +1057,12 @@ func (r *reader) write(text string) {
 		r.conceal(text)
 	default:
 		at := r.sight()
-		r.veiled = r.veiled || at != faint && counts(text) && (r.suspected > 0 || r.fostered())
+		r.veiled = r.veiled || at != faint && counts(text) && (r.suspected > 0 || r.fostered() || r.risky())
 		switch at {
 		case faint:
 			r.conceal(text)
 		case doubtful:
+			r.veiled = r.veiled || counts(text) && r.behind().guess
 			r.waver(text)
 		default:
 			r.seen = r.seen || counts(text)
@@ -921,11 +1084,17 @@ func (r *reader) imply(name atom.Atom) bool {
 	}
 	top := func() atom.Atom { return r.elements[len(r.elements)-1].name }
 	switch {
-	case name == atom.Table && slices.Contains(bare, top()):
+	case name == atom.Table && r.between() >= 0:
 		r.end(name, "table")
 	case name == atom.Form:
 		return !slices.ContainsFunc(r.elements, func(o open) bool { return o.name == atom.Form })
 	case slices.Contains(tabular, name):
+		if at := r.between(); at >= 0 {
+			for i := len(r.styles) - 1; i >= 0 && r.styles[i].id > r.elements[at].id && r.sheet.spend(1); i-- {
+				r.styles[i].stray, r.frayed = true, true
+			}
+			r.cutTo(at + 1)
+		}
 		row := name == atom.Td || name == atom.Th
 		if top() == atom.Table && (row || name == atom.Tr) {
 			r.push(html.Token{DataAtom: atom.Tbody, Data: "tbody"})
@@ -936,6 +1105,17 @@ func (r *reader) imply(name atom.Atom) bool {
 		return slices.Contains(bare, top())
 	}
 	return true
+}
+
+// between answers which open element is the innermost part of a table when
+// the page is outside its cells, or -1.
+func (r *reader) between() int {
+	for i := len(r.elements) - 1; i > 0 && !slices.Contains(cells, r.elements[i].name); i-- {
+		if slices.Contains(bare, r.elements[i].name) {
+			return i
+		}
+	}
+	return -1
 }
 
 func (r *reader) fostered() bool {
@@ -964,11 +1144,14 @@ func (r *reader) start(t html.Token) {
 		r.closeSibling(s)
 	}
 	block := name != atom.Br && slices.Contains(blocks, name) || slices.Contains(frames, name)
-	if block && name != atom.Table {
+	if block && name != atom.Tr && (name != atom.Table || r.strict) {
 		r.closeSibling([]atom.Atom{atom.P})
 	}
+	if slices.Contains(headings, name) && slices.Contains(headings, r.innermost().name) {
+		r.cutTo(len(r.elements) - 1)
+	}
 	if name == atom.A || name == atom.Nobr {
-		r.closeStyle(name)
+		r.closeStyle(name, true)
 	}
 	if !r.imply(name) {
 		if r.covered == 0 && r.ignored == 0 && !r.invisible() {
@@ -1029,54 +1212,92 @@ func (r *reader) add(o open) {
 
 func (r *reader) make(t html.Token, parent *open) (open, bool) {
 	r.started++
-	o := open{name: t.DataAtom, tag: t.Data, id: r.started, token: t, ignored: slices.Contains(unread, t.DataAtom)}
+	o := open{name: t.DataAtom, tag: t.Data, id: r.started, token: t, ignored: slices.Contains(unread, t.DataAtom), letters: fontPixels}
 	var up *scope
 	if parent != nil {
-		up = parent.scope
+		up, o.clear, o.letters = parent.scope, parent.clear, parent.letters
 	}
-	if r.sheet.size > 0 {
+	if r.rooted() {
 		at := r.head
 		if at == nil && parent != nil {
 			at = parent.node
 		}
-		o.node = r.branch(t, at)
+		o.node = r.branch(t, at, r.fosterer(t.DataAtom, parent))
 	}
 	l := r.dress(t, o.node, up)
 	o.hidden, o.spared = l.hidden || slices.Contains(unshown, t.DataAtom), l.spared
-	o.view, o.font, o.ink, o.scope, o.suspect = l.view, l.font, l.ink, l.scope, l.suspect
-	o.ground, o.laid = r.lay(l.ground, o.id)
-	o.ground.doubt, o.laid = o.ground.doubt || l.doubt, o.laid || l.doubt
-	ink := r.inkUnder(o.ink)
-	for _, c := range l.inks {
-		o.suspect = o.suspect || contrast(c.over(o.ground.color), o.ground.color) < minContrast
+	o.view, o.font, o.scope, o.suspect = l.view, l.font, l.scope, l.suspect || slices.Contains(partly, t.DataAtom)
+	if o.clear = 1 - (1-o.clear)*(1-l.clear); 1-o.clear < minOpacity {
+		o.hidden = true
 	}
-	for _, c := range l.grounds {
-		c = c.over(o.ground.color)
-		o.suspect = o.suspect || ink.state == known && contrast(ink.over(c), c) < minContrast
+	switch {
+	case l.em > 0:
+		o.letters *= l.em
+	case l.letters > 0:
+		o.letters = l.letters
+	}
+	if o.letters < minFont {
+		o.font = hides
+	}
+	if o.ink = r.ink(); l.ink.state != unset {
+		o.ink = paint{color: l.ink}
+	}
+	o.ground, o.laid = r.lay(l.ground, o.id)
+	o.ink.id, o.inked = o.id, l.ink.state != unset || len(l.inks) > 0
+	o.ground.doubt, o.ground.guess = o.ground.doubt || l.doubt, o.ground.guess || l.doubt
+	o.laid = o.laid || l.doubt || len(l.grounds) > 0
+	o.ink.others = slices.Concat(o.ink.others, l.inks)
+	o.ground.others = slices.Concat(o.ground.others, l.grounds)
+	if len(o.ink.others) > maxOptions || len(o.ground.others) > maxOptions {
+		o.suspect, o.ink.others, o.ground.others = true, nil, nil
 	}
 	return o, l.tiny
 }
 
-func (r *reader) inkUnder(own color) color {
-	switch n := len(r.inks); {
-	case own.state != unset:
-		return own
-	case n > 0:
-		return r.inks[n-1].color
+// rooted reports whether the reader keeps the elements, which only rules
+// need.
+func (r *reader) rooted() bool { return r.survey || r.sheet.size > 0 }
+
+// fosterer answers the table before which an element stands that a page
+// has in a table and outside its cells, or nil.
+func (r *reader) fosterer(name atom.Atom, parent *open) *node {
+	if parent == nil || !slices.Contains(bare, parent.name) || slices.Contains(tabular, name) || slices.Contains(heads, name) {
+		return nil
 	}
-	return black
+	for _, o := range slices.Backward(r.elements) {
+		if o.name == atom.Table {
+			return o.node
+		}
+	}
+	return nil
 }
 
-func (r *reader) branch(t html.Token, parent *node) *node {
+// branch answers a new element: the last one of its parent, or with next,
+// the one before it.
+func (r *reader) branch(t html.Token, parent, next *node) *node {
+	if r.at < len(r.trail) && r.trail[r.at].name == t.Data {
+		r.at++
+		return r.trail[r.at-1]
+	}
+	r.sheet.over = r.sheet.over || r.trail != nil && !r.survey
 	n := &node{name: t.Data, id: attribute(t, "id"), attrs: t.Attr}
 	if class := attribute(t, "class"); class != "" {
 		n.classes = strings.FieldsFunc(class, blankRune)
 		slices.Sort(n.classes)
 		n.classes = slices.Compact(n.classes)
 	}
-	if parent != nil {
+	switch {
+	case next != nil:
+		n.parent, n.before = next.parent, next.before
+		next.before, next.nth, next.kin = n, 0, 0
+		r.moved = true
+	case parent != nil:
 		n.parent, n.before = parent, parent.last
 		parent.last = n
+	}
+	if r.survey {
+		r.trail = append(r.trail, n)
+		r.at = len(r.trail)
 	}
 	return n
 }
@@ -1119,32 +1340,40 @@ func (r *reader) mend() {
 }
 
 func (r *reader) dress(t html.Token, n *node, up *scope) look {
+	if r.survey {
+		return look{}
+	}
 	attributes := hints(t)
 	var own *block
 	if style := attribute(t, "style"); style != "" {
 		own = r.sheet.inline(style)
 	}
 	r.found = r.found[:0]
+	l := look{scope: up}
 	if n != nil {
 		r.found = r.sheet.hits(n, r.found)
+		l.suspect = !r.strict && r.sheet.misspelled(n)
 	}
-	l := look{scope: up}
 	if own == nil && len(attributes.settings) == 0 && len(r.found) == 0 {
 		if t.DataAtom == atom.A && attribute(t, "href") != "" {
 			l.ink = r.linked
 		}
 		return l
 	}
+	r.sources = append(r.sources[:0], source{block: attributes})
+	for _, h := range r.found {
+		r.sources = append(r.sources, source{h.block, h.weight, h})
+	}
+	if own != nil {
+		r.sources = append(r.sources, source{block: own, weight: weight{layer: ownLayer}})
+	}
+	r.sheet.touched = false
 	weigh := func(on func(reach) odds) *cascade {
 		var c cascade
-		c.take(attributes, 0)
-		for _, h := range r.found {
-			if on(h.reach) == always {
-				c.take(h.block, h.rank)
+		for _, s := range r.sources {
+			if (s.by == nil || on(s.by.reach) == always) && r.sheet.spend(len(s.settings)+len(s.customs)) {
+				c.take(s)
 			}
-		}
-		if own != nil {
-			c.take(own, inlineRank)
 		}
 		in := up
 		if c.vars != nil {
@@ -1158,12 +1387,21 @@ func (r *reader) dress(t html.Token, n *node, up *scope) look {
 	}
 	c := weigh(func(on reach) odds { return on.desk })
 	l.scope, l.hidden, l.tiny = c.scope, c.covers(), c.tiny()
-	l.spared = l.hidden && r.sheet.mixed && !weigh(func(on reach) odds { return on.phone }).covers()
+	if l.hidden && r.sheet.mixed {
+		phone := weigh(func(on reach) odds { return on.phone })
+		l.spared = !phone.covers()
+		for p := propDisplay; p < propVisibility; p++ {
+			l.spared = l.spared && (c.won[p] == nil || c.won[p].effect != hides || !phone.unsure(p))
+		}
+	}
 	if w := c.won[propVisibility]; w != nil {
 		l.view = w.effect
 	}
 	if w := c.won[propFont]; w != nil {
-		l.font = w.effect
+		l.font, l.letters, l.em = w.effect, w.size, w.em
+	}
+	if w := c.won[propOpacity]; w != nil && w.effect == shows && w.size < 1 {
+		l.clear = 1 - w.size
 	}
 	if w := c.won[propInk]; w != nil {
 		l.ink = w.color
@@ -1172,41 +1410,17 @@ func (r *reader) dress(t html.Token, n *node, up *scope) look {
 	}
 	if w := c.won[propGround]; w != nil {
 		if l.ground.color = w.color; w.effect == hides {
-			l.ground.color = r.inkUnder(l.ink)
+			if l.ground.color = l.ink; l.ink.state == unset {
+				l.ground.color = r.ink().color
+			}
 		}
 	}
 	if w := c.won[propLayer]; w != nil {
 		l.ground.layer, l.ground.stops = w.layer, w.stops
 	}
-	for _, h := range r.found {
-		if h.reach.desk == perhaps {
-			r.suspect(&l, c, h)
-		}
-	}
+	r.question(&l, c)
+	l.suspect = l.suspect || r.sheet.touched
 	return l
-}
-
-func (r *reader) suspect(l *look, c *cascade, h *selector) {
-	var alone cascade
-	alone.take(h.block, h.rank)
-	for p, w := range alone.won {
-		if w == nil || alone.rank[p] < c.rank[p] {
-			continue
-		}
-		w = r.sheet.settle(w, c.scope)
-		l.suspect = l.suspect || w.effect == hides
-		switch {
-		case w.prop == propInk && w.color.state == known:
-			l.inks = append(l.inks, w.color)
-		case w.prop == propGround && (w.color.state == unknown || w.color.a > 0):
-			l.doubt = true
-			if w.color.state == known {
-				l.grounds = append(l.grounds, w.color)
-			}
-		case w.prop == propLayer:
-			l.doubt = l.doubt || w.layer == picture || w.layer == gradient
-		}
-	}
 }
 
 func (r *reader) show(t html.Token) {
@@ -1224,29 +1438,30 @@ func (r *reader) show(t html.Token) {
 		r.seen = r.seen || counts(attribute(t, "alt"))
 		r.out.WriteString(collapse(attribute(t, "alt")))
 	case atom.A:
-		r.links = append(r.links, store.Link{URL: attribute(t, "href")})
+		r.links = append(r.links, store.Link{URL: link.Href(attribute(t, "href"))})
 		r.link, r.from, r.unseen = len(r.links)-1, r.out.Len(), false
 	}
 }
 
 func (r *reader) end(name atom.Atom, tag string) {
 	if slices.Contains(lasting, name) {
-		r.closeStyle(name)
+		r.closeStyle(name, false)
 		return
 	}
-	plain, within := !special(name), slices.Contains(tabular, name)
+	plain, within := !special(name), name == atom.Table || slices.Contains(tabular, name)
 	for i := len(r.elements) - 1; i >= 0; i-- {
 		at := r.elements[i].name
 		if at == name && (name != 0 || r.elements[i].tag == tag) || slices.Contains(headings, at) && slices.Contains(headings, name) {
 			r.cutTo(i)
 			return
 		}
-		if at == atom.Table || !within && slices.Contains(cells, at) || plain && special(at) || name == atom.Li && (at == atom.Ul || at == atom.Ol) {
+		if at == atom.Table || !within && (slices.Contains(cells, at) || slices.Contains(scopes, at)) || plain && special(at) ||
+			name == atom.Li && (at == atom.Ul || at == atom.Ol) || name == atom.P && at == atom.Button {
 			break
 		}
 	}
-	if at := r.innermost().node; name == atom.P && at != nil {
-		r.branch(html.Token{Data: "p"}, at)
+	if at := r.innermost(); name == atom.P && at.node != nil {
+		r.branch(html.Token{Data: "p"}, at.node, r.fosterer(name, at))
 	}
 }
 
@@ -1258,7 +1473,7 @@ func special(name atom.Atom) bool {
 func (r *reader) cutTo(i int) {
 	for _, o := range slices.Backward(r.elements[i:]) {
 		r.elements = r.elements[:len(r.elements)-1]
-		for n := len(r.styles) - 1; n >= 0 && r.styles[n].id > o.id && !r.styles[n].stray; n-- {
+		for n := len(r.styles) - 1; n >= 0 && r.styles[n].id > o.id && r.sheet.spend(1); n-- {
 			r.styles[n].stray, r.frayed = true, true
 		}
 		if slices.Contains(cells, o.name) {
@@ -1291,7 +1506,8 @@ func (r *reader) closeSibling(names []atom.Atom) {
 			r.cutTo(i)
 			return
 		}
-		if at == atom.Table || !within && (slices.Contains(holders, at) || slices.Contains(cells, at)) {
+		if at == atom.Table || !within && (slices.Contains(holders, at) || slices.Contains(cells, at) || slices.Contains(scopes, at)) ||
+			names[0] == atom.P && at == atom.Button || slices.Contains(items, names[0]) && special(at) && !slices.Contains(loose, at) {
 			return
 		}
 	}
@@ -1299,14 +1515,23 @@ func (r *reader) closeSibling(names []atom.Atom) {
 
 // closeStyle ends a formatting element. One that is open when its block
 // ends goes on in the next block, as in a browser, until its own end tag;
-// one opened before a table cell does not end inside it.
-func (r *reader) closeStyle(name atom.Atom) {
+// one opened before a table cell does not end inside it. Between a table
+// and its cells an end tag ends none, and the start of another leaves the
+// table in the one before it.
+func (r *reader) closeStyle(name atom.Atom, again bool) {
 	for i := len(r.styles) - 1; i >= 0 && r.styles[i].name != 0; i-- {
 		if r.styles[i].name == name {
 			o := r.styles[i]
+			if walled := !o.stray && slices.ContainsFunc(r.elements, func(e open) bool { return e.id > o.id && e.name == atom.Table }); walled && !again {
+				return
+			} else if walled {
+				r.veiled = true
+			}
 			r.count(o, -1)
 			r.styles = slices.Delete(r.styles, i, i+1)
-			r.release(o, i)
+			if !o.stray {
+				r.release(o, i)
+			}
 			break
 		}
 	}
@@ -1315,38 +1540,141 @@ func (r *reader) closeStyle(name atom.Atom) {
 	}
 }
 
+// release takes the blocks that stand in a formatting element out of it
+// when it ends before them, as a browser does. What such a block has so
+// far goes into a copy of the element, and the formatting elements between
+// the two go on around the block, at most maxAround of them. A browser
+// stops after maxReleased blocks, and leaves the element open.
 func (r *reader) release(from open, style int) {
 	at := len(r.elements)
 	for at > 0 && r.elements[at-1].id > from.id {
 		at--
 	}
-	for at < len(r.elements) && !special(r.elements[at].name) {
-		r.count(r.elements[at], -1)
-		r.elements = slices.Delete(r.elements, at, at+1)
-	}
-	for ; style < len(r.styles) && r.styles[style].name != 0 && (at == len(r.elements) || r.styles[style].id < r.elements[at].id); style++ {
-		r.styles[style].stray, r.frayed = true, true
-	}
-	for i := at; i < len(r.elements) && r.elements[i].node != nil; i++ {
-		o := &r.elements[i]
-		if i == at {
-			o.node.parent, o.node.before = from.node.parent, from.node
-			if from.node.parent != nil {
-				from.node.parent.last = o.node
+	for blocks := 0; ; blocks++ {
+		if blocks == maxReleased {
+			r.veiled = true
+			return
+		}
+		for at < len(r.elements) && !special(r.elements[at].name) {
+			r.count(r.elements[at], -1)
+			r.elements = slices.Delete(r.elements, at, at+1)
+		}
+		if at == len(r.elements) {
+			for ; style < len(r.styles) && r.styles[style].name != 0; style++ {
+				r.styles[style].stray, r.frayed = true, true
+			}
+			return
+		}
+		block := &r.elements[at]
+		end := style
+		for end < len(r.styles) && r.styles[end].name != 0 && r.styles[end].id < block.id {
+			end++
+		}
+		out := block.node
+		for i, around := end-1, 0; i >= style; i-- {
+			if r.styles[i].stray {
+				continue
+			}
+			if around++; around > maxAround {
+				r.count(r.styles[i], -1)
+				r.styles = slices.Delete(r.styles, i, i+1)
+				end--
+				continue
+			}
+			if out != nil {
+				r.styles[i].node = r.copy(r.styles[i].node)
+				out = r.styles[i].node.wrap(out, r.survey)
 			}
 		}
-		l, under := r.dress(o.token, o.node, o.scope), o.ground.color
-		r.veiled = r.veiled || l.hidden && !o.hidden || l.view == hides && o.view != hides || l.font == hides && o.font != hides ||
-			l.ink != o.ink && l.ink.state == known && contrast(l.ink.over(under), under) < minContrast
+		if out != nil {
+			r.moved = true
+			if r.survey {
+				out.moveAfter(from.node)
+			}
+			from.node = r.copy(from.node)
+			if r.survey {
+				from.node.fill(block.node)
+			}
+			r.compare(from)
+			for _, o := range r.styles[style:end] {
+				r.compare(o)
+			}
+			r.compare(*block)
+		}
+		at, style = at+1, end
 	}
+}
+
+// compare looks at an element that has moved: a text it had before may be
+// one that a person does not see.
+func (r *reader) compare(o open) {
+	if r.survey || o.stray {
+		return
+	}
+	l, under := r.dress(o.token, o.node, o.scope), o.ground.color
+	r.veiled = r.veiled || l.hidden && !o.hidden || l.view == hides && o.view != hides || l.font == hides && o.font != hides ||
+		l.ink != o.ink.color && l.ink.state == known && contrast(l.ink.over(under), under) < minContrast
+}
+
+// copy answers a new element like another one, which stands nowhere yet.
+func (r *reader) copy(n *node) *node {
+	if r.at < len(r.trail) && r.trail[r.at].name == n.name {
+		r.at++
+		return r.trail[r.at-1]
+	}
+	r.sheet.over = r.sheet.over || r.trail != nil && !r.survey
+	c := &node{name: n.name, id: n.id, classes: n.classes, attrs: n.attrs}
+	if r.survey {
+		r.trail = append(r.trail, c)
+		r.at = len(r.trail)
+	}
+	return c
+}
+
+// leave takes an element that is the last one of its parent out of it.
+func (n *node) leave() {
+	if n.parent != nil && n.parent.last == n {
+		n.parent.last = n.before
+	}
+	n.parent, n.before = nil, nil
+}
+
+// wrap puts another element into an empty one, and answers that one.
+func (n *node) wrap(inner *node, really bool) *node {
+	if really {
+		inner.leave()
+		n.last, inner.parent = inner, n
+	}
+	return n
+}
+
+// moveAfter makes an element the brother that follows another.
+func (n *node) moveAfter(from *node) {
+	n.leave()
+	n.parent, n.before = from.parent, from
+	if from.parent != nil {
+		from.parent.last = n
+	}
+}
+
+// fill gives an empty element all that a block has, and the block the
+// element.
+func (n *node) fill(block *node) {
+	n.last, n.parent = block.last, block
+	for k := n.last; k != nil; k = k.before {
+		k.parent = n
+	}
+	block.last = n
 }
 
 func (r *reader) endLink() {
 	if r.link >= 0 {
 		l := &r.links[r.link]
 		l.Text = clip(Line(r.out.String()[r.from:]), 200)
-		l.Names = elsewhere(l.Text, l.URL)
-		r.misleading = r.misleading || l.Names != ""
+		l.Names = link.Named(l.Text, l.URL)
+		if l.Names != "" && !slices.Contains(r.named, l.Names) && len(r.named) <= maxNamed {
+			r.named = append(r.named, l.Names)
+		}
 		if l.Text == "" && r.unseen {
 			r.links = r.links[:r.link]
 		}
@@ -1433,28 +1761,40 @@ func textLinks(text string) []store.Link {
 	return out
 }
 
-func mergeLinks(lists ...[]store.Link) []store.Link {
-	seen := map[string]int{}
-	var out []store.Link
-	for _, list := range lists {
-		for _, l := range list {
-			l.URL = strings.TrimSpace(l.URL)
-			if len(out) == maxLinks {
-				return out
-			}
-			if at, ok := seen[l.URL]; ok && l.Names != "" && out[at].Names == "" {
-				out[at].Text, out[at].Names = l.Text, l.Names
-			}
-			if _, ok := seen[l.URL]; ok || len(l.URL) > maxURL {
-				continue
-			}
-			u, err := url.Parse(l.URL)
-			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-				continue
-			}
-			seen[l.URL] = len(out)
-			out = append(out, l)
+// mergeLinks answers the links of a message, each address once, and the
+// addresses of the misleading ones that there is no room for. Those come
+// before other links when there are too many.
+func mergeLinks(lists ...[]store.Link) (list []store.Link, extra []string) {
+	misleads := map[string]store.Link{}
+	taken := func(l store.Link) bool {
+		if len(l.URL) > maxURL {
+			return false
+		}
+		u, err := url.Parse(l.URL)
+		return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+	}
+	for l := range slices.Values(slices.Concat(lists...)) {
+		if _, ok := misleads[l.URL]; ok || l.Names == "" {
+			continue
+		}
+		if len(misleads) < maxLinks && taken(l) {
+			misleads[l.URL] = l
+		} else if len(extra) < maxExtra {
+			extra = append(extra, l.URL)
 		}
 	}
-	return out
+	left, seen := len(misleads), map[string]bool{}
+	for l := range slices.Values(slices.Concat(lists...)) {
+		better, ok := misleads[l.URL]
+		switch {
+		case seen[l.URL] || !ok && (len(list)+left >= maxLinks || !taken(l)):
+			continue
+		case ok:
+			l.Text, l.Names = better.Text, better.Names
+			left--
+		}
+		seen[l.URL] = true
+		list = append(list, l)
+	}
+	return list, extra
 }

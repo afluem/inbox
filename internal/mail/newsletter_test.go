@@ -122,3 +122,38 @@ h1, h2, h3, h4 { color: black !important; } h1 a, h2 a { color: blue !important;
 		}
 	}
 }
+
+// TestOrdinaryStyles has what newsletters write in their sheets. None of it
+// hides a text, and none of it makes the reader say that it may.
+func TestOrdinaryStyles(t *testing.T) {
+	t.Parallel()
+	const hide = ".preheader{display:none!important;visibility:hidden;mso-hide:all;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden} "
+	const body = `<body id="body" class="body"><div class="preheader">Winter letter</div><u></u><div class="email-container"><table class="wrapper"><tr><td class="small-12 columns first"><h1>Winter letter</h1><p>Three courses begin in January.</p><p><a class="btn" href="https://example.com/a">See the courses</a></p><p class="muted">You get this letter once a month. <a href="https://example.com/u">Leave</a></p></td></tr></table></div></body>`
+	for name, sheet := range map[string]string{
+		"apple links":           "a[x-apple-data-detectors]{color:inherit!important;text-decoration:none!important;font-size:inherit!important} #MessageViewBody a{color:inherit} u + #body a{color:inherit;font-size:inherit}",
+		"gmail":                 "u ~ div .email-container{min-width:100vw} .im{color:inherit!important} img.g-img + div{display:none!important} div[style*='margin: 16px 0']{margin:0!important}",
+		"outlook dark":          "[data-ogsc] h1{color:#fff!important} [data-ogsb] .wrapper{background:#000!important} :root{color-scheme:light dark;supported-color-schemes:light dark}",
+		"dark mode":             "body{background:#fff;color:#222} @media (prefers-color-scheme:dark){body,.wrapper{background:#111!important;color:#eee!important} .btn{background:#fff!important;color:#000!important}}",
+		"buttons":               ".btn{background:#0b57d0;color:#fff;padding:12px} .btn:hover{background:#0842a0} a:visited{color:#fff} a:link{color:#0b57d0} a.btn:link{color:#fff}",
+		"first cells":           "td.columns:first-child{padding-left:16px} td.columns:last-child{padding-right:16px} p:last-child{margin-bottom:0} tr:nth-child(even){background:#fafafa} h1:first-child{margin-top:0;color:#111}",
+		"webkit":                "@media screen and (-webkit-min-device-pixel-ratio:0){.x{padding:0} h1{font-size:28px;color:#111}} @supports (-webkit-overflow-scrolling:touch) and (color:#ffff){.radio{display:block!important}} @media all and (-webkit-transform-3d){.sm{max-height:none!important}}",
+		"phones":                "@media only screen and (max-width:620px){table.body h1{font-size:28px!important} .btn table{width:100%!important} *[class=mobile]{display:block!important;max-height:none!important}} @media screen and (max-width:480px) and (orientation:portrait){.first{width:100%!important}}",
+		"entrance":              "@keyframes up{from{transform:translateY(8px)}to{transform:none}} h1{animation:up .4s ease}",
+		"variables":             ":root{--ink:#222;--paper:#fff;--accent:#0b57d0} body{background:var(--paper);color:var(--ink)} .btn{background:var(--accent);color:var(--paper)}",
+		"variables in the dark": ":root{--ink:#222;--paper:#fff} @media (prefers-color-scheme:dark){:root{--ink:#eee;--paper:#111}} body{background:var(--paper);color:var(--ink)}",
+		"not and is":            "a:not(.btn){color:#0b57d0} :is(h1,h2){color:#111;margin:0 0 16px} p:where(.muted){color:#666}",
+		"nested":                ".wrapper{h1{color:#111} & .btn{background:#0b57d0;color:#fff;&:hover{background:#0842a0}}}",
+		"layers":                "@layer base,components;@layer base{h1{font-size:28px;color:#111}} @layer components{.btn{background:#0b57d0;color:#fff}}",
+		"reset":                 "body,table,td,a{-webkit-text-size-adjust:100%} table{border-collapse:collapse!important} body{height:100%!important;margin:0!important;padding:0!important;width:100%!important} .ExternalClass{width:100%} .ExternalClass *{line-height:100%} #outlook a{padding:0} img{height:auto;border:0;line-height:100%} td{font-family:Helvetica Neue,Helvetica,Arial,sans-serif} p{font:14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif} h1{font:bold 28px/1.2 Georgia,'Times New Roman',serif}",
+		"modern colors":         "h1{color:rgb(17 24 39)} p{color:rgb(55 65 81/1)} .btn{background:rgb(11 87 208/var(--o,1));color:hsl(0 0% 100%)}",
+		"backgrounds":           ".wrapper{background:#fff url(https://example.com/a.png) no-repeat center top/cover;background:url('https://example.com/a.png') 0 0 repeat-x #fff} .btn{background:linear-gradient(180deg,#0b57d0,#0842a0);color:#fff}",
+		"zoom":                  "h1{zoom:1;transform:translateZ(0);letter-spacing:-0.5px;margin:0 auto;text-indent:0} img{filter:grayscale(1)}",
+		"clear floats":          ".wrapper:before,.wrapper:after{content:' ';display:table} .wrapper:after{clear:both} .muted::first-line{color:#666}",
+		"calc":                  ".wrapper{width:calc(100% - 32px);max-width:min(600px,100%);height:auto!important} h1{font-size:clamp(20px,4vw,32px);margin:calc(1em + 4px) 0}",
+	} {
+		page := fromHTML("<!DOCTYPE html><html><head><style>"+hide+sheet+"</style></head>"+body, "Winter letter")
+		if page.veiled || page.hidden {
+			t.Errorf("%s: veiled = %v, hidden = %v", name, page.veiled, page.hidden)
+		}
+	}
+}

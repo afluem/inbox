@@ -69,6 +69,7 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 	}
 	d.Text, d.HTML = mail.Shown(d.Text), mail.Shown(d.HTML)
 	var replied *store.Message
+	var seen store.Message
 	titled := true
 	if d.ReplyTo != "" {
 		r, err := s.get(ctx, s.DB.Read(), a, d.ReplyTo)
@@ -78,8 +79,12 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 		if r.InboxID != inbox.ID {
 			return m, invalid("in_reply_to names a message of another inbox")
 		}
-		replied, titled = &r, d.Subject != ""
-		complete(&d, inbox, r)
+		if replied, titled = &r, d.Subject != ""; a.masked() {
+			seen, _ = withhold(r, "")
+		} else {
+			seen = r
+		}
+		complete(&d, inbox, seen)
 	} else if d.ReplyAll {
 		return m, invalid("reply_all: name the message to answer with in_reply_to")
 	}
@@ -88,9 +93,9 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 		return m, err
 	}
 	if !titled && a.masked() {
-		d.Subject = replyTitle(*replied, slices.Concat(to, cc, bcc))
+		d.Subject = replyTitle(seen, slices.Concat(to, cc, bcc))
 	}
-	found, err := s.discloses(ctx, inbox, d)
+	holds, err := s.discloses(ctx, inbox, d, slices.Concat(to, cc, bcc))
 	if err != nil {
 		return m, err
 	}
@@ -149,9 +154,10 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 			return err
 		}
 		if a.Kind == Person && inbox.Approvals < 2 {
-			found = ""
+			holds = disclosure{}
 		}
-		if m.WaitingReason = withFound(waits(a, inbox, replied, m.Recipients()), found); m.WaitingReason != "" {
+		m.FoundIn = holds.from
+		if m.WaitingReason = withFound(waits(a, inbox, replied, m.Recipients()), holds.found); m.WaitingReason != "" {
 			m.Status = store.WaitingApproval
 			if a.Kind == Person {
 				m.Approvals = []store.Approval{{ID: a.ID, By: a.Name, At: now}}

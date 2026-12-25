@@ -1,53 +1,25 @@
 package mail
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/afluem/inbox/internal/store"
 )
-
-func TestElsewhere(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct{ text, target, want string }{
-		{"https://harborbooks.example/confirm", "https://harborbooks-login.example/confirm?t=1", "harborbooks.example"},
-		{"harborbooks.example", "https://evil.example/", "harborbooks.example"},
-		{"www.harborbooks.example", "http://harborbooks.example.evil.example/x", "harborbooks.example"},
-		{"HarborBooks.example/account.", "https://tracker.example/c/42", "harborbooks.example"},
-		{"<https://harborbooks.example>", "https://tracker.example/c/42", "harborbooks.example"},
-		{"b\u00fccher.example", "https://bucher.example/", "xn--bcher-kva.example"},
-		{"login.harborbooks.example", "https://harborbooks.example/", "login.harborbooks.example"},
-
-		{"https://harborbooks.example/confirm", "https://harborbooks.example/confirm?t=1", ""},
-		{"harborbooks.example", "https://www.harborbooks.example/", ""},
-		{"www.harborbooks.example", "https://shop.harborbooks.example/new", ""},
-		{"harborbooks.example", "https://click.harborbooks.example/c/42", ""},
-		{"Confirm your account", "https://tracker.example/c/42", ""},
-		{"Read more at harborbooks.example", "https://tracker.example/c/42", ""},
-		{"View in browser", "https://tracker.example/v/42", ""},
-		{"invoice-2026.pdf", "https://files.example/d/42", ""},
-		{"README.md", "https://code.example/readme", ""},
-		{"ana@harborbooks.example", "https://tracker.example/c/42", ""},
-		{"v2.1", "https://tracker.example/c/42", ""},
-		{"e.g.", "https://tracker.example/c/42", ""},
-		{"harborbooks.example", "mailto:ana@evil.example", ""},
-		{"", "https://tracker.example/c/42", ""},
-	} {
-		if got := elsewhere(tc.text, tc.target); got != tc.want {
-			t.Errorf("elsewhere(%q, %q) = %q, want %q", tc.text, tc.target, got, tc.want)
-		}
-	}
-}
 
 func TestLinkThatNamesAnotherSite(t *testing.T) {
 	t.Parallel()
 	page := fromHTML(`<p><a href="https://harborbooks.example/a">Our shop</a></p>
 <p><a href="https://harborbooks-login.example/confirm">https://harborbooks.example/confirm</a></p>
 <p><a href="https://harborbooks.example/a">harborbooks.example</a></p>`, "")
-	if !page.misleading || len(page.links) != 2 || page.links[0].Names != "" || page.links[1].Names != "harborbooks.example" {
-		t.Errorf("misleading = %v, links = %+v", page.misleading, page.links)
+	if len(page.named) != 1 || len(page.links) != 2 || page.links[0].Names != "" || page.links[1].Names != "harborbooks.example" {
+		t.Errorf("named = %v, links = %+v", page.named, page.links)
 	}
 	later := fromHTML(`<a href="https://evil.example/">Shop</a> <a href="https://evil.example/">harborbooks.example</a>`, "")
-	if !later.misleading || len(later.links) != 1 || later.links[0].Names != "harborbooks.example" || later.links[0].Text != "harborbooks.example" {
-		t.Errorf("a second link to the same place: misleading = %v, links = %+v", later.misleading, later.links)
+	if len(later.named) != 1 || len(later.links) != 1 || later.links[0].Names != "harborbooks.example" || later.links[0].Text != "harborbooks.example" {
+		t.Errorf("a second link to the same place: named = %v, links = %+v", later.named, later.links)
 	}
 	m, err := Parse(strings.NewReader("From: a@example.com\r\nContent-Type: text/html\r\n\r\n<a href=\"https://evil.example/c\">https://harborbooks.example/confirm</a>"))
 	if err != nil || !m.MisleadingLink || len(m.Links) != 1 || m.Links[0].URL != "https://evil.example/c" {
@@ -89,5 +61,38 @@ func TestImageNobodySees(t *testing.T) {
 	}
 	if page := fromHTML(`<img src="cid:a" width="120" alt="Vale Office"><p>Invoice</p>`, ""); !strings.Contains(page.text, "Vale Office") {
 		t.Errorf("the text of an image a person sees is in the text: %q", page.text)
+	}
+}
+
+func TestMisleadingLinksThatDoNotFit(t *testing.T) {
+	t.Parallel()
+	var many, misleading strings.Builder
+	for i := range maxLinks {
+		fmt.Fprintf(&many, "<a href=\"https://example.com/%d\">Item</a> ", i)
+		fmt.Fprintf(&misleading, "<a href=\"https://evil%d.example/a\">harborbooks.example</a> ", i)
+	}
+	long := "https://evil.example/" + strings.Repeat("a", maxURL)
+	for name, tc := range map[string]struct {
+		source, address string
+		listed          bool
+	}{
+		"past the last link": {many.String() + `<a href="https://evil.example/">harborbooks.example</a>`, "https://evil.example/", true},
+		"too long":           {`<a href="` + long + `">harborbooks.example</a>`, long, false},
+		"past many others":   {misleading.String() + `<a href="https://evil.example/b">harborbooks.example</a>`, "https://evil.example/b", false},
+	} {
+		page := fromHTML(tc.source, "")
+		listed := slices.ContainsFunc(page.links, func(l store.Link) bool { return l.URL == tc.address && l.Names == "harborbooks.example" })
+		if !slices.Equal(page.named, []string{"harborbooks.example"}) || len(page.links) > maxLinks || listed != tc.listed || slices.Contains(page.extra, tc.address) == tc.listed {
+			t.Errorf("%s: named = %v, %d links, %d extra", name, page.named, len(page.links), len(page.extra))
+		}
+		m, err := Parse(strings.NewReader("From: \"" + tc.address + "\" <a@example.com>\r\nTo: \"" + tc.address + "\" <b@example.com>\r\nSubject: " + tc.address + "\r\nContent-Type: text/html\r\n\r\nOpen " + tc.address + " now: " + tc.source))
+		if err != nil || !m.MisleadingLink {
+			t.Fatal(name, m.MisleadingLink, err)
+		}
+		for _, text := range []string{m.Text, m.Subject, m.From.Name, m.To[0].Name} {
+			if strings.Contains(text, tc.address) != tc.listed {
+				t.Errorf("%s: %.200q", name, text)
+			}
+		}
 	}
 }

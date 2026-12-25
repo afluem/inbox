@@ -1561,13 +1561,24 @@
             ],
             "type": "string"
           },
+          "site": {
+            "description": "The site a withheld link goes to",
+            "examples": [
+              "tracker.example"
+            ],
+            "type": "string"
+          },
           "text": {
             "description": "The text of the link",
             "type": "string"
           },
           "url": {
-            "description": "Where the link goes",
+            "description": "Where the link goes, or empty when it is withheld",
             "type": "string"
+          },
+          "withheld": {
+            "description": "The link names another site than it goes to, so its url is empty for you; a person can read it in the console",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1810,6 +1821,10 @@
               "outbound"
             ],
             "type": "string"
+          },
+          "found_in": {
+            "$ref": "#/components/schemas/Origin",
+            "description": "The received message that gave the code or the secret this one has, when it waits for that. Left out for a caller that reads the inbox masked"
           },
           "from": {
             "$ref": "#/components/schemas/Address",
@@ -2472,6 +2487,24 @@
           "status",
           "created_at",
           "url"
+        ],
+        "type": "object"
+      },
+      "Origin": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The id of the message",
+            "type": "string"
+          },
+          "thread_id": {
+            "description": "The conversation it belongs to",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "thread_id"
         ],
         "type": "object"
       },
