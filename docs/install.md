@@ -84,7 +84,7 @@ To look at it on a Mac with Apple silicon, with [sample mail](../samples/README.
 
 <!-- x-release-please-start-version -->
 ```
-version=0.8.0
+version=0.9.0
 curl -fsSL "https://github.com/afluem/inbox/releases/download/v$version/inbox_${version}_darwin_arm64.tar.gz" | tar -xz inbox
 ./inbox demo
 ```

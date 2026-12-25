@@ -13,7 +13,7 @@ It is a file of each release, for npm, pnpm, yarn and Bun:
 
 <!-- x-release-please-start-version -->
 ```
-version=0.8.0
+version=0.9.0
 npm install "https://github.com/afluem/inbox/releases/download/v$version/afluem-inbox-$version.tgz"
 ```
 <!-- x-release-please-end -->

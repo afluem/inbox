@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/afluem/inbox/compare/v0.8.0...v0.9.0) (2026-12-25)
+
+
+### Added
+
+* show the Afluem logo ([#40](https://github.com/afluem/inbox/issues/40)) ([498d84e](https://github.com/afluem/inbox/commit/498d84e211ed57633453cc097471475be312633b))
+
 ## [0.8.0](https://github.com/afluem/inbox/compare/v0.7.0...v0.8.0) (2026-12-25)
 
 
