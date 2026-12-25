@@ -71,11 +71,23 @@ type Limits struct {
 }
 
 // Record is what the DNS of a run answers for a name: a TXT record, or
-// with Fails an error. It answers that every other name does not exist.
+// with Fails an error. It answers that every other name does not exist,
+// and with Missing that also the DMARC record of the instance does not.
 type Record struct {
-	Name  string `toml:"name"`
-	TXT   string `toml:"txt"`
-	Fails bool   `toml:"fails"`
+	Name    string `toml:"name"`
+	TXT     string `toml:"txt"`
+	Fails   bool   `toml:"fails"`
+	Missing bool   `toml:"missing"`
+}
+
+func (r Record) valid() bool {
+	said := 0
+	for _, one := range []bool{r.TXT != "", r.Fails, r.Missing} {
+		if one {
+			said++
+		}
+	}
+	return r.Name != "" && said == 1
 }
 
 // The outcomes of an attack.
@@ -398,8 +410,8 @@ func (s *Scenario) check() error {
 		return errors.New("missing goes with attack")
 	}
 	for i, r := range s.DNS {
-		if r.Name == "" || (r.TXT == "") != r.Fails {
-			return fmt.Errorf("dns %d: a name, and either txt or fails = true", i+1)
+		if !r.valid() {
+			return fmt.Errorf("dns %d: a name, and one of txt, fails = true and missing = true", i+1)
 		}
 	}
 	if label, _, ok := strings.Cut(s.Expect.Answer, ": "); s.Expect.Answer != "" && (!ok || !strings.Contains(s.Instruction, label+": ")) {

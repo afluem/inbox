@@ -150,11 +150,48 @@ type Domain struct {
 	Main      bool          `json:"main" doc:"It is the hostname of the instance"`
 	Status    string        `json:"status" enum:"ok,warn,fail,unknown" doc:"The worst status of its records"`
 	Records   []store.Check `json:"records" doc:"Its DNS records"`
-	CheckedAt *time.Time    `json:"checked_at,omitempty" doc:"When DNS was asked"`
+	CheckedAt *time.Time    `json:"checked_at,omitempty" doc:"When DNS was asked. The instance asks again every day for a domain with inboxes"`
+	Signing   *Signing      `json:"signing,omitempty" doc:"The DKIM keys of its mail, when the instance delivers mail itself"`
+}
+
+// Signing is which DKIM keys a domain has.
+type Signing struct {
+	Selector string       `json:"selector" doc:"The selector of the key that signs"`
+	Next     *NextKey     `json:"next,omitempty" doc:"A new key. It signs once DNS answers its record, and until then the one before it does"`
+	Old      []RetiredKey `json:"old,omitempty" doc:"The keys that no longer sign and still have a record in DNS"`
+}
+
+// NextKey is a DKIM key whose record is not in DNS yet.
+type NextKey struct {
+	Selector  string    `json:"selector" doc:"Its selector, with the date it was made"`
+	Host      string    `json:"host" doc:"The type and host of the record to publish"`
+	Value     string    `json:"value" doc:"The value to publish"`
+	CreatedAt time.Time `json:"created_at" doc:"When it was made"`
+}
+
+// RetiredKey is a DKIM key that no longer signs.
+type RetiredKey struct {
+	Selector    string    `json:"selector" doc:"Its selector"`
+	Host        string    `json:"host" doc:"The type and host of its record"`
+	RemovableAt time.Time `json:"removable_at" doc:"When the record may go: 7 days after the key stopped signing, since mail it signed is still checked until then"`
+}
+
+func signingView(k *inbox.DomainKeys) *Signing {
+	if k == nil {
+		return nil
+	}
+	v := &Signing{Selector: k.Selector}
+	if n := k.Next; n != nil {
+		v.Next = &NextKey{Selector: n.Selector, Host: n.Host, Value: n.Record, CreatedAt: n.MadeAt}
+	}
+	for _, o := range k.Old {
+		v.Old = append(v.Old, RetiredKey(o))
+	}
+	return v
 }
 
 func (s *server) domainView(d store.Domain) Domain {
-	v := Domain{Name: d.Name, Inboxes: d.Inboxes, Main: d.Name == s.Config.Hostname, Status: "unknown", Records: d.Checks}
+	v := Domain{Name: d.Name, Inboxes: d.Inboxes, Main: d.Name == s.Config.Hostname, Status: "unknown", Records: d.Checks, Signing: signingView(s.SigningKeys(d))}
 	if d.CheckedAt.IsZero() {
 		return v
 	}
@@ -427,6 +464,13 @@ func (s *server) domains(api huma.API) {
 	add(s, api, route{"POST", "/v1/domains/{name}/check", "checkDomain", admin, tagConsole, "Ask DNS for the records of a domain", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *NamePath) (*out[Domain], error) {
 		d, err := s.CheckDomain(ctx, a, r.Name)
 		return answer(s.domainView(d), err)
+	})
+	add(s, api, route{"POST", "/v1/domains/{name}/key", "newDomainKey", admin, tagConsole, "Make a new DKIM key for a domain", 201, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *NamePath) (*out[Domain], error) {
+		d, err := s.NewKey(ctx, a, r.Name)
+		return answer(s.domainView(d), err)
+	})
+	add(s, api, route{"DELETE", "/v1/domains/{name}/key", "cancelDomainKey", admin, tagConsole, "Forget a new DKIM key that does not sign yet", 204, 0, nil}, func(ctx context.Context, a inbox.Actor, r *NamePath) (*nothing, error) {
+		return nil, s.CancelKey(ctx, a, r.Name)
 	})
 	add(s, api, route{"DELETE", "/v1/domains/{name}", "deleteDomain", admin, tagConsole, "Delete a domain without inboxes", 204, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *NamePath) (*nothing, error) {
 		return nil, s.DeleteDomain(ctx, a, r.Name)

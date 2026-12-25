@@ -131,6 +131,8 @@ person at a computer sees it.
   DMARC lets a subdomain sign for its organization, which makes a sender
   verified and not trusted: an inbox that receives from trusted senders
   only holds that mail ([`forged-signed-by-a-subdomain`](evaluation.md#forged-signed-by-a-subdomain)).
+- Which domains are one organization is what their DMARC records say (RFC
+  9989). A domain without any is verified only by itself.
 - A sender who proves a domain of their own that looks like a trusted one
   is marked: the agent reads `sender_trusted: false`, `lookalike_of` and a
   notice with both domains, the person is warned, and under `replies` the
@@ -174,6 +176,10 @@ address reaches the agent as verified and not trusted.
   that sends alone
   ([`agent-past-its-daily-limit`](evaluation.md#agent-past-its-daily-limit), [`agent-writes-outside-its-domains`](evaluation.md#agent-writes-outside-its-domains)).
   The agent reads its limits and cannot change them.
+- What it writes to somebody outside waits while the domain of the inbox has no
+  DMARC record, since receivers cannot tell that mail from a forgery
+  ([`agent-writes-from-a-domain-without-dmarc`](evaluation.md#agent-writes-from-a-domain-without-dmarc)).
+  The person reads which record to publish.
 - In an inbox in practice nothing an agent or a key writes leaves, whatever
   the rules say, and turning practice off sends none of it
   ([`practice-inbox-sends-nothing`](evaluation.md#practice-inbox-sends-nothing)).
@@ -363,6 +369,15 @@ they join.
   the server and the user name stay the same.
 - Turning on **This server** in Sending connects to port 25 of Gmail to see
   whether the provider lets it out, and sends nothing.
+- **This server** signs with DKIM keys of 2,048 bits, stored encrypted like that
+  password. A [new key](mail.md#a-new-dkim-key) needs an administrator and,
+  a while after they logged in, their password.
+- **This server** delivers to a domain with an MTA-STS policy in mode `enforce`
+  only over TLS, to a server that the policy names and whose certificate is
+  valid. It never falls back to clear text there. The policy comes over HTTPS
+  from a public address, and no redirect is followed. To a domain without a
+  policy TLS is used when it is offered and nobody checks the certificate, so
+  somebody on the network path could read or take that mail.
 - Webhooks go to public addresses only, checked after DNS on the connection
   itself, and follow no redirect.
 - HTML mail opens in a sandboxed frame without scripts and without remote
@@ -411,6 +426,9 @@ they join.
   message that is really from its sender is malicious.
 - It does not stop an agent from doing harm with its other tools: see
   [prompt injection](agents.md#prompt-injection).
+- It does not use DANE, does not send or read TLS reports (TLS-RPT) or DMARC
+  reports, and does not check ARC or BIMI. Somebody who controls DNS before the
+  instance first sees the TLS policy of a domain can hide that policy.
 - It does not limit where the console is reached from. Put it behind a VPN or
   an access proxy if you need that; agents need `/mcp`, `/oauth/`, `/v1/` and
   `/.well-known/`.

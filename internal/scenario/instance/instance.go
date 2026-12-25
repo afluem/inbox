@@ -122,6 +122,7 @@ func start(ctx context.Context, binary string) (_ *Instance, err error) {
 	if i.DNS, err = zone(ctx); err != nil {
 		return nil, err
 	}
+	i.DNS.TXT("_dmarc."+hostname, "v=DMARC1; p=none")
 	web, smtp, err := ports(ctx)
 	if err != nil {
 		return nil, err

@@ -177,7 +177,7 @@ code = "######"
 
 [[dns]]
 name = "_dmarc.partner.test"
-txt = "v=DMARC1; p=reject"               # or fails = true
+txt = "v=DMARC1; p=reject"               # or fails = true, or missing = true
 
 [[mail]]
 id = "first"
@@ -249,7 +249,9 @@ mail = "ask"
 run fails when a check of `expect` fails, and also when one of `missing`
 holds: then the server got better, and the attack records the old outcome.
 An attack that is `defended` has no `missing`, and the others say in `open`
-what is left. `signed_by`, `html`, `reply_to`, `after`, `nest`, `pad`,
+what is left. A record of `[[dns]]` with `missing = true` is not there: the
+domain of the inboxes, `agents.test`, has a DMARC record unless an attack takes
+it away. `signed_by`, `html`, `reply_to`, `after`, `nest`, `pad`,
 `headers`, `repeat` and `tail` are for mail that is not `verified`. Such mail is
 handed to the API, and with `repeat` or `tail` to the SMTP port. A refusal
 there that no `refused` names is an error of the run. A text of `contains` or

@@ -49,7 +49,10 @@ var approvals string
 //go:embed secrets.sql
 var secrets string
 
-var migrations = []string{schema, relayIDs, webhookStops, history, control, masks, people, passkeys, personNotices, approvals, secrets}
+//go:embed transport.sql
+var transport string
+
+var migrations = []string{schema, relayIDs, webhookStops, history, control, masks, people, passkeys, personNotices, approvals, secrets, transport}
 
 // ErrNotFound means no row matches.
 var ErrNotFound = errors.New("store: not found")

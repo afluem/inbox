@@ -17,14 +17,21 @@ import (
 	"github.com/afluem/inbox/internal/store"
 )
 
-// Zone answers DNS from a map: TXT records by name, and MX records under
-// "MX name".
+// Zone answers DNS from a map: TXT records by name, and others under "MX
+// name", "A name" and "PTR address". Silent is a name whose server does not
+// answer.
 type Zone map[string]string
+
+// Silent is the value of a name that DNS does not answer for.
+const Silent = "servfail"
 
 func (z Zone) lookup(name string) (string, error) {
 	v, ok := z[strings.TrimSuffix(name, ".")]
 	if !ok {
 		return "", &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
+	}
+	if v == Silent {
+		return "", &net.DNSError{Err: "server misbehaving", Name: name, IsTemporary: true}
 	}
 	return v, nil
 }
@@ -32,23 +39,38 @@ func (z Zone) lookup(name string) (string, error) {
 // LookupTXT answers the record under name.
 func (z Zone) LookupTXT(_ context.Context, name string) ([]string, error) {
 	v, err := z.lookup(name)
-	return []string{v}, err
+	if err != nil {
+		return nil, err
+	}
+	return []string{v}, nil
 }
 
 // LookupMX answers the record under "MX name".
 func (z Zone) LookupMX(_ context.Context, name string) ([]*net.MX, error) {
 	v, err := z.lookup("MX " + name)
-	return []*net.MX{{Host: v, Pref: 10}}, err
+	if err != nil {
+		return nil, err
+	}
+	return []*net.MX{{Host: v, Pref: 10}}, nil
 }
 
 // LookupIPAddr answers the record under "A name".
 func (z Zone) LookupIPAddr(_ context.Context, name string) ([]net.IPAddr, error) {
 	v, err := z.lookup("A " + name)
-	return []net.IPAddr{{IP: net.ParseIP(v)}}, err
+	if err != nil {
+		return nil, err
+	}
+	return []net.IPAddr{{IP: net.ParseIP(v)}}, nil
 }
 
-// LookupAddr answers nothing.
-func (Zone) LookupAddr(context.Context, string) ([]string, error) { return nil, nil }
+// LookupAddr answers the record under "PTR address".
+func (z Zone) LookupAddr(_ context.Context, address string) ([]string, error) {
+	v, err := z.lookup("PTR " + address)
+	if err != nil {
+		return nil, err
+	}
+	return []string{v}, nil
+}
 
 // Password is the password of the account New creates.
 const Password = "correct horse battery"

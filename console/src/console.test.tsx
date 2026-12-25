@@ -1188,6 +1188,109 @@ test("a test that came back says what receivers can verify", async () => {
   expect(screen.getByText(/SPF softfail, DKIM none/)).toBeTruthy();
 });
 
+test("a test whose signature is of the service says what to change", async () => {
+  const sent_at = new Date().toISOString();
+  replies["GET /v1/sending"] = {
+    ...ses,
+    test: {
+      to: "test+x@inbox.example.com",
+      returns: true,
+      sent_at,
+      arrived_at: sent_at,
+      authentication: { result: "pass", spf: "pass", dkim: "pass", dmarc: "none" },
+      warning: "The DKIM signature is of example.net and not of inbox.example.com",
+    },
+  };
+  open("/sending");
+  expect(await screen.findByText("Only SPF verifies the sender")).toBeTruthy();
+  expect(screen.getByText(/signature is of example.net/)).toBeTruthy();
+  expect(screen.queryByText("Receivers can verify the sender")).toBeNull();
+});
+
+const direct = {
+  name: instance.hostname,
+  inboxes: 1,
+  main: true,
+  status: "ok",
+  checked_at: AT,
+  records: [
+    {
+      name: "DMARC",
+      host: "TXT _dmarc.inbox.example.com",
+      expected: "v=DMARC1; p=quarantine",
+      found: "v=DMARC1; p=all",
+      status: "warn",
+      detail: "Receivers cannot read what this record asks for",
+    },
+    {
+      name: "DKIM",
+      host: "TXT inbox._domainkey.inbox.example.com",
+      expected: "v=DKIM1; k=rsa; p=OLD",
+      status: "ok",
+    },
+  ],
+  signing: { selector: "inbox" },
+};
+
+test("a person makes a new DKIM key, publishes its record, or forgets it", async () => {
+  replies["GET /v1/domains"] = page(direct);
+  let proved = false;
+  replies["POST /v1/account/proof"] = () => {
+    proved = true;
+    return new Response(null, { status: 204 });
+  };
+  replies["POST /v1/domains/inbox.example.com/key"] = () => {
+    if (!proved) return problem(403, "proof_required", "give your password");
+    const made = {
+      ...direct,
+      signing: {
+        selector: "inbox",
+        next: {
+          selector: "inbox-20261225",
+          host: "TXT inbox-20261225._domainkey.inbox.example.com",
+          value: "v=DKIM1; k=rsa; p=NEW",
+          created_at: AT,
+        },
+      },
+    };
+    replies["GET /v1/domains"] = page(made);
+    return made;
+  };
+  replies["DELETE /v1/domains/inbox.example.com/key"] = () => {
+    replies["GET /v1/domains"] = page(direct);
+    return new Response(null, { status: 204 });
+  };
+  open("/domains/inbox.example.com");
+  expect(await screen.findByText("Incomplete")).toBeTruthy();
+  press("New key");
+  fireEvent.click(await screen.findByRole("button", { name: "Make key" }));
+  fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "right" } });
+  press("Continue");
+  expect(await screen.findByText("v=DKIM1; k=rsa; p=NEW")).toBeTruthy();
+  expect(screen.getByText("Waiting for DNS")).toBeTruthy();
+  await waitFor(() => expect(screen.queryByRole("button", { name: "New key" })).toBeNull());
+  press("Forget");
+  fireEvent.click(await screen.findByRole("button", { name: "Forget key" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "New key" })).toBeTruthy());
+  expect(calls.some((c) => c.route === "DELETE /v1/domains/inbox.example.com/key")).toBe(true);
+});
+
+test("the record of an old DKIM key says when it can go", async () => {
+  const old = (selector: string, days: number) => ({
+    selector,
+    host: `TXT ${selector}._domainkey.inbox.example.com`,
+    removable_at: new Date(Date.now() + days * 86_400_000).toISOString(),
+  });
+  replies["GET /v1/domains"] = page({
+    ...direct,
+    signing: { selector: "inbox-20261225", old: [old("inbox", -1), old("inbox-20261224", 6)] },
+  });
+  open("/domains/inbox.example.com");
+  expect(await screen.findByText("Can go")).toBeTruthy();
+  expect(screen.getByText("Keep for now")).toBeTruthy();
+  expect(screen.getByText(/^Mail on its way needs this record until \d{4}-/)).toBeTruthy();
+});
+
 test("a person writes a new message", async () => {
   replies["POST /v1/messages"] = { ...waiting, status: "queued" };
   const router = open("/inboxes/support@inbox.example.com");

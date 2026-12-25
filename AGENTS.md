@@ -36,7 +36,8 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
 - `cmd/inbox`: the commands, the listeners, certificates (`certificate.go`),
   backup and `inbox demo` (`demo.go`).
 - `internal/inbox`: every rule. `send.go` decides what waits (`waits`),
-  `sending.go` how mail leaves, `receive.go` what is held (`admit`), `service.go` who may do what
+  `sending.go` how mail leaves, `readiness.go` what DNS says of a domain, `keys.go` its DKIM keys,
+  `receive.go` what is held (`admit`), `service.go` who may do what
   (`Actor`), `people.go` roles and invitations, `account.go` the
   account of one person and passkeys, `connect.go` OAuth grants, `hooks.go` events.
 - `internal/httpapi`: REST (`api.go` for keys and people, `console.go` for

@@ -392,6 +392,7 @@ function Steps({ test, sender, onNavigate }: { test: SendingTest; sender: string
     );
   else {
     const verified = test.authentication?.result === "pass";
+    const signed = verified && !test.warning;
     items.push(
       {
         id: "back",
@@ -400,10 +401,15 @@ function Steps({ test, sender, onNavigate }: { test: SendingTest; sender: string
       },
       {
         id: "verified",
-        lead: verified ? icon.ok : icon.warn,
-        title: verified ? "Receivers can verify the sender" : "Receivers cannot verify the sender",
-        detail: test.authentication ? checksOf(test.authentication) : undefined,
-        end: verified ? undefined : domains,
+        lead: signed ? icon.ok : icon.warn,
+        title: signed
+          ? "Receivers can verify the sender"
+          : verified
+            ? "Only SPF verifies the sender"
+            : "Receivers cannot verify the sender",
+        detail:
+          (verified && test.warning) || (test.authentication && checksOf(test.authentication)),
+        end: signed ? undefined : domains,
       },
     );
   }

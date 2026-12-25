@@ -7,8 +7,8 @@ An instance starts with one domain, its hostname. Mail to
 serve several sign-ups; filter with `to=+anything`.
 
 To use another domain, a person adds it in **Domains**, which lists the DNS
-records and checks them. Use a domain or a subdomain that has no other mail,
-since its MX record will point here.
+records and [checks them](#the-records-of-a-domain). Use a domain or a
+subdomain that has no other mail, since its MX record will point here.
 
 ## Receiving
 
@@ -54,6 +54,16 @@ alignment: that makes a sender verified (`authentication.result` is
 `pass`) and not trusted, and `authentication.exact` says which of the two
 it was. An inbox that receives from the list only holds such mail from an
 address of the list.
+
+The instance reads DMARC as RFC 9989 has it. It looks for the record of a
+domain, and then at the names above it, in 8 lookups at most. The records it
+finds say what the organization of a domain is; no list of public suffixes
+does. The `sp` of an organization is for its subdomains and `np` for names
+that do not exist. `t=y` makes the policy one step milder: `reject` counts as
+`quarantine`, and `quarantine` as `none`. `pct` has no effect. Several
+records at one name count as none, and mail of a domain that has nothing else
+is held. A domain without any record is proven only by itself: a signature
+of a subdomain, or of the domain above it, does not make it `pass`.
 
 A sender that is not on the list, from a domain that could be taken for
 one that is, has `lookalike_of` with the trusted domain. A domain looks
@@ -401,6 +411,8 @@ rule:
   a loop;
 - an inbox sends at most its daily limit, 100 messages in 24 hours unless a
   person changes it. Messages deleted since count, and rejected ones do not;
+- a message that an agent or a key writes to somebody outside the instance
+  waits while the domain of the inbox [has no DMARC record](#the-records-of-a-domain);
 - every message says `Auto-Submitted: auto-generated` (RFC 3834), so
   vacation replies stay quiet.
 
@@ -495,8 +507,11 @@ gives you.
 
 **Send test** sends a message from the domain to itself. It shows that the
 service took it, that it came back, and whether SPF, DKIM and DMARC let
-receivers verify the sender. On a server that does not receive from the
-internet, it goes to an address you give.
+receivers verify the sender. When the message came back without a DKIM
+signature of the domain, the test says whose signature it had and what to
+change: SPF alone fails when somebody forwards the message, and RFC 9989 asks
+for both. On a server that does not receive from the internet, the test goes
+to an address you give.
 
 The password is stored encrypted, and no answer of the API holds it. To
 set the server from outside, use `INBOX_RELAY_URL`:
@@ -513,10 +528,65 @@ use `INBOX_RELAY_URL_FILE`.
 
 **This server** delivers to the mail servers of the recipients and needs no
 service. The instance signs each message with a DKIM key that it makes, and
-**Domains** shows the SPF, DKIM and reverse DNS records to publish. AWS, Google
-Cloud and Azure block port 25 towards other servers by default, and Gmail and
-Outlook trust a new address slowly: for anything but a server with a history,
-use a service.
+**Domains** shows the SPF, DMARC, DKIM and reverse DNS records to publish. AWS,
+Google Cloud and Azure block port 25 towards other servers by default, and
+Gmail and Outlook trust a new address slowly. The instance does not warm up an
+address: for anything but a server with a history, use a service.
+
+The connection is encrypted when the other server offers STARTTLS. Whether the
+server has to prove its name is up to the domain of the recipient, with an
+MTA-STS policy (RFC 8461):
+
+| Its policy | The instance |
+| --- | --- |
+| `enforce` | delivers only to a server that the policy names, over TLS with a certificate that is valid for that name. Otherwise the message is [tried again](#retries-bounces-and-answers) with the cause in `reason`, and never leaves in clear text |
+| `testing` | delivers as without a policy, and logs what the policy would refuse |
+| none | uses TLS when it is offered, and does not check the certificate |
+
+It fetches the policy over HTTPS from `mta-sts.<domain>`, a public address
+with a valid certificate, within 10 seconds and up to 64 KB, and follows no
+redirect. It keeps the policy as long as `max_age` says, also while that server
+or DNS does not answer, and fetches it again when its `id` changes or after a
+day. With a sending service, that service decides about TLS.
+
+### A new DKIM key
+
+**New key** on the page of a domain makes another key for it, with the date in
+its selector, such as `inbox-20261225`. Only an administrator can, and may have
+to give their password.
+
+1. Publish the record the page shows. The key before it goes on signing.
+2. The instance asks DNS every 10 minutes, and **Check DNS** asks at once. When
+   DNS answers the new record, the new key signs.
+3. Keep the old record for 7 days, since mail on its way was signed with that
+   key. The page says from when it can go, and shows it until DNS no longer has
+   it.
+
+A new key that DNS does not have yet can be forgotten. An instance signs with
+the selector `inbox` until its first new key, and nothing makes one by itself.
+
+### The records of a domain
+
+The instance asks DNS about each domain that has inboxes once a day, and once an
+hour while the DMARC record is missing. **Check DNS** asks at once. Sending uses
+the stored answer and never waits for DNS.
+
+| Record | Checked | |
+| --- | --- | --- |
+| SPF | when mail leaves | |
+| DMARC | when mail leaves | `p=none` is enough |
+| DKIM | when mail leaves | From this server, DNS must have the key that signs. With a service, the last test that came back tells whether it signs with the domain |
+| Reverse DNS | from this server | each address of the server has its name, and the name has the address |
+
+While DNS says that a domain has no DMARC record, and neither has a domain above
+it, what an agent or a key writes to somebody outside the instance waits for a
+person, under every rule. The reason names the domain and the record to publish,
+and a person who approves lets the message out. Nothing waits for a domain that
+was never checked, for `localhost`, or because DNS did not answer.
+
+To get reports of who sends as the domain, add `; rua=mailto:` and an address
+that you read to the record. The instance does not read them, sends no DMARC or
+TLS reports, and does not use DANE, ARC or BIMI.
 
 ### Retries, bounces and answers
 

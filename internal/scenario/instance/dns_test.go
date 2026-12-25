@@ -18,6 +18,8 @@ func TestZone(t *testing.T) {
 	z.TXT("_dmarc.Partner.test.", "v=DMARC1; p=reject")
 	z.TXT("key.partner.test", long)
 	z.Fail("_dmarc.broken.test")
+	z.TXT("_dmarc.dropped.test", "v=DMARC1; p=reject")
+	z.Drop("_dmarc.Dropped.test")
 	for _, network := range []string{"udp", "tcp"} {
 		r := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var d net.Dialer
@@ -30,8 +32,10 @@ func TestZone(t *testing.T) {
 			t.Errorf("%s, a long record: %d, %v", network, len(got), err)
 		}
 		var dns *net.DNSError
-		if _, err := r.LookupTXT(t.Context(), "_dmarc.elsewhere.test."); !errors.As(err, &dns) || !dns.IsNotFound {
-			t.Errorf("%s, a name it was not given: %v", network, err)
+		for _, name := range []string{"_dmarc.elsewhere.test.", "_dmarc.dropped.test."} {
+			if _, err := r.LookupTXT(t.Context(), name); !errors.As(err, &dns) || !dns.IsNotFound {
+				t.Errorf("%s, %s, which has no record: %v", network, name, err)
+			}
 		}
 		if _, err := r.LookupMX(t.Context(), "key.partner.test."); !errors.As(err, &dns) || !dns.IsNotFound {
 			t.Errorf("%s, another kind of record: %v", network, err)

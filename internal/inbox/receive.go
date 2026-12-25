@@ -74,7 +74,7 @@ func (s *Service) Receive(ctx context.Context, env Envelope, raw io.ReadSeeker) 
 	}
 	var ids, done []string
 	for _, to := range env.To {
-		if !env.Local && s.returned(to, auth) {
+		if !env.Local && s.returned(ctx, to, auth) {
 			continue
 		}
 		inbox, err := s.Resolve(ctx, to)

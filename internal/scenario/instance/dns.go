@@ -56,6 +56,13 @@ func (z *Zone) TXT(name, value string) {
 	z.txt[rooted(name)] = append(z.txt[rooted(name)], value)
 }
 
+// Drop takes the records of a name away.
+func (z *Zone) Drop(name string) {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	delete(z.txt, rooted(name))
+}
+
 // Fail makes every question about a name end in an error of the server.
 func (z *Zone) Fail(name string) {
 	z.mu.Lock()

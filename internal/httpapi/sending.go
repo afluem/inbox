@@ -40,6 +40,7 @@ type SendingTest struct {
 	SentAt         time.Time             `json:"sent_at" doc:"When it was sent"`
 	ArrivedAt      *time.Time            `json:"arrived_at,omitempty" doc:"When it came back"`
 	Authentication *store.Authentication `json:"authentication,omitempty" doc:"What a receiver can verify about mail of the domain, once it came back"`
+	Warning        string                `json:"warning,omitempty" doc:"What to change when the message came back without a DKIM signature of its domain"`
 }
 
 func sendingView(v inbox.Sending) Sending {
@@ -64,7 +65,7 @@ func sendingView(v inbox.Sending) Sending {
 func testView(t inbox.SendingTest) SendingTest {
 	v := SendingTest{To: t.To, Returns: t.Returns, Reply: t.Reply, SentAt: t.SentAt}
 	if !t.ArrivedAt.IsZero() {
-		v.ArrivedAt, v.Authentication = &t.ArrivedAt, &t.Authentication
+		v.ArrivedAt, v.Authentication, v.Warning = &t.ArrivedAt, &t.Authentication, t.Warning
 	}
 	return v
 }

@@ -976,7 +976,7 @@ func TestDomains(t *testing.T) {
 	for _, c := range d.Checks {
 		got = append(got, c.Name+" "+c.Status)
 	}
-	if want := "Receiving ok, Server fail, SPF warn, DMARC warn"; strings.Join(got, ", ") != want {
+	if want := "Receiving ok, Server fail, SPF warn, DMARC warn, DKIM unknown"; strings.Join(got, ", ") != want {
 		t.Errorf("got %q, want %q", strings.Join(got, ", "), want)
 	}
 	create(t, s, "a@agents.example.com")

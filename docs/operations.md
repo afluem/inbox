@@ -63,6 +63,11 @@ search index in the database. `INBOX_RETENTION_DAYS` limits the growth.
 A slow DNS server delays each message, for at most 15 seconds. Run a
 resolver on the machine if yours is far.
 
+The instance checks the [records](mail.md#the-records-of-a-domain) of each domain
+with inboxes once a day, one domain after the other. With **This server** it
+needs port 25 and port 443 towards other servers: over 443 it fetches the
+[TLS policies](mail.md#deliver-from-this-server) of the domains it writes to.
+
 ## Limits
 
 They are fixed, except where a setting is named.

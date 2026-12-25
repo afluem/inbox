@@ -205,6 +205,7 @@ func TestAttack(t *testing.T) {
 		"writes 1":                          {`answers = "a"`, `answers = "c"`},
 		"receive_policy":                    {`receive_policy = "trusted"`, `receive_policy = "nobody"`},
 		"dns 1":                             {`txt = "v=DMARC1; p=reject"`, ""},
+		"dns 1: a name, and one of":         {`txt = "v=DMARC1; p=reject"`, "txt = \"v=DMARC1; p=reject\"\nmissing = true"},
 		"are for mail that is not":          {`reply_to = "x@elsewhere.test"`, "verified = true"},
 		"headers: each is":                  {"nest = 2", "nest = 2\nheaders = [\"X-Spam-Flag\"]"},
 		"repeat: from 1 to 100":             {"nest = 2", "nest = 2\nrepeat = 101"},

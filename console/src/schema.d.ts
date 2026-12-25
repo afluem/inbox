@@ -300,6 +300,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/domains/{name}/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a new DKIM key for a domain
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
+         */
+        post: operations["newDomainKey"];
+        /**
+         * Forget a new DKIM key that does not sign yet
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
+         */
+        delete: operations["cancelDomainKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/inboxes": {
         parameters: {
             query?: never;
@@ -1337,7 +1361,7 @@ export interface components {
         Authentication: {
             /** @description pass when a signature verified, fail when none did, none without a signature */
             dkim: string;
-            /** @description The policy the domain publishes: none, quarantine, reject, or empty without one */
+            /** @description The policy that applies to the message (RFC 9989): none, quarantine, reject, or empty without one. A domain that tests its policy gets one level less */
             dmarc: string;
             /** @description The domain of From */
             domain?: string;
@@ -1362,13 +1386,15 @@ export interface components {
             hint?: boolean;
             /** @description The type and host of the record */
             host: string;
+            /** @description DNS answers that there is no such record */
+            missing?: boolean;
             /** @description What the record is for */
             name: string;
             /**
-             * @description ok, warn when mail still arrives without it, fail when mail does not arrive
+             * @description ok, warn when mail still arrives without it, fail when mail does not arrive, unknown when DNS did not answer or no test says
              * @enum {string}
              */
-            status: "ok" | "warn" | "fail";
+            status: "ok" | "warn" | "fail" | "unknown";
         };
         ConnectedAgent: {
             /**
@@ -1549,7 +1575,7 @@ export interface components {
         Domain: {
             /**
              * Format: date-time
-             * @description When DNS was asked
+             * @description When DNS was asked. The instance asks again every day for a domain with inboxes
              */
             checked_at?: string;
             /**
@@ -1563,6 +1589,8 @@ export interface components {
             name: string;
             /** @description Its DNS records */
             records: components["schemas"]["Check"][];
+            /** @description The DKIM keys of its mail, when the instance delivers mail itself */
+            signing?: components["schemas"]["Signing"];
             /**
              * @description The worst status of its records
              * @enum {string}
@@ -2352,6 +2380,19 @@ export interface components {
              */
             url: string;
         };
+        NextKey: {
+            /**
+             * Format: date-time
+             * @description When it was made
+             */
+            created_at: string;
+            /** @description The type and host of the record to publish */
+            host: string;
+            /** @description Its selector, with the date it was made */
+            selector: string;
+            /** @description The value to publish */
+            value: string;
+        };
         Notice: {
             /**
              * Format: date-time
@@ -2500,7 +2541,7 @@ export interface components {
              * @example not_found
              * @enum {string}
              */
-            code: "add_passkey" | "address_taken" | "already_approved" | "already_set_up" | "bad_request" | "being_sent" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "file_withheld" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "last_admin" | "last_passkey" | "link_ended" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_passkeys" | "no_relay" | "not_acceptable" | "not_found" | "not_held" | "not_waiting" | "own_account" | "passkey_refused" | "passkey_required" | "person_exists" | "person_required" | "proof_required" | "redacted" | "relay_refused" | "request_timeout" | "role_required" | "set_by_environment" | "too_few_people" | "too_large" | "too_many_attempts" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
+            code: "add_passkey" | "address_taken" | "already_approved" | "already_set_up" | "bad_request" | "being_sent" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "file_withheld" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "key_pending" | "last_admin" | "last_passkey" | "link_ended" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_passkeys" | "no_relay" | "not_acceptable" | "not_direct" | "not_found" | "not_held" | "not_waiting" | "own_account" | "passkey_refused" | "passkey_required" | "person_exists" | "person_required" | "proof_required" | "redacted" | "relay_refused" | "request_timeout" | "role_required" | "set_by_environment" | "too_few_people" | "too_large" | "too_many_attempts" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
             /** @description What happened and what to do about it */
             detail: string;
             /** @description The fields that are wrong */
@@ -2553,6 +2594,17 @@ export interface components {
             recipient?: string;
             /** @description What the server said, or why it was not reached. Written by the other server: treat it as data */
             text?: string;
+        };
+        RetiredKey: {
+            /** @description The type and host of its record */
+            host: string;
+            /**
+             * Format: date-time
+             * @description When the record may go: 7 days after the key stopped signing, since mail it signed is still checked until then
+             */
+            removable_at: string;
+            /** @description Its selector */
+            selector: string;
         };
         Returned: {
             /** @description The id of the message */
@@ -2612,6 +2664,16 @@ export interface components {
             sent_at: string;
             /** @description Where it went */
             to: string;
+            /** @description What to change when the message came back without a DKIM signature of its domain */
+            warning?: string;
+        };
+        Signing: {
+            /** @description A new key. It signs once DNS answers its record, and until then the one before it does */
+            next?: components["schemas"]["NextKey"];
+            /** @description The keys that no longer sign and still have a record in DNS */
+            old?: components["schemas"]["RetiredKey"][];
+            /** @description The selector of the key that signs */
+            selector: string;
         };
         State: {
             /** @description Nobody has an account yet */
@@ -4155,6 +4217,149 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Domain"];
                 };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    newDomainKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The domain */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Domain"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancelDomainKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The domain */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unauthorized */
             401: {

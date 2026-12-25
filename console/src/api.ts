@@ -12,6 +12,7 @@ export type CreatedKey = Schemas["CreatedKey"];
 export type CreatedWebhook = Schemas["CreatedWebhook"];
 export type DnsCheck = Schemas["Check"];
 export type Domain = Schemas["Domain"];
+export type DomainSigning = Schemas["Signing"];
 export type HistoryEvent = Schemas["HistoryEvent"];
 export type Inbox = Schemas["Inbox"];
 export type InboxChanges = Schemas["InboxChanges"];
