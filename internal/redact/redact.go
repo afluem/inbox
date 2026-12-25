@@ -183,6 +183,7 @@ func (m Masker) in(v view, codes []string) []span {
 	if m.Has(Phone) {
 		found = append(found, phones(v.plain, numbered)...)
 	}
+	found = append(found, m.numbers(v.plain)...)
 	folded, loose := "", ""
 	if len(m.patterns) > 0 || (m.Has(Code) && len(codes) > 0) {
 		folded = fold(v.plain)
@@ -223,7 +224,7 @@ func replace(text string, found []span, with func(kind string) string) (string, 
 
 // Order sorts kinds as Kinds has them, Custom last.
 func Order(kinds []string) []string {
-	order := append(slices.Clone(Kinds), Custom)
+	order := append(slices.Clone(Kinds), CPF, CNPJ, Custom)
 	slices.SortFunc(kinds, func(a, b string) int { return slices.Index(order, a) - slices.Index(order, b) })
 	return kinds
 }

@@ -79,11 +79,11 @@ on `localhost`, add a passkey there and turn the rule off.
 ## Confirm it is you
 
 A change that lets somebody in, or sends mail another way, asks for the
-password when the login was more than 15 minutes ago: inviting, a password
-link, more access for a person, an API key, an agent, a webhook, sending,
-removing a passkey, whether everyone needs one, and the rules of an inbox where
-[two people approve](#two-people-approve). Who has a passkey and does not know
-the password logs out and in again instead.
+password or a passkey when the login was more than 15 minutes ago: inviting, a
+password link, more access for a person, an API key, an agent, a webhook,
+sending, removing a passkey, whether everyone needs one, and the rules of an
+inbox where [two people approve](#two-people-approve). So does approving a message
+with something that [cannot be taken back](mail.md#what-an-approval-is-of).
 
 ## Notices
 
@@ -125,8 +125,8 @@ administrator turns on **Approval: By two people** in its **Rules**. What waits
 there leaves after two different people approve it:
 
 - The rule under **Sends** still decides what waits. Under **After approval**
-  that is every message, and under **To anyone** only one that holds [something
-  like a secret](mail.md#what-a-message-holds) or that passes a limit.
+  that is every message, and under **To anyone** only one with [something to look
+  at first](mail.md#what-a-person-looks-at-first) or that passes a limit.
 - What a person writes waits where a message of an agent would, and who writes
   it counts as the first of the two.
 - One person is enough to reject a message, also one that somebody approved or
@@ -135,7 +135,9 @@ there leaves after two different people approve it:
   removed, get another role or other inboxes, or lack the
   [passkey](#ask-everyone-for-a-passkey) that everyone needs, the message needs
   somebody else. Their approval is gone when they [choose a new
-  password](#lost-password-or-passkey) with a link.
+  password](#lost-password-or-passkey) with a link, and when an administrator
+  changes what may leave the inbox: an approval is [of the rules of its
+  moment](mail.md#what-an-approval-is-of).
 - Releasing held mail takes one person, since it lets nothing out.
 
 **Review** shows how many approved a message, and its history who and when. The

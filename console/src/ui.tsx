@@ -6,7 +6,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { CloudOff, SearchX } from "lucide-react";
+import { CloudOff, Fingerprint, SearchX } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -30,8 +30,9 @@ import {
   RadioGroup,
   useToast,
 } from "./kit/index.ts";
+import { askPasskey, hasPasskeys } from "./passkey.ts";
 import { INBOXES } from "./paths.ts";
-import { inboxesQuery, instanceQuery } from "./queries.ts";
+import { accountQuery, inboxesQuery, instanceQuery, passkeyLoginQuery } from "./queries.ts";
 
 /** Names the page in the tab of the browser; `undefined` leaves that to another part of it. */
 export function useTitle(title: string | undefined) {
@@ -117,7 +118,8 @@ export function useAction<Input = void, Output = unknown>({
   return useMutation({
     mutationFn: run,
     onSuccess: (output, input) => {
-      if (done) toast.add({ kind: "ok", title: done(output, input) });
+      const title = done?.(output, input);
+      if (title) toast.add({ kind: "ok", title });
       onDone?.(output, input);
       void queryClient.invalidateQueries();
     },
@@ -150,9 +152,30 @@ export function FormError({
 function ProofForm({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState("");
   const email = useMe();
+  const account = useQuery({ ...accountQuery(), enabled: hasPasskeys() }).data;
+  const has = Boolean(account?.passkeys.length);
+  const { data: challenge, refetch } = useQuery({ ...passkeyLoginQuery(), enabled: has });
   const prove = useAction({
     run: () => ask(client.POST("/v1/account/proof", { body: { password } })),
     onDone,
+  });
+  const sign = useAction({
+    run: async () => {
+      let proved = false;
+      try {
+        const passkey = challenge && (await askPasskey(challenge));
+        if (passkey) {
+          await ask(client.POST("/v1/account/proof", { body: { passkey } }));
+          proved = true;
+        }
+      } finally {
+        if (!proved) void refetch();
+      }
+      return proved;
+    },
+    onDone: (proved) => {
+      if (proved) onDone();
+    },
   });
   return (
     <form
@@ -165,11 +188,15 @@ function ProofForm({ onDone }: { onDone: () => void }) {
       <Dialog.Header>
         <Dialog.Title>Confirm it is you</Dialog.Title>
         <Dialog.Description>
-          You logged in more than 15 minutes ago. Give your password, or log in again.
+          {`You logged in more than 15 minutes ago. Give your password, or ${has ? "use your passkey" : "log in again"}.`}
         </Dialog.Description>
       </Dialog.Header>
       <Dialog.Body>
-        <FormError title="That did not work." error={prove.error} fields={["password"]} />
+        <FormError
+          title="That did not work."
+          error={sign.error ?? prove.error}
+          fields={["password"]}
+        />
         <input type="email" autoComplete="username" value={email ?? ""} readOnly hidden />
         <Field label="Password" error={fieldError(prove.error, "password")}>
           <Input
@@ -182,6 +209,19 @@ function ProofForm({ onDone }: { onDone: () => void }) {
         </Field>
       </Dialog.Body>
       <Dialog.Footer>
+        {challenge?.available ? (
+          <Button
+            className="mr-auto"
+            loading={sign.isPending}
+            onClick={() => {
+              prove.reset();
+              sign.mutate();
+            }}
+          >
+            <Fingerprint size={16} aria-hidden />
+            Use a passkey
+          </Button>
+        ) : null}
         <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
         <Button variant="primary" type="submit" loading={prove.isPending}>
           Continue

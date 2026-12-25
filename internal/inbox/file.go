@@ -85,6 +85,9 @@ func (s *Service) File(ctx context.Context, a Actor, ref string, index int) (Fil
 	if err != nil {
 		return File{}, err
 	}
+	if err := s.expose(ctx, a, &m); err != nil {
+		return File{}, err
+	}
 	shown := m
 	if err := s.mask(ctx, a, true, &shown); err != nil {
 		return File{}, err

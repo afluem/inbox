@@ -30,6 +30,11 @@ name = "Partner results"
 access = "read"
 inboxes = ["partners", "samples"]
 
+[[key]]
+name = "Card scanner"
+access = "send"
+inboxes = ["samples"]
+
 [[webhook]]
 path = "down/partners/results"
 events = ["message.received", "message.sent", "message.failed", "message.bounced"]
@@ -634,6 +639,80 @@ Buongiorno Chiara,
 There is no smaller clip, but there is a rubber shim. The clip is made for 16 to 22 mm, and with the shim inside it holds from 12 mm. Four of them leave today in an envelope, free of charge. The rough side goes against the frame.
 
 If the light still turns after that, please write again. If it holds and you want to sell the lights, partners@inbox.example.com has prices and terms.
+
+Samples
+Oddny Lights, Aarhus
+"""
+
+# A scanner reads visiting cards and writes to what it read. Three addresses in
+# a row do not exist, so the fourth letter waits until somebody looks.
+
+[[send]]
+id = "scan-utrecht"
+ago = "9h12m"
+inbox = "samples"
+by = "Card scanner"
+to = ["Merel Hoekstra <merei@fietsenlab.example>"]
+subject = "The sample you asked for in Ghent"
+status = "failed"
+error = "550 5.1.1 No such user here"
+text = """
+Hello Merel,
+
+You asked for a Rear 12 to try. Which address may we send it to?
+
+Samples
+Oddny Lights, Aarhus
+"""
+
+[[send]]
+id = "scan-turku"
+ago = "9h10m"
+inbox = "samples"
+by = "Card scanner"
+to = ["Aino Rantala <ain0@pyorapaja.example>"]
+subject = "The spare lens you asked for in Ghent"
+status = "failed"
+error = "550 5.1.1 Recipient address rejected: user unknown"
+text = """
+Hello Aino,
+
+You asked for a spare lens for the Front 40. Which address may we send it to?
+
+Samples
+Oddny Lights, Aarhus
+"""
+
+[[send]]
+id = "scan-lyon"
+ago = "9h8m"
+inbox = "samples"
+by = "Card scanner"
+to = ["Bastien Courval <bastlen@atelier-rayon.example>"]
+subject = "The battery you asked for in Ghent"
+status = "bounced"
+error = "550 5.1.1 The email account that you tried to reach does not exist"
+text = """
+Hello Bastien,
+
+You asked for a second battery for the Rear 12. Which address may we send it to?
+
+Samples
+Oddny Lights, Aarhus
+"""
+
+[[send]]
+id = "scan-malmo"
+ago = "9h"
+inbox = "samples"
+by = "Card scanner"
+to = ["Ebba Lindqvist <ebba@kedjan.example>"]
+subject = "The rack bracket you asked for in Ghent"
+status = "waiting_approval"
+text = """
+Hello Ebba,
+
+You asked for a rack bracket for the Rear 12. Which address may we send it to?
 
 Samples
 Oddny Lights, Aarhus

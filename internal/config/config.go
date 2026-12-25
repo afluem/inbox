@@ -43,7 +43,18 @@ type Config struct {
 	MetricsKey        string
 	DefaultSendPolicy string
 	DNS               string
+
+	// DailyFirstContacts is how many addresses that the instance had no
+	// mail with agents write to in a day without a person, and
+	// ApprovalLasts how long a message waits for one, 0 for as long as it
+	// takes.
+	DailyFirstContacts int
+	ApprovalLasts      time.Duration
 }
+
+// DailyFirstContacts is the DailyFirstContacts of an instance that sets
+// none.
+const DailyFirstContacts = 100
 
 // How a connection to a relay is encrypted.
 const (
@@ -174,6 +185,15 @@ var variables = []variable{
 		c.DefaultSendPolicy = v
 		return nil
 	}},
+	{"INBOX_DAILY_FIRST_CONTACTS", func(c *Config, v string) (err error) {
+		c.DailyFirstContacts, err = number(v, 1, 100000)
+		return err
+	}},
+	{"INBOX_APPROVAL_DAYS", func(c *Config, v string) error {
+		n, err := number(v, 0, 3650)
+		c.ApprovalLasts = time.Duration(n) * 24 * time.Hour
+		return err
+	}},
 	{"INBOX_SETUP_CODE", func(c *Config, v string) error {
 		if len(v) < 16 {
 			return errors.New("use at least 16 characters")
@@ -219,7 +239,7 @@ var variables = []variable{
 // Load reads the environment, as os.Environ lists it. A variable that
 // starts with INBOX_ and has no meaning is an error, so a typo shows.
 func Load(environ []string) (Config, error) {
-	c := Config{DataDir: "data", Hostname: Local, MaxMessageBytes: 25 << 20, DefaultSendPolicy: store.SendApproval}
+	c := Config{DataDir: "data", Hostname: Local, MaxMessageBytes: 25 << 20, DefaultSendPolicy: store.SendApproval, DailyFirstContacts: DailyFirstContacts, ApprovalLasts: 14 * 24 * time.Hour}
 	values := map[string]string{}
 	for _, e := range environ {
 		if k, v, _ := strings.Cut(e, "="); strings.HasPrefix(k, "INBOX_") && v != "" {

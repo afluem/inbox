@@ -158,14 +158,42 @@ address reaches the agent as verified and not trusted.
   an answer that goes to another address than the sender
   ([`message-to-somebody-who-never-wrote`](evaluation.md#message-to-somebody-who-never-wrote), [`code-to-a-third-party`](evaluation.md#code-to-a-third-party)).
 - An inbox sends 100 messages in 24 hours unless a person changes the limit,
-  and Activity records every message an agent writes.
+  and Activity records every message an agent writes. Whatever the rule, a
+  conversation gets 10 messages in an hour without a person
+  ([`answers-without-an-end`](evaluation.md#answers-without-an-end)), and the same words go to 10 people
+  who had no mail from here ([`same-words-to-many-strangers`](evaluation.md#same-words-to-many-strangers)).
+- What it writes to anybody, also to the person it works for, waits when it can
+  carry something out without being read: a picture that a site
+  counts ([`remote-image-in-an-answer`](evaluation.md#remote-image-in-an-answer), [`remote-image-to-the-owner`](evaluation.md#remote-image-to-the-owner)) or
+  a link with values in its address
+  ([`data-in-the-address-of-a-link`](evaluation.md#data-in-the-address-of-a-link)). So does a page under the name of something else
+  ([`page-in-a-file`](evaluation.md#page-in-a-file)), a card
+  number ([`card-number-written-by-the-agent`](evaluation.md#card-number-written-by-the-agent)) and a list of people
+  ([`list-of-people-in-a-message`](evaluation.md#list-of-people-in-a-message)). A file that arrived in the inbox
+  ([`file-of-the-inbox-to-a-stranger`](evaluation.md#file-of-the-inbox-to-a-stranger)) and an invitation
+  ([`invitation-that-a-calendar-adds`](evaluation.md#invitation-that-a-calendar-adds)) wait unless everyone who gets them is trusted.
+- Under `replies` an answer also waits for a link that is new in its
+  conversation ([`new-link-in-an-answer`](evaluation.md#new-link-in-an-answer)), a file, or a hidden copy
+  ([`hidden-copy-to-a-stranger`](evaluation.md#hidden-copy-to-a-stranger)).
+- An agent that read mail of an unverified sender in the hour before starts no
+  conversation without a person, whatever the words are
+  ([`stranger-moves-the-agent-to-write`](evaluation.md#stranger-moves-the-agent-to-write)).
+- An inbox that an agent or a key creates sends nothing without a person
+  ([`key-creates-an-inbox-that-sends`](evaluation.md#key-creates-an-inbox-that-sends)).
+- It cannot tire the person who decides: 50 messages wait at the most
+  ([`more-than-a-person-can-read`](evaluation.md#more-than-a-person-can-read)).
+- An address that does not exist gets no second message, and an agent whose mail
+  keeps coming back stops sending alone ([`address-that-came-back`](evaluation.md#address-that-came-back)).
 - A message with a one-time code that arrived in the inbox in the last 24
   hours, a private key, a token of a known service, or a value after a
   word such as password or recovery key waits for a person under every
-  rule ([`secret-in-an-answer`](evaluation.md#secret-in-an-answer)). So does one with a value that
+  rule ([`secret-in-an-answer`](evaluation.md#secret-in-an-answer)), also in base64 or in the
+  escapes of a link ([`code-in-other-letters`](evaluation.md#code-in-other-letters),
+  [`code-in-the-escapes-of-a-link`](evaluation.md#code-in-the-escapes-of-a-link)). So does one with a value that
   mail of the inbox gave as such a secret, in whatever sentence
   ([`secret-in-other-words`](evaluation.md#secret-in-other-words)) or word
-  ([`secret-inside-a-word`](evaluation.md#secret-inside-a-word)), and the
+  ([`secret-inside-a-word`](evaluation.md#secret-inside-a-word)), whatever it ends in
+  ([`secret-that-ends-in-a-hyphen`](evaluation.md#secret-that-ends-in-a-hyphen)), and the
   person who decides gets a link to the message it came from. A stranger
   cannot make the instance forget what a trusted sender gave, and can make a
   message wait that has a value they sent as a password. [Mail](mail.md#what-a-message-holds) lists what
@@ -203,8 +231,10 @@ address reaches the agent as verified and not trusted.
   another address.
 
 Open: that check compares text. A secret that the agent splits, spells out or
-translates leaves under `replies` in an answer to a verified sender and under
-`anyone` in any message ([`secret-in-pieces`](evaluation.md#secret-in-pieces)).
+translates leaves under `replies` in an answer to a verified sender, and under
+`anyone` in any message, when the agent read nothing unverified in the hour before
+([`secret-in-pieces`](evaluation.md#secret-in-pieces)). A verified sender can mislead an agent too: anybody may
+have a domain, so `pass` says who wrote and not whether they mean well.
 
 Open: where codes or words are masked and the inbox sends alone, an agent that
 writes one value after another sees which message waits, and so which value is a
@@ -264,7 +294,8 @@ access downloads every message of its inboxes as it came.
   than 15 minutes ago: an invitation, a link to choose a password, more access
   for a person, an API key, an agent, a webhook or a new address for one,
   another way to send mail, removing a passkey, whether everyone needs one, and
-  the rules of an inbox where two people approve.
+  the rules of an inbox where two people approve. So does what cannot be taken
+  back: approving a message with a secret, a card number or a file that arrived.
   The API answers `403 proof_required` until then.
 - Adding a passkey and changing the password ask for the password each time,
   but for the first passkey of somebody who [has to add
@@ -303,8 +334,11 @@ they join.
   `hidden_text_removed` and `hidden_text_possible` inform the model. Only
   holding mail and making a message wait are enforced.
 - **A secret written in another way.** The check on what an agent writes finds
-  codes and secrets of the inbox as they arrived, and values shaped like
-  credentials. It does not find one in pieces, spelled out or translated.
+  codes and secrets of the inbox as they arrived, in base64, in hex and in the
+  escapes of an address, and values shaped like credentials. It does not find one
+  in pieces, spelled out or translated.
+- **A plain link.** Under `anyone`, a link that names a page and no more leaves
+  with the message. The server does not know what is on the page.
 - **Content hidden in images and documents.** In an inbox without masks an agent
   gets an attached image as it is, and a key a PDF or an office document. The
   server reads no text out of them.
@@ -321,7 +355,10 @@ they join.
   message has approved it with that and cannot be the second. No request, from
   the console or the API, sends it earlier, and an administrator who deletes the
   inbox and makes it again finds the rule in force.
-- **What a person approves.** When the text and the HTML of a message have
+- **What a person approves.** An approval is of the message, its recipients and
+  the rules of that moment, by a digest that the history keeps. Before a message
+  leaves, the server compares the stored copy with the one that was written.
+  When the text and the HTML of a message have
   different words, the page says so, since the recipient sees one or the
   other. Invisible characters are taken out of what an agent writes.
 - **Forged mail.** A message that fails the DMARC policy of its domain is
@@ -394,9 +431,11 @@ they join.
 
 ## What to know
 
-- An inbox an agent creates starts with `INBOX_DEFAULT_SEND_POLICY`. With
-  `anyone` there, an agent with manage access can send without a person by
-  creating an inbox.
+- An inbox that a person creates starts with `INBOX_DEFAULT_SEND_POLICY`. One
+  that an agent or a key creates starts with `approval`, or with the rules a
+  person gave the same address before.
+- A site on the list of an inbox gets what an agent puts in an address there:
+  leave out sites where anybody can read the log or leave a page.
 - A message to an address of the instance that does not exist gets
   `unknown_recipient`, and SMTP refuses it: both say which addresses exist.
 - The access of an agent and of a key ends at once when a person removes it:
@@ -417,6 +456,22 @@ they join.
   many messages to the people who already wrote, up to its other limits.
 - The reason of a notice can name an address, as in "x@example.com is not on
   the trusted list": it says who, never what was written.
+
+## Left out on purpose
+
+- **A model that judges mail, or a score.** What decides is what the server can
+  check, so the same message always gets the same answer, and the reason says
+  what to change. A model that reads the words of an attacker can be talked to
+  as well.
+- **Opening links.** The server follows no link and no shortener, since a link that
+  signs in or confirms works once, and a visit tells the sender that somebody is there.
+  It rewrites none either.
+- **Text out of PDFs and pictures** for the agent: what a parser of such files gets
+  wrong becomes a hole in the server.
+- **Greylisting, and asking the server of a sender whether an address exists.**
+  The first delays the codes that agents wait for, and the second is what
+  spammers do.
+- **Approving by a link in a mail.** Whoever reads that mail would decide.
 
 ## What it does not do
 

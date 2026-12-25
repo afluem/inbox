@@ -22,7 +22,7 @@ shown once. Approving, releasing, rules, keys, domains, agents, people and
 activity need a person: a key gets `403 person_required`, and a person whose
 [role](people.md) does not reach gets `403 role_required`. A person who
 lets somebody in a while after they logged in gets `403 proof_required` until
-`POST /v1/account/proof` takes their password, and one who has yet to [add a
+`POST /v1/account/proof` takes their password or a passkey, and one who has yet to [add a
 passkey](people.md#ask-everyone-for-a-passkey) gets `403 add_passkey`. `GET /v1/me` says what a
 key may do, with its `limits`, its `usage` in the last 24 hours and what is
 `left`.
@@ -47,7 +47,9 @@ what the message holds makes it wait as well, the `reason` has each as a
 sentence. Such a message does not count
 against the limit, and neither does one a person rejected. A message the
 person writes in the console has no limit. Without limits, absent, a key
-writes what the rules of each inbox allow.
+writes what the rules of each inbox allow, up to [how fast mail
+leaves](mail.md#how-fast-mail-leaves) for everybody. An agent or a key has at most
+50 messages that wait; the next one gets `429 too_many_waiting`.
 
 ## Wait for a message
 
@@ -127,6 +129,26 @@ first `POST /v1/messages/{id}/approve` answers the message, still
 already_approved`. With fewer than two people who can approve in the inbox, the
 rule answers `409 too_few_people`.
 
+### Review
+
+A message that an agent or a key wrote has `review`, for a person and for a key
+with manage access: what the instance found out about it by itself. No agent
+gets it.
+
+| Field | Has |
+| --- | --- |
+| `recipients` | each address with its `field` (`to`, `cc`, `bcc`) and `relation`: `writer` of the message it answers, in the `thread`, `known` to the inbox, or `new`; `trusted` and `internal` |
+| `links` | each address in the text and the HTML with its `site`, its `origin` (`thread`, `allowed`, `new`), whether it `loads` by itself, and the `doubt` about it |
+| `files` | the SHA-256 of each file, the type its bytes say when it is another one, the `doubt`, and the message that brought it when it arrived here |
+| `read` | the messages of senders who could not be verified that the agent read in the hour before |
+| `findings` | why it waits: each `check` by its [name](mail.md#what-a-person-looks-at-first), with a `detail` in words |
+| `sensitive` | approving it takes a proof of who you are from the last 15 minutes |
+| `digest` | what an approval is of. Send it back as `digest` in `POST /v1/messages/{id}/approve`: when the message or the rules are others by now, the answer is `409 changed` |
+
+What a person writes leaves as they wrote it, so the console asks `POST
+/v1/messages/check` first, with the body of `POST /v1/messages`. It answers
+`findings`, each with its `check` and a `detail` in words, and sends nothing.
+
 ### Practice
 
 `PATCH /v1/inboxes/{inbox}` with `"practice": true`, by a person, puts an
@@ -197,9 +219,9 @@ inboxes gets `404`, and a held message is for a person. Each event has
 | `held` | it was kept for a person | `reason`, `authentication`, `receive_policy`, `hold_warnings`, `hidden_text`, `hidden_text_possible`, `misleading_link`, `lookalike_of` |
 | `released` | a person let agents read it | the `note` of the person, and the `reason` it had been held |
 | `written` | a person, an agent or a key wrote a message | `to`, `answers`, and the `status` it got |
-| `waiting_approval` | the rules made it wait | `reason`, `send_policy`, `to`, `answers`, `answers_automatic`, and `approvals` of `approvals_needed` where two people approve |
+| `waiting_approval` | the rules made it wait | `reason`, `checks`, `send_policy`, `to`, `answers`, `answers_automatic`, and `approvals` of `approvals_needed` where two people approve |
 | `practice` | it was written while its inbox was in practice | `would_have` (`sent` or `waited`), `reason`, `limit`, `send_policy`, `to` |
-| `approved`, `rejected` | a person decided | `note`, the `status` it got, and on `approved` the `approvals` of `approvals_needed` where two people approve |
+| `approved`, `rejected` | a person decided | `note`, the `status` it got, and on `approved` the `digest` of what they approved and the `approvals` of `approvals_needed` where two people approve |
 | `handed` | the sending service took it | `through`, `attempt`, `replies` |
 | `delivered` | the server of the recipients took it, or an inbox of the instance | `through`, `attempt`, `replies` |
 | `deferred` | an attempt failed and another follows | `reason`, `replies`, `attempt`, `next_attempt_at` |

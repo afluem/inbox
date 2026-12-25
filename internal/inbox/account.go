@@ -166,6 +166,24 @@ func (s *Service) Prove(ctx context.Context, a Actor, password string) error {
 	return s.proves(ctx, a, "password", password)
 }
 
+// ProveWithPasskey does the same with a passkey of theirs, which answered a
+// challenge of PasskeyChallenge.
+func (s *Service) ProveWithPasskey(ctx context.Context, a Actor, answer passkey.Answer) error {
+	if err := a.RequirePerson(); err != nil {
+		return err
+	}
+	_, use, err := s.signed(ctx, a.ID, answer)
+	if err != nil {
+		return err
+	}
+	return s.write(ctx, a, func(q store.Q) error {
+		if err := use(q); err != nil || a.session == nil {
+			return err
+		}
+		return store.ProveSession(ctx, q, a.session, s.Now())
+	})
+}
+
 // ChangePassword replaces the password of a person who knows it, and logs
 // them out everywhere but in the session they ask from.
 func (s *Service) ChangePassword(ctx context.Context, a Actor, current, next string) error {
@@ -354,30 +372,45 @@ func (s *Service) needsPasskey(ctx context.Context, q store.Q, account string) e
 	return refuse(http.StatusForbidden, "passkey_required", "this account logs in with its passkey, at %s; if it is lost, an administrator can make a password link", s.Config.PublicURL)
 }
 
-// LoginWithPasskey answers a session token for the passkey that answered
-// a challenge of PasskeyChallenge. Account is the id the browser keeps
-// with the passkey, or "".
-func (s *Service) LoginWithPasskey(ctx context.Context, account string, answer passkey.Answer) (token string, err error) {
-	unknown := refusedPasskey("this passkey is not known here; log in with your password")
+// signed answers the passkey that answered a challenge of PasskeyChallenge,
+// and what stores that it was used, which works once for each answer.
+func (s *Service) signed(ctx context.Context, account string, answer passkey.Answer) (store.Passkey, func(store.Q) error, error) {
+	unknown := refusedPasskey("this passkey is not known here; use your password")
 	if s.Passkeys == nil {
-		return "", unknown
+		return store.Passkey{}, nil, unknown
 	}
 	p, err := store.PasskeyByCredential(ctx, s.DB.Read(), s.Passkeys.Host, answer.ID)
 	if errors.Is(err, store.ErrNotFound) || err == nil && account != "" && account != p.AccountID {
-		return "", unknown
+		return p, nil, unknown
 	}
 	if err != nil {
-		return "", err
+		return p, nil, err
 	}
 	now := s.Now()
 	uses, err := s.Passkeys.Prove(passkeyLogin, now, passkey.Key{ID: p.CredentialID, Public: p.PublicKey, Uses: p.Uses}, answer)
 	if err != nil {
-		return "", refusedPasskey(err.Error())
+		return p, nil, refusedPasskey(err.Error())
 	}
-	err = s.DB.Write(ctx, func(q store.Q) error {
+	return p, func(q store.Q) error {
 		if err := store.UsePasskey(ctx, q, p.ID, uses, now); errors.Is(err, store.ErrNotFound) {
 			return unknown
 		} else if err != nil {
+			return err
+		}
+		return nil
+	}, nil
+}
+
+// LoginWithPasskey answers a session token for the passkey that answered
+// a challenge of PasskeyChallenge. Account is the id the browser keeps
+// with the passkey, or "".
+func (s *Service) LoginWithPasskey(ctx context.Context, account string, answer passkey.Answer) (token string, err error) {
+	p, use, err := s.signed(ctx, account, answer)
+	if err != nil {
+		return "", err
+	}
+	err = s.DB.Write(ctx, func(q store.Q) error {
+		if err := use(q); err != nil {
 			return err
 		}
 		who, err := store.GetAccount(ctx, q, p.AccountID)

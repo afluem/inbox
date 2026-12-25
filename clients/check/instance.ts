@@ -47,10 +47,12 @@ export async function start(program: string, cases = ["signups"]): Promise<Insta
   });
   const lines = createInterface({ input: child.stderr });
   let url = "";
+  let account: string[] = [];
   for await (const line of lines) {
     url ||= line.match(/Open (http:\S+)/)?.[1] ?? "";
-    const [, email, password] = line.match(/Log in with (\S+) and the password (\S+)/) ?? [];
-    if (!email || !password) continue;
+    account = line.match(/Log in with (\S+) and the password (\S+)/)?.slice(1) ?? account;
+    const [email, password] = account;
+    if (!email || !password || !/^ +Console /.test(line)) continue;
     child.stderr.resume();
     return { url, email, password, person: await logIn(url, email, password), stop: () => stop(child) };
   }

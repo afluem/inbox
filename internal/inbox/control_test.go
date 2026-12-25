@@ -185,7 +185,7 @@ func TestPractice(t *testing.T) {
 	if over, err := s.Send(t.Context(), k, draft); err != nil || over.Status != store.Practice || over.Would != store.WouldWait || over.Limit != store.LimitMessages {
 		t.Errorf("past a limit: %s %+v, %v", over.Status, over.Detail, err)
 	}
-	if _, err := s.Approve(t.Context(), person, waited.ID, ""); code(err) != "not_waiting" {
+	if _, err := s.Approve(t.Context(), person, waited.ID, "", ""); code(err) != "not_waiting" {
 		t.Errorf("approving it: %v", err)
 	}
 	if got, err := s.Send(t.Context(), person, draft); err != nil || got.Status != store.Queued {
@@ -421,9 +421,12 @@ func TestControlsWithTheOutboundCheck(t *testing.T) {
 	if got, err := s.Get(t.Context(), k, mail.ID); err != nil || strings.Contains(got.Text, "482913") || len(got.Codes) != 0 {
 		t.Fatalf("the key reads %q %v, %v", got.Text, got.Codes, err)
 	}
-	const limit = "Outreach reached its limit of 0 messages in 24 hours"
+	const (
+		limit = "Outreach reached its limit of 0 messages in 24 hours"
+		after = "Outreach read a message from x@plain.example less than an hour before, whose sender could not be verified, so a person decides. "
+	)
 	both, err := s.Send(t.Context(), k, inbox.Draft{Inbox: i.ID, To: []string{"ana@example.com"}, Subject: "Hello", Text: "It is 482 913."})
-	if err != nil || both.Status != store.WaitingApproval || both.WaitingReason != "A person decides about this message. "+limit || both.Limit != store.LimitMessages {
+	if err != nil || both.Status != store.WaitingApproval || both.WaitingReason != after+limit || both.Limit != store.LimitMessages {
 		t.Errorf("a code past a limit: %s %q %q, %v", both.Status, both.WaitingReason, both.Limit, err)
 	}
 	before := len(kindsOf(t, s, mail.ID))

@@ -52,7 +52,7 @@ func TestRoles(t *testing.T) {
 		{"read the original", store.RoleReader, func(a inbox.Actor) error { _, err := s.Original(ctx, a, held()); return err }},
 		{"read the history", store.RoleReader, func(a inbox.Actor) error { _, err := s.History(ctx, a, held()); return err }},
 		{"list the domains", store.RoleReader, func(a inbox.Actor) error { _, err := s.Domains(ctx, a); return err }},
-		{"approve", store.RoleApprover, func(a inbox.Actor) error { _, err := s.Approve(ctx, a, waits(), ""); return err }},
+		{"approve", store.RoleApprover, func(a inbox.Actor) error { _, err := s.Approve(ctx, a, waits(), "", ""); return err }},
 		{"reject", store.RoleApprover, func(a inbox.Actor) error { _, err := s.Reject(ctx, a, waits(), ""); return err }},
 		{"release", store.RoleApprover, func(a inbox.Actor) error { _, err := s.Release(ctx, a, held(), ""); return err }},
 		{"delete a held message", store.RoleApprover, func(a inbox.Actor) error { return s.DeleteMessage(ctx, a, held()) }},
@@ -149,7 +149,7 @@ func TestPersonOfSomeInboxes(t *testing.T) {
 	}
 	for name, err := range map[string]error{
 		"read":    errOf(s.Get(ctx, a, waiting[1].ID)),
-		"approve": errOf(s.Approve(ctx, a, waiting[1].ID, "")),
+		"approve": errOf(s.Approve(ctx, a, waiting[1].ID, "", "")),
 		"reject":  errOf(s.Reject(ctx, a, waiting[1].ID, "")),
 		"release": errOf(s.Release(ctx, a, held.ID, "")),
 		"delete":  s.DeleteMessage(ctx, a, held.ID),
@@ -162,10 +162,10 @@ func TestPersonOfSomeInboxes(t *testing.T) {
 	if m, err := s.Get(ctx, person, waiting[1].ID); err != nil || m.Status != store.WaitingApproval {
 		t.Errorf("the message of the other inbox is %s, %v", m.Status, err)
 	}
-	if m, err := s.Approve(ctx, a, waiting[0].ID, ""); err != nil || m.DecidedBy != a.Name {
+	if m, err := s.Approve(ctx, a, waiting[0].ID, "", ""); err != nil || m.DecidedBy != a.Name {
 		t.Errorf("approved by %q, %v", m.DecidedBy, err)
 	}
-	if _, err := s.Approve(ctx, person, waiting[0].ID, ""); code(err) != "not_waiting" || err.Error() != "marina@example.com already approved this message" {
+	if _, err := s.Approve(ctx, person, waiting[0].ID, "", ""); code(err) != "not_waiting" || err.Error() != "marina@example.com already approved this message" {
 		t.Errorf("a second approval: %v", err)
 	}
 }
@@ -378,7 +378,7 @@ func TestAccessEndsDuringARequest(t *testing.T) {
 		}
 	}
 	send := func(a inbox.Actor) error { return second(s.Send(ctx, a, draft)) }
-	approve := func(a inbox.Actor) error { return second(s.Approve(ctx, a, waiting.ID, "")) }
+	approve := func(a inbox.Actor) error { return second(s.Approve(ctx, a, waiting.ID, "", "")) }
 	for _, tc := range []struct {
 		name, want string
 		got        error

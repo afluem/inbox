@@ -138,7 +138,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Give your password before a change that lets somebody in
+         * Show who you are before a change that lets somebody in or cannot be taken back
          * @description For a person logged in to the console; an API key gets 403 person_required.
          */
         post: operations["proveIdentity"];
@@ -698,6 +698,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/messages/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look at a message before you send it
+         * @description For an approver logged in to the console; an API key gets 403 person_required.
+         */
+        post: operations["checkMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/messages/{id}": {
         parameters: {
             query?: never;
@@ -954,6 +974,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sending/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get what came back and what is paused
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
+         */
+        get: operations["getSendingHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sending/pauses/{kind}/{subject}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Let an agent, an API key or a domain send again
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
+         */
+        delete: operations["resumeSending"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sending/test": {
         parameters: {
             query?: never;
@@ -1003,6 +1063,50 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/suppressions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the addresses that get no mail
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
+         */
+        get: operations["listSuppressions"];
+        put?: never;
+        /**
+         * Send no more mail to an address
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
+         */
+        post: operations["suppressAddress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/suppressions/{address}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Let an address get mail again
+         * @description For an administrator logged in to the console; an API key gets 403 person_required.
+         */
+        delete: operations["allowAddress"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1338,6 +1442,12 @@ export interface components {
              */
             by: string;
         };
+        ApprovalDecision: {
+            /** @description The digest in the review of the message as you saw it. When it is another by now the answer is 409 changed, and nothing is approved */
+            digest?: string;
+            /** @description Why; it stays in the history of the message */
+            note?: string;
+        };
         Attachment: {
             /** @description The type the sender gave */
             content_type: string;
@@ -1633,6 +1743,10 @@ export interface components {
             authentication?: components["schemas"]["Authentication"];
             /** @description A program sent it */
             automatic?: boolean;
+            /** @description The checks on what agents write that made it wait, or would have */
+            checks?: string[];
+            /** @description On approved, what the person approved: a SHA-256 of the message, its recipients, who wrote it and the rules its inbox had */
+            digest?: string;
             /** @description The address in From */
             from?: string;
             /** @description The message had text styled so that a person would not see it */
@@ -1642,10 +1756,10 @@ export interface components {
             /** @description On held, the inbox held mail with a warning: hidden_text, hidden_text_possible, misleading_link or lookalike_of */
             hold_warnings?: boolean;
             /**
-             * @description The limit of the agent or the API key that made it wait, or would have
+             * @description The limit that made it wait, or would have
              * @enum {string}
              */
-            limit?: "daily_messages" | "daily_new_recipients" | "recipient_domains";
+            limit?: "daily_messages" | "daily_new_recipients" | "recipient_domains" | "daily_recipients" | "daily_first_contacts" | "thread_pace" | "recipient_pace" | "same_text" | "paused";
             /** @description The domain on the trusted list that the domain of the sender looks like */
             lookalike_of?: string;
             /** @description A link of the message shows the address of one site and goes to another */
@@ -1690,6 +1804,18 @@ export interface components {
              */
             would_have?: "sent" | "waited";
         };
+        Finding: {
+            /**
+             * @description The name of the check, as docs/mail.md lists them
+             * @example personal_data
+             */
+            check: string;
+            /**
+             * @description The same in words
+             * @example This message has a card number
+             */
+            detail: string;
+        };
         FirstAccount: {
             /** @description The setup code in the log of the instance */
             code: string;
@@ -1697,6 +1823,12 @@ export interface components {
             email: string;
             /** @description At least 12 characters */
             password: string;
+        };
+        Health: {
+            /** @description What sends nothing without a person since too much of its mail came back */
+            pauses: components["schemas"]["Pause"][];
+            /** @description What came back in the last 24 hours */
+            returns: components["schemas"]["Returns"];
         };
         HeldEvent: {
             /** @description Which message, without what its sender wrote */
@@ -1778,6 +1910,8 @@ export interface components {
             last_message_at?: string;
             /** @description The name recipients see */
             name: string;
+            /** @description What makes a message of an agent or an API key wait for a person whatever send_policy says. To callers that read masked mail words is always empty */
+            outgoing: components["schemas"]["Outgoing"];
             /** @description While true, what agents and API keys write is kept with status practice and never leaves */
             practice: boolean;
             /**
@@ -1821,6 +1955,8 @@ export interface components {
             hold_warnings?: boolean;
             /** @description The name recipients see */
             name?: string;
+            /** @description What makes a message of an agent or an API key wait for a person whatever send_policy says, replacing all of it */
+            outgoing?: components["schemas"]["Outgoing"];
             /** @description Whether what agents and API keys write is kept and never leaves. Turning it off sends nothing that was written while it was on */
             practice?: boolean;
             /**
@@ -2126,10 +2262,10 @@ export interface components {
             /** @description The id of the inbox */
             inbox_id: string;
             /**
-             * @description The limit of the agent or the API key that makes it wait, or would have in practice
+             * @description The limit that makes it wait, or would have in practice. The first three are of the agent or the API key, and the others hold for every one
              * @enum {string}
              */
-            limit?: "daily_messages" | "daily_new_recipients" | "recipient_domains";
+            limit?: "daily_messages" | "daily_new_recipients" | "recipient_domains" | "daily_recipients" | "daily_first_contacts" | "thread_pace" | "recipient_pace" | "same_text" | "paused";
             /** @description The links of the message */
             links?: components["schemas"]["Link"][];
             /**
@@ -2152,6 +2288,8 @@ export interface components {
             removed_characters?: number;
             /** @description Where the sender asks for answers */
             reply_to?: string;
+            /** @description What the instance found out by itself about a message that an agent or an API key wrote: who gets it, where its links go and what its files are. For a person and for an API key with manage access */
+            review?: components["schemas"]["Review"];
             /**
              * Format: date-time
              * @description When the relay took it
@@ -2367,6 +2505,15 @@ export interface components {
              */
             to?: string;
         };
+        NewSuppression: {
+            /**
+             * @description The address
+             * @example ana@example.com
+             */
+            address: string;
+            /** @description Why */
+            note?: string;
+        };
         NewWebhook: {
             /** @description The events to receive; without it, all */
             events?: ("message.received" | "message.held" | "message.waiting_approval" | "message.rejected" | "message.sent" | "message.failed" | "message.bounced")[];
@@ -2420,6 +2567,26 @@ export interface components {
             id: string;
             /** @description The conversation it belongs to */
             thread_id: string;
+        };
+        Outgoing: {
+            /**
+             * @description unverified: once an agent or an API key read a message whose sender could not be verified, what it starts or widens in the next hour waits. A plain answer to a verified sender does not
+             * @enum {string}
+             */
+            after_reading: "off" | "unverified";
+            /** @description Let what goes out without a person have calendar files and, under the replies policy, new links and files. Without it they wait unless every recipient is on the trusted list */
+            answers_carry: boolean;
+            /** @description The personal data that makes a message wait: card numbers, IBANs, CPFs and CNPJs that pass their check, and lists of the addresses or telephones of ten people or more */
+            kinds: ("card" | "iban" | "cpf" | "cnpj" | "contacts")[];
+            /**
+             * @description The sites whose links and pictures agents may send, whatever their addresses carry: example.com, or *.example.com for the hosts under one. A link to any other site that can carry data waits for a person, and so does a picture that mail programs load
+             * @example [
+             *       "docs.example.com"
+             *     ]
+             */
+            links: string[];
+            /** @description Words that make a message wait, in any case. A * stands for any characters that are not spaces */
+            words: string[];
         };
         Passkey: {
             /**
@@ -2488,9 +2655,23 @@ export interface components {
             /** @description The address, shown once. It works once */
             link: string;
         };
-        PasswordProof: {
-            /** @description The password of the person who asks */
-            password: string;
+        Pause: {
+            /**
+             * Format: date-time
+             * @description Since when
+             */
+            at: string;
+            /**
+             * @description actor: a connected agent or an API key. domain: every agent and API key that writes from an inbox of the domain
+             * @enum {string}
+             */
+            kind: "actor" | "domain";
+            /** @description Its name */
+            name: string;
+            /** @description Why */
+            reason: string;
+            /** @description The id of the agent or the API key, or the name of the domain */
+            subject: string;
         };
         Person: {
             /**
@@ -2535,13 +2716,23 @@ export interface components {
             /** @description The people, by email address */
             data: components["schemas"]["Person"][];
         };
+        PersonProof: {
+            /** @description Or the answer of a passkey of theirs to POST /v1/login/passkey/challenge */
+            passkey?: components["schemas"]["PasskeyLogin"];
+            /** @description The password of the person who asks */
+            password?: string;
+        };
+        Precheck: {
+            /** @description What cannot be taken back once the message leaves; empty when there is nothing */
+            findings: components["schemas"]["Finding"][];
+        };
         Problem: {
             /**
              * @description A stable name for a program to act on
              * @example not_found
              * @enum {string}
              */
-            code: "add_passkey" | "address_taken" | "already_approved" | "already_set_up" | "bad_request" | "being_sent" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "file_withheld" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "key_pending" | "last_admin" | "last_passkey" | "link_ended" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_passkeys" | "no_relay" | "not_acceptable" | "not_direct" | "not_found" | "not_held" | "not_waiting" | "own_account" | "passkey_refused" | "passkey_required" | "person_exists" | "person_required" | "proof_required" | "redacted" | "relay_refused" | "request_timeout" | "role_required" | "set_by_environment" | "too_few_people" | "too_large" | "too_many_attempts" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
+            code: "add_passkey" | "address_taken" | "already_approved" | "already_set_up" | "already_suppressed" | "bad_request" | "being_sent" | "changed" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "file_withheld" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "key_pending" | "last_admin" | "last_passkey" | "link_ended" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_passkeys" | "no_relay" | "not_acceptable" | "not_direct" | "not_found" | "not_held" | "not_waiting" | "own_account" | "passkey_refused" | "passkey_required" | "person_exists" | "person_required" | "proof_required" | "redacted" | "relay_refused" | "request_timeout" | "role_required" | "set_by_environment" | "suppressed" | "too_few_people" | "too_large" | "too_many_attempts" | "too_many_waiting" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
             /** @description What happened and what to do about it */
             detail: string;
             /** @description The fields that are wrong */
@@ -2553,6 +2744,32 @@ export interface components {
             status: number;
             /** @description The kind of problem */
             title: string;
+        };
+        Reading: {
+            /** @description Who the message says wrote it */
+            from: string;
+            /** @description The id of the message */
+            id: string;
+            /** @description The conversation it belongs to */
+            thread_id: string;
+        };
+        Recipient: {
+            /** @description The address */
+            address: string;
+            /**
+             * @description Where the message names it. Nobody else sees who is in bcc
+             * @enum {string}
+             */
+            field: "to" | "cc" | "bcc";
+            /** @description It is an inbox of this instance */
+            internal?: boolean;
+            /**
+             * @description writer: it wrote the message this answers, and was verified. thread: it is in the conversation. known: this inbox had mail with it before. new: none of these
+             * @enum {string}
+             */
+            relation: "writer" | "thread" | "known" | "new";
+            /** @description It is on the trusted list of the inbox */
+            trusted?: boolean;
         };
         Redactions: {
             /** @description What is masked: card numbers that pass the Luhn check, IBANs that pass their check, phone numbers, and the one-time codes of senders that could not be verified */
@@ -2614,6 +2831,46 @@ export interface components {
             /** @description Whom it was sent to */
             to: components["schemas"]["Address"][];
         };
+        Returns: {
+            /**
+             * Format: int64
+             * @description Messages reported as spam
+             */
+            complaints: number;
+            /**
+             * Format: int64
+             * @description Messages to mailboxes that are off; after the second the address gets no more
+             */
+            disabled: number;
+            /**
+             * Format: int64
+             * @description Messages to addresses that do not exist, which get no more
+             */
+            hard: number;
+            /**
+             * Format: int64
+             * @description Messages refused for the sender or for what they say, such as a domain without DKIM. They say nothing against the address, and something about the domain that sends
+             */
+            refusals: number;
+        };
+        Review: {
+            /** @description What an approval is of: the message, its recipients, who wrote it and the rules its inbox has now. Send it back with the approval, which is refused when one of them changed */
+            digest?: string;
+            /** @description Its files */
+            files?: components["schemas"]["SentFile"][];
+            /** @description Why it waits, one for each check */
+            findings?: components["schemas"]["Finding"][];
+            /** @description Every address in its text and its HTML, those with a doubt first */
+            links?: components["schemas"]["SentLink"][];
+            /** @description The messages of senders that could not be verified which its writer read in the hour before */
+            read?: components["schemas"]["Reading"][];
+            /** @description Every address the message goes to */
+            recipients: components["schemas"]["Recipient"][];
+            /** @description Something in it cannot be taken back once it leaves, so who approves it proves who they are first when that was more than 15 minutes ago */
+            sensitive?: boolean;
+            /** @description The SHA-256 of the message as it leaves, in hex */
+            sha256?: string;
+        };
         Sending: {
             /** @description INBOX_RELAY_URL sets this, so it does not change here */
             fixed: boolean;
@@ -2666,6 +2923,44 @@ export interface components {
             to: string;
             /** @description What to change when the message came back without a DKIM signature of its domain */
             warning?: string;
+        };
+        SentFile: {
+            /** @description The type its bytes say, when that is another than its name or its type says */
+            detected?: string;
+            /**
+             * @description What about it a person should look at. calendar: it is an invitation or another calendar file. opens: it can run a program or open a page. mail: it is another message. differs: its bytes are not what its name says
+             * @enum {string}
+             */
+            doubt?: "calendar" | "opens" | "mail" | "differs";
+            /**
+             * Format: int64
+             * @description The number of the attachment in its message, from 0
+             */
+            index: number;
+            /** @description The message of this inbox that brought the same file, so sending it forwards it */
+            received?: components["schemas"]["Origin"];
+            /** @description The SHA-256 of its bytes, in hex */
+            sha256: string;
+        };
+        SentLink: {
+            /**
+             * @description What about a new address can carry data or hide where it goes
+             * @example with values after its ?
+             */
+            doubt?: string;
+            /** @description Mail programs ask the site for it when they show the message, before anybody clicks */
+            loads?: boolean;
+            /**
+             * @description thread: a message of the conversation has the same address. allowed: its site is on the list of the inbox or is of this instance. new: who wrote the message made it
+             * @enum {string}
+             */
+            origin: "thread" | "allowed" | "new";
+            /** @description The site it goes to */
+            site: string;
+            /** @description What a reader clicks */
+            text?: string;
+            /** @description The whole address */
+            url: string;
         };
         Signing: {
             /** @description A new key. It signs once DNS answers its record, and until then the one before it does */
@@ -2734,6 +3029,35 @@ export interface components {
              * @enum {string}
              */
             would_have?: "sent" | "waited";
+        };
+        Suppression: {
+            /**
+             * @description The address
+             * @example ana@example.com
+             */
+            address: string;
+            /**
+             * Format: date-time
+             * @description Since when it gets none
+             */
+            created_at: string;
+            /** @description Who added it; the instance itself is instance */
+            created_by: string;
+            /** @description What the other server answered, or the note of who added it */
+            detail?: string;
+            /** @description The message that came back */
+            message_id?: string;
+            /**
+             * @description bounce: a message came back because the address does not exist. complaint: its owner reported a message as spam. manual: an administrator added it
+             * @enum {string}
+             */
+            reason: "bounce" | "complaint" | "manual";
+        };
+        SuppressionList: {
+            /** @description The addresses, in order */
+            data: components["schemas"]["Suppression"][];
+            /** @description The cursor of the next page, absent on the last */
+            next_cursor?: string;
         };
         Thread: {
             /** @description Who wrote its last received message, absent without one */
@@ -3444,7 +3768,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PasswordProof"];
+                "application/json": components["schemas"]["PersonProof"];
             };
         };
         responses: {
@@ -6406,6 +6730,102 @@ export interface operations {
             };
         };
     };
+    checkMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewMessage"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Precheck"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     getMessage: {
         parameters: {
             query?: {
@@ -6564,7 +6984,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["Decision"];
+                "application/json": components["schemas"]["ApprovalDecision"];
             };
         };
         responses: {
@@ -7681,6 +8101,130 @@ export interface operations {
             };
         };
     };
+    getSendingHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resumeSending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The kind of the pause */
+                kind: "actor" | "domain";
+                /** @description The subject of the pause */
+                subject: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     testSending: {
         parameters: {
             query?: never;
@@ -7899,6 +8443,231 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["State"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listSuppressions: {
+        parameters: {
+            query?: {
+                /** @description Part of the address */
+                q?: string;
+                /** @description next_cursor of the previous page */
+                cursor?: string;
+                /** @description How many to return */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuppressionList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    suppressAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewSuppression"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Suppression"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    allowAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The address */
+                address: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             /** @description Unprocessable Entity */

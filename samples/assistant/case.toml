@@ -5,6 +5,7 @@ address = "mirela"
 name = "Mirela Ionescu"
 send_policy = "replies"
 trusted = ["joana@tavareslobo.example", "chow-structural.example", "solheimtimber.example", "adeyemibuilders.example"]
+links = ["ionescu-studio.example"]
 
 [[inbox]]
 address = "studio"

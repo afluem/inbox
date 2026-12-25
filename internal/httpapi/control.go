@@ -57,6 +57,11 @@ func redactionsView(r store.Redactions) store.Redactions {
 	return store.Redactions{Kinds: append([]string{}, r.Kinds...), Patterns: append([]string{}, r.Patterns...), UnmaskedFiles: r.UnmaskedFiles}
 }
 
+func outgoingView(o store.Outgoing) store.Outgoing {
+	o.Links, o.Kinds, o.Words = append([]string{}, o.Links...), append([]string{}, o.Kinds...), append([]string{}, o.Words...)
+	return o
+}
+
 func agentView(g store.Grant, u store.Usage) ConnectedAgent {
 	return ConnectedAgent{g.ID, g.ClientName, g.Access, g.Inboxes, g.Limits, usageView(u), g.CreatedAt, used(g.LastUsedAt)}
 }

@@ -36,7 +36,7 @@ func (a Actor) masked() bool {
 // masked is not told the words that are masked.
 func (a Actor) told(i store.Inbox) store.Inbox {
 	if a.masked() {
-		i.Redactions.Patterns = nil
+		i.Redactions.Patterns, i.Outgoing.Words = nil, nil
 	}
 	return i
 }
@@ -96,8 +96,8 @@ func (c *cover) reason(s string) string {
 		hidden = append(hidden, foundCode)
 	}
 	for _, found := range hidden {
-		s = strings.ReplaceAll(s, withFound("", found), "A person decides about this message")
 		s = strings.ReplaceAll(s, ". This message has "+found, "")
+		s = strings.ReplaceAll(s, "This message has "+found+soDecides, "A person decides about this message")
 	}
 	return c.text(s)
 }
@@ -204,6 +204,7 @@ func (s *Service) mask(ctx context.Context, a Actor, whole bool, list ...*store.
 	var noted []*store.Message
 	for _, m := range list {
 		*m = covered(withhold(*m, starts[m.ID]))
+		m.Review = nil
 		if whole && slices.ContainsFunc(m.Redacted, func(k string) bool { return !slices.Contains(m.Masked, k) }) {
 			noted = append(noted, m)
 		}

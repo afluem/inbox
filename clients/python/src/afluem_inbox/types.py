@@ -75,6 +75,24 @@ class HeldEvent(TypedDict):
     type: Literal["message.held"]
 
 
+class Outgoing(TypedDict):
+    # unverified: once an agent or an API key read a message whose sender could not be verified, what it
+    # starts or widens in the next hour waits. A plain answer to a verified sender does not
+    after_reading: Literal["off", "unverified"]
+    # Let what goes out without a person have calendar files and, under the replies policy, new links and
+    # files. Without it they wait unless every recipient is on the trusted list
+    answers_carry: bool
+    # The personal data that makes a message wait: card numbers, IBANs, CPFs and CNPJs that pass their check,
+    # and lists of the addresses or telephones of ten people or more
+    kinds: list[Literal["card", "iban", "cpf", "cnpj", "contacts"]]
+    # The sites whose links and pictures agents may send, whatever their addresses carry: example.com, or
+    # *.example.com for the hosts under one. A link to any other site that can carry data waits for a person,
+    # and so does a picture that mail programs load
+    links: list[str]
+    # Words that make a message wait, in any case. A * stands for any characters that are not spaces
+    words: list[str]
+
+
 class Redactions(TypedDict):
     # What is masked: card numbers that pass the Luhn check, IBANs that pass their check, phone numbers, and
     # the one-time codes of senders that could not be verified
@@ -111,6 +129,9 @@ class Inbox(TypedDict):
     last_message_at: NotRequired[str]
     # The name recipients see
     name: str
+    # What makes a message of an agent or an API key wait for a person whatever send_policy says. To callers
+    # that read masked mail words is always empty
+    outgoing: Outgoing
     # While true, what agents and API keys write is kept with status practice and never leaves
     practice: bool
     # How many messages were written in practice
@@ -251,6 +272,92 @@ class Link(TypedDict):
     withheld: NotRequired[bool]
 
 
+class SentFile(TypedDict):
+    # The type its bytes say, when that is another than its name or its type says
+    detected: NotRequired[str]
+    # What about it a person should look at. calendar: it is an invitation or another calendar file. opens: it
+    # can run a program or open a page. mail: it is another message. differs: its bytes are not what its name
+    # says
+    doubt: NotRequired[Literal["calendar", "opens", "mail", "differs"]]
+    # The number of the attachment in its message, from 0
+    index: int
+    # The message of this inbox that brought the same file, so sending it forwards it
+    received: NotRequired[Origin]
+    # The SHA-256 of its bytes, in hex
+    sha256: str
+
+
+class Finding(TypedDict):
+    # The name of the check, as docs/mail.md lists them
+    check: str
+    # The same in words
+    detail: str
+
+
+class SentLink(TypedDict):
+    # What about a new address can carry data or hide where it goes
+    doubt: NotRequired[str]
+    # Mail programs ask the site for it when they show the message, before anybody clicks
+    loads: NotRequired[bool]
+    # thread: a message of the conversation has the same address. allowed: its site is on the list of the
+    # inbox or is of this instance. new: who wrote the message made it
+    origin: Literal["thread", "allowed", "new"]
+    # The site it goes to
+    site: str
+    # What a reader clicks
+    text: NotRequired[str]
+    # The whole address
+    url: str
+
+
+Reading = TypedDict(
+    "Reading",
+    {
+        # Who the message says wrote it
+        "from": str,
+        # The id of the message
+        "id": str,
+        # The conversation it belongs to
+        "thread_id": str,
+    },
+)
+
+
+class Recipient(TypedDict):
+    # The address
+    address: str
+    # Where the message names it. Nobody else sees who is in bcc
+    field: Literal["to", "cc", "bcc"]
+    # It is an inbox of this instance
+    internal: NotRequired[bool]
+    # writer: it wrote the message this answers, and was verified. thread: it is in the conversation. known:
+    # this inbox had mail with it before. new: none of these
+    relation: Literal["writer", "thread", "known", "new"]
+    # It is on the trusted list of the inbox
+    trusted: NotRequired[bool]
+
+
+class Review(TypedDict):
+    # What an approval is of: the message, its recipients, who wrote it and the rules its inbox has now. Send
+    # it back with the approval, which is refused when one of them changed
+    digest: NotRequired[str]
+    # Its files
+    files: NotRequired[list[SentFile]]
+    # Why it waits, one for each check
+    findings: NotRequired[list[Finding]]
+    # Every address in its text and its HTML, those with a doubt first
+    links: NotRequired[list[SentLink]]
+    # The messages of senders that could not be verified which its writer read in the hour before
+    read: NotRequired[list[Reading]]
+    # Every address the message goes to
+    recipients: list[Recipient]
+    # Something in it cannot be taken back once it leaves, so who approves it proves who they are first when
+    # that was more than 15 minutes ago
+    sensitive: NotRequired[bool]
+    # The SHA-256 of the message as it leaves, in hex
+    sha256: NotRequired[str]
+
+
 Message = TypedDict(
     "Message",
     {
@@ -301,8 +408,9 @@ Message = TypedDict(
         "inbox": str,
         # The id of the inbox
         "inbox_id": str,
-        # The limit of the agent or the API key that makes it wait, or would have in practice
-        "limit": NotRequired[Literal["daily_messages", "daily_new_recipients", "recipient_domains"]],
+        # The limit that makes it wait, or would have in practice. The first three are of the agent or the API
+        # key, and the others hold for every one
+        "limit": NotRequired[Literal["daily_messages", "daily_new_recipients", "recipient_domains", "daily_recipients", "daily_first_contacts", "thread_pace", "recipient_pace", "same_text", "paused"]],
         # The links of the message
         "links": NotRequired[list[Link]],
         # The domain on the trusted list that the domain of the sender looks like, when the sender is not on
@@ -323,6 +431,9 @@ Message = TypedDict(
         "removed_characters": NotRequired[int],
         # Where the sender asks for answers
         "reply_to": NotRequired[str],
+        # What the instance found out by itself about a message that an agent or an API key wrote: who gets
+        # it, where its links go and what its files are. For a person and for an API key with manage access
+        "review": NotRequired[Review],
         # When the relay took it
         "sent_at": NotRequired[str],
         # Bytes of the raw message
@@ -395,6 +506,11 @@ Evidence = TypedDict(
         "authentication": NotRequired[Authentication],
         # A program sent it
         "automatic": NotRequired[bool],
+        # The checks on what agents write that made it wait, or would have
+        "checks": NotRequired[list[str]],
+        # On approved, what the person approved: a SHA-256 of the message, its recipients, who wrote it and
+        # the rules its inbox had
+        "digest": NotRequired[str],
         # The address in From
         "from": NotRequired[str],
         # The message had text styled so that a person would not see it
@@ -404,8 +520,8 @@ Evidence = TypedDict(
         # On held, the inbox held mail with a warning: hidden_text, hidden_text_possible, misleading_link or
         # lookalike_of
         "hold_warnings": NotRequired[bool],
-        # The limit of the agent or the API key that made it wait, or would have
-        "limit": NotRequired[Literal["daily_messages", "daily_new_recipients", "recipient_domains"]],
+        # The limit that made it wait, or would have
+        "limit": NotRequired[Literal["daily_messages", "daily_new_recipients", "recipient_domains", "daily_recipients", "daily_first_contacts", "thread_pace", "recipient_pace", "same_text", "paused"]],
         # The domain on the trusted list that the domain of the sender looks like
         "lookalike_of": NotRequired[str],
         # A link of the message shows the address of one site and goes to another
@@ -584,7 +700,7 @@ class ErrorDetail(TypedDict):
 
 class Problem(TypedDict):
     # A stable name for a program to act on
-    code: Literal["add_passkey", "address_taken", "already_approved", "already_set_up", "bad_request", "being_sent", "cross_origin", "daily_limit", "domain_exists", "domain_in_use", "file_withheld", "forbidden", "held", "idempotency_key_reused", "internal", "invalid", "invalid_client", "key_pending", "last_admin", "last_passkey", "link_ended", "message_deleted", "method_not_allowed", "no_hostname", "no_passkeys", "no_relay", "not_acceptable", "not_direct", "not_found", "not_held", "not_waiting", "own_account", "passkey_refused", "passkey_required", "person_exists", "person_required", "proof_required", "redacted", "relay_refused", "request_timeout", "role_required", "set_by_environment", "too_few_people", "too_large", "too_many_attempts", "unauthorized", "unknown_recipient", "unsupported_media_type", "wrong_code", "wrong_credentials"]
+    code: Literal["add_passkey", "address_taken", "already_approved", "already_set_up", "already_suppressed", "bad_request", "being_sent", "changed", "cross_origin", "daily_limit", "domain_exists", "domain_in_use", "file_withheld", "forbidden", "held", "idempotency_key_reused", "internal", "invalid", "invalid_client", "key_pending", "last_admin", "last_passkey", "link_ended", "message_deleted", "method_not_allowed", "no_hostname", "no_passkeys", "no_relay", "not_acceptable", "not_direct", "not_found", "not_held", "not_waiting", "own_account", "passkey_refused", "passkey_required", "person_exists", "person_required", "proof_required", "redacted", "relay_refused", "request_timeout", "role_required", "set_by_environment", "suppressed", "too_few_people", "too_large", "too_many_attempts", "too_many_waiting", "unauthorized", "unknown_recipient", "unsupported_media_type", "wrong_code", "wrong_credentials"]
     # What happened and what to do about it
     detail: str
     # The fields that are wrong

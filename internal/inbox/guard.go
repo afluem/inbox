@@ -3,7 +3,9 @@ package inbox
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"html"
 	"iter"
 	"math"
@@ -31,6 +33,8 @@ const (
 
 	foundCode   = "a one-time code that arrived in this inbox in the last 24 hours"
 	foundSecret = "a value that arrived in this inbox as a password, a key or another secret"
+
+	soDecides = ", so a person decides"
 )
 
 var (
@@ -111,11 +115,13 @@ func writtenIn(d Draft, to []store.Address) writing {
 // inbox in the last 24 hours, a value that mail of the inbox gave as a
 // secret, or one shaped like a credential. It never answers the value. Held
 // mail counts for neither, since no agent has read it. It reads the subject,
-// the text, the HTML, the names and the files; it knows shapes and does not
+// the text, the HTML, the names and the files, also what they have in base64,
+// in hex or with the escapes of an address; it knows shapes and does not
 // understand prose, so a secret told in words passes, and so does one in a
 // file that is compressed.
 func (s *Service) discloses(ctx context.Context, inbox store.Inbox, d Draft, to []store.Address) (disclosure, error) {
 	w := writtenIn(d, to)
+	w.texts = append(w.texts, unpacked(append(slices.Clone(w.texts), w.source)...)...)
 	for _, text := range slices.Concat(w.around, w.files, []string{w.source}) {
 		if found := shaped(text); found != "" {
 			return disclosure{found: found}, nil
@@ -149,7 +155,7 @@ func (s *Service) discloses(ctx context.Context, inbox store.Inbox, d Draft, to 
 }
 
 // carries answers which message gave one of the values that is written,
-// or nil. In the source of the HTML a size, such as 1200px, counts for
+// as it is, in base64 or in hex, or nil. In the source of the HTML a size, such as 1200px, counts for
 // nothing, and a value with a mark that styles are written with only
 // outside of them. In a file that is no text a short value counts for
 // nothing.
@@ -161,7 +167,9 @@ func (w writing) carries(kept []store.Kept) *store.Origin {
 			if k.Value == "" || !counts(k.Value) {
 				continue
 			}
-			values, from = append(values, k.Value), append(from, &kept[i].From)
+			b := []byte(k.Value)
+			values = append(values, k.Value, base64.RawStdEncoding.EncodeToString(b), hex.EncodeToString(b))
+			from = append(from, &kept[i].From, &kept[i].From, &kept[i].From)
 			if short := joined(k.Value); short != k.Value {
 				values, from = append(values, short), append(from, &kept[i].From)
 			}
@@ -412,18 +420,6 @@ func random(value string) bool {
 		bits -= c / n * math.Log2(c/n)
 	}
 	return bits >= looseBits
-}
-
-// withFound adds what a message holds to why it waits, and makes one wait
-// that the rule of the inbox would let out.
-func withFound(reason, found string) string {
-	switch {
-	case found == "":
-		return reason
-	case reason == "":
-		return "This message has " + found + ", so a person decides"
-	}
-	return sentences(reason, "This message has "+found)
 }
 
 func sentences(parts ...string) string {

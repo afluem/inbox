@@ -57,6 +57,7 @@ func TestParse(t *testing.T) {
 		Subject: "Seu código", MessageID: "a1@example.com", Text: "Olá\n\nYour code is 482 913\n\nConfirm", HTML: true,
 		Links: []store.Link{{URL: "https://example.com/confirm?t=1", Text: "Confirm"}}, Codes: []string{"482913"},
 		Attachments: []store.Attachment{{Filename: "terms.pdf", ContentType: "application/pdf", Size: 5}}, HiddenText: true, Automatic: true,
+		Files: []string{"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"},
 	}
 	if !reflect.DeepEqual(m, want) {
 		t.Errorf("got  %+v\nwant %+v", m, want)

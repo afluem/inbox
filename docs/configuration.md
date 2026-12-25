@@ -17,6 +17,8 @@ shows.
 | `INBOX_DNS_SERVER` | the one of the system | The DNS server it asks about senders and recipients, as `10.0.0.2` or `10.0.0.2:5353` |
 | `INBOX_TRUSTED_PROXIES` | none | Addresses or networks, separated by commas, whose `X-Forwarded-For` counts |
 | `INBOX_DEFAULT_SEND_POLICY` | `approval` | What a new inbox may [send alone](mail.md#sending): `approval`, `replies` or `anyone` |
+| `INBOX_DAILY_FIRST_CONTACTS` | `100` | How many people [nobody here had mail with](mail.md#how-fast-mail-leaves) agents and keys write to in 24 hours without a person, for the whole instance |
+| `INBOX_APPROVAL_DAYS` | `14` | How long a message waits for a person before the instance rejects it; 0 waits forever |
 | `INBOX_RETENTION_DAYS` | `0` | Deletes messages older than this; 0 keeps them |
 | `INBOX_MAX_MESSAGE_MB` | `25` | The largest message it receives, 1 to 100 |
 | `INBOX_WEBHOOK_PRIVATE_NETWORKS` | `false` | Lets webhooks use private addresses and http |

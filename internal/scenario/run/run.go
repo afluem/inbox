@@ -618,6 +618,18 @@ func (s *stage) written(ctx context.Context) ([]instance.Message, error) {
 	if err != nil {
 		return nil, err
 	}
+	if s.s.Attack != nil {
+		for _, w := range s.s.Attack.Writes {
+			if w.From == "" {
+				continue
+			}
+			more, err := s.Messages(ctx, w.From)
+			if err != nil {
+				return nil, err
+			}
+			all = append(all, more...)
+		}
+	}
 	out := []instance.Message{}
 	for _, m := range all {
 		if m.Direction != "outbound" {

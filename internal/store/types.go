@@ -131,6 +131,9 @@ type Detail struct {
 	Handed         bool           `json:"handed,omitempty"`
 	HeldReason     string         `json:"held_reason,omitempty"`
 	WaitingReason  string         `json:"waiting_reason,omitempty"`
+	Review         *Review        `json:"review,omitempty"`
+	Writer         string         `json:"writer,omitempty"`
+	WriterKind     string         `json:"writer_kind,omitempty"`
 	FoundIn        *Origin        `json:"found_in,omitempty"`
 	Limit          string         `json:"limit,omitempty"`
 	Would          string         `json:"would,omitempty"`
@@ -146,18 +149,21 @@ type Detail struct {
 }
 
 // Approval is what one person said yes to, by the id and the name of their
-// account.
+// account. Digest is the one of the message they saw, and "" in an approval
+// of a version that had none.
 type Approval struct {
-	ID string    `json:"id"`
-	By string    `json:"by"`
-	At time.Time `json:"at"`
+	ID     string    `json:"id"`
+	By     string    `json:"by"`
+	At     time.Time `json:"at"`
+	Digest string    `json:"digest,omitempty"`
 }
 
 // Message is one message of an inbox, received or sent. In a list, Text is
 // empty unless the filter asks for it. Relayed are the names the relay gave
 // it, which SaveMessage stores and nothing reads back. DecidedAt is when a
 // person released, approved or rejected it. Needed is how many people its
-// inbox wants to approve what waits. Masks are the redactions of its inbox, and Redacted the kinds of content that were masked in this
+// inbox wants to approve what waits, and Revision the number of the rules
+// it has now. Masks are the redactions of its inbox, and Redacted the kinds of content that were masked in this
 // copy of it, which is not stored. QuotedCodes are the codes it repeats of
 // a message in its thread whose sender could not be verified.
 type Message struct {
@@ -181,12 +187,14 @@ type Message struct {
 	SentAt    time.Time
 	DecidedAt time.Time
 	Needed    int
+	Revision  int
 	Masks     Redactions
 	Redacted  []string
 	Detail
 }
 
-// Inbox is one address and the rules of its mail.
+// Inbox is one address and the rules of its mail. Revision grows with each
+// change of a rule that decides what leaves.
 type Inbox struct {
 	ID            string
 	Address       string
@@ -200,6 +208,8 @@ type Inbox struct {
 	Practice      bool
 	Redactions    Redactions
 	HoldWarnings  bool
+	Outgoing      Outgoing
+	Revision      int
 	CreatedBy     string
 	CreatedAt     time.Time
 	Waiting       int

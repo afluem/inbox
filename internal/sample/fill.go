@@ -274,6 +274,11 @@ func (p *playing) setUp(ctx context.Context) error {
 		if i.HoldWarnings {
 			r.HoldWarnings = &i.HoldWarnings
 		}
+		if i.Links != nil || i.AnswersCarry || i.WaitWords != nil {
+			o := store.NewOutgoing()
+			o.Links, o.AnswersCarry, o.Words = i.Links, i.AnswersCarry, i.WaitWords
+			r.Outgoing = &o
+		}
 		if _, err := p.service.UpdateInbox(ctx, p.person, full(i.Address), r); err != nil {
 			return err
 		}
@@ -486,7 +491,7 @@ func (p *playing) send(ctx context.Context, s Send) error {
 	if err != nil {
 		return err
 	}
-	d := inbox.Draft{Inbox: full(s.Inbox), To: s.To, Cc: s.Cc, Subject: s.Subject, Text: s.Text, ReplyTo: p.messages[s.Answers].ID}
+	d := inbox.Draft{Inbox: full(s.Inbox), To: s.To, Cc: s.Cc, Bcc: s.Bcc, Subject: s.Subject, Text: s.Text, ReplyTo: p.messages[s.Answers].ID}
 	if s.HTML != "" {
 		b, err := fs.ReadFile(p.files, s.HTML)
 		if err != nil {
@@ -540,7 +545,10 @@ func (p *playing) approve(ctx context.Context, s Send, by string) error {
 	if err != nil {
 		return err
 	}
-	_, err = p.service.Approve(ctx, who, p.messages[s.ID].ID, "")
+	if err := p.service.Prove(ctx, who, p.password); err != nil {
+		return err
+	}
+	_, err = p.service.Approve(ctx, who, p.messages[s.ID].ID, "", "")
 	return err
 }
 

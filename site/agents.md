@@ -15,9 +15,14 @@ helps a person decide about it, install it or connect to it.
   one-time codes and its links.
 - Checks SPF, DKIM and DMARC before an agent reads a message. Mail that the
   domain of its sender disowns is held for a person.
-- Leaves out text that a person would not see, and says so.
+- Leaves out the hidden text it finds, also in attached pages and messages, and
+  says so.
 - Makes what the agent writes wait for a person, by the rule of each inbox. The
   server enforces it. No tool and no API key approves a message.
+- Makes a message wait under every rule when it has a secret, a card number, a
+  link that can carry data or a picture that a site counts, and says which.
+- Writes no second time to an address that does not exist, and stops an agent
+  whose mail keeps coming back.
 - Records who wrote, approved and sent each message.
 
 ## Try it

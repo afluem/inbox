@@ -1,4 +1,15 @@
-import type { Access, HistoryEvent, Message, MessageStatus, Role, Summary } from "./api.ts";
+import type {
+  Access,
+  HistoryEvent,
+  Message,
+  MessageStatus,
+  Recipient,
+  Role,
+  SentFile,
+  SentLink,
+  Summary,
+  Suppression,
+} from "./api.ts";
 import type { StatusKind } from "./kit/status.tsx";
 
 /** A moment on the clock of the reader, as tables show it: "2026-12-23 15:44". Its tooltip has UTC. */
@@ -209,6 +220,85 @@ export function senderStatus(m: Message): { kind: StatusKind; word: string } {
   if (m.lookalike_of) return { kind: "warn", word: "Lookalike sender" };
   return { kind: "unknown", word: "Unverified sender" };
 }
+
+/** What the instance says about one part of a message to approve. Without a `kind` it needs no look. */
+export interface Mark {
+  kind?: StatusKind;
+  word: string;
+}
+
+const RELATION: Record<Recipient["relation"], Mark> = {
+  new: { kind: "warn", word: "New to this inbox" },
+  writer: { word: "Sender of the message it answers" },
+  thread: { word: "In the conversation" },
+  known: { word: "Known to this inbox" },
+};
+
+/** Who a recipient is to the inbox. */
+export function markOfRecipient(r: Recipient): Mark {
+  if (r.trusted) return { word: "Trusted" };
+  if (r.internal) return { word: "Inbox of this instance" };
+  return RELATION[r.relation];
+}
+
+const ORIGIN: Record<SentLink["origin"], Mark> = {
+  new: { word: "New" },
+  thread: { word: "In the conversation" },
+  allowed: { word: "Allowed site" },
+};
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** A doubt about a link, which follows "a link", as words of their own. */
+const plainly = (doubt: string) =>
+  doubt
+    .replace(/^that /, "")
+    .replace(/^with /, "has ")
+    .replace(/^whose /, "its ");
+
+/** The checks whose findings show as a warning beside a link or a file. */
+const MARKED = new Set(["calendar", "forwarded_file", "link", "remote_content", "risky_file"]);
+
+/** Why a message to approve waits, apart from what the marks of its links and files say. */
+export function whyOf(m: Pick<Message, "reason" | "review">): string {
+  const found = m.review?.findings;
+  if (!found?.length) return m.reason ?? "";
+  const said = found.filter((f) => !MARKED.has(f.check)).map((f) => f.detail);
+  return said.length ? said.join(". ") : "Look at what is marked below";
+}
+
+/** What a link does or hides, or else where it comes from. */
+export function marksOfLink(l: SentLink): Mark[] {
+  const marks: Mark[] = [];
+  if (l.loads && l.origin !== "allowed")
+    marks.push({ kind: "warn", word: "Loads when the message opens" });
+  if (l.doubt) marks.push({ kind: "warn", word: capital(plainly(l.doubt)) });
+  return marks.length ? marks : [ORIGIN[l.origin]];
+}
+
+const DOUBT: Record<NonNullable<SentFile["doubt"]>, string> = {
+  calendar: "Calendar file",
+  opens: "Can run a program or open a page",
+  mail: "Another message",
+  differs: "Not what its name says",
+};
+
+/** What a file is, and whether it arrived in the inbox before. */
+export function markOfFile(f: SentFile): Mark {
+  const words = [
+    f.received ? "Arrived in this inbox" : "",
+    f.doubt ? DOUBT[f.doubt] : "",
+    f.detected ? `Really ${f.detected}` : "",
+  ].filter(Boolean);
+  return words.length ? { kind: "warn", word: words.join(", ") } : { word: "New" };
+}
+
+/** Why an address gets no mail. */
+export const SUPPRESSED: Record<Suppression["reason"], string> = {
+  bounce: "Does not exist",
+  complaint: "Reported a message as spam",
+  manual: "Added by a person",
+};
 
 const VIA = { smtp: "", ingest: "Handed in", local: "", test: "Test message" };
 
