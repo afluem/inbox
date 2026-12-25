@@ -6,6 +6,10 @@ generator covers both directions. The console uses the same API.
 [Compatibility](compatibility.md) says what stays as it is from one version to
 the next.
 
+The clients for [TypeScript](../clients/typescript) and [Python](../clients/python)
+have methods for inboxes, messages, waiting, threads and webhooks, try again what
+may pass, and check the signature of a webhook.
+
 ```
 curl -s -H "Authorization: Bearer $INBOX_API_KEY" https://inbox.example.com/v1/inboxes
 ```
@@ -70,8 +74,11 @@ while True:
     answer = response.json()
     after = {"after": answer["cursor"]}
     if not answer["timed_out"]:
-        print(answer["message"]["codes"])
+        print(answer["message"].get("codes"))
 ```
+
+`watch` of the [clients](#api) is this loop, and goes on while the instance is
+away.
 
 ## Send
 
@@ -343,7 +350,7 @@ which message, and nothing its sender wrote: `id`, `thread_id`, `inbox_id`,
 `inbox`, `status`, `url` and `created_at`.
 
 Verify the
-signature with any [Standard Webhooks](https://www.standardwebhooks.com/)
+signature with `verifyWebhook` or `verify_webhook` of the [clients](#api), or with any [Standard Webhooks](https://www.standardwebhooks.com/)
 library, from the headers `webhook-id`, `webhook-timestamp` and
 `webhook-signature`. An event can come more than once, and events can come
 out of order: use `webhook-id` to ignore one you already have.

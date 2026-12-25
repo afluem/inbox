@@ -3,6 +3,11 @@
 /data/
 node_modules/
 /console/dist/
+/clients/*/dist/
+.venv/
+__pycache__/
+.mypy_cache/
+.ruff_cache/
 /internal/web/dist/*
 !/internal/web/dist/.gitkeep
 .env

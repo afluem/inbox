@@ -12,7 +12,7 @@ Requirements: [mise](https://mise.jdx.dev/), which installs the versions in
 image.
 
 ```
-mise install     # Go, Node, pnpm and the linters
+mise install     # Go, Node, pnpm, uv and the linters
 just setup       # dependencies
 just dev         # the instance and the console at http://localhost:5174
 just demo        # an instance full of sample mail (samples/README.md)
@@ -20,7 +20,8 @@ just check       # lint and tests of Go, the console and the workflows
 just check-ci    # what CI runs: check, scenarios, the build, generated files, govulncheck
 just scenarios   # the agent scenarios, with scripted agents
 just compatibility  # against the last release: its API, tools, settings and data
-just gen         # openapi.json and the console's types, after an API change
+just gen         # openapi.json and the types of the console and the clients, after an API change
+just clients-check  # the clients and the examples, against an instance on this machine
 just image       # the container image; just image-check runs it
 ```
 
@@ -45,8 +46,12 @@ release pull request open with the next version and its changelog, computed
 from the titles on `main`: `feat` raises the minor version, `fix` and `perf`
 the patch version, and before 1.0 a breaking change (`!` after the type)
 raises the minor version. Merging it tags the version, runs
-`just check-ci`, and publishes the archives, the image
+`just check-ci`, and publishes the archives, the packages of the clients, the image
 `ghcr.io/afluem/inbox`, their attestations and the GitHub release.
+
+It also writes the version into the files that `release-please-config.json`
+names. Between `x-release-please` marks it replaces the first thing on each line that looks
+like a version, also a part of an IP address: keep one on a line.
 
 The workflow uses the token GitHub gives it and needs no secrets. GitHub does
 not start CI by itself on a pull request opened with that token, so

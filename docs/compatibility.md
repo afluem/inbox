@@ -12,6 +12,7 @@ something away.
 | Errors | The `code` of a refusal keeps its meaning |
 | [Webhooks](api.md#webhooks) | The events, the fields of their bodies and the signature stay |
 | [Tools](agents.md) | The address `/mcp`, the name of each tool and what it takes stay |
+| [Clients](api.md) | A client works with an instance of its own version and with every later one |
 | Access | Keys, connected agents, webhook secrets, passkeys and sessions go on working after an upgrade |
 | [Settings](configuration.md) | The variables and the commands stay |
 | [Metrics](operations.md#metrics) | The names and the labels stay |

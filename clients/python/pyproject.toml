@@ -1,0 +1,39 @@
+[project]
+name = "afluem-inbox"
+version = "0.7.0"
+description = "A client for the REST API of an inbox instance"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/afluem/inbox/tree/main/clients/python#readme"
+Repository = "https://github.com/afluem/inbox"
+
+[build-system]
+requires = ["uv_build==0.13.14"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = ["mypy==2.4.1", "ruff==0.17.6"]
+
+[tool.uv]
+exclude-newer = "14 days"
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["src/afluem_inbox/types.py"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = ["A", "ANN401", "COM812", "CPY", "D", "EM", "FBT", "PLR0913", "PLR2004", "PT", "S310", "TRY003", "TRY301"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["INP001", "N815"]
+
+[tool.mypy]
+strict = true
+warn_return_any = false
+files = ["src", "tests"]

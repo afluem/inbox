@@ -34,11 +34,12 @@ demo *cases: console
     go build -o "$dir/inbox" ./cmd/inbox
     "$dir/inbox" demo {{cases}}
 
-[doc("Regenerate openapi.json from the Go types and the console's types from it")]
+[doc("Regenerate openapi.json from the Go types, and the types of the console and the clients from it")]
 gen:
     go run ./cmd/inbox openapi > openapi.json.new
     mv openapi.json.new openapi.json
     pnpm --dir console types
+    node clients/generate.ts
 
 [doc("Format Go and the console in place")]
 fmt:
@@ -103,6 +104,46 @@ workflow-check:
     actionlint
     zizmor --offline --no-progress .github/workflows
 
+[doc("Check the clients and the examples: lint, types, the packages, and each against an instance on this machine with no model. Downloads the frameworks")]
+clients-check: build
+    #!/usr/bin/env -S mise exec -- bash
+    set -euo pipefail
+    dir="$(mktemp -d)"
+    trap 'rm -rf "$dir"' EXIT
+    just clients-build "$dir"
+    pnpm --dir examples/typescript install --frozen-lockfile
+    pnpm --dir examples/typescript typecheck
+    (
+      cd clients/typescript
+      pnpm typecheck
+      pnpm exec biome check --error-on-warnings . ../check ../generate.ts ../../examples/typescript
+      cd ../python
+      uv run --locked mypy
+      uv run --locked ruff check .
+      uv run --locked ruff check --ignore ANN,INP001,S106,T201 ../../examples/python
+      uv run --locked ruff format --check . ../../examples/python
+    )
+    mkdir "$dir/app"
+    npm install --silent --prefix "$dir/app" "$dir"/afluem-inbox-*.tgz
+    (cd "$dir/app" && node --input-type=module --eval 'import { Client, verifyWebhook } from "@afluem/inbox"; new Client({ url: "http://localhost", key: "k" }).me; verifyWebhook.call')
+    (cd "$dir/app" && uv run --no-project --isolated --with "$(ls "$dir"/afluem_inbox-*.whl)" python -c 'from afluem_inbox import Client, verify_webhook')
+    node clients/check/run.ts clients
+    node clients/check/run.ts examples
+
+[doc("Build the packages of both clients into a folder")]
+clients-build folder:
+    #!/usr/bin/env -S mise exec -- bash
+    set -euo pipefail
+    mkdir -p {{quote(folder)}}
+    folder="$(cd {{quote(folder)}} && pwd)"
+    cd clients/typescript
+    pnpm install --frozen-lockfile
+    rm -rf dist
+    pnpm build
+    pnpm pack --pack-destination "$folder"
+    cd ../python
+    uv build --out-dir "$folder"
+
 [doc("Check deploy/: the installer, the Email Worker and each cloud, with no account. Downloads the providers")]
 deploy-check:
     #!/usr/bin/env -S mise exec -- bash
@@ -152,9 +193,12 @@ gen-check:
     set -euo pipefail
     before="$(mktemp -d)"
     trap 'rm -rf "$before"' EXIT
-    cp openapi.json console/src/schema.d.ts "$before"
+    files=(openapi.json console/src/schema.d.ts clients/typescript/src/types.ts clients/python/src/afluem_inbox/types.py)
+    tar -cf - "${files[@]}" | tar -xf - -C "$before"
     just gen > /dev/null
-    diff -q "$before/openapi.json" openapi.json && diff -q "$before/schema.d.ts" console/src/schema.d.ts || { echo "commit the result of: just gen" >&2; exit 1; }
+    for file in "${files[@]}"; do
+      diff -q "$before/$file" "$file" || { echo "commit the result of: just gen" >&2; exit 1; }
+    done
 
 [doc("Fail if docs/evaluation.md is not what the server does now; the line with the date and the version does not count")]
 evaluation-check:

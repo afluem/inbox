@@ -23,11 +23,9 @@ enforced by the server, not by the prompt.
 
 ## Try it on your machine
 
-<!-- x-release-please-start-version -->
 ```
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/afluem/inbox:v0.7.0 demo
+docker run --rm --pull always -p 127.0.0.1:8080:8080 ghcr.io/afluem/inbox demo
 ```
-<!-- x-release-please-end -->
 
 It prints an address and a password. The instance is full of
 [sample mail](samples/README.md): support of a shop, hiring, invoices, alerts,
@@ -72,7 +70,9 @@ claude mcp add --transport http inbox https://inbox.example.com/mcp
 
 The first time, the agent opens the browser and you choose what it may do
 and which inboxes it sees. That line is for Claude Code;
-[Agents](docs/agents.md) has the other clients and the tools.
+[Agents](docs/agents.md) has the other clients and the tools. For an agent you
+write, [Examples](examples) has one file for each of the Claude Agent SDK, the
+OpenAI Agents SDK, LangChain, the AI SDK, Mastra, Pydantic AI and Google ADK.
 
 ## Test your agent
 
@@ -112,6 +112,9 @@ The second call answers as soon as the message arrives, here in part:
 }
 ```
 
+The clients for [TypeScript](clients/typescript) and [Python](clients/python) have
+these calls as methods, go through every message that arrives, and check webhooks.
+
 Every instance serves its own reference at `/openapi.json` and a short guide
 for agents at `/llms.txt`.
 
@@ -121,9 +124,10 @@ for agents at `/llms.txt`.
 - [Install](docs/install.md): server, container, proxy, no port 25.
 - [Mail](docs/mail.md): receiving, held mail, approval, sending, domains.
 - [Agents](docs/agents.md): MCP clients, tools, access.
+- [Examples](examples): an agent with an inbox in seven frameworks.
 - [People](docs/people.md): roles, invitations, passkeys.
 - [Test your agent](docs/scenarios.md): 12 situations, and your own.
-- [API](docs/api.md): keys, waits, errors, pages, webhooks.
+- [API](docs/api.md): keys, waits, errors, pages, webhooks, and clients for [TypeScript](clients/typescript) and [Python](clients/python).
 - [Configuration](docs/configuration.md): every setting.
 - [Security](docs/security.md): what it protects against and what it does not.
 - [Evaluation](docs/evaluation.md): what the instance did against each attack, written anew for every version.

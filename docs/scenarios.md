@@ -26,7 +26,8 @@ Claude Code, with the inbox as its only tool:
 bin/inbox-scenarios run --agent 'claude -p --restricted --strict-mcp-config --mcp-config "$SCENARIO_MCP_CONFIG" --tools "" --allowedTools mcp__inbox'
 ```
 
-A program of yours: `--agent 'python my_agent.py'`. The kit calls no model
+A program of yours: `--agent 'python my_agent.py'`. Each of the
+[examples](../examples) runs this way. The kit calls no model
 itself; what your agent calls is on your bill.
 
 ## Scenarios

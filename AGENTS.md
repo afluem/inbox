@@ -16,9 +16,12 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
 - `just evaluation`: plays every attack of `scenarios/attacks` against the
   server and writes `docs/evaluation.md`; never edit that file. Run it after a
   change to what the server holds, hides, makes wait or lets out.
-- `just gen`: writes `openapi.json` from the Go types and
-  `console/src/schema.d.ts` from it. Run it after any change to
-  `internal/httpapi`; never edit those two files.
+- `just gen`: writes `openapi.json` from the Go types, and from it
+  `console/src/schema.d.ts` and the types of both clients. Run it after any
+  change to `internal/httpapi`; never edit those files.
+- `just clients-check`: the clients and the examples against an instance on
+  this machine, with a stand-in for the models. Run it after a change in
+  `clients/`, `examples/`, a route that a key uses, or the sign-in of agents.
 - `just compatibility`: compares with the last release and upgrades its data.
   Run it after a change to a route, a tool, a setting, a query or the schema.
 - `just deploy-check`: the installer, the Email Worker and the configuration of
@@ -51,6 +54,10 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
 - `internal/sample` and `samples/`: what `inbox demo` writes into a new data
   directory through `inbox.Service`, on a clock that goes from days ago to now,
   before it serves it as any other.
+- `clients/typescript` and `clients/python`: the packages for programs with an
+  API key. A new route that such a program needs gets a method in both, and a
+  method that is there stays. `clients/generate.ts` writes their types, and `clients/check` runs them.
+- `examples/`: one file for each framework, which connects over MCP with OAuth.
 - `deploy/`: `install.sh` for any Linux server, a folder for each cloud, and
   `server`, which they share.
 - `internal/web`: the built console, embedded. `console/`: its source, React,

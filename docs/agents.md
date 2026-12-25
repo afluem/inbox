@@ -33,6 +33,17 @@ ChatGPT, and Claude on the web and on the desktop, connect from the servers of
 their makers, so the instance must be on the internet: add a custom MCP server
 or connector with the same address, and OAuth as its authentication.
 
+### An agent you write
+
+[Examples](../examples) has one short file for each of seven frameworks, in
+TypeScript and Python, with the sign-in. A framework with its own MCP client
+needs two things:
+
+- OAuth: the address of the instance is enough for a client that follows the
+  MCP specification to find the rest, register itself and open the browser.
+- Time: `wait_for_message` waits 45 seconds, or up to 300. Give a tool 330
+  seconds. The default of a framework can be as low as 5.
+
 ## Access
 
 | Access | May |

@@ -1,0 +1,39 @@
+{
+  "name": "@afluem/inbox",
+  "version": "0.7.0",
+  "description": "A client for the REST API of an inbox instance",
+  "license": "Apache-2.0",
+  "type": "module",
+  "homepage": "https://github.com/afluem/inbox/tree/main/clients/typescript#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/afluem/inbox.git",
+    "directory": "clients/typescript"
+  },
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "check": "biome check .",
+    "fmt": "biome check --write .",
+    "test": "node --test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8",
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2"
+  }
+}

@@ -24,11 +24,30 @@
         },
         {
           "type": "generic",
-          "path": "README.md"
+          "path": "docs/install.md"
         },
         {
           "type": "generic",
-          "path": "docs/install.md"
+          "path": "clients/typescript/README.md"
+        },
+        {
+          "type": "generic",
+          "path": "clients/python/README.md"
+        },
+        {
+          "type": "json",
+          "path": "clients/typescript/package.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "toml",
+          "path": "clients/python/pyproject.toml",
+          "jsonpath": "$.project.version"
+        },
+        {
+          "type": "toml",
+          "path": "clients/python/uv.lock",
+          "jsonpath": "$.package[?(@.name.value=='afluem-inbox')].version"
         }
       ],
       "changelog-sections": [
