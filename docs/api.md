@@ -321,7 +321,7 @@ list, and `unmasked_files`, for [files](#files) that cannot be masked.
 
 | Kind | Masks | Reads as |
 | --- | --- | --- |
-| `card` | 13 to 19 digits, in one piece or in groups, that pass the Luhn check | `[card number removed]` |
+| `card` | 13 to 19 digits of any script, in one piece or in groups, that pass the Luhn check; 13 digits after a `+` are a telephone | `[card number removed]` |
 | `iban` | an IBAN that passes its check | `[IBAN removed]` |
 | `phone` | a number with `+`, with an area code in parentheses, one that starts with 0, or three, three and four digits | `[phone number removed]` |
 | `code` | the one-time codes of a message whose sender is not verified, also where a later message of the thread repeats one | `[code removed]`, and no `codes` |

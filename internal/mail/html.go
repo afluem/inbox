@@ -37,6 +37,7 @@ const (
 	maxURL      = 4000
 	maxNamed    = 100
 	maxExtra    = 200
+	maxPictures = 100
 
 	maxPreheader = 150
 	maxDoubt     = 150
@@ -667,6 +668,7 @@ type reader struct {
 	matched   bool
 	twins     []string
 	twin      string
+	pictures  []string
 	link      int
 	from      int
 	unseen    bool
@@ -1181,8 +1183,10 @@ func (r *reader) start(t html.Token) {
 	if name == atom.Img && r.ignored == 0 && (tiny || unseen) {
 		if !tiny && r.covered == r.spared && o.hidden == o.spared && (o.hidden || r.covered > 0) {
 			r.spare(attribute(t, "alt"))
+		} else if alt := attribute(t, "alt"); slices.Contains(r.pictures, alt) {
+			r.unseen = true
 		} else {
-			r.conceal(attribute(t, "alt"))
+			r.conceal(alt)
 		}
 		unseen = true
 	}
@@ -1452,8 +1456,12 @@ func (r *reader) show(t html.Token) {
 	case atom.Td, atom.Th:
 		r.out.WriteString(" ")
 	case atom.Img:
-		r.seen = r.seen || counts(attribute(t, "alt"))
-		r.out.WriteString(collapse(attribute(t, "alt")))
+		alt := attribute(t, "alt")
+		r.seen = r.seen || counts(alt)
+		if len(r.pictures) < maxPictures {
+			r.pictures = append(r.pictures, alt)
+		}
+		r.out.WriteString(collapse(alt))
 	case atom.A:
 		r.links = append(r.links, store.Link{URL: link.Href(attribute(t, "href"))})
 		r.link, r.from, r.unseen = len(r.links)-1, r.out.Len(), false

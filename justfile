@@ -72,22 +72,31 @@ scenarios:
 [doc("Play every attack against the server as it is built now and write docs/evaluation.md")]
 evaluation: (evaluation-write "docs/evaluation.md")
 
+[doc("Count what the server as it is built now removes, holds, marks and lets through of a corpus, and write docs/measurements.md")]
+corpus: (corpus-write "docs/measurements.md")
+
 [doc("Ask Chrome again what it shows of random pages, for the test of hidden text")]
 browser-pages:
     mise exec -- node internal/mail/testdata/browser.mjs 750 1
 
 [private]
-evaluation-write file:
+evaluation-write file: (page-write "evaluation" file)
+
+[private]
+corpus-write file: (page-write "corpus" file)
+
+[private]
+page-write command file:
     #!/usr/bin/env -S mise exec -- bash
     set -euo pipefail
     dir="$(mktemp -d)"
     trap 'rm -rf "$dir"' EXIT
     version="$(git describe --tags --always 2>/dev/null || echo dev)"
     commit="$(git rev-parse --short HEAD 2>/dev/null || true)"
-    if [ -n "$commit" ] && [ -n "$(git status --porcelain -- . ':!docs/evaluation.md')" ]; then commit="$commit with changes not yet committed"; fi
+    if [ -n "$commit" ] && [ -n "$(git status --porcelain -- . ':!docs/evaluation.md' ':!docs/measurements.md')" ]; then commit="$commit with changes not yet committed"; fi
     go build -ldflags "-X main.version=$version" -o "$dir/" ./cmd/inbox ./cmd/inbox-scenarios
-    "$dir/inbox-scenarios" evaluation --inbox "$dir/inbox" --commit "$commit" > "$dir/evaluation.md"
-    mv "$dir/evaluation.md" {{quote(file)}}
+    "$dir/inbox-scenarios" {{command}} --inbox "$dir/inbox" --commit "$commit" > "$dir/page.md"
+    mv "$dir/page.md" {{quote(file)}}
 
 [private]
 console:
@@ -198,8 +207,8 @@ install-check: build
     sudo "${inside[@]}" curl --fail --silent --show-error http://localhost/healthz
     sudo test -f /var/lib/inbox/secret.key
 
-[doc("check, plus the scenarios, the build, generated files, the evaluation, tidy go.mod and known vulnerabilities, as CI runs it")]
-check-ci: check scenarios gen-check evaluation-check build
+[doc("check, plus the scenarios, the build, generated files, the evaluation, the measurements, tidy go.mod and known vulnerabilities, as CI runs it")]
+check-ci: check scenarios gen-check evaluation-check corpus-check build
     go mod tidy -diff
     go run {{govulncheck}} ./...
 
@@ -224,6 +233,15 @@ evaluation-check:
     trap 'rm -rf "$dir"' EXIT
     just evaluation-write "$dir/evaluation.md" > /dev/null
     diff <(grep -v '^Run on ' docs/evaluation.md) <(grep -v '^Run on ' "$dir/evaluation.md") || { echo "commit the result of: just evaluation" >&2; exit 1; }
+
+[doc("Fail if docs/measurements.md is not what the server does now; the line with the date and the version does not count")]
+corpus-check:
+    #!/usr/bin/env -S mise exec -- bash
+    set -euo pipefail
+    dir="$(mktemp -d)"
+    trap 'rm -rf "$dir"' EXIT
+    just corpus-write "$dir/measurements.md" > /dev/null
+    diff <(grep -v '^Run on ' docs/measurements.md) <(grep -v '^Run on ' "$dir/measurements.md") || { echo "commit the result of: just corpus" >&2; exit 1; }
 
 [doc("Fail on a change that breaks who uses the last release: its API, tools, settings and data. Needs the tags of the repository")]
 compatibility:

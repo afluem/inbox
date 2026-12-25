@@ -9,13 +9,17 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
   actionlint, zizmor. Run it before and after a change; a change is done when
   it passes.
 - `just check-ci`: what CI runs; adds `just scenarios`, the build, generated
-  files, the evaluation, `go mod tidy -diff` and govulncheck.
+  files, the evaluation, the measurements, `go mod tidy -diff` and govulncheck.
 - `just scenarios`: builds the server and plays every scenario with scripted
   agents, and every attack. It takes a minute, so `just check` skips it. Run
   it after a change to `scenarios/`, `internal/scenario` or the MCP tools.
 - `just evaluation`: plays every attack of `scenarios/attacks` against the
   server and writes `docs/evaluation.md`; never edit that file. Run it after a
   change to what the server holds, hides, makes wait or lets out.
+- `just corpus`: counts over `scenarios/corpus` what the server removes, holds,
+  marks and lets through, and writes `docs/measurements.md`; never edit that
+  file. Run it after the same changes, and never change a message of the corpus to
+  make a number better.
 - `just gen`: writes `openapi.json` from the Go types, and from it
   `console/src/schema.d.ts` and the types of both clients. Run it after any
   change to `internal/httpapi`; never edit those files.

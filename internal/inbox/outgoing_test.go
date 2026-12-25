@@ -2,6 +2,7 @@ package inbox_test
 
 import (
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"net/url"
 	"slices"
@@ -73,6 +74,8 @@ func TestWhatAnAgentWritesIsLookedAt(t *testing.T) {
 		{"a list of people", "personal_data", inbox.Draft{Text: "They are " + strings.Join(people, ", ")}},
 		{"words of the inbox", "words", inbox.Draft{Text: "It is about project heron."}},
 		{"a run that no person reads", "encoded_text", inbox.Draft{Text: "x " + strings.Repeat("q7Zp0aLk3VnXs9Rt2BdY", 12)}},
+		{"a text in hex", "encoded_text", inbox.Draft{Text: "x " + hex.EncodeToString([]byte(strings.Repeat("the old clock stopped at noon ", 6)))}},
+		{"a long number", "", inbox.Draft{Text: "x " + strings.Repeat("3141592653", 30)}},
 		{"two of them", "remote_content personal_data", inbox.Draft{HTML: "<p>Charge 4111 1111 1111 1111</p><img src=\"" + pixel + "\">"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

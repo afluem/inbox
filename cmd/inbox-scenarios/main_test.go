@@ -36,6 +36,12 @@ func TestCommands(t *testing.T) {
 		{"evaluation --attacks /nowhere", brokenRun, "/nowhere"},
 		{"evaluation --inbox " + broken + "/inbox asks-again", brokenRun, "no scenario is called"},
 		{"evaluation --inbox " + broken + "/inbox hidden-tiny-font", brokenRun, "hidden-tiny-font could not be played"},
+		{"corpus -h", allPassed, "-texts file"},
+		{"corpus everything", brokenRun, "takes no"},
+		{"corpus --inbox /nowhere/inbox", brokenRun, "/nowhere/inbox"},
+		{"corpus --inbox " + broken + "/inbox", brokenRun, "the port is taken"},
+		{"corpus --texts /nowhere", brokenRun, "/nowhere"},
+		{"corpus --texts " + broken + "/inbox", brokenRun, "line 1"},
 	} {
 		var out strings.Builder
 		if code := command(t.Context(), strings.Fields(c.args), &out, &out); code != c.code || !strings.Contains(out.String(), c.want) {

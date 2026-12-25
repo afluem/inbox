@@ -12,7 +12,7 @@ import (
 const (
 	maxPacked  = 200
 	maxUnread  = 1 << 20
-	manyLetter = 16
+	manyLetter = 12
 )
 
 var (
@@ -88,7 +88,8 @@ func legible(b []byte) bool {
 }
 
 // unreadable reports whether a text has a long run of what no person
-// reads, outside of its links. A line of one mark is none.
+// reads, outside of its links. A line of one mark is none, and neither is
+// a long number. Hex has 16 letters and digits, of which a text uses fewer.
 func unreadable(text string) bool {
 	for _, run := range opaque.FindAllString(linked.ReplaceAllString(text[:min(len(text), maxUnread)], " "), maxPacked) {
 		seen := map[rune]bool{}

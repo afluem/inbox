@@ -18,6 +18,7 @@ func TestCredential(t *testing.T) {
 	for text, want := range map[string]string{
 		"-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----": "a private key",
 		"Use ghp_" + strings.Repeat("a1B2", 9) + " for the build":                                 "what looks like a GitHub token",
+		"Use github_pat_" + strings.Repeat("a1B2_", 12) + " for the build":                        "what looks like a GitHub token",
 		"key id AKIAIOSFODNN7EXAMPLE":                                                             "what looks like an AWS access key",
 		"export OPENAI=sk-" + strings.Repeat("x9", 12):                                            "what looks like an API key that starts with sk-",
 		"The recovery key is 48291357.":                                                           `what looks like a secret, after the words "recovery key"`,

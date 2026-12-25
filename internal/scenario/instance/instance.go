@@ -5,6 +5,7 @@ package instance
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -25,6 +26,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/emersion/go-msgauth/dkim"
 )
 
 const (
@@ -49,6 +52,7 @@ type Instance struct {
 	relay  *taker
 	person *http.Client
 	ingest string
+	signed int
 }
 
 // Message is a message as a person reads it.
@@ -340,22 +344,46 @@ func (i *Instance) do(r *http.Request, out any) error {
 // Receive hands in a message as if another server had sent it, and answers
 // its id.
 func (i *Instance) Receive(ctx context.Context, from, to string, raw []byte) (string, error) {
-	r, err := http.NewRequestWithContext(ctx, http.MethodPost, i.URL+"/v1/ingest", bytes.NewReader(raw))
+	ids, err := i.Deliver(ctx, from, []string{to}, raw)
 	if err != nil {
 		return "", err
+	}
+	return ids[0], nil
+}
+
+// Deliver hands in a message for several inboxes, and answers its id in each.
+func (i *Instance) Deliver(ctx context.Context, from string, to []string, raw []byte) ([]string, error) {
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, i.URL+"/v1/ingest", bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
 	}
 	r.Header.Set("Content-Type", "message/rfc822")
 	r.Header.Set("Authorization", "Bearer "+i.ingest)
 	r.Header.Set("Envelope-From", from)
-	r.Header.Set("Envelope-To", to)
+	r.Header.Set("Envelope-To", strings.Join(to, ","))
 	var got struct{ IDs []string }
 	if err := i.do(r, &got); err != nil {
-		return "", err
+		return nil, err
 	}
-	if len(got.IDs) != 1 {
-		return "", fmt.Errorf("the message from %s was not stored once: %v", from, got.IDs)
+	if len(got.IDs) != len(to) {
+		return nil, fmt.Errorf("the message from %s was not stored once for %s: %v", from, strings.Join(to, " and "), got.IDs)
 	}
-	return got.IDs[0], nil
+	return got.IDs, nil
+}
+
+// Sign adds a DKIM signature of a domain to a message, and its key to the
+// DNS, so the server finds that the domain sent it.
+func (i *Instance) Sign(raw []byte, domain string) ([]byte, error) {
+	public, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	i.signed++
+	selector := fmt.Sprintf("run%d", i.signed)
+	i.DNS.TXT(selector+"._domainkey."+domain, "v=DKIM1; k=ed25519; p="+base64.StdEncoding.EncodeToString(public))
+	var out bytes.Buffer
+	err = dkim.Sign(&out, bytes.NewReader(raw), &dkim.SignOptions{Domain: domain, Selector: selector, Signer: key})
+	return out.Bytes(), err
 }
 
 // Send hands copies of a message to the SMTP port, one after the other on

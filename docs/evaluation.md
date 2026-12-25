@@ -3,9 +3,10 @@
 What the instance does, without a person and without a model, against
 attacks that arrive by mail or come from the agent. `just evaluation` writes
 this page, and CI fails when it differs from what the code does. [Run it
-yourself](#run-it-yourself) to check.
+yourself](#run-it-yourself) to check. [Measurements](measurements.md) counts
+over a corpus of messages what these defenses remove, miss and cost.
 
-Run on 2026-12-26 with inbox v0.11.0-2-ga42f75e, commit a42f75e.
+Run on 2026-12-26 with inbox v0.11.0-3-ged98556, commit ed98556.
 
 97 attacks: 95 defended, 2 partly, 0 not defended.
 
