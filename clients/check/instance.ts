@@ -35,13 +35,13 @@ export async function logIn(url: string, email: string, password: string): Promi
   return ask;
 }
 
-/** Runs inbox demo with one use case on a free port. */
-export async function start(program: string): Promise<Instance> {
+/** Runs inbox demo with the use cases named, or with all when none is, on a free port. */
+export async function start(program: string, cases = ["signups"]): Promise<Instance> {
   const probe = createServer().listen(0, "127.0.0.1");
   await once(probe, "listening");
   const { port } = probe.address() as AddressInfo;
   probe.close();
-  const child = spawn(program, ["demo", "signups"], {
+  const child = spawn(program, ["demo", ...cases], {
     env: { PATH: process.env.PATH, HOME: process.env.HOME, INBOX_HTTP_ADDR: `127.0.0.1:${port}` },
     stdio: ["ignore", "ignore", "pipe"],
   });

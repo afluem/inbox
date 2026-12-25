@@ -1,5 +1,7 @@
 # Inbox
 
+![Your agent writes. You press Send. A queue of letters that wait for a person.](site/public/card.jpg)
+
 Email inboxes for AI agents, on your own server.
 
 An agent gets an address, waits for a message, reads the code or the link

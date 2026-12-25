@@ -27,6 +27,8 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
 - `just deploy-check`: the installer, the Email Worker and the configuration of
   each cloud, with mocked providers. Run it after a change in `deploy/`.
 - `just dev`: the instance and the console with reload.
+- `just site`: the page of the project with reload. `just site-pictures` takes
+  its pictures again; run it after a change to how the console looks.
 
 ## Layout
 
@@ -65,6 +67,9 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
   `src/kit/theme.css` every color, size and font; pages use only those. The
   icon of a page is a `PageIcon`, whose drawings are generated in
   `afluem/design-system`; the ones in controls are Lucide.
+- `site/`: the page of the project, without a framework. `facts.ts` reads the
+  attacks, the version and the scenarios from this repository, so the page never
+  repeats a number by hand, and `agents.md` is the same page for agents.
 
 ## Rules
 

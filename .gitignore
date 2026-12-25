@@ -3,6 +3,7 @@
 /data/
 node_modules/
 /console/dist/
+/site/dist/
 /clients/*/dist/
 .venv/
 __pycache__/

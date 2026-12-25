@@ -10,6 +10,7 @@ default:
 [doc("Install the dependencies (run `mise install` first)")]
 setup:
     pnpm --dir console install --frozen-lockfile
+    pnpm --dir site install --frozen-lockfile
     go mod download
 
 [doc("Run the instance and the console with reload at http://localhost:5174; Ctrl-C stops both")]
@@ -34,6 +35,14 @@ demo *cases: console
     go build -o "$dir/inbox" ./cmd/inbox
     "$dir/inbox" demo {{cases}}
 
+[doc("Run the page of the project with reload at http://localhost:5175")]
+site:
+    pnpm --dir site dev
+
+[doc("Take the pictures of the page again, from the console with sample mail. Needs Chrome, and just site in another terminal")]
+site-pictures: build
+    node site/capture.ts
+
 [doc("Regenerate openapi.json from the Go types, and the types of the console and the clients from it")]
 gen:
     go run ./cmd/inbox openapi > openapi.json.new
@@ -41,10 +50,11 @@ gen:
     pnpm --dir console types
     node clients/generate.ts
 
-[doc("Format Go and the console in place")]
+[doc("Format Go, the console and the site in place")]
 fmt:
     golangci-lint fmt
     pnpm --dir console fmt
+    pnpm --dir site fmt
 
 [doc("Build the console and every program into bin/")]
 build: console
@@ -83,8 +93,8 @@ evaluation-write file:
 console:
     pnpm --dir console build
 
-[doc("Lint and test Go, the console and the workflows")]
-check: go-check console-check workflow-check
+[doc("Lint and test Go, the console, the site and the workflows")]
+check: go-check console-check site-check workflow-check
 
 [private]
 go-check:
@@ -98,6 +108,12 @@ console-check:
     pnpm --dir console check
     pnpm --dir console typecheck
     pnpm --dir console test
+
+[private]
+site-check:
+    pnpm --dir site check
+    pnpm --dir site typecheck
+    pnpm --dir site build
 
 [private]
 workflow-check:
