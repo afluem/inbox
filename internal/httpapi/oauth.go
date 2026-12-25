@@ -49,6 +49,8 @@ func (s *server) resource() string { return s.Config.PublicURL + "/mcp" }
 func (s *server) oauth(mux *http.ServeMux) {
 	mux.HandleFunc("GET /oauth/authorize", s.authorize)
 	mux.HandleFunc("/oauth/token", s.cross(s.token))
+	// The MCP SDK for Python renews a stored sign-in here, without a look at the metadata.
+	mux.HandleFunc("POST /token", s.cross(s.token))
 	mux.HandleFunc("/oauth/register", s.cross(s.register))
 	mux.HandleFunc("/oauth/revoke", s.cross(s.revoke))
 	server := map[string]any{

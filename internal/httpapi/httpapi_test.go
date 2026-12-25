@@ -522,6 +522,20 @@ func (i instance) connect(c *http.Client, access string, inboxes ...string) map[
 	return tokens
 }
 
+func TestRenewWithoutMetadata(t *testing.T) {
+	i := start(t)
+	refresh, _ := i.connect(i.browser(), "read")["refresh_token"].(string)
+	agents, err := i.s.Agents(t.Context(), inboxtest.Person)
+	if err != nil || len(agents) != 1 {
+		t.Fatalf("agents: %v %v", agents, err)
+	}
+	form := url.Values{"grant_type": {"refresh_token"}, "client_id": {agents[0].ClientID}, "refresh_token": {refresh}}
+	r := i.ask(http.DefaultClient, "POST", "/token", "", form.Encode(), "Content-Type", "application/x-www-form-urlencoded")
+	if r.status != http.StatusOK || !strings.Contains(r.body, "access_token") {
+		t.Errorf("renew at /token: %d %s", r.status, r.body)
+	}
+}
+
 type bearer string
 
 func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
