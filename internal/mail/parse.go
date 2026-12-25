@@ -70,6 +70,13 @@ type Message struct {
 	MisleadingLink bool
 	Automatic      bool
 
+	// Bulk says that it went to a list or to many, Notice that it reads
+	// like one of a mail system, and Account what it lets who opens it do
+	// with an account, or "".
+	Bulk    bool
+	Notice  bool
+	Account string
+
 	// Named has the sites that the misleading links name, also those of
 	// links that Links has no room for.
 	Named []string
@@ -113,8 +120,12 @@ func parse(e *message.Entity) (Message, error) {
 	if n := len(m.References); n > maxReferences {
 		m.References = m.References[n-maxReferences:]
 	}
-	m.Automatic = automatic(h)
-	return m, m.body(e)
+	m.Automatic, m.Bulk = automatic(h), bulk(h)
+	if err := m.body(e); err != nil {
+		return m, err
+	}
+	m.Notice, m.Account = notice(m), account(m)
+	return m, nil
 }
 
 // Recipients answers the addresses a message names in Delivered-To, To
@@ -153,11 +164,7 @@ func automatic(h mail.Header) bool {
 	if v := strings.ToLower(strings.TrimSpace(h.Get("Auto-Submitted"))); v != "" && v != "no" {
 		return true
 	}
-	switch strings.ToLower(strings.TrimSpace(h.Get("Precedence"))) {
-	case "bulk", "junk", "list":
-		return true
-	}
-	return h.Has("List-Id") || h.Has("List-Unsubscribe") || strings.TrimSpace(h.Get("Return-Path")) == "<>"
+	return bulk(h) || strings.TrimSpace(h.Get("Return-Path")) == "<>"
 }
 
 func (m *Message) body(e *message.Entity) error {

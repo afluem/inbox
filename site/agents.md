@@ -14,7 +14,12 @@ helps a person decide about it, install it or connect to it.
 - Gives an agent an address, waits for a message, and returns its text, its
   one-time codes and its links.
 - Checks SPF, DKIM and DMARC before an agent reads a message. Mail that the
-  domain of its sender disowns is held for a person.
+  domain of its sender disowns is held for a person, and so is a link that resets
+  a password.
+- Says who a sender is to the inbox, from its own records, and warns about one who
+  has the name or the address of somebody it knows.
+- Waits for the code of a service and gives the agent the code alone, without a
+  word of the message.
 - Leaves out the hidden text it finds, also in attached pages and messages, and
   says so.
 - Makes what the agent writes wait for a person, by the rule of each inbox. The

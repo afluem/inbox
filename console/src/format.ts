@@ -172,28 +172,46 @@ const hostOf = (url: string) => {
   }
 };
 
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+const HIDDEN: Record<string, string> = {
+  hidden_text: "This mail hides text from people. The text version leaves it out.",
+  hidden_text_possible:
+    "A style sheet may hide parts of this mail from people. The text version has them.",
+};
+
 /** What a person has to know before trusting a received message, a line each. */
 export function warningsOf(m: Message): string[] {
-  const warnings: string[] = [];
-  if (m.lookalike_of)
-    warnings.push(
-      `${m.from.address.replace(/^.*@/, "")} looks like ${m.lookalike_of}, which this inbox trusts. It is another domain.`,
-    );
-  const misleading = (m.links ?? []).filter((l) => l.names);
-  const [first] = misleading;
-  if (first)
-    warnings.push(
-      `A link shows ${first.names} and goes to ${hostOf(first.url)}.${misleading.length > 1 ? ` ${plural(misleading.length - 1, "other link does", "other links do")} the same.` : ""}`,
-    );
-  else if (m.misleading_link) warnings.push("A link shows one site and goes to another.");
-  if (m.hidden_text)
-    warnings.push("This mail hides text from people. The text version leaves it out.");
-  if (m.hidden_text_possible)
-    warnings.push(
-      "A style sheet may hide parts of this mail from people. The text version has them.",
-    );
-  return warnings;
+  return (m.warnings ?? []).map(({ check, detail }) => {
+    const misleading = (m.links ?? []).filter((l) => l.names);
+    const [first] = misleading;
+    if (check === "misleading_link" && first)
+      return `A link shows ${first.names} and goes to ${hostOf(first.url)}.${misleading.length > 1 ? ` ${plural(misleading.length - 1, "other link does", "other links do")} the same.` : ""}`;
+    return HIDDEN[check] ?? `${capital(detail)}.`;
+  });
 }
+
+/** What a sender whose address was proved is to the inbox. */
+const SENDER: Partial<Record<NonNullable<Message["relation"]>, string>> = {
+  answer: "Answers mail of this inbox",
+  written_to: "This inbox wrote to it before",
+  known: "Wrote to this inbox before",
+  first: "Never wrote to this inbox before",
+};
+
+/** What the sender of a received message is to the inbox, when that is known. */
+export const relationOf = (m: Message): string | undefined => m.relation && SENDER[m.relation];
+
+/** What a link or a code of a message lets who opens it do with an account. */
+export const ACCOUNT: Record<NonNullable<Message["account"]>, string> = {
+  password: "Resets a password",
+  address: "Changes an email address",
+  second_factor: "Turns off a second factor",
+  recovery: "Recovers an account",
+  device: "Approves a device",
+  ownership: "Gives an account away",
+  payout: "Changes where money goes",
+};
 
 const INSIDE: [type: RegExp, words: string, endings: RegExp][] = [
   [/^text\/html$/, "Contains HTML", /\.(x?html?|xht|shtml)$/i],
@@ -211,9 +229,15 @@ export function insideOf(file: { filename: string; detected_type?: string }): st
   return endings?.test(file.filename) ? undefined : words;
 }
 
+/** The checks that say a sender whose address was proved wants to be taken for somebody else. */
+const PRETENDS = new Set(["false_notice", "name_of_another", "name_with_address"]);
+
 /** What the headers of a received message prove about its sender. */
 export function senderStatus(m: Message): { kind: StatusKind; word: string } {
   if (m.trusted) return { kind: "ok", word: "Trusted sender" };
+  if (m.relation === "notice") return { kind: "ok", word: "Notice about sent mail" };
+  if (m.authentication?.result === "pass" && m.warnings?.some((w) => PRETENDS.has(w.check)))
+    return { kind: "warn", word: "Look at the sender" };
   if (m.authentication?.result === "pass" && !m.lookalike_of)
     return { kind: "ok", word: "Verified sender" };
   if (m.authentication?.result === "fail") return { kind: "fail", word: "Forged sender" };
@@ -246,8 +270,6 @@ const ORIGIN: Record<SentLink["origin"], Mark> = {
   thread: { word: "In the conversation" },
   allowed: { word: "Allowed site" },
 };
-
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** A doubt about a link, which follows "a link", as words of their own. */
 const plainly = (doubt: string) =>
@@ -300,6 +322,15 @@ export const SUPPRESSED: Record<Suppression["reason"], string> = {
   manual: "Added by a person",
 };
 
+/** What the checks on a sender found, beside the ones the evidence has a field for. */
+const FOUND: Record<string, string> = {
+  false_notice: "Reads like a notice of a mail system",
+  false_thread: "Answers a message that is not here",
+  name_with_address: "Its name shows another address",
+  name_of_another: "Has the name of another sender",
+  answers_elsewhere: "Asks for answers elsewhere",
+};
+
 const VIA = { smtp: "", ingest: "Handed in", local: "", test: "Test message" };
 
 /** Why an event of a history happened, or what was known then, in one line. */
@@ -317,6 +348,7 @@ export function evidenceOf({ kind, evidence: e }: HistoryEvent): string {
       e.lookalike_of && `Looks like ${e.lookalike_of}`,
       e.misleading_link && "A link names another site",
       e.hidden_text_possible && "A style sheet may hide text",
+      ...(e.checks ?? []).map((check) => FOUND[check]),
     );
   else if (kind === "written") parts.push(e.to?.length ? `To ${e.to.join(", ")}` : "");
   else if (kind === "handed" || kind === "delivered")

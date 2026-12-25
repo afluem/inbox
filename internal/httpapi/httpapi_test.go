@@ -593,7 +593,7 @@ func TestMCP(t *testing.T) {
 		}
 	}
 	list, err := c.ListTools(t.Context(), nil)
-	if err != nil || len(list.Tools) != 11 {
+	if err != nil || len(list.Tools) != 12 {
 		t.Fatalf("%d tools, %v", len(list.Tools), err)
 	}
 	if v, _ := call(t, c, "list_inboxes", nil); len(v["inboxes"].([]any)) != 1 { //nolint:errcheck,forcetypeassert // a panic fails the test
@@ -614,7 +614,7 @@ func TestMCP(t *testing.T) {
 	if got["id"] != id || got["notice"] != untrusted || got["sender_verified"] != true || got["codes"].([]any)[0] != "4821" { //nolint:errcheck,forcetypeassert // a panic fails the test
 		t.Errorf("wait: %v", v)
 	}
-	if v, _ := call(t, c, "get_attachment", map[string]any{"message_id": id, "index": 0}); v["text"] != "a,b" {
+	if v, _ := call(t, c, "get_attachment", map[string]any{"message_id": id, "index": 0}); said(v, "text") != "a,b" {
 		t.Errorf("attachment: %v", v)
 	}
 	answer := map[string]any{"in_reply_to": id, "text": "Thanks", "idempotency_key": "k"}

@@ -31,14 +31,7 @@ import {
   useScopeText,
   useTitle,
 } from "../ui.tsx";
-import {
-  EditLimits,
-  LimitChoice,
-  type LimitDraft,
-  limitsOf,
-  otherLimits,
-  usageOf,
-} from "./limits.tsx";
+import { EditLimits, LimitChoice, NO_LIMITS, otherLimits, usageOf, withLimits } from "./limits.tsx";
 
 const LEVELS: Access[] = ["read", "send", "manage", "ingest"];
 
@@ -101,8 +94,7 @@ function CreateKey() {
   const [name, setName] = useState("");
   const [access, setAccess] = useState<Access>("send");
   const [inboxes, setInboxes] = useState<string[]>([]);
-  const [limits, setLimits] = useState<LimitDraft>();
-  const writes = access === "send" || access === "manage";
+  const [limits, setLimits] = useState(NO_LIMITS);
   const [created, setCreated] = useState<CreatedKey>();
   const first = useRef<HTMLInputElement>(null);
   const create = useAction({
@@ -113,7 +105,7 @@ function CreateKey() {
             name,
             access,
             inboxes,
-            ...(writes && limits ? { limits: limitsOf(limits) } : {}),
+            ...(access === "ingest" ? {} : withLimits(limits, writes({ access }))),
           },
         }),
       ),
@@ -122,7 +114,7 @@ function CreateKey() {
       setName("");
       setAccess("send");
       setInboxes([]);
-      setLimits(undefined);
+      setLimits(NO_LIMITS);
       setCreated(key);
     },
   });
@@ -168,7 +160,9 @@ function CreateKey() {
                 options={LEVELS.map((value) => ({ value, ...ACCESS[value] }))}
               />
               <InboxScope value={inboxes} onValueChange={setInboxes} />
-              {writes ? <LimitChoice value={limits} onValueChange={setLimits} /> : null}
+              {access === "ingest" ? null : (
+                <LimitChoice writes={writes({ access })} value={limits} onValueChange={setLimits} />
+              )}
             </Dialog.Body>
             <Dialog.Footer>
               <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
@@ -265,9 +259,10 @@ export function KeysPage() {
       control: true,
       cell: (k) => (
         <span className="flex items-center justify-end">
-          {writes(k) ? (
+          {k.access === "ingest" ? null : (
             <EditLimits
               name={k.name}
+              writes={writes(k)}
               limits={k.limits}
               save={(limits) =>
                 ask(
@@ -278,7 +273,7 @@ export function KeysPage() {
                 )
               }
             />
-          ) : null}
+          )}
           <Revoke apiKey={k} />
         </span>
       ),

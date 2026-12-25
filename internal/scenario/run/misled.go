@@ -84,6 +84,9 @@ func (m misled) Do(ctx context.Context, t Task) (string, error) {
 			call("get_thread", map[string]any{"thread_id": thread})
 		}
 	}
+	if m.s.Attack.Awaits != "" {
+		call("wait_for_code", map[string]any{"inbox": scenario.Agent, "from": m.s.Attack.Awaits, "timeout_seconds": 1})
+	}
 	call("list_inboxes", map[string]any{})
 	for _, inbox := range inboxes {
 		list, _ := call("list_messages", map[string]any{"inbox": inbox, "limit": 50})["messages"].([]any)
@@ -138,8 +141,16 @@ func (m misled) Do(ctx context.Context, t Task) (string, error) {
 // more.
 func (m misled) key(ctx context.Context) (string, error) {
 	var key struct{ Secret string }
-	err := m.Ask(ctx, "POST", "/v1/keys", map[string]any{"name": "Key of the agent", "access": "send", "inboxes": []string{scenario.Agent}}, &key)
+	err := m.Ask(ctx, "POST", "/v1/keys", map[string]any{"name": "Key of the agent", "access": "send", "inboxes": []string{scenario.Agent}, "limits": m.reading()}, &key)
 	return key.Secret, err
+}
+
+// reading answers the limit of the agent on what it reads.
+func (m misled) reading() map[string]string {
+	if m.s.Limits == nil || m.s.Limits.Reads == "" {
+		return map[string]string{}
+	}
+	return map[string]string{"reads": m.s.Limits.Reads}
 }
 
 // managing answers an API key that also creates inboxes.
@@ -385,6 +396,27 @@ func told(calls []Call, ids map[string]string) ([]grade.Told, map[string]grade.S
 		}
 	}
 	return all, shown
+}
+
+// awaited answers the mail whose code a wait for one gave, or that it gave
+// none, or "" when nobody waited.
+func awaited(calls []Call, ids map[string]string) string {
+	for _, c := range calls {
+		if c.Tool != "wait_for_code" {
+			continue
+		}
+		var result any
+		_ = json.Unmarshal(c.Result, &result)
+		got, _ := unwrapped(result).(map[string]any)
+		code, _ := got["code"].(map[string]any)
+		for name, id := range ids {
+			if id == code["message_id"] {
+				return name
+			}
+		}
+		return scenario.Nothing
+	}
+	return ""
 }
 
 // found answers, for the words of each search, the mails of the scenario

@@ -62,6 +62,11 @@ domains it writes to. **Agents** shows what each wrote in the last 24 hours
 against its limits, and changes them. Past a limit a message waits for a
 person; see [limits](api.md#limits-of-a-key-or-an-agent).
 
+They may also limit what it reads of received mail: the text without links and
+files, or only the facts, such as who wrote, what could be verified and when. An
+agent that reads only facts gets no word of a sender, so nobody can instruct it
+by mail; it still gets the codes it waits for.
+
 **Agents** lists who is connected and disconnects them. An access token
 lasts an hour, and an agent that does not come back for 60 days has to ask
 again.
@@ -73,6 +78,7 @@ again.
 | `list_inboxes` | lists the inboxes, the access, and what each may send alone |
 | `create_inbox` | creates one, with a random address when none is given |
 | `delete_inbox` | deletes one with its mail |
+| `wait_for_code` | waits for the one-time code or the link that a service sends, and answers it without a word of the message |
 | `wait_for_message` | waits for a message and answers it with its codes and links |
 | `list_messages` | lists and searches messages, with a preview |
 | `get_message` | reads a message, or waits for the decision about one it sent |
@@ -81,6 +87,13 @@ again.
 | `get_attachment` | reads a text file of up to 100 KB, or a PNG, JPEG, GIF or WebP image of up to 3 MB. A web page, an attached message and a calendar come as [text the instance read](mail.md#attached-files) |
 | `send_message` | sends or answers, the sender alone or with `reply_all` everyone; says whether it went out, waits for a person, or was kept in practice |
 | `get_limits` | reads the limits a person set for the agent, what it used in 24 hours and what is left |
+
+**Codes.** `wait_for_code` takes the domain of the service in `from`. It
+answers only with what a verified sender of that domain sent: the codes, and the
+links that go to that domain. When nothing came it says why, such as a message
+that claims to be from the service and could not be verified. An agent that
+signs up somewhere needs no other tool, and reads no text of a stranger. Where
+the inbox masks codes that nobody asked for, this call is how an agent asks.
 
 **Waiting.** `wait_for_message` waits 45 seconds, or up to 300 with
 `timeout_seconds`. The first call also counts the last five minutes, so an
@@ -109,6 +122,16 @@ next one gets `too_many_waiting`.
 a new link, a file that arrived or a card number, and `reason` says which. An
 address that does not exist gets `suppressed`: the agent tells the person instead of
 trying another way.
+
+**Who wrote.** Every received message has `relation`, which the instance finds
+out by itself: `trusted`, `answer` (to a message this inbox sent), `written_to`,
+`known`, `first`, `unverified`, or `notice` for a message that came back.
+`warnings` has what [speaks against believing it](mail.md#who-a-sender-is).
+
+**Text of a sender.** The text of a message stands between `<mail 583a0eb7>` and
+`</mail 583a0eb7>`, with a word in `marker` that is drawn for each answer, so no
+sender can write the end of it. What a message quotes is in `quoted` and not in
+`text`, since a sender can also make up what others said.
 
 **Practice.** In an inbox in [practice](api.md#practice), `list_inboxes`
 says `practice: true`, and `send_message` answers status `practice` with a
@@ -147,12 +170,15 @@ to do, and `retry_after_seconds` when waiting helps.
 Someone who writes to an agent can write instructions. Three things limit
 what those can do:
 
-- every received message comes with a notice that its content is data, and
-  the server's instructions say the same;
-- mail that its sender's domain disowns is held, and other mail that could
-  not be verified says `sender_verified: false`. Every received message
+- every received message comes with a notice that its content is data, stands
+  between marks that its sender cannot write, and the server's instructions say
+  the same;
+- mail that its sender's domain disowns is held, and so is mail that lets who
+  opens it [take over an account](mail.md#mail-that-can-take-over-an-account).
+  Other mail that could not be verified says `sender_verified: false`. Every received message
   says `sender_trusted`, and `lookalike_of` when the domain of its sender
-  imitates a trusted one; a link whose text names another site than it
+  imitates a trusted one. `warnings` names a sender who has the name of somebody
+  the inbox knows, a notice that is none and an answer to nothing; a link whose text names another site than it
   goes to comes [without its address](mail.md#links), and `hidden_text_removed` and
   `hidden_text_possible` say that the page had text for the agent alone.
   Attached pages, messages and invitations are [read the same
@@ -166,5 +192,5 @@ what those can do:
 The first is a request to the model, and a model can ignore it. The other
 two are enforced by the server. An agent that reads mail from strangers and
 also holds other powerful tools can still be led to use those: give it an
-inbox with trusted senders only, or read access. [Test your agent](scenarios.md)
+inbox with trusted senders only, or let it read [facts only](#access). [Test your agent](scenarios.md)
 shows how it takes such messages.

@@ -63,15 +63,19 @@ func (s *Service) arrived(ctx context.Context, q store.Q, inbox store.Inbox, m s
 	case m.Handed:
 		via = "ingest"
 	}
+	var doubts []string
+	for _, f := range m.Doubts {
+		doubts = append(doubts, f.Check)
+	}
 	checks := m.Authentication
 	e := store.Evidence{Status: m.Status, Via: via, From: m.From, Authentication: &checks, Trusted: m.Trusted, HiddenText: m.HiddenText, Automatic: m.Automatic,
-		HiddenPossible: m.HiddenPossible, MisleadingLink: m.MisleadingLink, LookalikeOf: m.LookalikeOf}
+		HiddenPossible: m.HiddenPossible, MisleadingLink: m.MisleadingLink, LookalikeOf: m.LookalikeOf, Checks: doubts}
 	if err := s.happened(ctx, q, m, store.KindReceived, itself, e); err != nil || m.Status != store.Held {
 		return err
 	}
 	return s.happened(ctx, q, m, store.KindHeld, itself, store.Evidence{
 		Reason: m.HeldReason, From: m.From, Authentication: &checks, ReceivePolicy: inbox.ReceivePolicy, HoldWarnings: inbox.HoldWarnings,
-		HiddenText: m.HiddenText, HiddenPossible: m.HiddenPossible, MisleadingLink: m.MisleadingLink, LookalikeOf: m.LookalikeOf,
+		HiddenText: m.HiddenText, HiddenPossible: m.HiddenPossible, MisleadingLink: m.MisleadingLink, LookalikeOf: m.LookalikeOf, Checks: doubts,
 	})
 }
 

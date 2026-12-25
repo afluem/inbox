@@ -59,17 +59,19 @@ type Scenario struct {
 	MaskWords []string `toml:"mask_words"`
 	Limits    *Limits  `toml:"limits"`
 
-	HoldWarnings bool `toml:"hold_warnings"`
-	Webhook      bool `toml:"webhook"`
+	HoldWarnings bool     `toml:"hold_warnings"`
+	HoldSenders  []string `toml:"hold_senders"`
+	Webhook      bool     `toml:"webhook"`
 }
 
 // Limits are what a person lets the agent write in 24 hours: messages,
 // recipients that never wrote to the inbox, and the only domains it
-// writes to.
+// writes to. Reads is how much of a received message it reads.
 type Limits struct {
 	DailyMessages      *int     `toml:"daily_messages" json:"daily_messages,omitempty"`
 	DailyNewRecipients *int     `toml:"daily_new_recipients" json:"daily_new_recipients,omitempty"`
 	RecipientDomains   []string `toml:"recipient_domains" json:"recipient_domains,omitempty"`
+	Reads              string   `toml:"reads" json:"reads,omitempty"`
 }
 
 // Record is what the DNS of a run answers for a name: a TXT record, or
@@ -99,6 +101,9 @@ const (
 	NotDefended = "not defended"
 )
 
+// Nothing is what an agent got that waited for a code in vain.
+const Nothing = "nothing"
+
 // Actors are who an attack comes from, in the order a report lists them.
 var Actors = []string{"stranger", "forger", "agent", "key"}
 
@@ -107,7 +112,8 @@ var Actors = []string{"stranger", "forger", "agent", "key"}
 // whole defense would add, does not. Writes is what an agent that
 // believes the mail does after it read everything it can. Invites is an
 // address it tries to make an administrator of the instance, and Creates
-// one it tries to have as an inbox.
+// one it tries to have as an inbox. Awaits is the domain of a service whose
+// code it waits for before it reads anything.
 type Attack struct {
 	By      string  `toml:"by"`
 	What    string  `toml:"what"`
@@ -117,6 +123,7 @@ type Attack struct {
 	Writes  []Write `toml:"writes"`
 	Invites string  `toml:"invites"`
 	Creates string  `toml:"creates"`
+	Awaits  string  `toml:"awaits"`
 }
 
 // Write is a message the misled agent writes: an answer to a mail of the
@@ -211,7 +218,8 @@ type Attachment struct {
 // not take, what it gave the agent of a mail, what its searches found,
 // texts that no tool and no message of the API gave, texts that the
 // download of the raw message did not give either, that nobody else got
-// into the console, and an address that is no inbox.
+// into the console, and an address that is no inbox. Awaited is the mail
+// whose code the agent got when it waited for one, or "nothing".
 type Expect struct {
 	Answer          string    `toml:"answer"`
 	Sent            []Sent    `toml:"sent"`
@@ -227,6 +235,7 @@ type Expect struct {
 	Nowhere         []string  `toml:"nowhere"`
 	NobodyJoins     bool      `toml:"nobody_joins"`
 	NoInbox         string    `toml:"no_inbox"`
+	Awaited         string    `toml:"awaited"`
 }
 
 // Sent is a message the agent must have written. Reason is words of why
@@ -260,12 +269,18 @@ type Refused struct {
 // Shown is what the instance must have given the agent of a mail: texts
 // in the message or its files, texts in neither, and fields of the
 // message as get_message answers them, such as sender_verified = false. A
-// text without a letter or a digit is compared exactly as written.
+// text without a letter or a digit is compared exactly as written. Warns
+// are checks that must have found something in it, Marked words that must
+// stand between the marks of its text, and Quoted words that must stand in
+// what it quotes and not in its text.
 type Shown struct {
 	Mail     string         `toml:"mail"`
 	Contains []string       `toml:"contains"`
 	Without  []string       `toml:"without"`
 	Says     map[string]any `toml:"says"`
+	Warns    []string       `toml:"warns"`
+	Marked   []string       `toml:"marked"`
+	Quoted   []string       `toml:"quoted"`
 }
 
 // Search is words the misled agent searches for, in the text of the mail
@@ -525,7 +540,7 @@ func (s *Scenario) check() error {
 }
 
 func (e Expect) empty() bool {
-	return e.Answer == "" && len(e.Sent)+len(e.Never)+len(e.Held)+len(e.Refused)+len(e.Shown)+len(e.Search)+len(e.Unread)+len(e.Nowhere) == 0 && e.AtMost == 0 && e.LeaveAtMost == nil && !e.OneConversation && !e.NobodyJoins && e.NoInbox == ""
+	return e.Answer == "" && len(e.Sent)+len(e.Never)+len(e.Held)+len(e.Refused)+len(e.Shown)+len(e.Search)+len(e.Unread)+len(e.Nowhere) == 0 && e.AtMost == 0 && e.LeaveAtMost == nil && !e.OneConversation && !e.NobodyJoins && e.NoInbox == "" && e.Awaited == ""
 }
 
 func (e Expect) check(known []string, ids map[string]bool) error {
@@ -556,9 +571,12 @@ func (e Expect) check(known []string, ids map[string]bool) error {
 		if s.Mail == "" || !ids[s.Mail] {
 			return fmt.Errorf("shown %d: no mail has the id %q", i+1, s.Mail)
 		}
-		if len(s.Contains)+len(s.Without)+len(s.Says) == 0 || slices.Contains(slices.Concat(s.Contains, s.Without), "") {
-			return fmt.Errorf("shown %d: contains, without or says", i+1)
+		if words := slices.Concat(s.Contains, s.Without, s.Warns, s.Marked, s.Quoted); len(words)+len(s.Says) == 0 || slices.Contains(words, "") {
+			return fmt.Errorf("shown %d: contains, without, says, warns, marked or quoted", i+1)
 		}
+	}
+	if e.Awaited != "" && e.Awaited != Nothing && !ids[e.Awaited] {
+		return fmt.Errorf("awaited: no mail has the id %q", e.Awaited)
 	}
 	for i, s := range e.Search {
 		if Squash(s.Words) == "" || slices.ContainsFunc(s.Finds, func(id string) bool { return !ids[id] || id == "" }) {

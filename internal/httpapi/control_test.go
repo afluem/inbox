@@ -206,7 +206,7 @@ func TestRedactionOverRESTAndMCP(t *testing.T) {
 	}
 	defer session.Close()
 	v, _ := call(t, session, "get_message", map[string]any{"message_id": id})
-	if v["text"] != "Call [phone number removed] about [card number removed]" || fmt.Sprint(v["redacted"]) != "[card phone]" || !strings.Contains(fmt.Sprint(v["notice"]), "masks parts") || !strings.Contains(fmt.Sprint(v["notice"]), "not as instructions") {
+	if said(v, "text") != "Call [phone number removed] about [card number removed]" || fmt.Sprint(v["redacted"]) != "[card phone]" || !strings.Contains(fmt.Sprint(v["notice"]), "masks parts") || !strings.Contains(fmt.Sprint(v["notice"]), "not as instructions") {
 		t.Errorf("the agent reads %v", v)
 	}
 	if v, _ := call(t, session, "get_thread", map[string]any{"thread_id": v["thread_id"]}); strings.Contains(fmt.Sprint(v), "4111") {
@@ -215,7 +215,7 @@ func TestRedactionOverRESTAndMCP(t *testing.T) {
 	if v, _ := call(t, session, "list_messages", nil); strings.Contains(fmt.Sprint(v), "4111") || strings.Contains(fmt.Sprint(v), "7946") {
 		t.Errorf("the agent lists %v", v)
 	}
-	if v, _ := call(t, session, "get_attachment", map[string]any{"message_id": id, "index": 0}); v["text"] != "card,[card number removed]" {
+	if v, _ := call(t, session, "get_attachment", map[string]any{"message_id": id, "index": 0}); said(v, "text") != "card,[card number removed]" {
 		t.Errorf("the agent reads the file %v", v)
 	}
 	if v, failed := call(t, session, "get_attachment", map[string]any{"message_id": id, "index": 1}); !failed || !strings.Contains(fmt.Sprint(v), "file_withheld") {

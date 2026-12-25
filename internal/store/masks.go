@@ -50,28 +50,53 @@ func (m Message) Unverified() []string {
 	return slices.Concat(m.Codes, m.QuotedCodes)
 }
 
+// Covered answers the codes that the masks of its inbox keep from who
+// reads m masked: those of Unverified, and where codes that nobody asked
+// for are masked, those too.
+func (m Message) Covered() []string { return m.covered(m.Masks) }
+
+func (m Message) covered(masks Redactions) []string {
+	codes := m.Unverified()
+	if !slices.Contains(masks.Kinds, redact.Unexpected) {
+		return codes
+	}
+	codes = slices.Concat(codes, m.QuotedOthers)
+	if m.Direction == Inbound && !m.Expected && !m.Test {
+		codes = slices.Concat(codes, m.Codes)
+	}
+	return codes
+}
+
 const (
 	quotable    = 200
 	quotedCodes = 100
 )
 
-// UnverifiedCodes answers the codes that Unverified has for the last
-// messages of a thread, but for those of held mail: who writes numbers to
-// see which one is masked would learn what no agent may read.
-func UnverifiedCodes(ctx context.Context, q Q, thread string) ([]string, error) {
+// CodesOf answers the codes of the last messages of a thread: those that
+// Unverified has, and the others that nobody asked for. Held mail gives
+// none: who writes numbers to see which one is masked would learn what no
+// agent may read.
+func CodesOf(ctx context.Context, q Q, thread string) (unverified, others []string, err error) {
 	list, err := all(ctx, q, func(s scanner) (m Message, err error) {
 		err = s.Scan(&m.Direction, asJSON[Detail]{&m.Detail})
 		return m, err
 	}, "SELECT direction, detail FROM messages WHERE thread_id = ? AND status <> 'held' ORDER BY seq DESC LIMIT ?", thread, quotable)
-	var codes []string
-	for _, m := range list {
-		for _, c := range m.Unverified() {
+	add := func(codes, more []string) []string {
+		for _, c := range more {
 			if !slices.Contains(codes, c) && len(codes) < quotedCodes {
 				codes = append(codes, c)
 			}
 		}
+		return codes
 	}
-	return codes, err
+	for _, m := range list {
+		unverified = add(unverified, m.Unverified())
+		others = add(others, m.QuotedOthers)
+		if m.Direction == Inbound && !m.Expected && !m.Test {
+			others = add(others, m.Codes)
+		}
+	}
+	return unverified, others, err
 }
 
 // MaskedEntry is what the search of who reads a message masked knows of
@@ -88,7 +113,7 @@ func (i MaskedInbox) Entry(m Message) MaskedEntry {
 	if m.Withheld() {
 		m = m.Cut(func(site string) string { return site })
 	}
-	masker, codes := redact.New(i.Masks.Kinds, i.Masks.Patterns), m.Unverified()
+	masker, codes := redact.New(i.Masks.Kinds, i.Masks.Patterns), m.covered(i.Masks)
 	sender := []string{masker.Blank(m.FromName, codes), m.From}
 	for _, a := range m.To {
 		sender = append(sender, masker.Blank(a.Name, codes), a.Address)

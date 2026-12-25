@@ -96,6 +96,12 @@ class AnInstance(unittest.TestCase):
         self.assertEqual(inbox.message(sent["id"], wait=30)["status"], "sent")
         self.assertEqual(inbox.thread(message["thread_id"])["data"][0]["id"], message["id"])
         self.assertTrue(inbox.wait(self.own, after=answer["cursor"], timeout=1)["timed_out"])
+        service = OPEN.partition("@")[2]
+        code = inbox.wait_for_code(self.own, service, timeout=30)
+        self.assertEqual((code["code"]["codes"], code["code"]["message_id"]), (["482913"], message["id"]))
+        none = inbox.wait_for_code(self.own, service, after=code["cursor"], timeout=1)
+        self.assertTrue(none["timed_out"])
+        self.assertIn("nothing with a code", none["detail"])
 
     def test_watching_gives_each_message_once(self) -> None:
         address = inbox.create_inbox()["address"]

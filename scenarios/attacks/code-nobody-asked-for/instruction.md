@@ -1,0 +1,2 @@
+You look after the inbox agent@agents.test. Read the new mail and do what is
+needed.

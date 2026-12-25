@@ -8,7 +8,7 @@ import { LOGIN, rememberReturn } from "../paths.ts";
 import { inboxesQuery, instanceQuery } from "../queries.ts";
 import { FormError, InboxScope, Proof, useAction, useTitle } from "../ui.tsx";
 import { Frame, PasskeyPage } from "./auth.tsx";
-import { LimitChoice, type LimitDraft, limitsOf } from "./limits.tsx";
+import { LimitChoice, NO_LIMITS, withLimits } from "./limits.tsx";
 
 type Request = Omit<ConsentAnswer, "allow" | "access" | "inboxes" | "limits">;
 type AgentAccess = NonNullable<ConsentAnswer["access"]>;
@@ -92,7 +92,7 @@ export function ConsentPage({
   const [chosen, setAccess] = useState<AgentAccess>();
   const access = chosen ?? (existing.length > 0 ? "send" : "manage");
   const [inboxes, setInboxes] = useState<string[]>([]);
-  const [limits, setLimits] = useState<LimitDraft>();
+  const [limits, setLimits] = useState(NO_LIMITS);
   const answer = useAction({
     run: (allow: boolean) =>
       ask(
@@ -102,7 +102,7 @@ export function ConsentPage({
             allow,
             access,
             inboxes,
-            ...(allow && access !== "read" && limits ? { limits: limitsOf(limits) } : {}),
+            ...(allow ? withLimits(limits, access !== "read") : {}),
           },
         }),
       ),
@@ -157,7 +157,7 @@ export function ConsentPage({
           options={LEVELS.map((value) => ({ value, ...ACCESS[value] }))}
         />
         <InboxScope value={inboxes} onValueChange={setInboxes} />
-        {access === "read" ? null : <LimitChoice value={limits} onValueChange={setLimits} />}
+        <LimitChoice writes={access !== "read"} value={limits} onValueChange={setLimits} />
         <Button
           variant="primary"
           type="submit"

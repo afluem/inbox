@@ -107,20 +107,19 @@ export function AgentsPage({ current }: { current: AgentClientId }) {
       control: true,
       cell: (a) => (
         <span className="flex items-center justify-end">
-          {a.access === "read" ? null : (
-            <EditLimits
-              name={a.name}
-              limits={a.limits}
-              save={(limits) =>
-                ask(
-                  client.PATCH("/v1/agents/{id}", {
-                    params: { path: { id: a.id } },
-                    body: { limits },
-                  }),
-                )
-              }
-            />
-          )}
+          <EditLimits
+            name={a.name}
+            writes={a.access !== "read"}
+            limits={a.limits}
+            save={(limits) =>
+              ask(
+                client.PATCH("/v1/agents/{id}", {
+                  params: { path: { id: a.id } },
+                  body: { limits },
+                }),
+              )
+            }
+          />
           <Disconnect agent={a} />
         </span>
       ),

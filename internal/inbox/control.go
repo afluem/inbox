@@ -258,6 +258,12 @@ func checkLimits(l store.Limits) (store.Limits, error) {
 		return l, invalid("limits: recipient_domains has at most %d entries", maxDomains)
 	}
 	l.RecipientDomains = domains
+	if l.Reads != "" && !slices.Contains(readings, l.Reads) {
+		return l, invalid("limits: reads is one of %s", strings.Join(readings, ", "))
+	}
+	if l.Reads == store.ReadsEverything {
+		l.Reads = ""
+	}
 	return l, nil
 }
 
@@ -271,6 +277,9 @@ func describeLimits(l store.Limits) string {
 	}
 	if len(l.RecipientDomains) > 0 {
 		parts = append(parts, "only to "+strings.Join(l.RecipientDomains, ", "))
+	}
+	if l.Reads != "" {
+		parts = append(parts, "reads "+map[string]string{store.ReadsText: "text without links and files", store.ReadsFacts: "no word of a sender"}[l.Reads])
 	}
 	if parts == nil {
 		return "no limits"
@@ -357,7 +366,10 @@ func (r Rules) controls(i *store.Inbox, changed []string) ([]string, error) {
 		changed = append(changed, "holds mail with a warning: "+onOff[i.HoldWarnings])
 	}
 	changed, err := r.outgoing(i, changed)
-	if err != nil || r.Redactions == nil {
+	if err != nil {
+		return changed, err
+	}
+	if changed, err = r.incoming(i, changed); err != nil || r.Redactions == nil {
 		return changed, err
 	}
 	next := store.Redactions{Kinds: []string{}, Patterns: []string{}, UnmaskedFiles: r.Redactions.UnmaskedFiles}
@@ -389,6 +401,48 @@ func (r Rules) controls(i *store.Inbox, changed []string) ([]string, error) {
 		what = []string{"nothing"}
 	}
 	return append(changed, "masks for agents: "+strings.Join(what, ", ")), nil
+}
+
+// incoming applies the rules on what an inbox receives of a change.
+func (r Rules) incoming(i *store.Inbox, changed []string) ([]string, error) {
+	if r.Incoming == nil {
+		return changed, nil
+	}
+	next := store.Incoming{HoldAccount: r.Incoming.HoldAccount}
+	var err error
+	if next.HoldSenders, err = senders("hold_senders", r.Incoming.HoldSenders); err != nil {
+		return nil, err
+	}
+	if next.HoldAccount != i.Incoming.HoldAccount {
+		changed = append(changed, "holds mail that can take over an account: "+onOff[next.HoldAccount])
+	}
+	if !slices.Equal(next.HoldSenders, i.Incoming.HoldSenders) {
+		changed = append(changed, "always holds mail of: "+cmp.Or(strings.Join(next.HoldSenders, ", "), "nobody"))
+	}
+	i.Incoming = next
+	return changed, nil
+}
+
+// maxSenders is the most entries of a list of senders.
+const maxSenders = 500
+
+// senders answers a list of addresses and domains as it is stored.
+func senders(field string, list []string) ([]string, error) {
+	out := []string{}
+	for _, l := range list {
+		entry, ok := trustedEntry(l)
+		if entry == "" || slices.Contains(out, entry) {
+			continue
+		}
+		if !ok {
+			return nil, invalid("%s: %q is not an address, a domain, or *.example.com for the subdomains of one", field, entry)
+		}
+		out = append(out, entry)
+	}
+	if len(out) > maxSenders {
+		return nil, invalid("%s has at most %d entries", field, maxSenders)
+	}
+	return out, nil
 }
 
 // OutgoingKinds are the kinds of personal data an inbox looks for in what

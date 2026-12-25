@@ -49,6 +49,7 @@ const inbox: Inbox = {
     kinds: ["card", "iban", "cpf", "contacts"],
     words: [],
   },
+  incoming: { hold_account_mail: true, hold_senders: [] },
   approvals: 1,
   receive_policy: "anyone",
   hold_warnings: false,
@@ -581,6 +582,7 @@ test("a message says what was removed from it and what its files are", async () 
   const swept: Message = {
     ...received,
     hidden_text: true,
+    warnings: [{ check: "hidden_text", detail: "it had text that a person would not see" }],
     removed_characters: 1,
     attachments: [
       { index: 0, filename: "terms.txt", content_type: "text/plain", size: 900 },
@@ -770,7 +772,7 @@ test("the rules of an inbox are saved as the API takes them", async () => {
   replies["PATCH /v1/inboxes/inb_1"] = { ...inbox, trusted: ["example.org"] };
   open("/inboxes/support@inbox.example.com?tab=rules");
   fireEvent.click(await screen.findByLabelText(/Answers and trusted recipients/));
-  expect(screen.getByText(/\*\.example\.com covers subdomains/)).toBeTruthy();
+  expect(screen.getAllByText(/\*\.example\.com covers subdomains/)).toHaveLength(2);
   type(/^Trusted/, "example.org\n\n tiago@example.org, ");
   press("Save rules");
   await waitFor(() =>
@@ -784,6 +786,7 @@ test("the rules of an inbox are saved as the API takes them", async () => {
       practice: false,
       redactions: { kinds: [], patterns: [], unmasked_files: false },
       outgoing: inbox.outgoing,
+      incoming: inbox.incoming,
     }),
   );
 });
@@ -987,6 +990,27 @@ test("practice and what is masked for agents are rules of the inbox", async () =
   expect(screen.queryByRole("link", { name: "Practice" })).toBeNull();
 });
 
+test("a person says which mail always waits, and which codes agents read", async () => {
+  replies["PATCH /v1/inboxes/inb_1"] = {
+    ...inbox,
+    incoming: { hold_account_mail: false, hold_senders: ["bank.example.org"] },
+  };
+  open("/inboxes/support@inbox.example.com?tab=rules");
+  fireEvent.click(await screen.findByLabelText(/Mail that can take over an account/));
+  type(/^Senders to hold/, "Bank.example.org\n");
+  fireEvent.click(screen.getByLabelText(/One-time codes that no agent waits for/));
+  press("Save rules");
+  await waitFor(() =>
+    expect(bodyOf("PATCH /v1/inboxes/inb_1")).toMatchObject({
+      incoming: { hold_account_mail: false, hold_senders: ["Bank.example.org"] },
+      redactions: { kinds: ["unexpected_code"] },
+    }),
+  );
+  await waitFor(() =>
+    expect(screen.getByLabelText(/^Senders to hold/)).toHaveProperty("value", "bank.example.org"),
+  );
+});
+
 test("mail with a warning is held by a rule, and files that cannot be masked are one while something is", async () => {
   replies["PATCH /v1/inboxes/inb_1"] = {
     ...inbox,
@@ -994,7 +1018,7 @@ test("mail with a warning is held by a rule, and files that cannot be masked are
     redactions: { kinds: ["card"], patterns: [], unmasked_files: true },
   };
   open("/inboxes/support@inbox.example.com?tab=rules");
-  fireEvent.click(await screen.findByLabelText(/Held for a person/));
+  fireEvent.click(await screen.findByLabelText(/^Mail with a warning/));
   expect(screen.queryByLabelText(/Agents get them as they came/)).toBeNull();
   fireEvent.click(screen.getByLabelText("Card numbers"));
   fireEvent.click(screen.getByLabelText(/Agents get them as they came/));
@@ -1047,7 +1071,7 @@ test("an inbox in practice says so, and lists what would have happened to each m
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
 });
 
-test("a key gets limits where it is created, and none when it only reads", async () => {
+test("a key gets limits where it is created, and none on what it writes when it only reads", async () => {
   const key = {
     id: "key_1",
     name: "Outreach",
@@ -1069,6 +1093,8 @@ test("a key gets limits where it is created, and none when it only reads", async
   type(/^Recipient domains/, "example.org");
   fireEvent.click(screen.getByLabelText(/^Read\s*Reads/));
   expect(screen.queryByLabelText(/Limit what it writes/)).toBeNull();
+  fireEvent.click(screen.getByLabelText(/Limit what it reads/));
+  fireEvent.click(screen.getByLabelText(/^Facts only/));
   fireEvent.click(screen.getByLabelText(/^Read and send/));
   fireEvent.click(
     within(await screen.findByRole("dialog")).getByRole("button", { name: "Create key" }),
@@ -1078,7 +1104,7 @@ test("a key gets limits where it is created, and none when it only reads", async
     name: "Outreach",
     access: "send",
     inboxes: [],
-    limits: { daily_messages: 20, recipient_domains: ["example.org"] },
+    limits: { daily_messages: 20, recipient_domains: ["example.org"], reads: "facts" },
   });
 });
 
@@ -1098,13 +1124,14 @@ test("a key shows what it wrote against its limits, and a person changes them", 
   open("/keys");
   expect(await screen.findByText("3 of 20 messages")).toBeTruthy();
   expect(screen.getAllByText("Only to example.org").length).toBe(2);
-  press("Limits");
+  fireEvent.click(screen.getAllByRole("button", { name: "Limits" })[0] as HTMLElement);
   type(/^Messages a day/, "");
   type(/^New recipients a day/, "5");
+  fireEvent.click(screen.getByLabelText(/^Text only/));
   press("Save limits");
   await waitFor(() =>
     expect(bodyOf("PATCH /v1/keys/key_1")).toEqual({
-      limits: { daily_new_recipients: 5, recipient_domains: ["example.org"] },
+      limits: { daily_new_recipients: 5, recipient_domains: ["example.org"], reads: "text" },
     }),
   );
 });
@@ -1168,7 +1195,7 @@ test("an agent gets the access a person chose", async () => {
   });
 });
 
-test("an agent gets limits with its access, and none when it only reads", async () => {
+test("an agent gets limits with its access", async () => {
   const assign = vi.fn();
   vi.stubGlobal("location", { ...window.location, origin: window.location.origin, assign });
   replies["GET /v1/consent"] = { name: "Claude Code", host: "127.0.0.1:9" };
@@ -1962,6 +1989,7 @@ test("who does not manage an inbox reads its rules", async () => {
   open("/inboxes/support@inbox.example.com?tab=rules");
   expect(await screen.findByText("After approval")).toBeTruthy();
   expect(screen.getByText("100 messages")).toBeTruthy();
+  expect(screen.getByText("Mail that can take over an account")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Save rules" })).toBeNull();
 });
 

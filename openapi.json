@@ -232,6 +232,10 @@
       "Authentication": {
         "additionalProperties": false,
         "properties": {
+          "declared": {
+            "description": "Another program received the message and handed it in, so spf rests on the address that program named",
+            "type": "boolean"
+          },
           "dkim": {
             "description": "pass when a signature verified, fail when none did, none without a signature",
             "type": "string"
@@ -317,6 +321,115 @@
           "host",
           "expected",
           "status"
+        ],
+        "type": "object"
+      },
+      "Code": {
+        "additionalProperties": false,
+        "properties": {
+          "codes": {
+            "description": "What looks like one-time codes, the best candidate first",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "description": "When it came",
+            "format": "date-time",
+            "type": "string"
+          },
+          "from": {
+            "description": "The address it came from, which was verified",
+            "type": "string"
+          },
+          "links": {
+            "description": "The links that go to the organization of the sender",
+            "items": {
+              "$ref": "#/components/schemas/CodeLink"
+            },
+            "type": "array"
+          },
+          "message_id": {
+            "description": "The id of the message",
+            "type": "string"
+          },
+          "other_links": {
+            "description": "How many links go elsewhere. They are in the message",
+            "format": "int64",
+            "type": "integer"
+          },
+          "relation": {
+            "description": "What the sender is to the inbox",
+            "enum": [
+              "notice",
+              "trusted",
+              "answer",
+              "written_to",
+              "known",
+              "first"
+            ],
+            "type": "string"
+          },
+          "warnings": {
+            "description": "What the instance found that speaks against the message",
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "message_id",
+          "from",
+          "relation",
+          "codes",
+          "links",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "CodeLink": {
+        "additionalProperties": false,
+        "properties": {
+          "site": {
+            "description": "The site it goes to",
+            "type": "string"
+          },
+          "url": {
+            "description": "Where the link goes",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "site"
+        ],
+        "type": "object"
+      },
+      "CodeWaited": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/Code",
+            "description": "What the service sent"
+          },
+          "cursor": {
+            "description": "The after of the next wait, which then sees only what comes later",
+            "type": "string"
+          },
+          "detail": {
+            "description": "What came from that domain instead: mail that nobody could verify, or that is held for a person",
+            "type": "string"
+          },
+          "timed_out": {
+            "description": "No code came in time; ask again with after",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "timed_out",
+          "cursor"
         ],
         "type": "object"
       },
@@ -839,7 +952,7 @@
             "type": "boolean"
           },
           "checks": {
-            "description": "The checks on what agents write that made it wait, or would have",
+            "description": "The checks on what agents write that made it wait, or would have; on received and held, the checks on who it says it comes from that found something",
             "items": {
               "type": "string"
             },
@@ -1172,7 +1285,7 @@
             "type": "integer"
           },
           "hold_warnings": {
-            "description": "While true, received mail with a warning is held for a person, whoever sent it: hidden_text, hidden_text_possible, misleading_link or lookalike_of",
+            "description": "While true, received mail with something in warnings is held for a person, whoever sent it",
             "type": "boolean"
           },
           "id": {
@@ -1181,6 +1294,10 @@
               "inb_06f0k3m8x1"
             ],
             "type": "string"
+          },
+          "incoming": {
+            "$ref": "#/components/schemas/Incoming",
+            "description": "What received mail is held for a person whatever receive_policy says"
           },
           "last_message_at": {
             "description": "When its last message came or was written",
@@ -1251,6 +1368,7 @@
           "practice",
           "redactions",
           "outgoing",
+          "incoming",
           "hold_warnings",
           "waiting_approval",
           "held",
@@ -1280,6 +1398,10 @@
           "hold_warnings": {
             "description": "Whether received mail with a warning is held for a person",
             "type": "boolean"
+          },
+          "incoming": {
+            "$ref": "#/components/schemas/Incoming",
+            "description": "What received mail is held for a person whatever receive_policy says, replacing all of it"
           },
           "name": {
             "description": "The name recipients see",
@@ -1341,6 +1463,32 @@
         },
         "required": [
           "data"
+        ],
+        "type": "object"
+      },
+      "Incoming": {
+        "additionalProperties": false,
+        "properties": {
+          "hold_account_mail": {
+            "description": "Hold for a person, whoever sent it, a message that lets who opens it take over an account: a link or a code that resets a password, changes an address, turns off a second factor, approves a device or gives the account away. Codes to sign in and to confirm a new account are not held",
+            "type": "boolean"
+          },
+          "hold_senders": {
+            "description": "Senders whose mail always waits for a person, also when they are on the trusted list: addresses, domains, and *.example.com for the subdomains of one",
+            "examples": [
+              [
+                "billing.example.com"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "hold_account_mail",
+          "hold_senders"
         ],
         "type": "object"
       },
@@ -1641,6 +1789,15 @@
             "minimum": 0,
             "type": "integer"
           },
+          "reads": {
+            "description": "How much of a received message it reads. everything, also when absent: all of it. text: its text without the links and the files. facts: what the instance knows, such as the sender, the checks and the time, and no word of the sender; the codes it asks for with a wait for a code still come",
+            "enum": [
+              "everything",
+              "text",
+              "facts"
+            ],
+            "type": "string"
+          },
           "recipient_domains": {
             "description": "The only domains it writes to without a person, as example.com or *.example.com for the subdomains of one; absent is every domain",
             "items": {
@@ -1848,6 +2005,19 @@
       "Message": {
         "additionalProperties": false,
         "properties": {
+          "account": {
+            "description": "What a link or a code of the message lets who opens it do with an account",
+            "enum": [
+              "password",
+              "address",
+              "second_factor",
+              "recovery",
+              "device",
+              "ownership",
+              "payout"
+            ],
+            "type": "string"
+          },
           "approvals": {
             "description": "Who approved it, the first one first. A person who writes in an inbox that asks for two people approves with that",
             "items": {
@@ -1881,6 +2051,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "bulk": {
+            "description": "It went to a list or to many",
+            "type": "boolean"
           },
           "cc": {
             "description": "The Cc addresses",
@@ -1921,6 +2095,10 @@
               "outbound"
             ],
             "type": "string"
+          },
+          "expected": {
+            "description": "An agent or an API key waited for a code of the organization of its sender when it came, or asked for it later",
+            "type": "boolean"
           },
           "found_in": {
             "$ref": "#/components/schemas/Origin",
@@ -1987,7 +2165,7 @@
             "type": "array"
           },
           "lookalike_of": {
-            "description": "The domain on the trusted list that the domain of the sender looks like, when the sender is not on that list",
+            "description": "The domain that the domain of the sender looks like: one on the trusted list, one of the instance, or one the inbox writes to. warnings says which",
             "examples": [
               "partner.example"
             ],
@@ -1996,6 +2174,18 @@
           "misleading_link": {
             "description": "A link shows the address of one site and goes to another: see names in links",
             "type": "boolean"
+          },
+          "not_shown": {
+            "description": "What the caller does not read of received mail, since a person chose so",
+            "items": {
+              "enum": [
+                "text",
+                "links",
+                "files"
+              ],
+              "type": "string"
+            },
+            "type": "array"
           },
           "note": {
             "description": "What the person who rejected the message wrote",
@@ -2018,6 +2208,19 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "relation": {
+            "description": "What the sender of a received message is to the inbox. notice: a mail system says that a message of this inbox came back or is late. trusted: on the trusted list and verified. answer: verified, and answers a message this inbox sent to it. written_to: verified, and this inbox sent it mail before. known: verified, and wrote before. first: verified, and never wrote before. unverified: nobody proved that the address sent it. Absent on mail that came before version 0.11",
+            "enum": [
+              "notice",
+              "trusted",
+              "answer",
+              "written_to",
+              "known",
+              "first",
+              "unverified"
+            ],
+            "type": "string"
           },
           "removed_characters": {
             "description": "How many characters that a person does not see, such as zero width ones, were removed from the text, the subject and the names. Newsletters and some programs write a few",
@@ -2096,6 +2299,13 @@
           "url": {
             "description": "Where a person reads it in the console, and approves or releases it",
             "type": "string"
+          },
+          "warnings": {
+            "description": "What the instance found in a received message that speaks against believing it, one for each check. No word of it is by the sender",
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array"
           },
           "would_have": {
             "description": "What the rules would have done with a message written in practice: sent it, or made it wait for the reason",
@@ -2215,6 +2425,34 @@
         "required": [
           "filename",
           "content"
+        ],
+        "type": "object"
+      },
+      "NewCodeWait": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "The cursor of the previous wait; only later messages count. Without it, the last five minutes count too",
+            "type": "string"
+          },
+          "from": {
+            "description": "The domain of the service that sends the code",
+            "examples": [
+              "example.com"
+            ],
+            "type": "string"
+          },
+          "timeout": {
+            "default": 60,
+            "description": "Seconds to wait",
+            "format": "int64",
+            "maximum": 300,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from"
         ],
         "type": "object"
       },
@@ -3115,6 +3353,8 @@
               "person_exists",
               "person_required",
               "proof_required",
+              "reads_facts",
+              "reads_less",
               "redacted",
               "relay_refused",
               "request_timeout",
@@ -3234,13 +3474,14 @@
         "additionalProperties": false,
         "properties": {
           "kinds": {
-            "description": "What is masked: card numbers that pass the Luhn check, IBANs that pass their check, phone numbers, and the one-time codes of senders that could not be verified",
+            "description": "What is masked: card numbers that pass the Luhn check, IBANs that pass their check, phone numbers, and with code the one-time codes of senders that could not be verified. unexpected_code masks those and every other code that no agent waited for",
             "items": {
               "enum": [
                 "card",
                 "iban",
                 "phone",
-                "code"
+                "code",
+                "unexpected_code"
               ],
               "type": "string"
             },
@@ -3729,6 +3970,18 @@
             ],
             "type": "string"
           },
+          "not_shown": {
+            "description": "What the caller does not read of received mail",
+            "items": {
+              "enum": [
+                "text",
+                "links",
+                "files"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
           "preview": {
             "description": "The first characters of the text",
             "type": "string"
@@ -3746,6 +3999,19 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "relation": {
+            "description": "What the sender of a received message is to the inbox, as a message says it",
+            "enum": [
+              "notice",
+              "trusted",
+              "answer",
+              "written_to",
+              "known",
+              "first",
+              "unverified"
+            ],
+            "type": "string"
           },
           "status": {
             "description": "held waits for a person to release it; waiting_approval waits for a person to approve it; practice was written while the inbox was in practice, and never leaves",
@@ -3773,6 +4039,13 @@
           },
           "to": {
             "description": "Who it is for",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "warnings": {
+            "description": "The checks that found something in a received message; the message has what they say",
             "items": {
               "type": "string"
             },
@@ -6915,6 +7188,141 @@
           }
         ],
         "summary": "Wait for a message",
+        "tags": [
+          "Inboxes"
+        ]
+      }
+    },
+    "/v1/inboxes/{inbox}/wait-for-code": {
+      "post": {
+        "description": "Needs an API key with read access, or a reader logged in to the console.",
+        "operationId": "waitForCode",
+        "parameters": [
+          {
+            "description": "The id or the address of the inbox",
+            "in": "path",
+            "name": "inbox",
+            "required": true,
+            "schema": {
+              "description": "The id or the address of the inbox",
+              "examples": [
+                "agent@inbox.example.com"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCodeWait"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeWaited"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "summary": "Wait for a one-time code",
         "tags": [
           "Inboxes"
         ]

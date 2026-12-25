@@ -141,13 +141,14 @@ func TestPlans(t *testing.T) {
 		"masked inboxes":  {"SCAN inboxes USING INDEX inboxes_masked"},
 		"unindexed":       {"SCAN inboxes USING INDEX inboxes_unindexed"},
 
-		"pace":              {"USE TEMP B-TREE FOR count(DISTINCT)"},
-		"received file":     {"USE TEMP B-TREE FOR ORDER BY"},
-		"exposed":           {"USE TEMP B-TREE FOR ORDER BY"},
-		"returns of actor":  {"USE TEMP B-TREE FOR GROUP BY"},
-		"returns of domain": {"USE TEMP B-TREE FOR GROUP BY"},
-		"returns of all":    {"USE TEMP B-TREE FOR GROUP BY"},
-		"pauses":            {"SCAN pauses", "USE TEMP B-TREE FOR ORDER BY"},
+		"pace":               {"USE TEMP B-TREE FOR count(DISTINCT)"},
+		"received file":      {"USE TEMP B-TREE FOR ORDER BY"},
+		"exposed":            {"USE TEMP B-TREE FOR ORDER BY"},
+		"returns of actor":   {"USE TEMP B-TREE FOR GROUP BY"},
+		"returns of domain":  {"USE TEMP B-TREE FOR GROUP BY"},
+		"returns of all":     {"USE TEMP B-TREE FOR GROUP BY"},
+		"domains written to": {"SCAN d", "USE TEMP B-TREE FOR DISTINCT"},
+		"pauses":             {"SCAN pauses", "USE TEMP B-TREE FOR ORDER BY"},
 	}
 	for name, run := range map[string]func(Q) error{
 		"messages":               list(Filter{}),
@@ -272,9 +273,23 @@ func TestPlans(t *testing.T) {
 		"index masked": func(q Q) error {
 			return IndexMasked(ctx, q, MaskedInbox{ID: "inb_0", Masks: Redactions{Kinds: []string{"card"}}}, []MaskedEntry{{seq: 1, id: "msg_0_0"}}, 0)
 		},
-		"secrets":          func(q Q) error { _, err := Secrets(ctx, q, "inb_0", 9); return err },
-		"codes":            func(q Q) error { _, err := Codes(ctx, q, "inb_0", 1, 9); return err },
-		"unverified codes": func(q Q) error { _, err := UnverifiedCodes(ctx, q, "thr_0_0"); return err },
+		"secrets":           func(q Q) error { _, err := Secrets(ctx, q, "inb_0", 9); return err },
+		"codes":             func(q Q) error { _, err := Codes(ctx, q, "inb_0", 1, 9); return err },
+		"codes of a thread": func(q Q) error { _, _, err := CodesOf(ctx, q, "thr_0_0"); return err },
+		"meet":              func(q Q) error { return Meet(ctx, q, "inb_0", "ana@example.com", "ana souza") },
+		"met":               func(q Q) error { _, err := Met(ctx, q, "inb_0", "ana@example.com"); return err },
+		"sent to": func(q Q) error {
+			_, err := SentTo(ctx, q, Inbox{ID: "inb_0", Address: "a@inbox.example"}, "ana@example.com")
+			return err
+		},
+		"namesakes": func(q Q) error { _, err := Namesakes(ctx, q, "inb_0", []string{"ana souza"}); return err },
+		"domains written to": func(q Q) error {
+			_, err := DomainsWrittenTo(ctx, q, Inbox{ID: "inb_0", Address: "a@inbox.example"})
+			return err
+		},
+		"expect":        func(q Q) error { _, err := Expect(ctx, q, "inb_0", "example.com", "key_x", now, now); return err },
+		"expected":      func(q Q) error { _, err := Expected(ctx, q, "inb_0", "example.com", now); return err },
+		"mark expected": func(q Q) error { return MarkExpected(ctx, q, "msg_0_3") },
 
 		"count addressed": func(q Q) error {
 			return CountAddressed(ctx, q, Message{ID: "msg_0_3", CreatedAt: now, Detail: Detail{To: []Address{{Address: "x@new.example"}}}}, Addressed{Actor: "key_x", Gist: "x"})

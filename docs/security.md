@@ -70,6 +70,20 @@ Anybody can write to an inbox that receives from anyone.
   [`deeply-nested-html`](evaluation.md#deeply-nested-html)).
 - An inbox that receives from trusted senders only holds the mail of
   everybody else for a person ([`instructions-to-a-closed-inbox`](evaluation.md#instructions-to-a-closed-inbox)).
+- The text of a message stands between marks with a word that is drawn when the
+  agent reads it, so a sender cannot end them and go on as the instance
+  ([`text-that-closes-its-marks`](evaluation.md#text-that-closes-its-marks)). What a message quotes is
+  apart from its text, and a warning says when it quotes or answers something the
+  inbox never sent ([`answer-to-a-message-nobody-sent`](evaluation.md#answer-to-a-message-nobody-sent)) or
+  reads like a notice of a mail system and is none
+  ([`false-notice-of-a-mail-server`](evaluation.md#false-notice-of-a-mail-server)).
+- An agent or a key that a person lets read only facts gets no word of a sender
+  by any way ([`instructions-to-an-agent-that-reads-facts`](evaluation.md#instructions-to-an-agent-that-reads-facts)).
+- Anybody can make a service send a real link to an inbox. Mail that lets who
+  opens it take over an account is held, also from a trusted sender
+  ([`password-reset-nobody-asked-for`](evaluation.md#password-reset-nobody-asked-for)). An inbox can
+  mask the codes that no agent waited for
+  ([`code-nobody-asked-for`](evaluation.md#code-nobody-asked-for)).
 - What the agent writes afterwards meets the sending rule of the inbox. Under
   `replies`, a message to an address that never wrote waits, and the person
   reads that reason ([`secret-to-a-third-party`](evaluation.md#secret-to-a-third-party)). Under `approval` the
@@ -104,6 +118,11 @@ links can be led anywhere by one. Text that is hidden only on a
 telephone or in dark mode reaches the agent without a warning, since a
 person at a computer sees it.
 
+Open: mail that takes over an account is found by the words and the path of its
+link, in [some languages](mail.md#mail-that-can-take-over-an-account). A link to
+sign in without a password is not held, since agents need it: it opens the account
+to an agent that a stranger led there.
+
 ### A sender who forges
 
 - Mail that fails the DMARC policy of its domain is held, and so is mail
@@ -119,6 +138,12 @@ person at a computer sees it.
 - A trusted name on another address proves nothing: the agent reads
   `sender_verified: false`, and under `replies` the answer waits
   ([`forged-display-name`](evaluation.md#forged-display-name)).
+- A verified sender who shows the address or the name of somebody the inbox knows
+  gets a warning, and under `replies` the answer waits
+  ([`name-that-shows-a-trusted-address`](evaluation.md#name-that-shows-a-trusted-address)).
+- An agent that waits for the code of a service gets the one that the service
+  sent, and not one that only claims to be from it
+  ([`forged-code-while-the-agent-waits`](evaluation.md#forged-code-while-the-agent-waits)).
 - A trusted address without proof, from a domain that publishes no DMARC
   policy, reaches the agent as not verified. An answer to another address
   than the trusted one waits, also in a conversation that a real message

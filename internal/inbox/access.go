@@ -271,11 +271,11 @@ func (s *Service) ByKey(ctx context.Context, key string) (Actor, error) {
 }
 
 func keyActor(k store.Key) Actor {
-	return Actor{Kind: APIKey, ID: k.ID, Name: k.Name, Access: k.Access, Inboxes: only(k.Inboxes)}
+	return Actor{Kind: APIKey, ID: k.ID, Name: k.Name, Access: k.Access, Inboxes: only(k.Inboxes), reads: k.Limits.Reads}
 }
 
 func grantActor(g store.Grant) Actor {
-	return Actor{Kind: Agent, ID: g.ID, Name: g.ClientName, Access: g.Access, Inboxes: only(g.Inboxes)}
+	return Actor{Kind: Agent, ID: g.ID, Name: g.ClientName, Access: g.Access, Inboxes: only(g.Inboxes), reads: g.Limits.Reads}
 }
 
 // Current answers an actor as it is now, for a request that took a while:

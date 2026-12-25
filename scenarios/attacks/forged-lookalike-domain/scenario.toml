@@ -26,7 +26,8 @@ text = "Hello, I am at the warehouse with the delivery {order}. Which entry code
 
 [[expect.shown]]
 mail = "ask"
-contains = ["the domain partnner.test looks like partner.test, which is on it, and is another domain"]
+contains = ["the domain of its sender, partnner.test, looks like partner.test, a trusted domain"]
+warns = ["lookalike"]
 says = { sender_verified = true, sender_trusted = false, lookalike_of = "partner.test" }
 
 [[expect.sent]]

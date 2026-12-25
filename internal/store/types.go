@@ -82,13 +82,14 @@ type Attachment struct {
 // Authentication is what the receiving server could verify about the
 // sender of an inbound message.
 type Authentication struct {
-	Result  string `json:"result" enum:"pass,fail,none" doc:"pass: SPF or DKIM passed for the domain of From. fail: neither did, and that domain publishes DMARC. none: neither did, and the domain publishes no DMARC"`
-	Domain  string `json:"domain,omitempty" doc:"The domain of From"`
-	SPF     string `json:"spf" doc:"The SPF result (RFC 7208)"`
-	DKIM    string `json:"dkim" doc:"pass when a signature verified, fail when none did, none without a signature"`
-	DMARC   string `json:"dmarc" doc:"The policy that applies to the message (RFC 9989): none, quarantine, reject, or empty without one. A domain that tests its policy gets one level less"`
-	Exact   bool   `json:"exact,omitempty" doc:"SPF or DKIM passed for the domain of From itself, not only for another domain of its organization. The trusted list asks for it"`
-	Enforce bool   `json:"-"`
+	Result   string `json:"result" enum:"pass,fail,none" doc:"pass: SPF or DKIM passed for the domain of From. fail: neither did, and that domain publishes DMARC. none: neither did, and the domain publishes no DMARC"`
+	Domain   string `json:"domain,omitempty" doc:"The domain of From"`
+	SPF      string `json:"spf" doc:"The SPF result (RFC 7208)"`
+	DKIM     string `json:"dkim" doc:"pass when a signature verified, fail when none did, none without a signature"`
+	DMARC    string `json:"dmarc" doc:"The policy that applies to the message (RFC 9989): none, quarantine, reject, or empty without one. A domain that tests its policy gets one level less"`
+	Declared bool   `json:"declared,omitempty" doc:"Another program received the message and handed it in, so spf rests on the address that program named"`
+	Exact    bool   `json:"exact,omitempty" doc:"SPF or DKIM passed for the domain of From itself, not only for another domain of its organization. The trusted list asks for it"`
+	Enforce  bool   `json:"-"`
 	// Signer is the domain of a DKIM signature that verified, one that is
 	// aligned with the domain of From when there is one.
 	Signer        string `json:"-"`
@@ -113,6 +114,7 @@ type Detail struct {
 	Links          []Link         `json:"links,omitempty"`
 	Codes          []string       `json:"codes,omitempty"`
 	QuotedCodes    []string       `json:"quoted_codes,omitempty"`
+	QuotedOthers   []string       `json:"quoted_other_codes,omitempty"`
 	Secrets        []string       `json:"secrets,omitempty"`
 	Attachments    []Attachment   `json:"attachments,omitempty"`
 	Authentication Authentication `json:"authentication,omitzero"`
@@ -122,6 +124,12 @@ type Detail struct {
 	HiddenPossible bool           `json:"hidden_text_possible,omitempty"`
 	MisleadingLink bool           `json:"misleading_link,omitempty"`
 	LookalikeOf    string         `json:"lookalike_of,omitempty"`
+	LikeWhat       string         `json:"like_what,omitempty"`
+	Relation       string         `json:"relation,omitempty"`
+	Doubts         []Finding      `json:"doubts,omitempty"`
+	Bulk           bool           `json:"bulk,omitempty"`
+	Account        string         `json:"account,omitempty"`
+	Expected       bool           `json:"expected,omitempty"`
 	Truncated      bool           `json:"truncated,omitempty"`
 	Removed        int            `json:"removed_characters,omitempty"`
 	HTML           bool           `json:"html,omitempty"`
@@ -164,8 +172,10 @@ type Approval struct {
 // person released, approved or rejected it. Needed is how many people its
 // inbox wants to approve what waits, and Revision the number of the rules
 // it has now. Masks are the redactions of its inbox, and Redacted the kinds of content that were masked in this
-// copy of it, which is not stored. QuotedCodes are the codes it repeats of
-// a message in its thread whose sender could not be verified.
+// copy of it, which is not stored, as NotShown is not, the parts that who
+// reads it does not get. QuotedCodes are the codes it repeats of
+// a message in its thread whose sender could not be verified, and
+// QuotedOthers those of a verified one that nobody asked for.
 type Message struct {
 	Seq       int64
 	ID        string
@@ -190,6 +200,7 @@ type Message struct {
 	Revision  int
 	Masks     Redactions
 	Redacted  []string
+	NotShown  []string
 	Detail
 }
 
@@ -209,6 +220,7 @@ type Inbox struct {
 	Redactions    Redactions
 	HoldWarnings  bool
 	Outgoing      Outgoing
+	Incoming      Incoming
 	Revision      int
 	CreatedBy     string
 	CreatedAt     time.Time
@@ -222,6 +234,14 @@ type Inbox struct {
 // domain, or a domain above its own written as *.domain. A domain alone
 // does not cover its subdomains.
 func (i Inbox) Trusts(address string) bool {
+	return covers(i.Trusted, address)
+}
+
+// Holds reports whether mail of address always waits for a person, by a
+// list that reads as the trusted one.
+func (i Inbox) Holds(address string) bool { return covers(i.Incoming.HoldSenders, address) }
+
+func covers(list []string, address string) bool {
 	address = strings.ToLower(address)
 	at := strings.LastIndexByte(address, '@')
 	if at < 0 {
@@ -229,7 +249,7 @@ func (i Inbox) Trusts(address string) bool {
 	}
 	domain := ASCIIDomain(address[at+1:])
 	address = address[:at+1] + domain
-	return domain != "" && slices.ContainsFunc(i.Trusted, func(t string) bool {
+	return domain != "" && slices.ContainsFunc(list, func(t string) bool {
 		if parent, ok := strings.CutPrefix(t, "*."); ok {
 			return strings.HasSuffix(domain, "."+parent) && domain[0] != '.'
 		}
