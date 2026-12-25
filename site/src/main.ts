@@ -4,6 +4,10 @@ import { hero } from "./hero.ts";
 function story(): void {
   const stage = find(".stage");
   const steps = all(".steps li");
+  const answer = find(".answer");
+  /** How far the conversation scrolls to show the answer. */
+  const measure = () => stage.style.setProperty("--up", `${answer.offsetTop}px`);
+  new ResizeObserver(measure).observe(stage);
   const near = new IntersectionObserver(
     (entries) => {
       for (const { isIntersecting, target } of entries) {
@@ -49,13 +53,6 @@ function arrivals(): void {
     { threshold: 0.15, rootMargin: "0px 0px -8% 0px" },
   );
   for (const element of all("[data-in]")) near.observe(element);
-  const end = find(".end");
-  new IntersectionObserver(
-    ([entry]) => {
-      if (entry?.isIntersecting) end.classList.add("seen");
-    },
-    { threshold: 0.5 },
-  ).observe(end);
   document.documentElement.classList.add("moves");
 }
 
@@ -72,9 +69,9 @@ function attacks(): void {
       other.tabIndex = other === cell ? 0 : -1;
     }
     const state = find('[data-finding="outcome"]');
-    state.textContent =
+    find("span", state).textContent =
       { defended: "Defended", partly: "Partly defended" }[outcome] ?? "Not defended";
-    state.toggleAttribute("data-open", outcome !== "defended");
+    state.dataset.outcome = outcome;
     find('[data-finding="name"]').textContent = name;
     find('[data-finding="what"]').textContent = cell.dataset.what ?? "";
     find('[data-finding="did"]').textContent = cell.dataset.did ?? "";
@@ -144,16 +141,11 @@ function copies(): void {
 function bar(): void {
   const top = find(".bar");
   const count = find(".count");
-  const page = find(".page");
-  const end = find(".end");
+  const panes = find(".window");
   const under = () => {
-    const line = top.offsetHeight / 2;
-    const person = !find("#person").hidden;
-    const light = page.getBoundingClientRect().top < line && end.getBoundingClientRect().top > line;
-    top.dataset.over = person && light ? "page" : "dark";
-    const moved = person ? find(".hero").getBoundingClientRect().top < -8 : scrollY > 8;
-    top.toggleAttribute("data-moved", moved && end.getBoundingClientRect().top > line);
-    count.hidden = !(person && light && count.dataset.waiting !== "0");
+    top.toggleAttribute("data-moved", scrollY > 8);
+    const past = panes.getBoundingClientRect().bottom < top.offsetHeight;
+    count.hidden = find("#person").hidden || !past || count.dataset.waiting === "0";
   };
   addEventListener("scroll", under, { passive: true });
   addEventListener("resize", under);

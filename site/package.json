@@ -17,7 +17,6 @@
     "@biomejs/biome": "2.6.8",
     "@fontsource-variable/geist": "5.3.1",
     "@fontsource-variable/geist-mono": "5.3.1",
-    "@fontsource-variable/newsreader": "5.3.1",
     "@types/node": "26.6.6",
     "typescript": "6.0.3",
     "vite": "8.3.8"

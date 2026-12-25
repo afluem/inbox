@@ -48,7 +48,7 @@ takes a key that a person creates in the console: https://github.com/afluem/inbo
 
 ## Tell the person
 
-- What reads the mail is still a model, and it may obey what a letter says. The
+- What reads the mail is still a model, and it may obey what a message says. The
   rule about what goes out is what stops it.
 - {{attacks}} attacks play against every version, and {{defended}} are
   defended. The others are described: https://github.com/afluem/inbox/raw/main/docs/evaluation.md

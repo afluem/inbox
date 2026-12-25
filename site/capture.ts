@@ -7,7 +7,8 @@ import { type Instance, start, stop } from "../clients/check/instance.ts";
 
 /**
  * Takes the pictures of the page with Chrome: the console, from an instance with sample mail, into
- * public/shots, and the card that a link to the page shows. Needs bin/inbox and a server of the site:
+ * public/shots and, in a frame, into the README, and the card that a link to the page shows. Needs
+ * bin/inbox and a server of the site:
  *
  *   node capture.ts http://localhost:5175
  */
@@ -15,6 +16,7 @@ import { type Instance, start, stop } from "../clients/check/instance.ts";
 const site = process.argv[2] ?? "http://localhost:5175";
 const chrome = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const out = join(import.meta.dirname, "public");
+const readme = join(import.meta.dirname, "../.github");
 
 const threads = { answer: "Two glasses arrived broken", trap: "Code of run 431" };
 
@@ -82,7 +84,7 @@ async function pages(instance: Instance): Promise<Record<string, string>> {
   };
   return {
     review: "/review",
-    answer: await thread(threads.answer),
+    answer: `${await thread(threads.answer)}?review=approve`,
     trap: await thread(threads.trap),
     agents: "/agents",
   };
@@ -112,9 +114,28 @@ const show = async (
   await send("Page.navigate", { url });
   await wait(ms);
 };
-const picture = async (file: string, format: "webp" | "jpeg", quality: number) => {
+const capture = async (format: "webp" | "jpeg" | "png", quality?: number) => {
   const { data } = await send("Page.captureScreenshot", { format, quality });
-  await writeFile(join(out, file), Buffer.from(String(data), "base64"));
+  return Buffer.from(String(data), "base64");
+};
+const picture = async (file: string, format: "webp" | "jpeg", quality: number) =>
+  writeFile(join(out, file), await capture(format, quality));
+
+/** Rounds the corners of what the browser shows and draws a line around it, on no background. */
+const framed = async (width: number, height: number, line: string) => {
+  const image = `data:image/png;base64,${(await capture("png")).toString("base64")}`;
+  await send("Page.navigate", { url: "about:blank" });
+  await send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
+  await send("Runtime.evaluate", {
+    awaitPromise: true,
+    expression: `document.body.style.margin = 0;
+      document.body.innerHTML = '<div style="position:relative;width:${width}px;height:${height}px;border-radius:14px;overflow:hidden"><img width="${width}" height="${height}" style="display:block"><i style="position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px ${line}"></i></div>';
+      document.images[0].src = "${image}";
+      document.images[0].decode()`,
+  });
+  const picture = await capture("webp", 82);
+  await send("Emulation.setDefaultBackgroundColorOverride");
+  return picture;
 };
 
 try {
@@ -126,7 +147,15 @@ try {
     awaitPromise: true,
     expression: `fetch("/v1/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: ${JSON.stringify(body)} })`,
   });
-  for (const [name, path] of Object.entries(await pages(instance))) {
+  const shown = await pages(instance);
+  for (const [scheme, line] of [
+    ["light", "#d9d7d1"],
+    ["dark", "#2e2e31"],
+  ] as const) {
+    await show(instance.url + shown.answer, 1280, 860, scheme, 2500);
+    await writeFile(join(readme, `console-${scheme}.webp`), await framed(1280, 860, line));
+  }
+  for (const [name, path] of Object.entries(shown)) {
     for (const scheme of ["light", "dark"]) {
       await show(instance.url + path, 1440, 900, scheme, 2500);
       await picture(`shots/${name}-${scheme}.webp`, "webp", 74);
@@ -134,7 +163,7 @@ try {
       await picture(`shots/${name}-phone-${scheme}.webp`, "webp", 74);
     }
   }
-  await show(`${site}/?share`, 1200, 630, "dark", 5000, 1);
+  await show(`${site}/?share`, 1200, 630, "light", 3000, 1);
   await picture("card.jpg", "jpeg", 88);
 } finally {
   await close();

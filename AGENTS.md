@@ -28,7 +28,8 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
   each cloud, with mocked providers. Run it after a change in `deploy/`.
 - `just dev`: the instance and the console with reload.
 - `just site`: the page of the project with reload. `just site-pictures` takes
-  its pictures again; run it after a change to how the console looks.
+  its pictures and the one in the README again; run it after a change to how the
+  console looks.
 
 ## Layout
 
@@ -71,8 +72,11 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
   never redrawn or recolored.
 - `site/`: the page of the project, without a framework. `facts.ts` reads the
   attacks, the version and the scenarios from this repository, so the page never
-  repeats a number by hand, and `agents.md` is the same page for agents. A letter
-  gets the stamp, which is the mark, only when the visitor sends it. A merge
+  repeats a number by hand, and `agents.md` is the same page for agents. Its
+  colors, sizes and fonts are the ones of `console/src/kit/theme.css`, read at
+  build (`theme.ts`), and it adds none. The console on it is drawn in HTML from
+  `src/messages.ts`; a message gets the stamp, which is the mark, only when the
+  visitor sends it. A merge
   that changes the page or one of those numbers publishes it at
   https://afluem.github.io/inbox/ (`.github/workflows/site.yml`).
 

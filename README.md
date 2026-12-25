@@ -2,7 +2,12 @@
 
 # Inbox
 
-[![Your agent writes. You press Send. A queue of letters that wait for a person.](site/public/card.jpg)](https://afluem.github.io/inbox/)
+<a href="https://afluem.github.io/inbox/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/console-dark.webp" />
+    <img src=".github/console-light.webp" width="1280" alt="The Review page of the console: the messages that wait for a person, and one of them open with the buttons Approve and send, and Reject." />
+  </picture>
+</a>
 
 Email inboxes for AI agents, on your own server.
 
