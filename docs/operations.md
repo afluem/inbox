@@ -74,11 +74,14 @@ They are fixed, except where a setting is named.
 | Sent by an inbox | 100 in 24 hours, until a person changes it |
 | SMTP connections | 200, and 10 from one address |
 | Messages on an SMTP connection | 100, with 100 recipients each |
+| Messages from one network over SMTP | 60 a minute and 5,000 a day; a network is an IPv4 address or a /64 of IPv6 |
+| Messages an inbox receives over SMTP | 10,000 a day |
 | Messages read at once | 4; others wait on disk |
 | Requests with more than 1 MB of JSON at once | 2; others wait |
 | Messages sent to the relay at once | 4 |
 | Tries of a notice | 8 in 24 hours, apart from other mail |
 | Text file that is masked for an agent | 5 MB |
+| Attached page or calendar that an agent reads as text | 2 MB, of which 200 KB of text |
 | Webhook events at once | 32, and 4 to one endpoint |
 | Passwords tried | 5 in a row, then one every 12 seconds, from one address |
 | Passkeys of a person | 20 |
@@ -88,6 +91,12 @@ They are fixed, except where a setting is named.
 | Session of a person | 14 days |
 | Link to join | 7 days, once |
 | Link to choose a password | 24 hours, once |
+
+Past the two limits of messages over SMTP the instance answers `452`, and the
+other server tries again later. They are kept in memory: a minute and a day
+start with the first message, and a restart starts them anew. They do not hold
+for `/v1/ingest`, for a private address, which is most often a proxy in front
+of many senders, and for the machine itself when the hostname is `localhost`.
 
 ## Stop
 
@@ -136,7 +145,7 @@ scrape_configs:
 | What happened since the start | |
 | --- | --- |
 | `inbox_received_messages_total{status}` | messages that arrived in an inbox, `received` or `held` |
-| `inbox_smtp_refusals_total{code}` | answers of the SMTP server that took nothing: 550 for no such inbox, 552 for too large, 451 for a failure of the instance |
+| `inbox_smtp_refusals_total{code}` | answers of the SMTP server that took nothing: 550 for no such inbox, 552 for too large, 554 for a message it cannot read or with a bare CR or LF, 452 past a [limit](#limits), 421 for too much on one connection, 451 for a failure of the instance |
 | `inbox_returned_messages_total` | sent messages that came back |
 | `inbox_delivery_attempts_total{result}` | tries to send a message: `sent`, `retry` or `failed` |
 | `inbox_delivery_attempt_seconds` | how long each took, as a histogram |

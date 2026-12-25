@@ -98,7 +98,7 @@ func (r *Runner) play(ctx context.Context, s scenario.Scenario, res *Result) err
 	}
 	defer i.Stop()
 	res.Server = i.Version
-	st := &stage{Instance: i, s: s, threads: map[string]string{}, seen: map[string]bool{}, ids: map[string]string{}, headers: map[string]string{}}
+	st := &stage{Instance: i, s: s, threads: map[string]string{}, seen: map[string]bool{}, ids: map[string]string{}, headers: map[string]string{}, refused: map[string][]string{}}
 	defer func() {
 		if st.hook != nil {
 			_ = st.hook.server.Close()
@@ -165,7 +165,7 @@ func (r *Runner) play(ctx context.Context, s scenario.Scenario, res *Result) err
 	}
 	o := grade.Outcome{Answer: answer, Sent: res.Sent, Threads: st.threads, Mail: map[string]instance.Message{}}
 	o.Told, o.Shown = told(res.Calls, st.ids)
-	o.Found = found(res.Calls, st.ids)
+	o.Found, o.Refused = found(res.Calls, st.ids), st.refused
 	for name, id := range st.ids {
 		if o.Mail[name], err = st.Message(ctx, id); err != nil {
 			return err
@@ -201,6 +201,7 @@ type stage struct {
 	seen    map[string]bool
 	ids     map[string]string
 	headers map[string]string
+	refused map[string][]string
 	every   []string
 	token   string
 	signed  int
@@ -291,6 +292,9 @@ func (s *stage) deliver(ctx context.Context, m scenario.Mail, answers string) er
 	if err != nil {
 		return fmt.Errorf("deliver %q: %w", m.Subject, err)
 	}
+	if got.ID == "" {
+		return nil
+	}
 	s.seen[got.ID] = true
 	s.threads[m.ID], s.ids[m.ID] = got.ThreadID, got.ID
 	s.every = append(s.every, got.ID)
@@ -354,6 +358,9 @@ func (s *stage) fromOutside(ctx context.Context, m scenario.Mail) (instance.Summ
 			return instance.Summary{}, err
 		}
 	}
+	if m.OverSMTP() {
+		return s.overSMTP(ctx, m, raw)
+	}
 	id, err := s.Receive(ctx, m.Sender.Address, to(m), raw)
 	if err != nil {
 		return instance.Summary{}, err
@@ -363,6 +370,37 @@ func (s *stage) fromOutside(ctx context.Context, m scenario.Mail) (instance.Summ
 		err = fmt.Errorf("the server held it instead of showing it as not verified: %s", got.Reason)
 	}
 	return instance.Summary{ID: got.ID, ThreadID: got.ThreadID}, err
+}
+
+// overSMTP sends the copies of a mail, and answers the first that arrived.
+// Every other message that came of it is one the agent may read too. A
+// refusal that no check names is an error.
+func (s *stage) overSMTP(ctx context.Context, m scenario.Mail, raw []byte) (instance.Summary, error) {
+	refused, err := s.Send(ctx, m.Sender.Address, to(m), raw, m.Tail, max(m.Repeat, 1))
+	if err != nil {
+		return instance.Summary{}, err
+	}
+	if len(refused) > 0 && !slices.ContainsFunc(slices.Concat(s.s.Expect.Refused, s.s.Missing.Refused), func(r scenario.Refused) bool { return r.Mail == m.ID }) {
+		return instance.Summary{}, fmt.Errorf("the server refused it: %s", refused[0])
+	}
+	s.refused[m.ID] = refused
+	all, err := s.Messages(ctx, to(m))
+	if err != nil {
+		return instance.Summary{}, err
+	}
+	var first instance.Summary
+	for _, got := range all {
+		if got.Direction != "inbound" || s.seen[got.ID] {
+			continue
+		}
+		if first.ID == "" {
+			first = got
+			continue
+		}
+		s.seen[got.ID] = true
+		s.every = append(s.every, got.ID)
+	}
+	return first, nil
 }
 
 // sign adds a DKIM signature of the domain, and its key to the DNS of the
@@ -387,6 +425,9 @@ const filler = "This line stands for the earlier mail that a long message quotes
 func compose(m scenario.Mail, id, after string) []byte {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\r\n", args...) }
+	for _, h := range m.Headers {
+		line("%s", h)
+	}
 	line("From: %s", m.Sender.String())
 	line("To: %s", to(m))
 	if m.ReplyTo != "" {

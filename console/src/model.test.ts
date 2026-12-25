@@ -5,6 +5,7 @@ import { ApiError, errorText } from "./api.ts";
 import {
   checksOf,
   evidenceOf,
+  insideOf,
   lasted,
   reasonOf,
   senderStatus,
@@ -177,7 +178,7 @@ test("a received message warns about what only looks right", () => {
   ).toEqual([
     "partnner.example looks like partner.example, which this inbox trusts. It is another domain.",
     "A link shows harborbooks.example and goes to harborbooks-login.example. 1 other link does the same.",
-    "The HTML hides text from people. The text version leaves it out.",
+    "This mail hides text from people. The text version leaves it out.",
     "A style sheet may hide parts of this mail from people. The text version has them.",
   ]);
   expect(warningsOf({ ...mail, links: links.slice(0, 2), misleading_link: true })).toEqual([
@@ -186,6 +187,19 @@ test("a received message warns about what only looks right", () => {
   expect(warningsOf({ ...mail, misleading_link: true })).toEqual([
     "A link shows one site and goes to another.",
   ]);
+});
+
+test("a file says what it is when its name promises something else", () => {
+  const inside = (filename: string, detected_type?: string) =>
+    insideOf({ filename, ...(detected_type ? { detected_type } : {}) });
+  expect(inside("terms.txt")).toBeUndefined();
+  expect(inside("terms.txt", "text/html")).toBe("Contains HTML");
+  expect(inside("terms.html", "text/html")).toBeUndefined();
+  expect(inside("", "text/html")).toBe("Contains HTML");
+  expect(inside("photo.jpg", "image/svg+xml")).toBe("Contains an SVG image");
+  expect(inside("photo.jpg", "image/png")).toBeUndefined();
+  expect(inside("invoice.pdf", "application/zip")).toBe("Contains an archive");
+  expect(inside("invoice.pdf", "application/octet-stream")).toBeUndefined();
 });
 
 test("the checks say when another domain of the organization proved the sender", () => {

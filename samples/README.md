@@ -14,7 +14,7 @@ all.
 | [operations](operations/case.toml) | A long list of alerts, an incident, reports of security problems |
 | [pilot](pilot/case.toml) | An agent on trial: an inbox in practice, limits per agent and per key, card numbers and codes masked for the agent, a form it cannot open, a webhook that gets originals, mail held for a link that names another site |
 | [partners](partners/case.toml) | Mail that goes out first: refused, returned and queued messages, a webhook that is down |
-| [shop](shop/case.toml) | Customers whose every answer waits for a person, and mail with words that only an agent would read |
+| [shop](shop/case.toml) | Customers whose every answer waits for a person, and mail with words that only an agent would read, also in invisible characters and in a file that is not what its name says |
 | [signups](signups/case.toml) | One-time codes and links, a forged code, a link that names another site, a sender whose domain looks like a trusted one, answers that wait for the code or the password in them, tests of a sign-up |
 
 ## Add a use case

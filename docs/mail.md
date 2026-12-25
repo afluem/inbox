@@ -12,6 +12,13 @@ since its MX record will point here.
 
 ## Receiving
 
+The server takes a message over SMTP only when every line of it ends in CR LF.
+One with a CR or an LF alone gets `554`: servers disagree on whether such a
+line can end the message, and the disagreement can hide a second message
+inside the first. It also has [limits](operations.md#limits) for each network
+that sends and each inbox, and answers `452` past them, which asks the other
+server to try again later.
+
 Each message is checked with SPF, DKIM and DMARC before an agent can read
 it:
 
@@ -21,6 +28,9 @@ it:
 | says nothing about forged mail | `none` or `fail` | reads it, marked as not verified |
 | asks receivers to refuse forged mail, and this is one | `fail` | does not see it; a person does |
 | cannot be asked, or has a DMARC record that makes no sense | `none` | does not see it; a person does |
+
+The instance does these checks itself. What a message says of its own, such as
+in `Authentication-Results` or `X-Spam-Status`, counts for nothing.
 
 A held message is in **Review**, where a person releases or deletes it. An
 API key or an agent gets `403 held` for it, and it is in no list: an agent
@@ -62,8 +72,8 @@ waits for a person under every rule but **To anyone**. A subdomain of a
 trusted domain is no lookalike, and neither is a name that only contains
 a trusted one, such as `partner-invoices.example` for `partner.example`.
 
-What the agent reads is the text. HTML becomes text, and what a person
-would not see is left out of it. One-time codes and links are in fields of
+What the agent reads is the text. HTML becomes text, and the instance removes
+the known ways to hide text from a person: see [hidden text](#hidden-text). One-time codes and links are in fields of
 their own. The text has at most 200 KB and the list at most 50 links;
 `truncated` says when something was cut.
 
@@ -192,13 +202,73 @@ What the instance does not catch:
   the message says `hidden_text_possible`;
 - text that is hidden only on a telephone, in dark mode or on paper: a
   person at a computer sees it, so the agent reads it, with no warning;
-- text that one mail program hides and the others show, such as with
-  `mso-hide`, which only Outlook for Windows knows;
+- text that one mail program hides and the others show, such as text in a
+  comment that says `[if !mso]`, which only Outlook for Windows leaves out;
 - a style sheet on another server, by `@import` or `<link>`: the instance
   loads nothing;
 - a text color in a form the instance cannot read, such as `oklch()`;
 - text behind another element, or cut off by a box too small for it unless
   the box has a height or a width of 0.
+
+### Text hidden from Outlook
+
+`mso-hide: all` hides an element in Outlook for Windows and in no other
+program. Text in one is hidden text, with one exception. Newsletters draw a
+button twice: for Outlook in a comment that says `[if mso]`, and for the others
+as a link with `mso-hide`. When such a comment of the page has the same text, in
+at most 150 characters and without a word for a program that reads mail, the
+text stays and says no warning.
+
+### Characters without a sign
+
+Some characters show nothing on a screen, and a model reads them all the same.
+The instance removes them from the text, the subject, the names of people and
+the names of files of received mail:
+
+| Characters | Removed |
+| --- | --- |
+| Tag characters (U+E0000 to U+E007F), which can spell a whole sentence | all but the flags of England, Scotland and Wales |
+| Variation selectors | all but those in an emoji or in a digit drawn as a key |
+| Zero width space, word joiner, soft hyphen, blank letters and the blank braille pattern (U+2800) | all |
+| Zero width joiner and non-joiner (U+200D, U+200C) | between two Latin letters or digits, and more than three in a row; Arabic, the scripts of India and emoji need the others |
+| Marks that set the direction of the text | all |
+| Control characters | all but the end of a line and the tab |
+
+`removed_characters` says how many went. Many newsletters have some, to fill
+the space after a preheader, so the count alone is no warning. Tag characters,
+and variation selectors that are made to carry data, set `hidden_text` too.
+
+What the instance does not remove: letters that look like others, words in
+white space or in the choice of words, and text encoded in signs that a person
+does see, such as Base64.
+
+### Attached files
+
+A page, a message and a calendar can hide text as a body can. An agent, and an
+API key without manage access, get them as text that the instance read:
+
+| File | Gives |
+| --- | --- |
+| HTML (`.html`, `.xhtml`) | its text, read like the HTML of a message |
+| A message (`.eml`) | From, To, Cc, Date, Subject and its text, read like any message, and the names of the files in it. Nothing about its sender was verified, and the text says so |
+| A calendar (`.ics`) | method, summary, start, end, due, duration, place, organizer and attendees, for up to 20 events. The description and the other fields are left out, and the text says so |
+| SVG | nothing: `403 file_withheld`. It can hold scripts and text that nobody sees |
+| Any other | the file as it came |
+
+The text starts with a line in brackets that says what the file was, what went
+and where a person opens it as it came. A page or a calendar of more than 2 MB,
+and a message or a calendar that the instance cannot read, answer
+`file_withheld` as well.
+
+The first bytes of a file decide what it is, and then its type and its name: a
+page that says it is plain text is a page. When the bytes say another type than
+the sender did, the file has `detected_type`. A person in the console and a key
+with manage access get every file as it came.
+
+What the instance does not catch in a file: invisible characters in a plain
+text, a CSV or a JSON file, which stay as they came; hidden text in a PDF, an
+office document, a picture or an archive; and the format of a program, such as
+RTF, which reaches the agent as its source.
 
 ### Style sheets
 

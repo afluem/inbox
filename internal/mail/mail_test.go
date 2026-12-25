@@ -545,6 +545,12 @@ func TestParseIsLinear(t *testing.T) {
 		"formatting that ends before many blocks": func(n int) string {
 			return styled("b div{color:#222}", strings.Repeat("<b><i><div>"+strings.Repeat("<p>x</p>", 50)+"</b></i></div>", 100*n))
 		},
+		"text for Outlook alone": func(n int) string {
+			return strings.Repeat("<!--[if mso]><b>"+strings.Repeat("ab ", 40)+"</b><![endif]-->", 500*n) + strings.Repeat("<p style='mso-hide:all'>ab ab</p>", 2_000*n)
+		},
+		"characters that show nothing": func(n int) string {
+			return strings.Repeat(string([]rune{0x200B, 0x200D, 0xFE0F, 0x1F3F4, 0xE0067, 'a'}), 20_000*n)
+		},
 		"formatting that ends before its block": func(n int) string {
 			return styled("b div{color:#222}", strings.Repeat("<div>", 200)+strings.Repeat("<b><div>x</b>", 60*n))
 		},

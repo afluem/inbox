@@ -71,11 +71,12 @@ type Link struct {
 
 // Attachment is a file of a message; its bytes stay in the raw message.
 type Attachment struct {
-	Index       int    `json:"index" doc:"The number of the attachment in its message, from 0"`
-	Filename    string `json:"filename" doc:"The file name the sender gave"`
-	ContentType string `json:"content_type" doc:"The type the sender gave"`
-	Size        int    `json:"size" doc:"Bytes"`
-	Withheld    bool   `json:"withheld,omitempty" doc:"The inbox masks parts of its mail for you and cannot mask this file, so only a person can open it, in the console. Its download answers file_withheld"`
+	Index        int    `json:"index" doc:"The number of the attachment in its message, from 0"`
+	Filename     string `json:"filename" doc:"The file name the sender gave"`
+	ContentType  string `json:"content_type" doc:"The type the sender gave"`
+	DetectedType string `json:"detected_type,omitempty" doc:"What the first bytes of the file say it is, when that is another type than the sender gave"`
+	Size         int    `json:"size" doc:"Bytes"`
+	Withheld     bool   `json:"withheld,omitempty" doc:"The inbox masks parts of its mail for you and cannot mask this file, so only a person can open it, in the console. Its download answers file_withheld"`
 }
 
 // Authentication is what the receiving server could verify about the
@@ -118,6 +119,7 @@ type Detail struct {
 	MisleadingLink bool           `json:"misleading_link,omitempty"`
 	LookalikeOf    string         `json:"lookalike_of,omitempty"`
 	Truncated      bool           `json:"truncated,omitempty"`
+	Removed        int            `json:"removed_characters,omitempty"`
 	HTML           bool           `json:"html,omitempty"`
 	Differs        bool           `json:"differs,omitempty"`
 	Local          bool           `json:"local,omitempty"`

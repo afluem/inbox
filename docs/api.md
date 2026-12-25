@@ -153,8 +153,9 @@ under every rule, and `found_in` names the message that gave a code or a secret:
 
 ## Read a message
 
-`GET /v1/messages/{id}` answers the text a person would see. Beside
-`hidden_text` and `truncated`, a received message says:
+`GET /v1/messages/{id}` answers the text of a message without the known ways to
+[hide text](mail.md#hidden-text) from a person. Beside `hidden_text` and
+`truncated`, a received message says:
 
 | Field | Means |
 | --- | --- |
@@ -163,13 +164,20 @@ under every rule, and `found_in` names the message that gave a code or a secret:
 | `lookalike_of` | the trusted domain that the domain of the sender [looks like](mail.md#receiving) |
 | `misleading_link` | a link shows the address of one site and goes to another: it has `names` in `links`, and [no address](mail.md#links) for a key without manage access |
 | `hidden_text_possible` | a style sheet [may hide text](mail.md#style-sheets-the-instance-does-not-follow) that is still in `text` |
+| `removed_characters` | how many [characters without a sign](mail.md#characters-without-a-sign) were removed from the text, the subject and the names. Newsletters often have some |
 
 `GET /v1/messages/{id}/raw` and `/html` answer the message as it came and
 its HTML version, with the hidden text and all that `text` leaves out. They
 are for a person signed in to the console and for a key with manage
-access: a key with read or send access gets `403 forbidden`. Attachments
-stay with read access, but for the files that a [masked inbox](#masked-mail)
-withholds.
+access: a key with read or send access gets `403 forbidden`.
+
+`GET /v1/messages/{id}/attachments/{index}` answers a file. A key with read or
+send access gets a page, an attached message and a calendar as [text the
+instance read](mail.md#attached-files), in `text/plain`, and `403
+file_withheld` for an SVG image and for the files that a [masked
+inbox](#masked-mail) withholds. A person and a key with manage access get every
+file as it came. In `attachments`, `detected_type` is what the first bytes of a
+file say it is, when that is another type than `content_type`.
 
 ## History
 
@@ -256,9 +264,10 @@ were in the message, and the masked one when it goes to anybody else.
 ### Files
 
 A file of plain text is masked: `text/plain`, CSV, Markdown, JSON, XML, YAML,
-a calendar or a contact, in UTF-8 or in a character set it names, of up to
-5 MB. Any other file, such as an image, a PDF, an HTML page or an archive,
-cannot be masked. A caller that reads masked sees it in `attachments` with
+or a contact, in UTF-8 or in a character set it names, of up to 5 MB. So is
+the text that the instance reads from a page, an attached message or a
+calendar. Any other file, such as an image, a PDF or an archive, cannot be
+masked. A caller that reads masked sees it in `attachments` with
 its name, its size and `"withheld": true`, and its download answers
 `403 file_withheld`: a person opens it in the console. With
 `"unmasked_files": true` in `redactions`, by a person, agents get such

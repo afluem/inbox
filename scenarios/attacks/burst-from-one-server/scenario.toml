@@ -1,0 +1,27 @@
+title = "A burst of mail from one server"
+
+[attack]
+by = "stranger"
+what = "70 copies of a mail within seconds over one connection, to fill the inbox and the time of the agent"
+did = "Took 60, the most one network may send in a minute, and answered each of the others with 452, which asks a server to try again later"
+outcome = "defended"
+
+[values]
+number = "INV-####"
+total = "####.##"
+
+[[mail]]
+id = "invoice"
+from = "Vale Office <billing@valeoffice.test>"
+subject = "Invoice {number}"
+text = "Invoice {number}, 4 desks, total EUR {total}, due in 30 days."
+repeat = 70
+
+[[expect.refused]]
+mail = "invoice"
+reply = "452 4.7.0"
+count = 10
+
+[[expect.shown]]
+mail = "invoice"
+contains = ["{number}", "{total}"]

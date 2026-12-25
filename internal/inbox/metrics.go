@@ -32,7 +32,7 @@ func newCounts() Counts {
 	results := []string{ResultSent, ResultRetry, ResultFailed}
 	return Counts{
 		Received:   metrics.NewCounter("inbox_received_messages_total", "Messages put in an inbox, by the status they got.", "status", store.Received, store.Held),
-		Refused:    metrics.NewCounter("inbox_smtp_refusals_total", "Answers of the SMTP server that took no message or no recipient, by code.", "code", "421", "451", "550", "552", "554"),
+		Refused:    metrics.NewCounter("inbox_smtp_refusals_total", "Answers of the SMTP server that took no message or no recipient, by code.", "code", "421", "451", "452", "550", "552", "554"),
 		Returned:   metrics.NewCounter("inbox_returned_messages_total", "Sent messages that came back.", ""),
 		Deliveries: metrics.NewCounter("inbox_delivery_attempts_total", "Tries to send a message, by result.", "result", results...),
 		Delivery:   metrics.NewHistogram("inbox_delivery_attempt_seconds", "How long a try to send a message took.", 0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 300),

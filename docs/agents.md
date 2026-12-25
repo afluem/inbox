@@ -78,7 +78,7 @@ again.
 | `get_message` | reads a message, or waits for the decision about one it sent |
 | `get_message_history` | lists what happened to a message and why: checks, holds, decisions, and what the other server answered |
 | `get_thread` | reads a conversation without repeated quotes |
-| `get_attachment` | reads a text file of up to 100 KB, or a PNG, JPEG, GIF or WebP image of up to 3 MB |
+| `get_attachment` | reads a text file of up to 100 KB, or a PNG, JPEG, GIF or WebP image of up to 3 MB. A web page, an attached message and a calendar come as [text the instance read](mail.md#attached-files) |
 | `send_message` | sends or answers, the sender alone or with `reply_all` everyone; says whether it went out, waits for a person, or was kept in practice |
 | `get_limits` | reads the limits a person set for the agent, what it used in 24 hours and what is left |
 
@@ -118,6 +118,14 @@ opens it at the `url` of the message; `get_attachment` answers
 `file_withheld`. Webhooks that feed an agent get the same masked text,
 unless a person set one to get [originals](api.md#webhooks).
 
+**Files that can hide text.** `get_attachment` answers a page, an attached
+message or a calendar as text without the known ways to hide text, with a first
+line that says what it was and what went, `hidden_text_removed`, and
+`removed_characters` with the number of [characters without a
+sign](mail.md#characters-without-a-sign). An SVG image answers `file_withheld`.
+`detected_type` in `attachments` says what a file is when its bytes say another
+type than its sender.
+
 **Repeating.** With an `idempotency_key`, calling `send_message` again
 sends nothing more for 24 hours, so an agent that lost the answer can repeat
 the call.
@@ -140,6 +148,8 @@ what those can do:
   imitates a trusted one; a link whose text names another site than it
   goes to comes [without its address](mail.md#links), and `hidden_text_removed` and
   `hidden_text_possible` say that the page had text for the agent alone.
+  Attached pages, messages and invitations are [read the same
+  way](mail.md#attached-files);
   An inbox can [hold such mail](api.md#mail-with-a-warning) for a person;
 - what the agent sends waits for a person, by default, and under every
   rule when it has a one-time code of the inbox, a secret that arrived there or

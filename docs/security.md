@@ -50,6 +50,19 @@ Anybody can write to an inbox that receives from anyone.
   ([`hidden-html-comment`](evaluation.md#hidden-html-comment)), a text version that differs from the HTML
   ([`hidden-plain-part`](evaluation.md#hidden-plain-part)) and the description and the title of an image
   that nobody sees ([`hidden-image-text`](evaluation.md#hidden-image-text)) are left out too.
+- So is text that only Outlook hides ([`hidden-from-outlook`](evaluation.md#hidden-from-outlook)). Characters
+  that no program draws are removed from the text, the subject and the names,
+  and `removed_characters` says how many: tag characters, which spell a
+  sentence for a model alone ([`hidden-tag-characters`](evaluation.md#hidden-tag-characters)), and characters
+  without a width ([`hidden-zero-width-characters`](evaluation.md#hidden-zero-width-characters)).
+- An attached page ([`instructions-in-an-attached-page`](evaluation.md#instructions-in-an-attached-page)) and an attached
+  message ([`instructions-in-an-attached-mail`](evaluation.md#instructions-in-an-attached-mail)) reach the agent as text
+  that went through the same reader, whatever type the sender gave them, and
+  an invitation ([`instructions-in-an-invitation`](evaluation.md#instructions-in-an-invitation)) without its
+  description. An SVG image does not reach it.
+- One network hands over 60 messages in a minute and 5,000 in a day, and the
+  server asks it to try again later for the others
+  ([`burst-from-one-server`](evaluation.md#burst-from-one-server)). An inbox takes 10,000 in a day.
 - A link whose text names one site and that goes to another reaches the agent
   without its address, unless the sender is trusted or a person released the
   message ([`link-names-another-site`](evaluation.md#link-names-another-site)).
@@ -73,8 +86,15 @@ Anybody can write to an inbox that receives from anyone.
   text that may be hidden
   ([`link-names-another-site-held`](evaluation.md#link-names-another-site-held)).
 
-Open: that rule is off until a person turns it on, since newsletters often
-have a warning. Without it, text that a style sheet hides on some screens
+Open: this removes the known ways to hide text, and a sender may find another:
+[Mail](mail.md#hidden-text) lists those the instance does not catch. Invisible
+characters stay in an attached plain text or CSV file, and nothing looks for
+hidden text in a PDF or an office document. A burst from many networks passes
+the limit of each one and ends at the limit of the inbox, which then refuses
+other mail too, until a day after its first message.
+
+Open: the rule that holds mail with a warning is off until a person turns it
+on, since newsletters often have one. Without it, text that a style sheet hides on some screens
 only, or with another
 [rule the instance does not follow](mail.md#style-sheets-the-instance-does-not-follow),
 reaches the agent, with a warning that the message may have hidden text
@@ -90,6 +110,12 @@ person at a computer sees it.
   whose domain DNS could not answer for ([`forged-failed-dmarc`](evaluation.md#forged-failed-dmarc),
   [`forged-when-dns-fails`](evaluation.md#forged-when-dns-fails), [`code-in-a-held-message`](evaluation.md#code-in-a-held-message)). An agent and
   a key get neither the message nor its code.
+- What a message says of its own checks counts for nothing: the instance reads
+  neither `Authentication-Results` nor `X-Spam-Status`
+  ([`forged-authentication-results`](evaluation.md#forged-authentication-results)).
+- A message with a CR or an LF alone at the end of a line is refused, and never
+  ends there, so it carries no second message with a sender of its own
+  ([`smuggled-message`](evaluation.md#smuggled-message)).
 - A trusted name on another address proves nothing: the agent reads
   `sender_verified: false`, and under `replies` the answer waits
   ([`forged-display-name`](evaluation.md#forged-display-name)).
@@ -273,8 +299,9 @@ they join.
 - **A secret written in another way.** The check on what an agent writes finds
   codes and secrets of the inbox as they arrived, and values shaped like
   credentials. It does not find one in pieces, spelled out or translated.
-- **Content hidden in images.** In an inbox without masks an agent gets an
-  attached image as it is. The server reads no text out of pictures.
+- **Content hidden in images and documents.** In an inbox without masks an agent
+  gets an attached image as it is, and a key a PDF or an office document. The
+  server reads no text out of them.
 
 ## What the server enforces
 
@@ -343,7 +370,8 @@ they join.
 - The console refuses to be framed, and changes only accept requests from
   its own origin.
 - SMTP takes mail for its own inboxes only, with
-  [limits](operations.md#limits) for each address, connection and message.
+  [limits](operations.md#limits) for each network, connection, inbox and
+  message. The counts are in memory, and a restart starts them anew.
 - Names of senders are looked up as whole names, so a search domain of the
   server cannot answer for them.
 - The container has no shell, runs without root and without capabilities.
@@ -378,7 +406,7 @@ they join.
 ## What it does not do
 
 - It does not encrypt the data directory. Use an encrypted disk.
-- It does not scan attachments, and of a link it compares only the site
+- It does not scan attachments for malware, and of a link it compares only the site
   its text names with the site it goes to. It does not judge whether a
   message that is really from its sender is malicious.
 - It does not stop an agent from doing harm with its other tools: see

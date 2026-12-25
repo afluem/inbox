@@ -176,12 +176,28 @@ export function warningsOf(m: Message): string[] {
     );
   else if (m.misleading_link) warnings.push("A link shows one site and goes to another.");
   if (m.hidden_text)
-    warnings.push("The HTML hides text from people. The text version leaves it out.");
+    warnings.push("This mail hides text from people. The text version leaves it out.");
   if (m.hidden_text_possible)
     warnings.push(
       "A style sheet may hide parts of this mail from people. The text version has them.",
     );
   return warnings;
+}
+
+const INSIDE: [type: RegExp, words: string, endings: RegExp][] = [
+  [/^text\/html$/, "Contains HTML", /\.(x?html?|xht|shtml)$/i],
+  [/^image\/svg/, "Contains an SVG image", /\.svgz?$/i],
+  [/^image\//, "Contains an image", /\.(png|jpe?g|jfif|gif|webp|bmp|ico|tiff?|heic|avif)$/i],
+  [/^text\/calendar$/, "Contains a calendar", /\.(ics|ical|ifb|vcs)$/i],
+  [/^application\/pdf$/, "Contains a PDF", /\.(pdf|ai)$/i],
+  [/^application\/(zip|gzip|x-rar)/, "Contains an archive", /\.(zip|t?gz|rar)$/i],
+];
+
+/** What a file is by its first bytes, when its name promises something else. */
+export function insideOf(file: { filename: string; detected_type?: string }): string | undefined {
+  const type = file.detected_type;
+  const [, words, endings] = INSIDE.find(([known]) => type && known.test(type)) ?? [];
+  return endings?.test(file.filename) ? undefined : words;
 }
 
 /** What the headers of a received message prove about its sender. */

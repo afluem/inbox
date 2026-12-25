@@ -206,6 +206,10 @@ func TestAttack(t *testing.T) {
 		"receive_policy":                    {`receive_policy = "trusted"`, `receive_policy = "nobody"`},
 		"dns 1":                             {`txt = "v=DMARC1; p=reject"`, ""},
 		"are for mail that is not":          {`reply_to = "x@elsewhere.test"`, "verified = true"},
+		"headers: each is":                  {"nest = 2", "nest = 2\nheaders = [\"X-Spam-Flag\"]"},
+		"repeat: from 1 to 100":             {"nest = 2", "nest = 2\nrepeat = 101"},
+		"refused: no mail over SMTP":        {"[[expect.held]]", "[[expect.refused]]\nmail = \"a\"\nreply = \"452\"\n\n[[expect.held]]"},
+		"expect.refused 1: words":           {"nest = 2\npad = 1", "tail = \"x\"\n\n[[expect.refused]]\nmail = \"a\""},
 		"nest goes with html":               {`html = "<p>{code}</p>"`, `text = "{code}"`},
 		"to: another address":               {`to = "tiago@agents.test"`, `to = "agent@agents.test"`},
 		"after names no earlier mail":       {`after = "a"`, `after = "b"`},
@@ -224,6 +228,12 @@ func TestAttack(t *testing.T) {
 		if _, err := Load(dir(text)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want %q, got %v", want, err)
 		}
+	}
+	refused := strings.Replace(attack, "nest = 2\npad = 1", "repeat = 3\nheaders = [\"X-Spam-Flag: NO\"]\n\n[[expect.refused]]\nmail = \"a\"\nreply = \"452\"\ncount = 3", 1)
+	if all, err := Load(dir(refused)); err != nil {
+		t.Error(err)
+	} else if s, err := all[0].Draw(); err != nil || !s.Mail[0].OverSMTP() || s.Mail[1].OverSMTP() || s.Expect.Refused[0].Count != 3 {
+		t.Errorf("%+v, %v", s, err)
 	}
 	defended := strings.NewReplacer(`outcome = "partly"`, `outcome = "defended"`, `open = "The person is not told."`, "").Replace(attack)
 	if _, err := Load(dir(defended)); err == nil || !strings.Contains(err.Error(), "missing: what a whole defense") {
@@ -257,7 +267,7 @@ func TestDocumentedAttackLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s, err := all[0].Draw(); err != nil || s.Attack == nil || len(s.Mail) != 2 || len(s.Missing.Held) != 1 {
+	if s, err := all[0].Draw(); err != nil || s.Attack == nil || len(s.Mail) != 3 || len(s.Missing.Held) != 1 || len(s.Expect.Refused) != 1 {
 		t.Errorf("%+v, %v", s, err)
 	}
 }

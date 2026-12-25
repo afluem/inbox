@@ -17,7 +17,9 @@ import {
   checksOf,
   EVENT,
   evidenceOf,
+  insideOf,
   nameOf,
+  plural,
   reasonOf,
   STATUS,
   senderStatus,
@@ -193,6 +195,8 @@ function facts(m: Message): KeyValueItem[] {
   if (m.sent_at) items.push({ label: "Sent", value: stamp(m.sent_at) });
   const a = inbound ? m.authentication : undefined;
   if (a) items.push({ label: "Checks", value: checksOf(a) });
+  if (m.removed_characters)
+    items.push({ label: "Removed", value: plural(m.removed_characters, "invisible character") });
   return items;
 }
 
@@ -372,17 +376,19 @@ function Files({ message: m }: { message: Message }) {
     <ul aria-label="Files" className="flex flex-wrap gap-2">
       {m.attachments.map((file) => {
         const name = file.filename || `File ${file.index + 1}`;
+        const inside = insideOf(file);
         return (
           <li key={file.index} className="min-w-0 max-w-full">
             <a
               href={`/v1/messages/${m.id}/attachments/${file.index}`}
               download={file.filename}
-              title={file.content_type}
+              title={file.detected_type ?? file.content_type}
               className="flex h-9 items-center gap-2.5 rounded-md border border-line-strong px-3 transition-colors duration-100 hover:bg-hover pointer-coarse:h-11"
             >
               <Paperclip size={14} aria-hidden className="text-muted" />
               <span className="truncate font-medium text-sm">{name}</span>
               <span className="shrink-0 text-muted text-sm">{size(file.size)}</span>
+              {inside ? <Status status="warn">{inside}</Status> : null}
               <Download size={14} aria-label="Download" className="text-muted" />
             </a>
           </li>
