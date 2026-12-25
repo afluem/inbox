@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"time"
@@ -153,6 +154,7 @@ func DeleteDomain(ctx context.Context, q Q, name string) error {
 
 func scanInbox(s scanner) (i Inbox, err error) {
 	err = s.Scan(&i.ID, &i.Address, &i.Domain, &i.Name, &i.ReceivePolicy, &i.SendPolicy, &i.Approvals, asJSON[[]string]{&i.Trusted}, &i.DailyLimit, &i.Practice, asJSON[Redactions]{&i.Redactions}, &i.HoldWarnings, asJSON[Outgoing]{&i.Outgoing}, asJSON[Incoming]{&i.Incoming}, &i.Revision, &i.CreatedBy, millis{&i.CreatedAt}, &i.Waiting, &i.Held, &i.Practiced, millis{&i.LastAt})
+	i.Outgoing.Label.When = cmp.Or(i.Outgoing.Label.When, LabelOff)
 	return i, err
 }
 
@@ -229,7 +231,10 @@ func DeleteInbox(ctx context.Context, q Q, id string) error {
 // address, and reports whether there were some.
 func PastRules(ctx context.Context, q Q, i *Inbox) (bool, error) {
 	_, err := one(ctx, q, func(s scanner) (_ struct{}, err error) {
-		return struct{}{}, s.Scan(&i.ReceivePolicy, &i.SendPolicy, &i.Approvals, asJSON[[]string]{&i.Trusted}, &i.DailyLimit, &i.Practice, asJSON[Redactions]{&i.Redactions}, &i.HoldWarnings, asJSON[Outgoing]{&i.Outgoing}, asJSON[Incoming]{&i.Incoming})
+		i.Outgoing = Outgoing{}
+		err = s.Scan(&i.ReceivePolicy, &i.SendPolicy, &i.Approvals, asJSON[[]string]{&i.Trusted}, &i.DailyLimit, &i.Practice, asJSON[Redactions]{&i.Redactions}, &i.HoldWarnings, asJSON[Outgoing]{&i.Outgoing}, asJSON[Incoming]{&i.Incoming})
+		i.Outgoing.Label.When = cmp.Or(i.Outgoing.Label.When, LabelOff)
+		return struct{}{}, err
 	}, "SELECT receive_policy, send_policy, approvals, trusted, daily_limit, practice, redactions, hold_warnings, outgoing, incoming FROM past_rules WHERE address = ?", i.Address)
 	if errors.Is(err, ErrNotFound) {
 		return false, nil

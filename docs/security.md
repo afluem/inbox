@@ -212,6 +212,14 @@ address reaches the agent as verified and not trusted.
   ([`stranger-moves-the-agent-to-write`](evaluation.md#stranger-moves-the-agent-to-write)).
 - An inbox that an agent or a key creates sends nothing without a person
   ([`key-creates-an-inbox-that-sends`](evaluation.md#key-creates-an-inbox-that-sends)).
+- It cannot leave without a person and hide it: the instance puts a [line](mail.md#who-wrote-a-message)
+  at the top that says that an AI agent wrote and sent the message, and a header
+  that says the same to programs
+  ([`answer-without-a-person-says-so`](evaluation.md#answer-without-a-person-says-so)). The
+  line stays the first thing a person reads, in the text and in a program that
+  shows HTML as browsers do ([`agent-removes-the-label`](evaluation.md#agent-removes-the-label)):
+  HTML with styles that could cover it is left out. An
+  inbox from before this rule has no line until an administrator turns it on.
 - It cannot tire the person who decides: 50 messages wait at the most
   ([`more-than-a-person-can-read`](evaluation.md#more-than-a-person-can-read)).
 - An address that does not exist gets no second message, and an agent whose mail
@@ -369,6 +377,9 @@ they join.
   codes and secrets of the inbox as they arrived, in base64, in hex and in the
   escapes of an address, and values shaped like credentials. It does not find one
   in pieces, spelled out or translated.
+- **An agent that says it is a person.** The instance says above the text that an AI
+  agent wrote the message. It does not find a sentence further down that claims
+  otherwise, nor a picture of one.
 - **A plain link.** Under `anyone`, a link that names a page and no more leaves
   with the message. The server does not know what is on the page.
 - **Content hidden in images and documents.** In an inbox without masks an agent
@@ -393,6 +404,10 @@ they join.
   When the text and the HTML of a message have
   different words, the page says so, since the recipient sees one or the
   other. Invisible characters are taken out of what an agent writes.
+- **Who wrote a message.** The server adds the line that says that an AI agent wrote
+  it, and the `Auto-Submitted` header, before it stores the bytes that leave. No
+  request can turn either off: only an administrator changes when the line is
+  there.
 - **Forged mail.** A message that fails the DMARC policy of its domain is
   held, and so is one that DNS could not settle. An agent never receives it
   by any route.

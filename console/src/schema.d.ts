@@ -1889,7 +1889,29 @@ export interface components {
             /** @description At least 12 characters */
             password: string;
         };
+        Gmail: {
+            /**
+             * @description The name somebody registered. The domains under it count together, as Google counts them
+             * @example example.com
+             */
+            domain: string;
+            /**
+             * Format: int64
+             * @description Past about this many in 24 hours Google treats the domain as a bulk sender, for good
+             * @example 5000
+             */
+            limit: number;
+            /**
+             * Format: int64
+             * @description How many messages written in the last 24 hours left, one for each recipient
+             */
+            messages: number;
+            /** @description It sent 4,000 or more, so look at what Google asks of a bulk sender before it passes the limit */
+            near: boolean;
+        };
         Health: {
+            /** @description How much mail left for gmail.com and googlemail.com in the last 24 hours, by domain, the one with most first */
+            gmail?: components["schemas"]["Gmail"][];
             /** @description What sends nothing without a person since too much of its mail came back */
             pauses: components["schemas"]["Pause"][];
             /** @description What came back in the last 24 hours */
@@ -2175,6 +2197,15 @@ export interface components {
             /** @description The keys, newest first */
             data: components["schemas"]["Key"][];
         };
+        Label: {
+            /** @description The sentence, on one line of at most 300 characters, without links. Without it the instance says that an AI agent wrote the message on behalf of the name of the inbox, or its address, and whether a person approved it */
+            text?: string;
+            /**
+             * @description Which messages have it. unattended: those that leave without a person. first: those too, and the first one of a conversation that each recipient gets, approved or not. always: all that agents and API keys write. What a person writes in the console never has it
+             * @enum {string}
+             */
+            when: "off" | "unattended" | "first" | "always";
+        };
         LimitChanges: {
             /** @description All its limits; one that is absent is lifted */
             limits: components["schemas"]["Limits"];
@@ -2343,6 +2374,8 @@ export interface components {
             hidden_text?: boolean;
             /** @description A style sheet of the message hides or fades text with a selector the instance does not follow, so text may hold what a person does not see. Nothing is left out for it */
             hidden_text_possible?: boolean;
+            /** @description The HTML of a message written here could hide its label or stand over it, so it leaves as text alone */
+            html_left_out?: boolean;
             /**
              * @description The id of the message
              * @example msg_06f0k3m8x1
@@ -2355,6 +2388,8 @@ export interface components {
             inbox: string;
             /** @description The id of the inbox */
             inbox_id: string;
+            /** @description The sentence at the start of text, and of the HTML, that the instance put there to say that an AI agent wrote the message */
+            label?: string;
             /**
              * @description The limit that makes it wait, or would have in practice. The first three are of the agent or the API key, and the others hold for every one
              * @enum {string}
@@ -2696,6 +2731,8 @@ export interface components {
             answers_carry: boolean;
             /** @description The personal data that makes a message wait: card numbers, IBANs, CPFs and CNPJs that pass their check, and lists of the addresses or telephones of ten people or more */
             kinds: ("card" | "iban" | "cpf" | "cnpj" | "contacts")[];
+            /** @description The sentence at the top of a message that says that an AI agent wrote it. The instance adds it, so an agent cannot leave it out. A change without label keeps the one there is */
+            label?: components["schemas"]["Label"];
             /**
              * @description The sites whose links and pictures agents may send, whatever their addresses carry: example.com, or *.example.com for the hosts under one. A link to any other site that can carry data waits for a person, and so does a picture that mail programs load
              * @example [

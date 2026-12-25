@@ -179,7 +179,7 @@ func (s *Service) mailInvitation(ctx context.Context, v Invited) (problem string
 	raw, err := mail.Compose(mail.Outgoing{
 		From: store.Address{Name: "Inbox", Address: s.noticeFrom()}, To: []store.Address{{Address: v.Email}},
 		Subject:   v.CreatedBy + " invited you to " + s.Config.Hostname,
-		MessageID: id.New("invitation") + "@" + s.Config.Hostname, Date: v.CreatedAt,
+		MessageID: id.New("invitation") + "@" + s.Config.Hostname, Date: v.CreatedAt, Automatic: mail.Generated,
 		Text: fmt.Sprintf("%s invited you to the inboxes at %s, as %s. %s\n\nChoose a password to join:\n%s\n\nThe link works once, until %s. If you do not expect this, ignore it.\n",
 			v.CreatedBy, s.Config.Hostname, roleNames[v.Role], roleDoes[v.Role], v.URL, v.ExpiresAt.Format("2 January 2006, 15:04 MST")),
 	})

@@ -78,6 +78,7 @@ They are fixed, except where a setting is named.
 | Message sent | 50 recipients, 500 KB of text, 1 MB of HTML, 10 MB of attachments |
 | Sent by an inbox | 100 in 24 hours, until a person changes it |
 | Sent without a person | 10 in a conversation in an hour, 50 to an address in 24 hours, and [others](mail.md#how-fast-mail-leaves) |
+| Sent to Gmail by a domain | no limit; **Sending** warns from [4,000 in 24 hours](mail.md#mail-to-gmail) |
 | Messages of an agent or a key that wait | 50, each for 14 days (`INBOX_APPROVAL_DAYS`) |
 | Sites that links of an inbox may go to | 100 |
 | SMTP connections | 200, and 10 from one address |

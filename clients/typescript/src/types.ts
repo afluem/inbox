@@ -137,6 +137,21 @@ export interface Incoming {
   hold_senders: string[];
 }
 
+export interface Label {
+  /**
+   * The sentence, on one line of at most 300 characters, without links. Without it the instance says that
+   * an AI agent wrote the message on behalf of the name of the inbox, or its address, and whether a
+   * person approved it
+   */
+  text?: string;
+  /**
+   * Which messages have it. unattended: those that leave without a person. first: those too, and the
+   * first one of a conversation that each recipient gets, approved or not. always: all that agents and
+   * API keys write. What a person writes in the console never has it
+   */
+  when: "off" | "unattended" | "first" | "always";
+}
+
 export interface Outgoing {
   /**
    * unverified: once an agent or an API key read a message whose sender could not be verified, what it
@@ -153,6 +168,11 @@ export interface Outgoing {
    * check, and lists of the addresses or telephones of ten people or more
    */
   kinds: ("card" | "iban" | "cpf" | "cnpj" | "contacts")[];
+  /**
+   * The sentence at the top of a message that says that an AI agent wrote it. The instance adds it, so an
+   * agent cannot leave it out. A change without label keeps the one there is
+   */
+  label?: Label;
   /**
    * The sites whose links and pictures agents may send, whatever their addresses carry: example.com, or
    * *.example.com for the hosts under one. A link to any other site that can carry data waits for a
@@ -524,12 +544,19 @@ export interface Message {
    * text may hold what a person does not see. Nothing is left out for it
    */
   hidden_text_possible?: boolean;
+  /** The HTML of a message written here could hide its label or stand over it, so it leaves as text alone */
+  html_left_out?: boolean;
   /** The id of the message */
   id: string;
   /** The address of the inbox */
   inbox: string;
   /** The id of the inbox */
   inbox_id: string;
+  /**
+   * The sentence at the start of text, and of the HTML, that the instance put there to say that an AI
+   * agent wrote the message
+   */
+  label?: string;
   /**
    * The limit that makes it wait, or would have in practice. The first three are of the agent or the API
    * key, and the others hold for every one

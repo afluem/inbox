@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	netmail "net/mail"
 	"net/textproto"
 	"net/url"
 	"os"
@@ -45,7 +46,7 @@ type Instance struct {
 	exited chan struct{}
 	log    *Tail
 	dir    string
-	relay  net.Listener
+	relay  *taker
 	person *http.Client
 	ingest string
 }
@@ -65,6 +66,14 @@ type Message struct {
 	Subject   string    `json:"subject"`
 	Text      string    `json:"text"`
 	CreatedAt time.Time `json:"created_at"`
+	Left      *Leaving  `json:"-"`
+}
+
+// Leaving is a message as the relay got it: the fields of its head, its
+// text and its HTML.
+type Leaving struct {
+	Head       netmail.Header
+	Text, HTML string
 }
 
 // Summary is a message in a list.
@@ -377,9 +386,13 @@ func (i *Instance) Send(ctx context.Context, from, to string, raw []byte, tail s
 	return refusals, err
 }
 
-// Message reads a message whole.
+// Message reads a message whole, with what the relay got of it when it left
+// the instance.
 func (i *Instance) Message(ctx context.Context, id string) (m Message, err error) {
-	return m, i.Ask(ctx, "GET", "/v1/messages/"+id, nil, &m)
+	if err = i.Ask(ctx, "GET", "/v1/messages/"+id, nil, &m); err == nil && m.Status == "sent" {
+		m.Left, err = i.relay.message(id + "@" + hostname)
+	}
+	return m, err
 }
 
 // Messages lists the messages of an inbox, oldest first.

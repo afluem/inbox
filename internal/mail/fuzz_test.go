@@ -140,3 +140,28 @@ func FuzzVisible(f *testing.F) {
 		}
 	})
 }
+
+func FuzzLabel(f *testing.F) {
+	for _, seed := range []string{
+		"<p>Hello</p>", "Hello", "<html><head><title>x</title></head><body class=x><p>Hello</p></body></html>",
+		"<style>div::before{content:'x'}</style><p>Hello</p>", "<table><tr><td></div></table><p>Hello", "<b><p><i></b>Hello</i><a><a><form><form>", "<select><div>Hello<svg><p>x",
+		"<style>@media all{.a{position:relative;margin:0 auto}}</style><div class=a style=\"color:red;/*\">Hello</div>",
+	} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, source string) {
+		text, page := Labelled("Hello", source, alone, approved)
+		if text != alone+"\n\nHello" {
+			t.Errorf("the text is %q", text)
+		}
+		if page == "" {
+			return
+		}
+		if got := firstRead(t, page); got != alone {
+			t.Errorf("a browser shows %q first in %q", got, page)
+		}
+		if !stays(page, alone) || !strings.HasPrefix(TextOf(page), alone) {
+			t.Errorf("the label is not first in %q", page)
+		}
+	})
+}

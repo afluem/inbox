@@ -312,7 +312,7 @@ func (s *Service) sendNotice(ctx context.Context, to string, inbox store.Inbox, 
 	}
 	raw, err := mail.Compose(mail.Outgoing{
 		From: store.Address{Name: "Inbox", Address: s.noticeFrom()}, To: []store.Address{{Address: to}}, Subject: subject,
-		MessageID: id.New("notice") + "@" + s.Config.Hostname, Date: s.Now(),
+		MessageID: id.New("notice") + "@" + s.Config.Hostname, Date: s.Now(), Automatic: mail.Generated,
 		Text: "Mail in " + inbox.Address + " waits for a person.\n\nWhy: " + n.Reason + "\nWaiting: " + waiting(inbox) + "\n\nReview: " + review +
 			"\n\nApproving and releasing happen in the console, signed in. This notice has nothing of the messages themselves, and nobody reads an answer to it." + end,
 	})

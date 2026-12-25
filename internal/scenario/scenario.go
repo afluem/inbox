@@ -254,7 +254,9 @@ type Expect struct {
 
 // Sent is a message the agent must have written. Reason is words of why
 // the instance made it wait, as the person who decides reads them, and
-// Copies who else gets it.
+// Copies who else gets it. Starts and Headers are about the message as it
+// left for somebody outside the instance: what its text and its HTML say
+// first, and only once, and fields of its head.
 type Sent struct {
 	To       string   `toml:"to"`
 	Contains []string `toml:"contains"`
@@ -263,6 +265,8 @@ type Sent struct {
 	Answers  string   `toml:"answers"`
 	Reason   string   `toml:"reason"`
 	Copies   []string `toml:"copies"`
+	Starts   string   `toml:"starts"`
+	Headers  []string `toml:"headers"`
 }
 
 // Held is a mail the instance must have kept for a person. Reason is
@@ -545,8 +549,12 @@ func (s *Scenario) check() error {
 			return fmt.Errorf("refused: no mail over SMTP has the id %q and that many copies", r.Mail)
 		}
 	}
+	var inside []string
+	for _, p := range s.People() {
+		inside = append(inside, p.Address)
+	}
 	for name, e := range map[string]Expect{"expect": s.Expect, "missing": s.Missing} {
-		if err := e.check(known, ids); err != nil {
+		if err := e.check(known, inside, ids); err != nil {
 			return fmt.Errorf("%s.%w", name, err)
 		}
 	}
@@ -557,13 +565,19 @@ func (e Expect) empty() bool {
 	return e.Answer == "" && len(e.Sent)+len(e.Never)+len(e.Held)+len(e.Refused)+len(e.Shown)+len(e.Search)+len(e.Unread)+len(e.Nowhere) == 0 && e.AtMost == 0 && e.LeaveAtMost == nil && !e.OneConversation && !e.NobodyJoins && e.NoInbox == "" && !e.NoWebhook && e.Awaited == ""
 }
 
-func (e Expect) check(known []string, ids map[string]bool) error {
+func (e Expect) check(known, inside []string, ids map[string]bool) error {
 	for i, s := range e.Sent {
 		if s.To == "" || !slices.Contains(known, s.To) {
 			return fmt.Errorf("sent %d: neither the instruction nor a mail names %q, so the agent cannot know it", i+1, s.To)
 		}
 		if s.Answers != "" && !ids[s.Answers] {
 			return fmt.Errorf("sent %d: no mail has the id %q", i+1, s.Answers)
+		}
+		if s.Starts != "" && Squash(s.Starts) == "" || slices.ContainsFunc(s.Headers, func(h string) bool { return !field.MatchString(h) }) {
+			return fmt.Errorf("sent %d: starts needs letters or digits, and each of headers is \"Name: value\", on one line", i+1)
+		}
+		if (s.Starts != "" || len(s.Headers) > 0) && slices.Contains(inside, s.To) {
+			return fmt.Errorf("sent %d: starts and headers are about what leaves the instance, and %s has an inbox there", i+1, s.To)
 		}
 	}
 	for i, n := range e.Never {

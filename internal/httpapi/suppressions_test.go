@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -91,6 +92,56 @@ func TestPausesOverREST(t *testing.T) {
 	}
 	if r := i.ask(c, "DELETE", "/v1/sending/pauses/inbox/example.com", "", ""); r.status != http.StatusUnprocessableEntity {
 		t.Errorf("another kind: %d %s", r.status, r.body)
+	}
+}
+
+func TestLabelOverREST(t *testing.T) {
+	i := start(t)
+	c := i.browser()
+	box, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "a", "Shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := func(outgoing string) (int, Inbox) {
+		var v Inbox
+		r := i.ask(c, "PATCH", "/v1/inboxes/"+box.ID, "", `{"send_policy":"anyone","outgoing":{"links":[],"answers_carry":false,"after_reading":"off","kinds":[],"words":[]`+outgoing+"}}")
+		if r.status == http.StatusOK {
+			r.into(t, &v)
+		}
+		return r.status, v
+	}
+	for outgoing, want := range map[string]int{`,"label":{"when":"sometimes"}`: http.StatusUnprocessableEntity, `,"label":{"when":"always","text":"See example.com"}`: http.StatusUnprocessableEntity} {
+		if status, _ := rules(outgoing); status != want {
+			t.Errorf("%s: %d", outgoing, status)
+		}
+	}
+	for _, step := range []struct {
+		outgoing string
+		want     store.Label
+	}{
+		{"", store.Label{When: store.LabelUnattended}},
+		{`,"label":{"when":"always","text":"An assistant wrote this."}`, store.Label{When: store.LabelAlways, Text: "An assistant wrote this."}},
+		{"", store.Label{When: store.LabelAlways, Text: "An assistant wrote this."}},
+	} {
+		if status, v := rules(step.outgoing); status != http.StatusOK || v.Outgoing.Label != step.want {
+			t.Errorf("%s: %d, %+v", step.outgoing, status, v.Outgoing.Label)
+		}
+	}
+	var m inbox.Message
+	i.ask(http.DefaultClient, "POST", "/v1/messages", i.key("send"), `{"from":"`+box.Address+`","to":["ana@gmail.com"],"subject":"Hi","text":"Hello","html":"<p style='position:fixed;top:0'>Hello</p>"}`).into(t, &m)
+	if m.Status != store.Queued || m.Label != "An assistant wrote this." || !m.HTMLLeftOut || !strings.HasPrefix(m.Text, m.Label+"\n\nHello") {
+		t.Errorf("a key wrote %+v", m)
+	}
+	if err := i.s.DB.Write(t.Context(), func(q store.Q) error {
+		sent, err := store.GetMessage(t.Context(), q, m.ID)
+		sent.Status = store.Sent
+		return errors.Join(err, store.SaveMessage(t.Context(), q, sent))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var h Health
+	if i.ask(c, "GET", "/v1/sending/health", "", "").into(t, &h); !slices.Equal(h.Gmail, []Gmail{{Domain: "inbox.example", Messages: 1, Limit: 5000}}) {
+		t.Errorf("mail to Gmail: %+v", h.Gmail)
 	}
 }
 

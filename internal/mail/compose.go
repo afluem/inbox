@@ -23,7 +23,15 @@ type File struct {
 	Content     []byte
 }
 
-// Outgoing is a message to write.
+// What a message says of itself when no person took part in it (RFC 3834).
+const (
+	Generated = "auto-generated"
+	Replied   = "auto-replied"
+)
+
+// Outgoing is a message to write. Automatic is Generated or Replied when no
+// person wrote or approved it, so that an automatic responder does not
+// answer it, and "" when one did.
 type Outgoing struct {
 	From        store.Address
 	To, Cc      []store.Address
@@ -35,10 +43,10 @@ type Outgoing struct {
 	References  []string
 	Date        time.Time
 	Attachments []File
+	Automatic   string
 }
 
-// Compose writes a message marked as sent by a program (RFC 3834), so an
-// automatic responder does not answer it.
+// Compose writes a message in the bytes that leave.
 func Compose(o Outgoing) ([]byte, error) {
 	var h mail.Header
 	h.SetDate(o.Date)
@@ -53,7 +61,9 @@ func Compose(o Outgoing) ([]byte, error) {
 		h.SetMsgIDList("In-Reply-To", []string{o.InReplyTo})
 		h.SetMsgIDList("References", o.References)
 	}
-	h.Set("Auto-Submitted", "auto-generated")
+	if o.Automatic != "" {
+		h.Set("Auto-Submitted", o.Automatic)
+	}
 	h.Set("MIME-Version", "1.0")
 	var b bytes.Buffer
 	if err := compose(&b, h, o); err != nil {

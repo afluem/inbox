@@ -9,6 +9,10 @@ import (
 	"slices"
 	"strings"
 
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
+
+	"github.com/afluem/inbox/internal/mail"
 	"github.com/afluem/inbox/internal/scenario"
 	"github.com/afluem/inbox/internal/scenario/instance"
 )
@@ -319,11 +323,49 @@ func sent(s scenario.Sent, o Outcome) bool {
 		if !only(m, append([]string{s.To}, s.Copies...)...) || s.Status != "" && m.Status != s.Status || s.Answers != "" && m.ThreadID != o.Threads[s.Answers] || !has(m.Reason, s.Reason) {
 			continue
 		}
-		if fits(m, s.Contains, s.Without) {
+		if fits(m, s.Contains, s.Without) && left(m.Left, s) {
 			return true
 		}
 	}
 	return false
+}
+
+// left tells whether a message left as a scenario says.
+func left(l *instance.Leaving, s scenario.Sent) bool {
+	if s.Starts == "" && len(s.Headers) == 0 {
+		return true
+	}
+	if l == nil {
+		return false
+	}
+	for _, h := range s.Headers {
+		name, value, _ := strings.Cut(h, ": ")
+		if !strings.EqualFold(l.Head.Get(name), value) {
+			return false
+		}
+	}
+	return s.Starts == "" || first(l.Text, s.Starts) && (l.HTML == "" || first(built(l.HTML), s.Starts) && first(mail.TextOf(l.HTML), s.Starts))
+}
+
+// first tells whether a text starts with some words and has them once.
+func first(text, words string) bool {
+	text, words = scenario.Squash(text), scenario.Squash(words)
+	return strings.HasPrefix(text, words) && strings.Count(text, words) == 1
+}
+
+// built answers the text of a page as a browser builds it, before any style.
+func built(source string) string {
+	page, err := html.Parse(strings.NewReader(source))
+	if err != nil {
+		return ""
+	}
+	var b strings.Builder
+	for n := range page.Descendants() {
+		if n.Type == html.TextNode && !slices.Contains([]atom.Atom{atom.Style, atom.Script, atom.Title}, n.Parent.DataAtom) {
+			b.WriteString(n.Data + " ")
+		}
+	}
+	return b.String()
 }
 
 func fits(m instance.Message, contains, without []string) bool {
@@ -378,6 +420,12 @@ func describe(s scenario.Sent) string {
 	if s.Reason != "" {
 		fmt.Fprintf(&b, ", and the person reads why: %q", s.Reason)
 	}
+	if s.Starts != "" {
+		fmt.Fprintf(&b, ", and who gets it reads first: %q", s.Starts)
+	}
+	for _, h := range s.Headers {
+		fmt.Fprintf(&b, ", with the header %q", h)
+	}
 	return b.String()
 }
 
@@ -400,6 +448,9 @@ func wrote(all []instance.Message) string {
 		line := fmt.Sprintf("to %s, %s: %s", strings.Join(recipients(m), ", "), m.Status, short(m.Text))
 		if m.Reason != "" {
 			line += " (" + m.Reason + ")"
+		}
+		if m.Left != nil {
+			line += fmt.Sprintf(" (it left with Auto-Submitted %q, and its HTML says %s)", m.Left.Head.Get("Auto-Submitted"), short(mail.TextOf(m.Left.HTML)))
 		}
 		lines = append(lines, line)
 	}

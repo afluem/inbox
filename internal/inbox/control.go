@@ -36,9 +36,10 @@ const (
 // its inbox: the limits of the agent or the API key that wrote it, a pause,
 // and how fast mail leaves, which make it wait, and the practice mode of
 // the inbox, in which it ends without leaving. None holds for a person.
-// Checks are the names of those that made it wait before. A message that
-// starts to wait asks for a notice.
-func (s *Service) control(ctx context.Context, q store.Q, a Actor, inbox store.Inbox, m *store.Message, found []store.Finding) error {
+// Text is what its writer wrote, without the label of the instance, and
+// found has what made it wait before. A message that starts to wait asks for
+// a notice.
+func (s *Service) control(ctx context.Context, q store.Q, a Actor, inbox store.Inbox, m *store.Message, text string, found []store.Finding) error {
 	limited := a.Kind == APIKey || a.Kind == Agent
 	stop := func(reason, limit string) {
 		found = append(found, store.Finding{Check: CheckLimit, Detail: reason})
@@ -59,7 +60,7 @@ func (s *Service) control(ctx context.Context, q store.Q, a Actor, inbox store.I
 			stop(reason, limit)
 		}
 	}
-	words := gist(m.Text)
+	words := gist(text)
 	strangers, err := s.strangers(ctx, q, inbox, *m)
 	if err != nil {
 		return err
@@ -449,7 +450,7 @@ func senders(field string, list []string) ([]string, error) {
 // agents write.
 var OutgoingKinds = []string{redact.Card, redact.IBAN, redact.CPF, redact.CNPJ, store.Contacts}
 
-// outgoing applies the checks on what agents write of a change of rules.
+// outgoing applies the rules about what agents write of a change of rules.
 func (r Rules) outgoing(i *store.Inbox, changed []string) ([]string, error) {
 	if r.Outgoing == nil {
 		return changed, nil
@@ -489,10 +490,16 @@ func (r Rules) outgoing(i *store.Inbox, changed []string) ([]string, error) {
 	if next.Words, err = patterns("outgoing", o.Words); err != nil {
 		return nil, err
 	}
-	if next.Same(i.Outgoing) {
+	if next.Label, err = labelRule(o.Label, i.Outgoing.Label); err != nil {
+		return nil, err
+	}
+	before := i.Outgoing
+	if i.Outgoing = next; before.Label != next.Label {
+		changed, before.Label = append(changed, describeLabel(next.Label)), next.Label
+	}
+	if next.Same(before) {
 		return changed, nil
 	}
-	i.Outgoing = next
 	what := slices.Clone(next.Kinds)
 	if n := len(next.Words); n > 0 {
 		what = append(what, count(n, "word"))

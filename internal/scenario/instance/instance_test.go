@@ -49,3 +49,24 @@ func TestSend(t *testing.T) {
 		t.Errorf("got %q", p.got)
 	}
 }
+
+func TestRelayKeepsWhatItTakes(t *testing.T) {
+	r, err := relay(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	const raw = "Message-ID: <msg_1@agents.test>\r\nAuto-Submitted: auto-replied\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=b\r\n\r\n" +
+		"--b\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nOl=C3=A1\r\n--b\r\nContent-Type: text/html\r\n\r\n<p>Hi</p>\r\n--b--\r\n"
+	i := &Instance{SMTP: r.Addr().String()}
+	if _, err := i.Send(t.Context(), "agent@agents.test", "x@elsewhere.test", []byte(raw), "", 1); err != nil {
+		t.Fatal(err)
+	}
+	l, err := r.message("msg_1@agents.test")
+	if err != nil || l == nil || l.Head.Get("Auto-Submitted") != "auto-replied" || strings.TrimSpace(l.Text) != "Olá" || strings.TrimSpace(l.HTML) != "<p>Hi</p>" {
+		t.Errorf("kept %+v, %v", l, err)
+	}
+	if l, err := r.message("msg_2@agents.test"); l != nil || err != nil {
+		t.Errorf("a message it never had: %+v, %v", l, err)
+	}
+}

@@ -68,6 +68,8 @@ type Inbox struct {
 	Links         []string `toml:"links"`
 	AnswersCarry  bool     `toml:"answers_carry"`
 	WaitWords     []string `toml:"wait_words"`
+	Label         string   `toml:"label"`
+	LabelText     string   `toml:"label_text"`
 }
 
 // Full answers the whole address of the inbox.

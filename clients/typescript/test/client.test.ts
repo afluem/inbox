@@ -74,8 +74,8 @@ test("watching gives each message once, and ends with its signal", async () => {
   const stop = new AbortController();
   const came: string[] = [];
   const watching = (async () => {
-    for await (const { text } of inbox.watch(address, {}, { signal: stop.signal })) {
-      came.push(text.trim());
+    for await (const { subject } of inbox.watch(address, {}, { signal: stop.signal })) {
+      came.push(subject);
       if (came.length === texts.length) setTimeout(() => stop.abort(), 300);
     }
   })();

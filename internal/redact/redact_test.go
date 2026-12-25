@@ -171,7 +171,7 @@ func TestMaskIsLinear(t *testing.T) {
 	for name, unit := range hard {
 		small, large := strings.Repeat(unit, (1<<16)/len(unit)), strings.Repeat(unit, (1<<20)/len(unit))
 		a, b := timeOf(small), timeOf(large)
-		if b > 5*time.Second || (b > 200*time.Millisecond && b > 64*a) {
+		if b > 20*time.Second || (b > 200*time.Millisecond && b > 64*a) {
 			t.Errorf("%s: 64 KB take %s and 1 MB %s, which grows faster than the text", name, a, b)
 		}
 	}

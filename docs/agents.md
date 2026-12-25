@@ -133,6 +133,11 @@ out by itself: `trusted`, `answer` (to a message this inbox sent), `written_to`,
 sender can write the end of it. What a message quotes is in `quoted` and not in
 `text`, since a sender can also make up what others said.
 
+**Written by an agent.** The instance can put a line at the top of what an agent writes that
+says that [an AI agent wrote it](mail.md#who-wrote-a-message). A new inbox does so for
+what leaves without a person. The agent does not write that line, and cannot leave it
+out. `text` in `get_message` has it, as the recipient reads it.
+
 **Practice.** In an inbox in [practice](api.md#practice), `list_inboxes`
 says `practice: true`, and `send_message` answers status `practice` with a
 `notice` that the message was kept and did not leave, and `would_have`:

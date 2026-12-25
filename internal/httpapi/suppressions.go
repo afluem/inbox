@@ -59,7 +59,18 @@ type Returns struct {
 type Health struct {
 	Returns Returns `json:"returns" doc:"What came back in the last 24 hours"`
 	Pauses  []Pause `json:"pauses" doc:"What sends nothing without a person since too much of its mail came back"`
+	Gmail   []Gmail `json:"gmail,omitempty" doc:"How much mail left for gmail.com and googlemail.com in the last 24 hours, by domain, the one with most first"`
 }
+
+// Gmail counts the mail of a domain to personal accounts of Gmail.
+type Gmail struct {
+	Domain   string `json:"domain" example:"example.com" doc:"The name somebody registered. The domains under it count together, as Google counts them"`
+	Messages int    `json:"messages" doc:"How many messages written in the last 24 hours left, one for each recipient"`
+	Limit    int    `json:"limit" example:"5000" doc:"Past about this many in 24 hours Google treats the domain as a bulk sender, for good"`
+	Near     bool   `json:"near" doc:"It sent 4,000 or more, so look at what Google asks of a bulk sender before it passes the limit"`
+}
+
+func gmailView(g inbox.ToGmail) Gmail { return Gmail(g) }
 
 func suppressionView(v store.Suppression) Suppression {
 	return Suppression{v.Address, v.Reason, v.Detail, v.MessageID, v.By, v.CreatedAt}
@@ -93,7 +104,11 @@ func (s *server) suppressions(api huma.API) {
 			return nil, err
 		}
 		pauses, err := s.Pauses(ctx, a)
-		return answer(Health{Returns{back[store.ReturnHard], back[store.ReturnDisabled], back[store.ReturnComplaint], back[store.ReturnRefusal]}, views(pauses, pauseView)}, err)
+		if err != nil {
+			return nil, err
+		}
+		gmail, err := s.Bulk(ctx, a)
+		return answer(Health{Returns{back[store.ReturnHard], back[store.ReturnDisabled], back[store.ReturnComplaint], back[store.ReturnRefusal]}, views(pauses, pauseView), views(gmail, gmailView)}, err)
 	})
 	add(s, api, route{"DELETE", "/v1/sending/pauses/{kind}/{subject}", "resumeSending", admin, tagConsole, "Let an agent, an API key or a domain send again", 204, 0, nil}, func(ctx context.Context, a inbox.Actor, r *struct {
 		Kind    string `path:"kind" enum:"actor,domain" doc:"The kind of the pause"`

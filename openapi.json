@@ -1138,9 +1138,52 @@
         ],
         "type": "object"
       },
+      "Gmail": {
+        "additionalProperties": false,
+        "properties": {
+          "domain": {
+            "description": "The name somebody registered. The domains under it count together, as Google counts them",
+            "examples": [
+              "example.com"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "description": "Past about this many in 24 hours Google treats the domain as a bulk sender, for good",
+            "examples": [
+              5000
+            ],
+            "format": "int64",
+            "type": "integer"
+          },
+          "messages": {
+            "description": "How many messages written in the last 24 hours left, one for each recipient",
+            "format": "int64",
+            "type": "integer"
+          },
+          "near": {
+            "description": "It sent 4,000 or more, so look at what Google asks of a bulk sender before it passes the limit",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "domain",
+          "messages",
+          "limit",
+          "near"
+        ],
+        "type": "object"
+      },
       "Health": {
         "additionalProperties": false,
         "properties": {
+          "gmail": {
+            "description": "How much mail left for gmail.com and googlemail.com in the last 24 hours, by domain, the one with most first",
+            "items": {
+              "$ref": "#/components/schemas/Gmail"
+            },
+            "type": "array"
+          },
           "pauses": {
             "description": "What sends nothing without a person since too much of its mail came back",
             "items": {
@@ -1759,6 +1802,29 @@
         ],
         "type": "object"
       },
+      "Label": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "description": "The sentence, on one line of at most 300 characters, without links. Without it the instance says that an AI agent wrote the message on behalf of the name of the inbox, or its address, and whether a person approved it",
+            "type": "string"
+          },
+          "when": {
+            "description": "Which messages have it. unattended: those that leave without a person. first: those too, and the first one of a conversation that each recipient gets, approved or not. always: all that agents and API keys write. What a person writes in the console never has it",
+            "enum": [
+              "off",
+              "unattended",
+              "first",
+              "always"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "when"
+        ],
+        "type": "object"
+      },
       "LimitChanges": {
         "additionalProperties": false,
         "properties": {
@@ -2124,6 +2190,10 @@
             "description": "A style sheet of the message hides or fades text with a selector the instance does not follow, so text may hold what a person does not see. Nothing is left out for it",
             "type": "boolean"
           },
+          "html_left_out": {
+            "description": "The HTML of a message written here could hide its label or stand over it, so it leaves as text alone",
+            "type": "boolean"
+          },
           "id": {
             "description": "The id of the message",
             "examples": [
@@ -2140,6 +2210,10 @@
           },
           "inbox_id": {
             "description": "The id of the inbox",
+            "type": "string"
+          },
+          "label": {
+            "description": "The sentence at the start of text, and of the HTML, that the instance put there to say that an AI agent wrote the message",
             "type": "string"
           },
           "limit": {
@@ -2940,6 +3014,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "label": {
+            "$ref": "#/components/schemas/Label",
+            "description": "The sentence at the top of a message that says that an AI agent wrote it. The instance adds it, so an agent cannot leave it out. A change without label keeps the one there is"
           },
           "links": {
             "description": "The sites whose links and pictures agents may send, whatever their addresses carry: example.com, or *.example.com for the hosts under one. A link to any other site that can carry data waits for a person, and so does a picture that mail programs load",

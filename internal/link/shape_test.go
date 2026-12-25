@@ -71,3 +71,14 @@ func TestExact(t *testing.T) {
 		}
 	}
 }
+
+func TestRegistered(t *testing.T) {
+	t.Parallel()
+	for host, want := range map[string]string{
+		"shop.example": "shop.example", "news.shop.example": "shop.example", "a.b.shop.co.uk": "shop.co.uk", "ana.github.io": "ana.github.io", "localhost": "localhost", "com": "com", "": "",
+	} {
+		if got := Registered(host); got != want {
+			t.Errorf("Registered(%q) = %q, want %q", host, got, want)
+		}
+	}
+}

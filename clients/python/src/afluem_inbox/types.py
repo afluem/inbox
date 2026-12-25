@@ -134,6 +134,17 @@ class Incoming(TypedDict):
     hold_senders: list[str]
 
 
+class Label(TypedDict):
+    # The sentence, on one line of at most 300 characters, without links. Without it the instance says that an
+    # AI agent wrote the message on behalf of the name of the inbox, or its address, and whether a person
+    # approved it
+    text: NotRequired[str]
+    # Which messages have it. unattended: those that leave without a person. first: those too, and the first
+    # one of a conversation that each recipient gets, approved or not. always: all that agents and API keys
+    # write. What a person writes in the console never has it
+    when: Literal["off", "unattended", "first", "always"]
+
+
 class Outgoing(TypedDict):
     # unverified: once an agent or an API key read a message whose sender could not be verified, what it
     # starts or widens in the next hour waits. A plain answer to a verified sender does not
@@ -144,6 +155,9 @@ class Outgoing(TypedDict):
     # The personal data that makes a message wait: card numbers, IBANs, CPFs and CNPJs that pass their check,
     # and lists of the addresses or telephones of ten people or more
     kinds: list[Literal["card", "iban", "cpf", "cnpj", "contacts"]]
+    # The sentence at the top of a message that says that an AI agent wrote it. The instance adds it, so an
+    # agent cannot leave it out. A change without label keeps the one there is
+    label: NotRequired[Label]
     # The sites whose links and pictures agents may send, whatever their addresses carry: example.com, or
     # *.example.com for the hosts under one. A link to any other site that can carry data waits for a person,
     # and so does a picture that mail programs load
@@ -469,12 +483,17 @@ Message = TypedDict(
         # A style sheet of the message hides or fades text with a selector the instance does not follow, so
         # text may hold what a person does not see. Nothing is left out for it
         "hidden_text_possible": NotRequired[bool],
+        # The HTML of a message written here could hide its label or stand over it, so it leaves as text alone
+        "html_left_out": NotRequired[bool],
         # The id of the message
         "id": str,
         # The address of the inbox
         "inbox": str,
         # The id of the inbox
         "inbox_id": str,
+        # The sentence at the start of text, and of the HTML, that the instance put there to say that an AI
+        # agent wrote the message
+        "label": NotRequired[str],
         # The limit that makes it wait, or would have in practice. The first three are of the agent or the API
         # key, and the others hold for every one
         "limit": NotRequired[Literal["daily_messages", "daily_new_recipients", "recipient_domains", "daily_recipients", "daily_first_contacts", "thread_pace", "recipient_pace", "same_text", "paused"]],

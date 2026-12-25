@@ -823,7 +823,7 @@ func TestComposeRoundTrip(t *testing.T) {
 		From: store.Address{Name: "Agênt", Address: "agent@example.com"}, To: []store.Address{{Address: "ana@example.com"}},
 		Subject: "Olá\r\nBcc: x@example.com", Text: "Linha 1\nLinha 2", HTML: "<p>Linha 1<br>Linha 2</p>", MessageID: "m1@example.com",
 		InReplyTo: "p1@example.com", References: []string{"p0@example.com", "p1@example.com"}, Date: time.Unix(1700000000, 0),
-		Attachments: []File{{Filename: "a.txt", ContentType: "text/plain", Content: []byte("file")}},
+		Attachments: []File{{Filename: "a.txt", ContentType: "text/plain", Content: []byte("file")}}, Automatic: Replied,
 	})
 	if err != nil {
 		t.Fatal(err)

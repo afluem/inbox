@@ -10,6 +10,7 @@ import {
   FORM,
   Input,
   KeyValue,
+  type KeyValueItem,
   Legend,
   RadioGroup,
   Reveal,
@@ -73,6 +74,40 @@ const DATA: { value: Data; label: string; hint?: string }[] = [
   { value: "contacts", label: "Addresses or phone numbers of 10 people or more" },
 ];
 
+type Label = NonNullable<Inbox["outgoing"]["label"]>;
+
+const LABEL: { value: Label["when"]; label: string; hint: string }[] = [
+  { value: "off", label: "Never", hint: "Nothing in the text says it." },
+  {
+    value: "unattended",
+    label: "When it leaves without a person",
+    hint: "What a person approves leaves as it is.",
+  },
+  {
+    value: "first",
+    label: "Also once to each person",
+    hint: "In the first message they get in a conversation, approved or not.",
+  },
+  {
+    value: "always",
+    label: "In everything agents write",
+    hint: "Also what API keys write. What a person writes never has it.",
+  },
+];
+
+/** What a message says of who wrote it, in the words of the instance. */
+function saysOf(inbox: Inbox, name: string, { when, text }: Label): KeyValueItem[] {
+  if (text?.trim()) return [{ label: "Every one says", value: text.trim() }];
+  const plain = name.trim().replace(/\.+$/, "");
+  const who = !plain || /[^\s.]\.[^\s.]{2,}/.test(plain) ? inbox.address : plain;
+  const alone = `This message was written and sent by an AI agent on behalf of ${who}.`;
+  const approved = `This message was written by an AI agent and approved by a person at ${who}.`;
+  return [
+    { label: "Sent alone", value: alone },
+    ...(when === "unattended" ? [] : [{ label: "Approved", value: approved }]),
+  ];
+}
+
 /** The lines of a field that has one thing on each. */
 const linesOf = (text: string) =>
   text
@@ -116,6 +151,7 @@ export function RulesInForce({ inbox }: { inbox: Inbox }) {
                 { label: "Also waits", value: waits.join(", ") || "Nothing more" },
                 { label: "Links may go to", value: outgoing.links.join(", ") || "No listed site" },
               ]),
+          { label: "Says an AI wrote it", value: labelOf(LABEL, outgoing.label?.when ?? "off") },
           { label: "Receives", value: labelOf(RECEIVE, inbox.receive_policy) },
           { label: "Always held", value: held.join(", ") || "Nothing more" },
           { label: "Trusted", value: inbox.trusted.join(", ") || "Nobody" },
@@ -149,6 +185,7 @@ export function Rules({ inbox }: { inbox: Inbox }) {
     links: inbox.outgoing.links.join("\n"),
     answers_carry: inbox.outgoing.answers_carry,
     after_reading: inbox.outgoing.after_reading,
+    label: { when: inbox.outgoing.label?.when ?? "off", text: inbox.outgoing.label?.text ?? "" },
   });
   const set = (next: Partial<typeof draft>) => setDraft({ ...draft, ...next });
   const save = useAction({
@@ -171,6 +208,7 @@ export function Rules({ inbox }: { inbox: Inbox }) {
           after_reading: draft.after_reading,
           kinds: draft.data,
           words: linesOf(draft.waiting_words),
+          label: draft.label,
         },
         trusted: draft.trusted.split(/[\s,;]+/).filter(Boolean),
         daily_limit: Number(draft.daily_limit),
@@ -193,6 +231,7 @@ export function Rules({ inbox }: { inbox: Inbox }) {
         waiting_words: saved.outgoing.words.join("\n"),
         links: saved.outgoing.links.join("\n"),
         hold_senders: saved.incoming.hold_senders.join("\n"),
+        label: { when: draft.label.when, text: saved.outgoing.label?.text ?? "" },
       }),
   });
   return (
@@ -323,6 +362,34 @@ export function Rules({ inbox }: { inbox: Inbox }) {
                     onChange={(e) => set({ waiting_words: e.currentTarget.value })}
                   />
                 </Field>
+              </div>
+            </Reveal>
+            <RadioGroup
+              label="Says that an AI agent wrote it"
+              value={draft.label.when}
+              onValueChange={(when) => set({ label: { ...draft.label, when } })}
+              options={LABEL}
+            />
+            <Reveal open={draft.label.when !== "off"}>
+              <div className={FORM}>
+                <Field
+                  label="In your own words"
+                  help="One line without links, in place of what the instance says"
+                  optional
+                >
+                  <Input
+                    maxLength={300}
+                    value={draft.label.text}
+                    onChange={(e) =>
+                      set({ label: { ...draft.label, text: e.currentTarget.value } })
+                    }
+                  />
+                </Field>
+                <section aria-label="What the first line says">
+                  <Card flush>
+                    <KeyValue divided items={saysOf(inbox, draft.name, draft.label)} />
+                  </Card>
+                </section>
               </div>
             </Reveal>
             <Field label="Daily limit">

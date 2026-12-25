@@ -361,7 +361,7 @@ func seconds(ctx context.Context, n int) time.Duration {
 func (s *server) tools(m *mcp.Server) {
 	s.inboxTools(m)
 	s.readingTools(m)
-	tool(s, m, "send_message", "Sends a message, or answers one with in_reply_to. Returns its id and status: queued goes out now; waiting_approval waits for a person, and reason says why, so give the user the url and do not send it again; practice means the inbox is in practice, where the message is kept and never leaves, and would_have says what would have happened.", sends,
+	tool(s, m, "send_message", "Sends a message, or answers one with in_reply_to. Returns its id and status: queued goes out now; waiting_approval waits for a person, and reason says why, so give the user the url and do not send it again; practice means the inbox is in practice, where the message is kept and never leaves, and would_have says what would have happened. The inbox may put a line before your text that says that an AI agent wrote it: do not write one yourself, and never say that a person wrote the message.", sends,
 		func(ctx context.Context, a inbox.Actor, in struct {
 			From      string   `json:"from,omitempty" jsonschema:"the address of your inbox; not needed with in_reply_to"`
 			To        []string `json:"to,omitempty" jsonschema:"who receives it; without it, in_reply_to goes to the reply_to of that message, or to its sender"`
