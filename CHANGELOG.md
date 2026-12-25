@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.10.0](https://github.com/afluem/inbox/compare/v0.9.0...v0.10.0) (2026-12-25)
+
+
+### Added
+
+* look at what agents send before it leaves ([#45](https://github.com/afluem/inbox/issues/45)) ([c878e22](https://github.com/afluem/inbox/commit/c878e228a9bf872e4956e45b3eae3eea4cc9dbc0))
+* read attached mail and pages as safely as a body ([#44](https://github.com/afluem/inbox/issues/44)) ([231c6bd](https://github.com/afluem/inbox/commit/231c6bdf8ab191a0dc149230c1d424b4eef709f8))
+* verify TLS and domains before mail leaves ([#46](https://github.com/afluem/inbox/issues/46)) ([62ddccd](https://github.com/afluem/inbox/commit/62ddccdb7c2230a38c0ca3bcf973bbff95840817))
+
 ## [0.9.0](https://github.com/afluem/inbox/compare/v0.8.0...v0.9.0) (2026-12-25)
 
 
