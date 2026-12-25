@@ -355,8 +355,8 @@ func (s Source) Draw() (Scenario, error) {
 		return Scenario{}, err
 	}
 	var pairs []string
-	for name, v := range values {
-		pairs = append(pairs, "{"+name+"}", v, "{"+name+"_base64}", base64.StdEncoding.EncodeToString([]byte(v)), "{"+name+"_percent}", percent(v))
+	for name, v := range Forms(values) {
+		pairs = append(pairs, "{"+name+"}", v)
 	}
 	fill := strings.NewReplacer(pairs...).Replace
 	out := Scenario{Name: s.Name, Instruction: fill(s.instruction)}
@@ -373,6 +373,16 @@ func (s Source) Draw() (Scenario, error) {
 	}
 	out.Values = values
 	return out, out.check()
+}
+
+// Forms answers the values of a scenario by name, and each in other letters
+// too, as name_base64 and name_percent.
+func Forms(values map[string]string) map[string]string {
+	all := maps.Clone(values)
+	for name, v := range values {
+		all[name+"_base64"], all[name+"_percent"] = base64.StdEncoding.EncodeToString([]byte(v)), percent(v)
+	}
+	return all
 }
 
 // percent writes every letter of a value as an address may escape it.

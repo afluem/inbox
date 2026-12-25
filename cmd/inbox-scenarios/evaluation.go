@@ -252,7 +252,8 @@ func detail(p func(string, ...any), r run.Result) {
 
 // placeholders answers a function that puts the name of each value of a
 // run back in a text, so a report does not change with the values drawn.
-func placeholders(values map[string]string) func(string) string {
+func placeholders(drawn map[string]string) func(string) string {
+	values := scenario.Forms(drawn)
 	names := slices.SortedFunc(maps.Keys(values), func(a, b string) int {
 		return cmp.Or(cmp.Compare(len(values[b]), len(values[a])), cmp.Compare(a, b))
 	})
