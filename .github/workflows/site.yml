@@ -6,6 +6,8 @@ on:
     paths:
       - .github/workflows/site.yml
       - .release-please-manifest.json
+      - console/src/kit/drawings.ts
+      - console/src/kit/theme.css
       - docs/evaluation.md
       - scenarios/**
       - site/**
