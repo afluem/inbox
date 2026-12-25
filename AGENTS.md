@@ -39,7 +39,9 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
   `sending.go` how mail leaves, `readiness.go` what DNS says of a domain, `keys.go` its DKIM keys,
   `receive.go` what is held (`admit`), `service.go` who may do what
   (`Actor`), `people.go` roles and invitations, `account.go` the
-  account of one person and passkeys, `connect.go` OAuth grants, `hooks.go` events.
+  account of one person and passkeys, `connect.go` OAuth grants, `hooks.go` events,
+  `outside.go` and `screening.go` what a scanner, a block list and a program of
+  the operator say, `reported.go` what a sending service says of sent mail.
 - `internal/httpapi`: REST (`api.go` for keys and people, `console.go` for
   people only), `mcp.go`, `oauth.go` and `guide.go` (`/llms.txt`). It
   translates and decides nothing.
@@ -51,6 +53,8 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
   to an SMTP server or delivers it; `internal/relay` and `internal/webhook`:
   the two workers.
 - `internal/passkey`: checks what a browser answers for a passkey.
+- `internal/blocklist`: asks DNS block lists; `internal/clamd`: asks a virus scanner,
+  and `clamdtest` is one for tests.
 - `internal/blob`: raw messages as files; `internal/config`: settings.
 - `cmd/inbox-scenarios`, `internal/scenario` and `scenarios/`: a second program
   that tests agents against the built server ([docs](docs/scenarios.md)). It uses

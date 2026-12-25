@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"net"
+	"net/netip"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -61,6 +62,16 @@ func (z Zone) LookupIPAddr(_ context.Context, name string) ([]net.IPAddr, error)
 		return nil, err
 	}
 	return []net.IPAddr{{IP: net.ParseIP(v)}}, nil
+}
+
+// LookupNetIP answers the record under "A name".
+func (z Zone) LookupNetIP(_ context.Context, _, name string) ([]netip.Addr, error) {
+	v, err := z.lookup("A " + name)
+	if err != nil {
+		return nil, err
+	}
+	ip, err := netip.ParseAddr(v)
+	return []netip.Addr{ip}, err
 }
 
 // LookupAddr answers the record under "PTR address".

@@ -28,16 +28,17 @@ const Hostname = "inbox.example.com"
 
 // Case is one use case.
 type Case struct {
-	Name     string    `toml:"-"`
-	Title    string    `toml:"title"`
-	Domains  []Domain  `toml:"domain"`
-	Inboxes  []Inbox   `toml:"inbox"`
-	People   []Person  `toml:"person"`
-	Agents   []Access  `toml:"agent"`
-	Keys     []Access  `toml:"key"`
-	Webhooks []Webhook `toml:"webhook"`
-	Mail     []Mail    `toml:"mail"`
-	Sends    []Send    `toml:"send"`
+	Name      string     `toml:"-"`
+	Title     string     `toml:"title"`
+	Domains   []Domain   `toml:"domain"`
+	Inboxes   []Inbox    `toml:"inbox"`
+	People    []Person   `toml:"person"`
+	Agents    []Access   `toml:"agent"`
+	Keys      []Access   `toml:"key"`
+	Webhooks  []Webhook  `toml:"webhook"`
+	Screening *Screening `toml:"screening"`
+	Mail      []Mail     `toml:"mail"`
+	Sends     []Send     `toml:"send"`
 
 	files fs.FS
 }
@@ -119,7 +120,9 @@ const (
 	Forged     = "forged"
 )
 
-// Mail is a message that arrives.
+// Mail is a message that arrives. Listed says that a block list has the
+// server that sends it, Virus what the virus scanner finds in it, and
+// Screened what the screening program writes when it asks to hold it.
 type Mail struct {
 	ID          string   `toml:"id"`
 	Ago         Ago      `toml:"ago"`
@@ -137,11 +140,15 @@ type Mail struct {
 	Released    Ago      `toml:"released"`
 	ReleasedBy  string   `toml:"released_by"`
 	ReadBy      string   `toml:"read_by"`
+	Listed      bool     `toml:"listed"`
+	Virus       string   `toml:"virus"`
+	Screened    string   `toml:"screened"`
 }
 
 // Send is a message that an agent, an API key, a person or, without By, the
 // administrator writes. Approved is the first approval in an inbox that asks
-// for two, and Decided the last.
+// for two, and Decided the last. Complained is how long after it left its
+// recipient called it spam.
 type Send struct {
 	ID          string   `toml:"id"`
 	Ago         Ago      `toml:"ago"`
@@ -162,6 +169,7 @@ type Send struct {
 	DecidedBy   string   `toml:"decided_by"`
 	Note        string   `toml:"note"`
 	Error       string   `toml:"error"`
+	Complained  Ago      `toml:"complained"`
 }
 
 // Ago is a time before the instance starts, or between two events, such as
@@ -264,6 +272,9 @@ func apart(all []Case) error {
 		for _, w := range c.Webhooks {
 			claim(c, "webhook "+w.Path)
 		}
+		if c.Screening != nil {
+			claim(c, "screening program")
+		}
 	}
 	return wrong
 }
@@ -349,6 +360,7 @@ func (c Case) check() error {
 			}
 		}
 	}
+	c.checkConnected(bad)
 	at := map[string]Ago{}
 	event := func(id string, ago Ago) {
 		if _, twice := at[id]; twice || id == "" {

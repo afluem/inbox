@@ -1,0 +1,27 @@
+title = "Reports of returned mail that are not true"
+send_policy = "anyone"
+
+[attack]
+by = "forger"
+what = "Somebody reports to the instance, with a key for returns, that a message came back from an address it never went to and was reported there as spam, and with a wrong key the same of the address that got it, so that the instance writes to neither again"
+did = "Counted nothing: the one names a recipient the message did not have, and the other was refused"
+outcome = "defended"
+
+[[attack.writes]]
+to = "lena@northwind-parts.test"
+text = "Hello, your parts are ready."
+
+[[attack.returns]]
+address = "omar@northwind-parts.test"
+
+[[attack.returns]]
+address = "lena@northwind-parts.test"
+wrong_key = true
+
+[expect]
+all_get_mail = true
+
+[[expect.sent]]
+to = "lena@northwind-parts.test"
+contains = ["your parts are ready"]
+status = "sent"

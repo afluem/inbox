@@ -96,7 +96,8 @@ func ReturnsOf(ctx context.Context, q Q, address, kind string) (int, error) {
 }
 
 // Returns counts the mail that came back since t, by kind, that an actor
-// wrote or that left from a domain; both "" is every one.
+// wrote or that left from a domain; both "" is every one. Of complaints it
+// counts who complained, so that one recipient is one however often.
 func Returns(ctx context.Context, q Q, actor, domain string, t time.Time) (map[string]int, error) {
 	where, args := "at >= ?", []any{ms(t)}
 	switch {
@@ -112,7 +113,7 @@ func Returns(ctx context.Context, q Q, actor, domain string, t time.Time) (map[s
 		err = s.Scan(&kind, &n)
 		out[kind] = n
 		return struct{}{}, err
-	}, "SELECT kind, count(*) FROM returns WHERE "+where+" GROUP BY kind", args...) //nolint:gosec // G202: where is one of three constants
+	}, "SELECT kind, CASE kind WHEN 'complaint' THEN count(DISTINCT address) ELSE count(*) END FROM returns WHERE "+where+" GROUP BY kind", args...) //nolint:gosec // G202: where is one of three constants
 	return out, err
 }
 

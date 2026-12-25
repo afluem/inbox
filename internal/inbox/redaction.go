@@ -187,6 +187,9 @@ func covered(m store.Message, start string) store.Message {
 // an event in its history the first time each kind is masked; in a list,
 // where only the start of the text is read, it gets none.
 func (s *Service) mask(ctx context.Context, a Actor, whole bool, list ...*store.Message) error {
+	for _, m := range list {
+		a.apart(&m.Outside)
+	}
 	if !a.masked() {
 		for _, m := range list {
 			*m = a.narrowed(*m)

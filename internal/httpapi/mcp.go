@@ -79,6 +79,7 @@ type agentMessage struct {
 	Misleading  bool               `json:"misleading_link,omitempty"`
 	Removed     int                `json:"removed_characters,omitempty"`
 	Truncated   bool               `json:"truncated,omitempty"`
+	Screened    bool               `json:"screened,omitempty"`
 	Reason      string             `json:"reason,omitempty"`
 	WouldHave   string             `json:"would_have,omitempty"`
 	Redacted    []string           `json:"redacted,omitempty"`
@@ -150,7 +151,7 @@ func (s *server) forAgent(m store.Message, from, size int) agentMessage {
 	a := agentMessage{
 		ID: v.ID, ThreadID: v.ThreadID, Inbox: v.Inbox, Direction: v.Direction, Status: v.Status, From: v.From.Address, Subject: v.Subject, Codes: v.Codes,
 		Attachments: v.Attachments, Automatic: v.Automatic, HiddenText: v.HiddenText, HiddenMaybe: v.HiddenPossible, Misleading: v.MisleadingLink, LookalikeOf: v.LookalikeOf, Removed: v.Removed, Truncated: v.Truncated, Reason: v.Reason, Note: v.Note, CreatedAt: v.CreatedAt, To: []string{},
-		WouldHave: v.WouldHave, Redacted: v.Redacted, Relation: v.Relation, Warnings: v.Warnings, NotShown: v.NotShown,
+		WouldHave: v.WouldHave, Redacted: v.Redacted, Screened: v.Screened, Relation: v.Relation, Warnings: v.Warnings, NotShown: v.NotShown,
 	}
 	a.Text, a.Quoted, a.NextOffset = parts(v.Text, from, size)
 	links := make([]store.Link, 0, len(v.Links))

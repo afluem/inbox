@@ -70,6 +70,7 @@ func (s *Service) emit(ctx context.Context, q store.Q, event string, m store.Mes
 	if m, err = store.GetMessage(ctx, q, m.ID); err != nil {
 		return err
 	}
+	Actor{}.apart(&m.Outside)
 	safe := covered(withhold(m, ""))
 	safe.Review = nil
 	var shown, original any = s.View(safe), nil

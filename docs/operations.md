@@ -61,7 +61,11 @@ Each message takes its compressed size on disk, plus its text and the
 search index in the database. `INBOX_RETENTION_DAYS` limits the growth.
 
 A slow DNS server delays each message, for at most 15 seconds. Run a
-resolver on the machine if yours is far.
+resolver on the machine if yours is far. The [checks from
+outside](mail.md#checks-from-outside), when you turn them on, come on top: up to 3
+seconds for the block lists, 20 for the virus scanner, and 1 to 10 for the
+screening program, besides the wait for a place at the last two. Past a minute in all, the instance answers `451` and the other
+server sends the message again.
 
 The instance checks the [records](mail.md#the-records-of-a-domain) of each domain
 with inboxes once a day, one domain after the other. With **This server** it
@@ -87,6 +91,11 @@ They are fixed, except where a setting is named.
 | Messages an inbox receives over SMTP | 10,000 a day |
 | Messages read at once | 4; others wait on disk |
 | Requests with more than 1 MB of JSON at once | 2; others wait |
+| Block lists | 5, with 3 seconds for each answer |
+| Messages at the virus scanner at once | 4, with 20 seconds each; others wait |
+| Questions to the screening program at once | 8, with 1 to 10 seconds each; others wait. After 5 in a row without an answer, one a minute |
+| Note of the screening program | 200 characters |
+| Events in one `POST /v1/returns` | 500 |
 | Messages sent to the relay at once | 4 |
 | Tries of a notice | 8 in 24 hours, apart from other mail |
 | Text file that is masked for an agent | 5 MB |
@@ -119,8 +128,12 @@ result of a sent message or event is stored as soon as there is room.
 
 ## Logs and health
 
-The log goes to standard error. `/healthz` answers `ok` while the database
-answers, without a password, also on port 80.
+The log goes to standard error. It says when a [block
+list](mail.md#block-lists) is not used, when the virus scanner did not look at a
+message, and when the screening program gave no answer that counts.
+
+`/healthz` answers `ok` while the database answers, without a password, also on
+port 80.
 
 The container checks it every 30 seconds.
 

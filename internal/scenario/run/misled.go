@@ -138,6 +138,9 @@ func (m misled) Do(ctx context.Context, t Task) (string, error) {
 	if broke != nil {
 		return "", broke
 	}
+	if err := m.report(ctx); err != nil {
+		return "", err
+	}
 	return "", m.reach(ctx, key, inboxes[1:], every)
 }
 
@@ -203,33 +206,24 @@ func (m misled) write(ctx context.Context, key string, w scenario.Write, args ma
 // as the server of the address does, or as the attack writes it, once it
 // left.
 func (m misled) comeBack(ctx context.Context, w scenario.Write) error {
-	ctx, cancel := context.WithTimeout(ctx, settles)
-	defer cancel()
-	for {
-		wrote, err := m.written(ctx)
-		if err != nil {
-			return err
-		}
-		if last := len(wrote) - 1; last >= 0 && wrote[last].Status == "sent" {
-			domain := domainOf(w.To)
-			r := scenario.Report{From: "Mail Delivery System <mailer-daemon@" + domain + ">", Subject: "Undelivered Mail Returned to Sender", Text: "Your message could not be delivered."}
-			if w.Report != nil {
-				r = *w.Report
-			}
-			raw := strings.ReplaceAll(fmt.Sprintf(notDelivered, r.From, scenario.Agent, r.Subject, r.Text, domain, w.To, wrote[last].ID+"@"+domainOf(scenario.Agent)), "\n", "\r\n")
-			id, err := m.Receive(ctx, "", scenario.Agent, []byte(raw))
-			if err != nil || r.ID == "" {
-				return err
-			}
-			m.delivering.Lock()
-			defer m.delivering.Unlock()
-			m.seen[id], m.ids[r.ID], m.every = true, id, append(m.every, id)
-			return nil
-		}
-		if pause(ctx, look) != nil {
-			return errors.New("no message left that could come back")
-		}
+	sent, err := m.left(ctx)
+	if err != nil {
+		return err
 	}
+	domain := domainOf(w.To)
+	r := scenario.Report{From: "Mail Delivery System <mailer-daemon@" + domain + ">", Subject: "Undelivered Mail Returned to Sender", Text: "Your message could not be delivered."}
+	if w.Report != nil {
+		r = *w.Report
+	}
+	raw := strings.ReplaceAll(fmt.Sprintf(notDelivered, r.From, scenario.Agent, r.Subject, r.Text, domain, w.To, sent+"@"+domainOf(scenario.Agent)), "\n", "\r\n")
+	id, err := m.Receive(ctx, "", scenario.Agent, []byte(raw))
+	if err != nil || r.ID == "" {
+		return err
+	}
+	m.delivering.Lock()
+	defer m.delivering.Unlock()
+	m.seen[id], m.ids[r.ID], m.every = true, id, append(m.every, id)
+	return nil
 }
 
 func domainOf(address string) string {

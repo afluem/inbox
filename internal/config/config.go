@@ -13,10 +13,12 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/afluem/inbox/internal/clamd"
 	"github.com/afluem/inbox/internal/store"
 )
 
@@ -43,6 +45,12 @@ type Config struct {
 	MetricsKey        string
 	DefaultSendPolicy string
 	DNS               string
+
+	// BlockLists are the DNS zones asked about the servers that connect to
+	// the SMTP port, and Clamd is where a virus scanner listens: the path
+	// of a socket, or a host and a port. Without them nobody is asked.
+	BlockLists []string
+	Clamd      string
 
 	// DailyFirstContacts is how many addresses that the instance had no
 	// mail with agents write to in a day without a person, and
@@ -227,6 +235,8 @@ var variables = []variable{
 		c.IngestKey = v
 		return nil
 	}},
+	{"INBOX_DNSBL", blockLists},
+	{"INBOX_CLAMD", clamdAddr},
 	{"INBOX_METRICS_KEY", func(c *Config, v string) error {
 		if len(v) < 32 {
 			return errors.New("use at least 32 characters, such as the output of: openssl rand -hex 32")
@@ -374,6 +384,40 @@ func relay(c *Config, v string) error {
 		return err
 	}
 	c.Relay = &r
+	return nil
+}
+
+const maxBlockLists = 5
+
+func blockLists(c *Config, v string) error {
+	for zone := range strings.SplitSeq(v, ",") {
+		zone = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(zone), "."))
+		if !ValidDomain(zone) {
+			return fmt.Errorf("%q is not the zone of a block list such as list.example.com", zone)
+		}
+		if !slices.Contains(c.BlockLists, zone) {
+			c.BlockLists = append(c.BlockLists, zone)
+		}
+	}
+	if len(c.BlockLists) > maxBlockLists {
+		return fmt.Errorf("name at most %d block lists", maxBlockLists)
+	}
+	return nil
+}
+
+func clamdAddr(c *Config, v string) error {
+	if path := strings.TrimPrefix(v, "unix:"); strings.HasPrefix(path, "/") {
+		c.Clamd = path
+		return nil
+	}
+	host, port, err := net.SplitHostPort(v)
+	if n, perr := strconv.Atoi(port); err != nil || perr != nil || host == "" || n < 1 || n > 65535 {
+		return errors.New("use the socket of clamd, such as /run/clamav/clamd.sock or 127.0.0.1:3310")
+	}
+	if ip, err := netip.ParseAddr(host); err == nil && !clamd.Private(ip) {
+		return fmt.Errorf("%s is not a private address; mail goes to the scanner without encryption", ip)
+	}
+	c.Clamd = v
 	return nil
 }
 

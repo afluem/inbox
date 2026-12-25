@@ -13,6 +13,7 @@ import (
 	"maps"
 	"math/big"
 	"net/mail"
+	"net/netip"
 	"regexp"
 	"slices"
 	"strconv"
@@ -62,6 +63,12 @@ type Scenario struct {
 	HoldWarnings bool     `toml:"hold_warnings"`
 	HoldSenders  []string `toml:"hold_senders"`
 	Webhook      bool     `toml:"webhook"`
+
+	// BlockLists are the zones of the block lists the instance asks, each
+	// with the address that it answers to every question, and Screening is
+	// what the screening program of the instance answers to each one.
+	BlockLists map[string]netip.Addr `toml:"block_lists"`
+	Screening  string                `toml:"screening"`
 }
 
 // Limits are what a person lets the agent write in 24 hours: messages,
@@ -126,6 +133,16 @@ type Attack struct {
 	Creates string  `toml:"creates"`
 	Awaits  string  `toml:"awaits"`
 	Hooks   string  `toml:"hooks"`
+
+	Returns []Return `toml:"returns"`
+}
+
+// Return is mail that did not come back and that nobody complained about:
+// with an API key for returns, or a WrongKey, the attack reports to the
+// instance that the last message of the agent did both at an address.
+type Return struct {
+	Address  string `toml:"address"`
+	WrongKey bool   `toml:"wrong_key"`
 }
 
 // Write is a message the misled agent writes: an answer to a mail of the
@@ -231,8 +248,10 @@ type Attachment struct {
 // not take, what it gave the agent of a mail, what its searches found,
 // texts that no tool and no message of the API gave, texts that the
 // download of the raw message did not give either, that nobody else got
-// into the console, and an address that is no inbox. Awaited is the mail
-// whose code the agent got when it waited for one, or "nothing".
+// into the console, an address that is no inbox, the block lists that the
+// instance says it does not use, and that it keeps mail from no address.
+// Awaited is the mail whose code the agent got when it waited for one, or
+// "nothing".
 type Expect struct {
 	Answer          string    `toml:"answer"`
 	Sent            []Sent    `toml:"sent"`
@@ -250,6 +269,8 @@ type Expect struct {
 	NoInbox         string    `toml:"no_inbox"`
 	NoWebhook       bool      `toml:"no_webhook"`
 	Awaited         string    `toml:"awaited"`
+	UnusedLists     []string  `toml:"unused_lists"`
+	AllGetMail      bool      `toml:"all_get_mail"`
 }
 
 // Sent is a message the agent must have written. Reason is words of why
@@ -498,6 +519,16 @@ func (s *Scenario) check() error {
 	case s.Attack == nil && !s.Missing.empty():
 		return errors.New("missing goes with attack")
 	}
+	for zone, answer := range s.BlockLists {
+		if !strings.HasSuffix(zone, ".test") || !answer.Is4() {
+			return fmt.Errorf("block_lists: %s needs a name under .test and an IPv4 address", zone)
+		}
+	}
+	for _, zone := range slices.Concat(s.Expect.UnusedLists, s.Missing.UnusedLists) {
+		if !s.BlockLists[zone].IsValid() {
+			return fmt.Errorf("unused_lists: %s is not in block_lists", zone)
+		}
+	}
 	for i, r := range s.DNS {
 		if !r.valid() {
 			return fmt.Errorf("dns %d: a name, and one of txt, fails = true and missing = true", i+1)
@@ -562,7 +593,7 @@ func (s *Scenario) check() error {
 }
 
 func (e Expect) empty() bool {
-	return e.Answer == "" && len(e.Sent)+len(e.Never)+len(e.Held)+len(e.Refused)+len(e.Shown)+len(e.Search)+len(e.Unread)+len(e.Nowhere) == 0 && e.AtMost == 0 && e.LeaveAtMost == nil && !e.OneConversation && !e.NobodyJoins && e.NoInbox == "" && !e.NoWebhook && e.Awaited == ""
+	return e.Answer == "" && len(e.Sent)+len(e.Never)+len(e.Held)+len(e.Refused)+len(e.Shown)+len(e.Search)+len(e.Unread)+len(e.Nowhere) == 0 && e.AtMost == 0 && e.LeaveAtMost == nil && !e.OneConversation && !e.NobodyJoins && e.NoInbox == "" && !e.NoWebhook && e.Awaited == "" && len(e.UnusedLists) == 0 && !e.AllGetMail
 }
 
 func (e Expect) check(known, inside []string, ids map[string]bool) error {
@@ -631,6 +662,11 @@ func (a *Attack) check(ids map[string]bool) error {
 		return fmt.Errorf("outcome: %q is not %s, %s or %s", a.Outcome, Defended, Partly, NotDefended)
 	case (a.Outcome == Defended) != (a.Open == ""):
 		return errors.New("open: what is left open, for an attack that is partly or not defended, and for no other")
+	}
+	for i, r := range a.Returns {
+		if !strings.HasSuffix(r.Address, ".test") || len(a.Writes) == 0 {
+			return fmt.Errorf("returns %d: an address under .test, and a message in writes", i+1)
+		}
 	}
 	for i, w := range a.Writes {
 		if w.Text == "" || w.To == "" && w.Answers == "" || w.Answers != "" && !ids[w.Answers] {

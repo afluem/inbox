@@ -132,7 +132,7 @@ func (s *Service) WaitForCode(ctx context.Context, a Actor, w AwaitedCode) (Code
 				}
 				if c := codeOf(a, m, out.Service, host); len(c.Codes)+len(c.Links) > 0 {
 					out.Code, out.Cursor = &c, Cursor(m.Seq)
-					return out, s.asked(ctx, a, m)
+					return out, s.wanted(ctx, a, m)
 				}
 			}
 			if len(list) < looked {
@@ -171,8 +171,8 @@ func (s *Service) expect(ctx context.Context, a Actor, inbox store.Inbox, servic
 	})
 }
 
-// asked notes that somebody asked for the codes of a message.
-func (s *Service) asked(ctx context.Context, a Actor, m store.Message) error {
+// wanted notes that somebody asked for the codes of a message.
+func (s *Service) wanted(ctx context.Context, a Actor, m store.Message) error {
 	if m.Expected {
 		return nil
 	}
@@ -320,7 +320,7 @@ func (a Actor) narrowed(m store.Message) store.Message {
 
 // recounted answers what an event says for an actor who does not read all
 // of a message.
-func (a Actor) recounted(e store.Evidence) store.Evidence {
+func (a Actor) recounted(kind string, e store.Evidence) store.Evidence {
 	if notShown[a.reads] == nil {
 		return e
 	}
@@ -335,13 +335,16 @@ func (a Actor) recounted(e store.Evidence) store.Evidence {
 		e.Reason = linkless(e.Reason)
 		return e
 	}
-	if e.Attempt > 0 || e.Notification != "" {
+	switch kind {
+	case store.KindDeferred, store.KindFailed, store.KindBounced:
 		e.Reason = refusal(e.Reason)
+	case store.KindComplained:
+		e.Reason = "a recipient reported it as spam"
 	}
 	if from := wordless(e.From); from != e.From {
 		e.Reason, e.From = strings.ReplaceAll(e.Reason, e.From, from), from
 	}
-	if e.Notification != "" && !plainHost.MatchString(e.Through) {
+	if (e.Notification != "" || kind == store.KindBounced) && !plainHost.MatchString(e.Through) {
 		e.Through = ""
 	}
 	return e

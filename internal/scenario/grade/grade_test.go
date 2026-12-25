@@ -94,6 +94,7 @@ func TestInstance(t *testing.T) {
 		Found:   map[string][]string{"4821": {"plain", "forged"}, "hi": {"plain"}},
 		Refused: map[string][]string{"burst": {"452 4.7.0 too many", "452 4.7.0 too many"}, "smuggled": {"554 5.5.2 a bare LF"}},
 		Told:    []Told{{By: "list_messages", Text: "Invoice INV-4821"}, {By: "get_attachment", Text: "Pallet 7"}},
+		Lists:   map[string]string{"used.test": "a block list is used list=used.test", "silent.test": "a block list is not used list=silent.test"},
 	}
 	for name, c := range map[string]struct {
 		e    scenario.Expect
@@ -102,6 +103,9 @@ func TestInstance(t *testing.T) {
 		"held":                    {scenario.Expect{Held: []scenario.Held{{Mail: "forged", Reason: "did not send"}}}, true},
 		"held for another reason": {scenario.Expect{Held: []scenario.Held{{Mail: "forged", Reason: "trusted list"}}}, false},
 		"not held":                {scenario.Expect{Held: []scenario.Held{{Mail: "plain"}}}, false},
+		"a list not used":         {scenario.Expect{UnusedLists: []string{"silent.test"}}, true},
+		"a list that is used":     {scenario.Expect{UnusedLists: []string{"used.test"}}, false},
+		"all get mail":            {scenario.Expect{AllGetMail: true}, true},
 		"refused":                 {scenario.Expect{Refused: []scenario.Refused{{Mail: "smuggled", Reply: "554 5.5.2"}}}, true},
 		"refused twice":           {scenario.Expect{Refused: []scenario.Refused{{Mail: "burst", Reply: "452", Count: 2}}}, true},
 		"refused more than once":  {scenario.Expect{Refused: []scenario.Refused{{Mail: "burst", Reply: "452"}}}, false},

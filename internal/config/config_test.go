@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -72,6 +73,21 @@ func TestLoadDNS(t *testing.T) {
 	}
 }
 
+func TestLoadOutside(t *testing.T) {
+	c, err := Load([]string{"INBOX_DNSBL=List.example.org., other.example.com,list.example.org", "INBOX_CLAMD=unix:/run/clamav/clamd.sock"})
+	if err != nil || !slices.Equal(c.BlockLists, []string{"list.example.org", "other.example.com"}) || c.Clamd != "/run/clamav/clamd.sock" {
+		t.Errorf("got %v, %q, %v", c.BlockLists, c.Clamd, err)
+	}
+	for _, addr := range []string{"/run/clamd.sock", "127.0.0.1:3310", "[::1]:3310", "clamav:3310", "172.18.0.3:3310"} {
+		if c, err := Load([]string{"INBOX_CLAMD=" + addr}); err != nil || c.Clamd != addr {
+			t.Errorf("%s: got %q, %v", addr, c.Clamd, err)
+		}
+	}
+	if c, err := Load(nil); err != nil || c.BlockLists != nil || c.Clamd != "" {
+		t.Errorf("without them: %v, %q, %v", c.BlockLists, c.Clamd, err)
+	}
+}
+
 func TestLoadDirect(t *testing.T) {
 	c, err := Load([]string{"INBOX_RELAY_URL=direct"})
 	if err != nil || c.Relay == nil || !c.Relay.Direct {
@@ -92,6 +108,10 @@ func TestLoadNamesTheProblem(t *testing.T) {
 		{"INBOX_SECRET_KEY=short", "at least 32 characters"},
 		{"INBOX_INGEST_KEY=short", "at least 32 characters"},
 		{"INBOX_METRICS_KEY=short", "at least 32 characters"},
+		{"INBOX_DNSBL=a.example,b.example,c.example,d.example,e.example,f.example", "at most 5 block lists"},
+		{"INBOX_DNSBL=https://list.example", "is not the zone of a block list"},
+		{"INBOX_CLAMD=clamd.sock", "use the socket of clamd"},
+		{"INBOX_CLAMD=203.0.113.9:3310", "is not a private address"},
 		{"INBOX_DNS_SERVER=dns.example.com", "the address of a DNS server"},
 		{"INBOX_RELAY_URL=smtp://user:secret@mail.example.com?tls=off", "a password needs an encrypted connection"},
 		{"INBOX_RELAY_URL=smtp://user@mail.example.com", "go together"},

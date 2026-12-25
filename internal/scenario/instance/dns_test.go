@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/netip"
 	"strings"
 	"testing"
 )
@@ -20,6 +21,7 @@ func TestZone(t *testing.T) {
 	z.Fail("_dmarc.broken.test")
 	z.TXT("_dmarc.dropped.test", "v=DMARC1; p=reject")
 	z.Drop("_dmarc.Dropped.test")
+	z.Under("List.test", netip.MustParseAddr("127.0.0.4"))
 	for _, network := range []string{"udp", "tcp"} {
 		r := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var d net.Dialer
@@ -39,6 +41,12 @@ func TestZone(t *testing.T) {
 		}
 		if _, err := r.LookupMX(t.Context(), "key.partner.test."); !errors.As(err, &dns) || !dns.IsNotFound {
 			t.Errorf("%s, another kind of record: %v", network, err)
+		}
+		if got, err := r.LookupNetIP(t.Context(), "ip4", "2.0.0.127.list.test."); err != nil || len(got) != 1 || got[0].Unmap().String() != "127.0.0.4" {
+			t.Errorf("%s, a name of a block list: %v, %v", network, got, err)
+		}
+		if _, err := r.LookupNetIP(t.Context(), "ip4", "2.0.0.127.otherlist.test."); !errors.As(err, &dns) || !dns.IsNotFound {
+			t.Errorf("%s, a name of another list: %v", network, err)
 		}
 		if _, err := r.LookupTXT(t.Context(), "_dmarc.broken.test."); !errors.As(err, &dns) || dns.IsNotFound {
 			t.Errorf("%s, a name that fails: %v", network, err)

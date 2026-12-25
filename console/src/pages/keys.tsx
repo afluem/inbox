@@ -33,7 +33,7 @@ import {
 } from "../ui.tsx";
 import { EditLimits, LimitChoice, NO_LIMITS, otherLimits, usageOf, withLimits } from "./limits.tsx";
 
-const LEVELS: Access[] = ["read", "send", "manage", "ingest"];
+const LEVELS: Access[] = ["read", "send", "manage", "ingest", "returns"];
 
 /** The first call to make with a key, with the key itself in $INBOX_API_KEY. */
 export function snippets(origin: string, access: Access, inbox: string) {
@@ -59,9 +59,18 @@ export function snippets(origin: string, access: Access, inbox: string) {
     label: "Hand in mail",
     code: `curl ${origin}/v1/ingest \\\n  ${auth} \\\n  -H "Envelope-To: ${inbox}" \\\n  -H "Client-IP: 203.0.113.7" \\\n  -H "Content-Type: message/rfc822" \\\n  --data-binary @message.eml`,
   };
-  return { read: [wait], send: [wait, send], manage: [create, wait, send], ingest: [ingest] }[
-    access
-  ];
+  const returns = {
+    id: "returns",
+    label: "Report returned mail",
+    code: `curl ${origin}/v1/returns \\\n  ${auth} \\\n  ${json} \\\n  -d '{"events":[{"type":"bounce","address":"ana@example.com","message_id":"...","status":"5.1.1"}]}'`,
+  };
+  return {
+    read: [wait],
+    send: [wait, send],
+    manage: [create, wait, send],
+    ingest: [ingest],
+    returns: [returns],
+  }[access];
 }
 
 function KeyUse({ created }: { created: CreatedKey }) {

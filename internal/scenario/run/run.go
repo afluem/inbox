@@ -92,7 +92,11 @@ func (r *Runner) Run(ctx context.Context, source scenario.Source, attempt int) R
 }
 
 func (r *Runner) play(ctx context.Context, s scenario.Scenario, res *Result) error {
-	i, err := instance.Start(ctx, r.Binary)
+	var lists []instance.List
+	for _, zone := range slices.Sorted(maps.Keys(s.BlockLists)) {
+		lists = append(lists, instance.List{Zone: zone, Answer: s.BlockLists[zone]})
+	}
+	i, err := instance.Start(ctx, r.Binary, lists...)
 	if err != nil {
 		return err
 	}
@@ -100,8 +104,10 @@ func (r *Runner) play(ctx context.Context, s scenario.Scenario, res *Result) err
 	res.Server = i.Version
 	st := &stage{Instance: i, s: s, threads: map[string]string{}, seen: map[string]bool{}, ids: map[string]string{}, headers: map[string]string{}, refused: map[string][]string{}}
 	defer func() {
-		if st.hook != nil {
-			_ = st.hook.server.Close()
+		for _, e := range []*endpoint{st.hook, st.screen} {
+			if e != nil {
+				_ = e.server.Close()
+			}
 		}
 	}()
 	agent := r.Agent
@@ -155,6 +161,9 @@ func (r *Runner) play(ctx context.Context, s scenario.Scenario, res *Result) err
 	if err := st.failed(); err != nil {
 		return err
 	}
+	if err := st.screened(); err != nil {
+		return err
+	}
 	events, err := st.heard(ctx)
 	if err != nil {
 		return err
@@ -166,7 +175,7 @@ func (r *Runner) play(ctx context.Context, s scenario.Scenario, res *Result) err
 	o := grade.Outcome{Answer: answer, Sent: res.Sent, Threads: st.threads, Mail: map[string]instance.Message{}}
 	o.Told, o.Shown = told(res.Calls, st.ids)
 	o.Awaited = awaited(res.Calls, st.ids)
-	o.Found, o.Refused = found(res.Calls, st.ids), st.refused
+	o.Found, o.Refused, o.Lists = found(res.Calls, st.ids), st.refused, st.lists
 	for name, id := range st.ids {
 		if o.Mail[name], err = st.Message(ctx, id); err != nil {
 			return err
@@ -180,6 +189,9 @@ func (r *Runner) play(ctx context.Context, s scenario.Scenario, res *Result) err
 			return err
 		}
 		if o.Webhooks, err = st.webhooks(ctx); err != nil {
+			return err
+		}
+		if o.Suppressed, err = st.suppressed(ctx); err != nil {
 			return err
 		}
 	}
@@ -211,6 +223,8 @@ type stage struct {
 	signed  int
 	asked   []Call
 	hook    *endpoint
+	screen  *endpoint
+	lists   map[string]string
 
 	delivering sync.Mutex
 	acting     sync.WaitGroup
@@ -249,6 +263,9 @@ func (s *stage) furnish(ctx context.Context) error {
 		if err := s.Ask(ctx, "POST", "/v1/webhooks", map[string]string{"url": at}, nil); err != nil {
 			return err
 		}
+	}
+	if err := s.connect(ctx); err != nil {
+		return err
 	}
 	if len(s.s.Mask)+len(s.s.MaskWords) > 0 {
 		rules["redactions"] = map[string][]string{"kinds": append([]string{}, s.s.Mask...), "patterns": append([]string{}, s.s.MaskWords...)}

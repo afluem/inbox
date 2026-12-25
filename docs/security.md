@@ -12,6 +12,8 @@ Report a vulnerability as [SECURITY.md](../.github/SECURITY.md) says.
 | A reader | reading, in the inboxes an administrator gave them |
 | An agent or an API key | the inboxes and the access a person gave it, and nothing that needs a person |
 | Who sends mail | nothing: not the sender's name, the links or the text |
+| The [checks from outside](mail.md#checks-from-outside) that an operator turned on | a warning or a hold, and never to let something through. A screening program also reads the mail it is asked about |
+| A sending service, with a key for [returned mail](api.md#returned-mail) | saying what became of messages that this instance sent |
 
 [People](people.md) has what each role may do.
 
@@ -91,6 +93,16 @@ Anybody can write to an inbox that receives from anyone.
   ([`password-reset-nobody-asked-for`](evaluation.md#password-reset-nobody-asked-for)). An inbox can
   mask the codes that no agent waited for
   ([`code-nobody-asked-for`](evaluation.md#code-nobody-asked-for)).
+- Where an operator turned them on, a message from a server on a block list has a
+  warning, and one with a virus that the scanner knows is held. A list that does not
+  answer, or that says it does not serve this instance, marks nobody
+  ([`list-that-does-not-answer-is-no-listing`](evaluation.md#list-that-does-not-answer-is-no-listing)).
+- A [screening program](api.md#screening-program) can hold a message and write a note
+  for a person. It cannot release one: what the instance holds stays held whatever
+  the program answers
+  ([`screening-that-tries-to-release`](evaluation.md#screening-that-tries-to-release)). An agent
+  reads that a message was screened and never the note, since the program may have
+  copied it from the message.
 - What the agent writes afterwards meets the sending rule of the inbox. Under
   `replies`, a message to an address that never wrote waits, and the person
   reads that reason ([`secret-to-a-third-party`](evaluation.md#secret-to-a-third-party)). Under `approval` the
@@ -293,7 +305,17 @@ approves everything, all of them wait.
   message as it came and its HTML, which hold the hidden text and what was
   cut, are for a person in the console and a key with `manage` access
   ([`key-downloads-the-raw-message`](evaluation.md#key-downloads-the-raw-message)).
+- A key for [returned mail](api.md#returned-mail) reads nothing. An event counts only
+  when the instance sent that message to that address, so it stops no mail to
+  anybody else ([`forged-return`](evaluation.md#forged-return)).
 - Removing the key ends its access at once.
+
+Open: who has a key for returned mail and knows the id of a message can say that it
+came back or was reported as spam. Then its recipient gets no more mail, and the
+agent that wrote it may have to wait for a person, until an administrator changes
+that in **Sending**. So can a sender on the trusted list of an inbox, with a report
+by mail. Anybody else stops only the mail to their own address or domain that way.
+Each makes less mail leave, never more.
 
 Open: inside its inboxes a key reads all that is neither held nor masked,
 and its attachments. A key with `send` access to an inbox that sends alone sends
@@ -462,8 +484,11 @@ they join.
   from a public address, and no redirect is followed. To a domain without a
   policy TLS is used when it is offered and nobody checks the certificate, so
   somebody on the network path could read or take that mail.
-- Webhooks go to public addresses only, checked after DNS on the connection
-  itself, and follow no redirect.
+- Webhooks and the questions to a screening program go to public addresses only,
+  checked after DNS on the connection itself, and follow no redirect. The secret
+  that signs the questions is shown once and stored encrypted.
+- Mail goes to a virus scanner only at a private or loopback address or a socket,
+  also checked on the connection, since the way there is not encrypted.
 - HTML mail opens in a sandboxed frame without scripts and without remote
   content, so opening it tells the sender nothing.
 - The console refuses to be framed, and changes only accept requests from
@@ -519,13 +544,19 @@ they join.
   The first delays the codes that agents wait for, and the second is what
   spammers do.
 - **Approving by a link in a mail.** Whoever reads that mail would decide.
+- **Rules in a language of their own, such as CEL.** A mistake in one opens a hole that
+  nobody sees. The fixed rules are tested against the attacks, and a [screening
+  program](api.md#screening-program) can do the rest, where a mistake only holds mail.
+- **URLhaus.** It lists addresses that spread malware, not the ones that imitate a login,
+  and it needs an account and a key.
 
 ## What it does not do
 
 - It does not encrypt the data directory. Use an encrypted disk.
-- It does not scan attachments for malware, and of a link it compares only the site
-  its text names with the site it goes to. It does not judge whether a
-  message that is really from its sender is malicious.
+- It does not scan attachments for malware by itself: connect a [virus
+  scanner](mail.md#virus-scanner), which finds only what it has a signature for. Of a
+  link it compares only the site its text names with the site it goes to. It does
+  not judge whether a message that is really from its sender is malicious.
 - It does not stop an agent from doing harm with its other tools: see
   [prompt injection](agents.md#prompt-injection).
 - It does not use DANE, does not send or read TLS reports (TLS-RPT) or DMARC

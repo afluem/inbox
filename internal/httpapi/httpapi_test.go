@@ -178,19 +178,20 @@ func TestDocumentIsCurrent(t *testing.T) {
 func TestEveryOperationNeedsItsAccess(t *testing.T) {
 	i := start(t)
 	doc := (&server{Service: i.s}).api(http.NewServeMux()).OpenAPI()
-	keys := map[string]string{"read": i.key("read"), "send": i.key("send"), "manage": i.key("manage"), "ingest": i.key("ingest"), "": "", "wrong": "ibx_wrong"}
+	keys := map[string]string{"read": i.key("read"), "send": i.key("send"), "manage": i.key("manage"), "ingest": i.key("ingest"), "returns": i.key("returns"), "": "", "wrong": "ibx_wrong"}
 	people := map[string]*http.Client{"a reader": i.join("reader@example.com", store.RoleReader), "an approver": i.join("approver@example.com", store.RoleApprover), "an administrator": i.join("admin@example.com", store.RoleAdmin)}
 	allowed := map[string][]string{
-		known:    {"read", "send", "manage", "ingest", "a reader", "an approver", "an administrator"},
-		"read":   {"read", "send", "manage", "a reader", "an approver", "an administrator"},
-		"send":   {"send", "manage", "an approver", "an administrator"},
-		"manage": {"manage", "an administrator"},
-		"ingest": {"ingest", "an administrator"},
-		original: {"manage", "a reader", "an approver", "an administrator"},
-		discard:  {"manage", "an approver", "an administrator"},
-		person:   {"a reader", "an approver", "an administrator"},
-		approver: {"an approver", "an administrator"},
-		admin:    {"an administrator"},
+		known:     {"read", "send", "manage", "ingest", "returns", "a reader", "an approver", "an administrator"},
+		"read":    {"read", "send", "manage", "a reader", "an approver", "an administrator"},
+		"send":    {"send", "manage", "an approver", "an administrator"},
+		"manage":  {"manage", "an administrator"},
+		"ingest":  {"ingest", "an administrator"},
+		"returns": {"returns", "an administrator"},
+		original:  {"manage", "a reader", "an approver", "an administrator"},
+		discard:   {"manage", "an approver", "an administrator"},
+		person:    {"a reader", "an approver", "an administrator"},
+		approver:  {"an approver", "an administrator"},
+		admin:     {"an administrator"},
 	}
 	count := 0
 	for path, item := range doc.Paths {
@@ -898,8 +899,8 @@ func TestDocumentListsWebhooks(t *testing.T) {
 			t.Errorf("the document lacks the event %s", event)
 		}
 	}
-	if len(doc.Webhooks) != len(inbox.Events) {
-		t.Errorf("the document has %d events, want %d", len(doc.Webhooks), len(inbox.Events))
+	if doc.Webhooks[inbox.EventScreening] == nil || len(doc.Webhooks) != len(inbox.Events)+1 {
+		t.Errorf("the document has %d events, want %d and the question to the screening program", len(doc.Webhooks), len(inbox.Events))
 	}
 }
 

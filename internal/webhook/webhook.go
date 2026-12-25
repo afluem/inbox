@@ -200,30 +200,9 @@ func total() (sum time.Duration) {
 }
 
 func (w Worker) post(ctx context.Context, url, secret, id string, body []byte) (int, error) {
-	at := w.Service.Now().Unix()
-	signature, err := Sign(secret, id, at, body)
+	resp, err := send(ctx, w.Client, w.Service.Now(), url, secret, id, body)
 	if err != nil {
 		return 0, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, strings.NewReader(string(body)))
-	if err != nil {
-		return 0, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "inbox-webhooks/1")
-	req.Header.Set("webhook-id", id)
-	req.Header.Set("webhook-timestamp", strconv.FormatInt(at, 10))
-	req.Header.Set("webhook-signature", signature)
-	resp, err := w.Client.Do(req)
-	if err != nil {
-		if errors.Is(err, errPrivate) {
-			return 0, errPrivate
-		}
-		var netErr net.Error
-		if errors.As(err, &netErr) && netErr.Timeout() {
-			return 0, errors.New("the endpoint did not answer in time")
-		}
-		return 0, errors.New("the endpoint could not be reached")
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))

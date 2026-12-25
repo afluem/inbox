@@ -99,11 +99,12 @@ type Problem struct {
 
 func (p *Problem) Error() string { return fmt.Sprintf("%s (%d): %s", p.Code, p.Status, p.Detail) }
 
-// Start runs the binary and creates its account. The caller stops it.
-func Start(ctx context.Context, binary string) (*Instance, error) {
+// Start runs the binary with the block lists and creates its account. The
+// caller stops it.
+func Start(ctx context.Context, binary string, lists ...List) (*Instance, error) {
 	var last error
 	for range 3 {
-		i, err := start(ctx, binary)
+		i, err := start(ctx, binary, lists)
 		if err == nil {
 			return i, nil
 		}
@@ -115,7 +116,7 @@ func Start(ctx context.Context, binary string) (*Instance, error) {
 	return nil, fmt.Errorf("start %s: %w", binary, last)
 }
 
-func start(ctx context.Context, binary string) (_ *Instance, err error) {
+func start(ctx context.Context, binary string, lists []List) (_ *Instance, err error) {
 	i := &Instance{log: &Tail{Max: 4 << 10}}
 	defer func() {
 		if err != nil {
@@ -141,6 +142,14 @@ func start(ctx context.Context, binary string) (_ *Instance, err error) {
 	i.env = append(clean(os.Environ()),
 		"INBOX_DATA_DIR="+i.dir, "INBOX_HTTP_ADDR="+web, "INBOX_SMTP_ADDR="+smtp, "INBOX_HOSTNAME="+hostname, "INBOX_TLS=off",
 		"INBOX_PUBLIC_URL="+i.URL, "INBOX_SETUP_CODE="+code, "INBOX_RELAY_URL=smtp://"+i.relay.Addr().String()+"?tls=off", "INBOX_DNS_SERVER="+i.DNS.Addr, "INBOX_WEBHOOK_PRIVATE_NETWORKS=true")
+	var zones []string
+	for _, l := range lists {
+		i.DNS.Under(l.Zone, l.Answer)
+		zones = append(zones, l.Zone)
+	}
+	if zones != nil {
+		i.env = append(i.env, "INBOX_DNSBL="+strings.Join(zones, ","))
+	}
 	if err := i.launch(ctx, binary); err != nil {
 		return nil, err
 	}
@@ -234,6 +243,25 @@ func (i *Instance) setUp(ctx context.Context, code string) error {
 	err := i.Ask(ctx, "POST", "/v1/keys", map[string]string{"name": "Mail from outside", "access": "ingest"}, &key)
 	i.ingest = key.Secret
 	return err
+}
+
+// Logged answers the first line of the log that has all of the words, once
+// there is one.
+func (i *Instance) Logged(ctx context.Context, words ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, started)
+	defer cancel()
+	for {
+		for line := range strings.Lines(i.log.String()) {
+			if !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(line, w) }) {
+				return strings.TrimSpace(line), nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return "", fmt.Errorf("the log does not say %s", strings.Join(words, " and "))
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
 }
 
 func (i *Instance) end() {

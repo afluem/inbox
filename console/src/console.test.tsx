@@ -8,6 +8,7 @@ import type {
   Instance,
   Message,
   Person,
+  ScreeningHook,
   Sending,
   SendingTest,
   Summary,
@@ -114,6 +115,14 @@ const summary = (m: Message): Summary => ({
 
 const page = <T,>(...data: T[]) => ({ data });
 
+const screening: ScreeningHook = {
+  url: "",
+  inboxes: [],
+  timeout: 5,
+  unanswered: "let",
+  shadow: false,
+};
+
 type Reply = unknown | ((request: Request) => unknown);
 
 let replies: Record<string, Reply>;
@@ -136,6 +145,7 @@ beforeEach(() => {
     "GET /v1/inboxes/support%40inbox.example.com": inbox,
     "GET /v1/agents": page(),
     "GET /v1/keys": page(),
+    "GET /v1/screening": screening,
     "GET /v1/domains": page({
       name: instance.hostname,
       inboxes: 1,
@@ -767,6 +777,114 @@ test("a webhook the instance stopped says why and is turned on again", async () 
   expect(screen.getByRole("table").textContent).toContain("Stopped");
   fireEvent.click(within(alert).getByRole("button", { name: "Turn on" }));
   await waitFor(() => expect(bodyOf("PATCH /v1/webhooks/whk_1")).toEqual({ enabled: true }));
+});
+
+test("an administrator connects a screening program and gets its secret once", async () => {
+  const set = { ...screening, url: "https://example.com/screen", unanswered: "hold", timeout: 3 };
+  replies["GET /v1/webhooks"] = page();
+  replies["PUT /v1/screening"] = () => {
+    replies["GET /v1/screening"] = set;
+    return { ...set, secret: "whsec_new" };
+  };
+  open("/webhooks");
+  fireEvent.click(await screen.findByRole("button", { name: "Connect program" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  type("URL", " https://example.com/screen ");
+  type("Time to answer", "3");
+  fireEvent.click(dialog.getByLabelText(/Hold the message/));
+  fireEvent.click(dialog.getByRole("button", { name: "Connect program" }));
+  expect(await screen.findByText("whsec_new")).toBeTruthy();
+  expect(bodyOf("PUT /v1/screening")).toEqual({
+    url: "https://example.com/screen",
+    inboxes: [],
+    timeout: 3,
+    unanswered: "hold",
+    shadow: false,
+  });
+  expect(await screen.findByText("The message is held")).toBeTruthy();
+  expect(screen.getByText("Not asked since the instance started")).toBeTruthy();
+});
+
+test("a screening program that does not answer says so, and is disconnected after a question", async () => {
+  const set = { ...screening, url: "https://example.com/screen", shadow: true };
+  const last = { action: "unanswered", at: AT, seconds: 5, problem: "the endpoint answered 503" };
+  replies["GET /v1/webhooks"] = page();
+  replies["GET /v1/screening"] = set;
+  replies["POST /v1/screening/test"] = () => {
+    replies["GET /v1/screening"] = { ...set, last };
+    return last;
+  };
+  replies["DELETE /v1/screening"] = () => {
+    replies["GET /v1/screening"] = screening;
+    return {};
+  };
+  open("/webhooks");
+  expect(await screen.findByText(/Only watches/)).toBeTruthy();
+  press("Actions for the screening program");
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Send test question" }));
+  expect(await screen.findByText("No answer")).toBeTruthy();
+  expect(screen.getByText("the endpoint answered 503")).toBeTruthy();
+  press("Actions for the screening program");
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Disconnect program" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Disconnect program" }));
+  expect(await screen.findByRole("button", { name: "Connect program" })).toBeTruthy();
+});
+
+test("a message says what the services outside said of it, each by its name", async () => {
+  const held: Message = {
+    ...received,
+    status: "held",
+    reason: "Held by the screening program",
+    held_reason: "Held by the screening program",
+    listed_by: ["list.example"],
+    virus: "Sample-1",
+    warnings: [
+      {
+        check: "block_list",
+        detail: "the server that sent it is on a block list: list.example",
+      },
+      { check: "virus", detail: "the virus scanner found Sample-1 in it" },
+    ],
+    not_scanned: "the scanner was busy",
+    screened: true,
+    screening: { action: "hold", note: "Asks for a refund", holds: true },
+  };
+  const evidence = { listed_by: held.listed_by, screening: held.screening };
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [held] };
+  replies["GET /v1/messages/msg_1/history"] = page<HistoryEvent>({
+    at: AT,
+    kind: "received",
+    actor: "",
+    actor_kind: "system",
+    evidence,
+  });
+  open("/threads/thr_1");
+  expect(await screen.findByText("The screening program wrote:")).toBeTruthy();
+  expect(screen.getByText("Asks for a refund")).toBeTruthy();
+  expect(
+    screen.getByText("The server that sent it is on a block list: list.example."),
+  ).toBeTruthy();
+  expect(screen.getByText("The virus scanner found Sample-1 in it.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /^to support/ }));
+  expect(await screen.findByText("Did not look: the scanner was busy")).toBeTruthy();
+  expect(
+    await screen.findByText("On a block list: list.example; Screening program: Held it"),
+  ).toBeTruthy();
+});
+
+test("a key that only reports returned mail comes with the call it makes", async () => {
+  const key = { id: "key_1", name: "SES", access: "returns", inboxes: [], hint: "abcd" };
+  replies["POST /v1/keys"] = { ...key, secret: "ibx_test", limits: {}, created_at: AT };
+  open("/keys");
+  await screen.findByText("No API keys yet.");
+  press("Create key");
+  await screen.findByRole("dialog");
+  type("Name", "SES");
+  fireEvent.click(screen.getByLabelText(/Report returned mail/));
+  expect(screen.queryByText("Limits")).toBeNull();
+  press("Create key");
+  expect(await screen.findByText(/\/v1\/returns/)).toBeTruthy();
+  expect(bodyOf("POST /v1/keys")).toEqual({ name: "SES", access: "returns", inboxes: [] });
 });
 
 test("the rules of an inbox are saved as the API takes them", async () => {

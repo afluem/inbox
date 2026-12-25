@@ -42,6 +42,9 @@ sees only how many there are. When a
 person releases it, it arrives for the agent at that moment. An inbox can
 also hold every message with a [warning](api.md#mail-with-a-warning).
 
+An operator can [connect more checks](#checks-from-outside): block lists, a
+virus scanner and a program of their own. All are off by default.
+
 An inbox receives from anyone, or only from the **Trusted** list of its
 rules: addresses and domains, one per line. A domain covers its own
 addresses and not those of its subdomains: `example.com` is not
@@ -114,6 +117,7 @@ and a sentence in `detail`:
 | `name_with_address` | the name of its sender shows another address than its own |
 | `name_of_another` | its sender has the name of somebody else whom the inbox trusts or wrote to |
 | `answers_elsewhere` | a sender the inbox knows asks for answers at another organization |
+| `block_list`, `virus` | what the [checks from outside](#checks-from-outside) found, where an operator turned them on |
 
 Under **Answers and trusted recipients**, an answer to a sender who imitates
 another domain, name or notice, or who wants answers elsewhere, waits for a
@@ -469,6 +473,105 @@ and German, and for the commonest words in Japanese and Arabic, where a
 word for a code, a verification or a one-time password finds the code
 without a word in Latin letters on the line.
 
+## Checks from outside
+
+The instance can ask three others about a received message. None is on by
+default. They can add a warning or hold the message for a person, and nothing
+they say refuses one, releases one or makes a sender trusted. Mail between
+inboxes of the instance goes to the scanner and to the program too.
+
+### Block lists
+
+`INBOX_DNSBL` names up to 5 DNS block lists, by their zone. The instance asks
+each one about the address of the server that connects to the SMTP port, IPv4
+or IPv6:
+
+```
+INBOX_DNSBL=list.example.org,other.example.com
+```
+
+A server on a list is not refused. The message has `listed_by` with the lists,
+the person and the agent see a warning, and an inbox that
+[holds mail with a warning](api.md#mail-with-a-warning) holds it.
+
+| The list | Then |
+| --- | --- |
+| answers an address in `127.0.0.0/8` other than `127.0.0.1` | the server is listed |
+| answers `127.255.255.0/24`, which means that it does not serve who asks | nobody is listed, and the list is not used until it passes the test again |
+| answers another address, an error, or nothing within 3 seconds | the server is not listed |
+| has `127.0.0.1` too when it lists a server, which means that it has everybody | nobody is listed, and the list is not used until it passes the test again |
+| does not have the test address `127.0.0.2`, or has `127.0.0.1` | it is not used |
+
+The instance makes that test at the start and every hour, or every 5 minutes
+while a list fails it. The log says `a block list is not used` with the cause, and
+`a block list is used` once it is. When the first part of a zone is a key of 20
+characters or more, neither the log nor a message shows it.
+
+It does not ask about private and loopback addresses, nor about mail that came by
+`POST /v1/ingest`: nobody here saw the server that sent it. Behind a proxy for
+port 25 every message comes from the address of the proxy, so lists are of no
+use there.
+
+Before you name a list:
+
+- Read its terms. You need the right to use it, and the public servers of many
+  lists are for non-commercial use or for few questions only. This is why no
+  list is a default.
+- Use a DNS resolver of your own (`INBOX_DNS_SERVER`). Lists refuse the large
+  public resolvers, or answer them wrongly.
+- The list learns which servers write to you.
+
+### Virus scanner
+
+`INBOX_CLAMD` is the address of the `clamd` of [ClamAV](https://www.clamav.net):
+the path of its socket, or a host and a port with a private or loopback address,
+since mail goes there without encryption. Each received message is streamed to
+it whole.
+
+- It finds something: the message is held, with the name of the signature in
+  `virus` and in the reason.
+- It has 4 others to look at: the message waits for its turn. Past a minute in all, the
+  other server gets `451` and sends it again.
+- It fails, or takes more than 20 seconds for this one: the message goes on,
+  `not_scanned` has the cause, and the log has a line. Look for `the virus scanner did not look at a
+  message` there.
+
+A scanner knows the files it has a signature for. It does not find a new one,
+nor what is in an archive with a password.
+
+With Docker Compose, in a `compose.override.yaml` beside `compose.yaml`:
+
+```yaml
+services:
+  inbox:
+    environment:
+      INBOX_CLAMD: clamav:3310
+  clamav:
+    image: clamav/clamav:1.4
+    restart: unless-stopped
+    volumes:
+      - clamav:/var/lib/clamav
+
+volumes:
+  clamav:
+```
+
+ClamAV asks for 3 to 4 GB of memory. Do not publish its port: whoever reaches it
+can give it commands. Its `StreamMaxLength` has to be at least
+`INBOX_MAX_MESSAGE_MB`.
+
+### Screening program
+
+A program of your own can look at each message before an agent can read it, and ask
+to hold it. An administrator connects it in **Webhooks**, or with
+[`PUT /v1/screening`](api.md#screening-program).
+
+The instance asks while the server that sends the message waits, before the message
+is stored, so nothing that is held for this has to be released by a program. A
+message that is held says "Held by the screening program" and a person decides
+about it, as about any other. What the program writes is shown to people as its
+text, and never to an agent.
+
 ## Sending
 
 Each inbox has one rule, which only an administrator changes:
@@ -733,12 +836,23 @@ does not, nor one whose server refuses the message for what it says or for the
 domain that sends it: that says nothing against the address, and **Sending** counts
 it apart.
 
+A sending service often gets the bounces and the spam reports itself, and nothing
+arrives here. [Tell the instance](api.md#returned-mail) with `POST /v1/returns`,
+or let the service forward them to the inbox. A report by either way counts only when it names a message and a recipient
+that this instance sent.
+
+A spam report in the usual form (ARF, RFC 5965) that arrives by mail has to prove
+who sent it. Put the provider that sends them, such as `fbl.example.com`, on the
+trusted list of the inbox that gets them: then they count like those of `POST
+/v1/returns`. From anybody else a report is taken only about the own address, or
+one of the own domain. That address gets no more mail, and nobody is paused.
+
 **Sending** lists these addresses. An administrator removes one that works
 again, and adds one that asked for no more. No agent and no key does either.
 
 An agent or a key whose mail came back three times in 24 hours for that reason
 sends nothing more without a person, and so does every one in a domain from the
-tenth. Mail reported as spam does the same from the first and the third report. A
+tenth. Mail reported as spam does the same from the first and the third recipient. A
 rate of less than one in fifty does not count. The pause lasts until an
 administrator ends it in **Sending**.
 

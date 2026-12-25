@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/afluem/inbox/internal/blob"
+	"github.com/afluem/inbox/internal/blocklist"
 	"github.com/afluem/inbox/internal/config"
 	"github.com/afluem/inbox/internal/mailauth"
 	"github.com/afluem/inbox/internal/passkey"
@@ -47,6 +48,12 @@ type Service struct {
 	// Direct delivers mail without a relay, for an instance set to do so.
 	Direct transport.Direct
 
+	// Lists are the block lists asked about servers that send mail, nil for
+	// none, and Ask posts a signed question to the screening program and
+	// answers what it said.
+	Lists *blocklist.Lists
+	Ask   func(ctx context.Context, url, secret, id string, body []byte) ([]byte, error)
+
 	// Counts are what the metrics count.
 	Counts Counts
 
@@ -55,13 +62,17 @@ type Service struct {
 	signing sync.Mutex
 	signs   crypto.Signer
 
-	mu      sync.Mutex
-	sending Sending
-	changed map[string]chan struct{}
-	hashing chan struct{}
-	parsing chan struct{}
-	ending  chan struct{}
-	end     sync.Once
+	mu       sync.Mutex
+	sending  Sending
+	changed  map[string]chan struct{}
+	asked    *Asked
+	silence  silence
+	hashing  chan struct{}
+	parsing  chan struct{}
+	scanning chan struct{}
+	asking   chan struct{}
+	ending   chan struct{}
+	end      sync.Once
 }
 
 // New answers a service over an open database.
@@ -69,6 +80,7 @@ func New(db *store.DB, blobs blob.Dir, cfg config.Config, mail mailauth.Checker,
 	return &Service{
 		DB: db, Blobs: blobs, Config: cfg, Mail: mail, Key: key, Log: log, Now: func() time.Time { return time.Now().UTC().Truncate(time.Millisecond) },
 		Outbox: make(chan struct{}, 1), Hooks: make(chan struct{}, 1), Notices: make(chan struct{}, 1), Masks: make(chan struct{}, 1), changed: map[string]chan struct{}{}, hashing: make(chan struct{}, 2), parsing: make(chan struct{}, 4),
+		scanning: make(chan struct{}, scans), asking: make(chan struct{}, asks),
 		ending: make(chan struct{}), Passkeys: passkey.New(cfg.PublicURL), Counts: newCounts(),
 	}
 }
