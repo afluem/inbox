@@ -1,7 +1,8 @@
 import { Desk } from "./desk.ts";
 import { all, find, replay } from "./find.ts";
+import { ink } from "./ink.ts";
 import { letters } from "./letters.ts";
-import { paper } from "./paper.ts";
+import { clear, corner, paper, stamp } from "./paper.ts";
 
 const names = new Intl.ListFormat("en");
 const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -12,6 +13,7 @@ export function hero(): void {
   const sent: number[] = [];
   const rejected: number[] = [];
   const pages: HTMLCanvasElement[] = [];
+  const pad: { ink?: HTMLCanvasElement } = {};
   const fallen = find(".fallen");
   let desk: Desk | undefined;
   let said = "";
@@ -70,7 +72,8 @@ export function hero(): void {
 
   const fall = (index: number) => {
     const page = pages[index];
-    if (!page) return;
+    if (!page || !pad.ink) return;
+    stamp(page, pad.ink);
     page.style.setProperty("--n", String(sent.length - 1));
     fallen.append(page);
   };
@@ -123,13 +126,14 @@ export function hero(): void {
       said = "";
       desk?.restore();
       fallen.replaceChildren();
+      pages.forEach(clear);
       show();
       focus(button, "[data-send]");
     });
   }
   show();
   slip.classList.remove("change");
-  void draw(pages).then((made) => {
+  void draw(pages, pad).then((made) => {
     desk = made;
     for (const index of sent) fall(index);
     lay();
@@ -137,20 +141,26 @@ export function hero(): void {
   });
 }
 
-async function draw(pages: HTMLCanvasElement[]): Promise<Desk | undefined> {
+async function draw(
+  pages: HTMLCanvasElement[],
+  pad: { ink?: HTMLCanvasElement },
+): Promise<Desk | undefined> {
   const canvas = find<HTMLCanvasElement>(".desk");
   const room = find(".hero");
   const spot = find(".spot");
   const page = find(".page");
-  await Promise.all([
+  // A font that does not arrive leaves the letters in another one, not the desk without letters.
+  const fonts = Promise.allSettled([
     document.fonts.load('400 36px "Newsreader Variable"', "aé"),
     document.fonts.load('400 36px "Newsreader Variable"', "ń"),
     document.fonts.load('560 36px "Geist Variable"', "aé"),
   ]);
+  const [stamps] = await Promise.all([ink(), fonts]);
+  pad.ink = stamps;
   pages.push(...letters.map(paper));
   let desk: Desk;
   try {
-    desk = new Desk(canvas, pages);
+    desk = new Desk(canvas, pages, { ink: stamps, ...corner });
   } catch {
     room.classList.add("flat");
     return undefined;

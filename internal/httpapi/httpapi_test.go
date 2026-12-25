@@ -585,6 +585,13 @@ func TestMCP(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
+	for _, icon := range c.InitializeResult().ServerInfo.Icons {
+		if name, ours := strings.CutPrefix(icon.Source, i.url+"/"); !ours {
+			t.Errorf("an icon outside the instance: %s", icon.Source)
+		} else if _, err := os.Stat("../../console/public/" + name); err != nil {
+			t.Errorf("an icon that the console does not have: %v", err)
+		}
+	}
 	list, err := c.ListTools(t.Context(), nil)
 	if err != nil || len(list.Tools) != 11 {
 		t.Fatalf("%d tools, %v", len(list.Tools), err)

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig, type Plugin } from "vite";
+import { mark, name } from "./brand.ts";
 import { type Attack, facts, type Outcome } from "./facts.ts";
 
 const html = (text: string) =>
@@ -54,7 +55,16 @@ function site(): Plugin {
     name: "inbox-site",
     transformIndexHtml: {
       order: "pre",
-      handler: (page) => fill(page.replace("{{agents}}", () => html(agents()))),
+      handler: (page) => {
+        let marks = 0;
+        let names = 0;
+        return fill(
+          page
+            .replaceAll("{{mark}}", () => mark(marks++))
+            .replaceAll("{{afluem}}", () => name(names++))
+            .replace("{{agents}}", () => html(agents())),
+        );
+      },
     },
     configureServer(server) {
       server.middlewares.use("/llms.txt", (_, response) => {

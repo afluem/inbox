@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import type { Message } from "./api.ts";
 import { ApiError, errorText } from "./api.ts";
@@ -12,12 +13,20 @@ import {
   warningsOf,
   when,
 } from "./format.ts";
+import { MARK } from "./kit/drawings.ts";
 import { guides } from "./pages/agents-model.ts";
 import { parseRequest } from "./pages/consent.tsx";
 import { snippets } from "./pages/keys.tsx";
 import { draftOf, hasLimits, limitsOf, otherLimits, usageOf } from "./pages/limits.tsx";
 import { PRESETS, regionOf, senderOf } from "./pages/sending-model.ts";
 import { inboxPath, placeOf, rememberReturn, splitHref, takeReturn, threadPath } from "./paths.ts";
+
+test("the console, its icon and the page of the project carry one mark", () => {
+  const icon = readFileSync("public/icon.svg", "utf8");
+  expect(icon).toContain(` d="${MARK.circle}"`);
+  expect(readFileSync("../site/public/icon.svg", "utf8")).toBe(icon);
+  expect(readFileSync("../site/src/afluem.svg", "utf8")).toContain(` d="${MARK.name}"`);
+});
 
 test("a list shows the hour today, the day this year and the date before it", () => {
   const now = new Date("2026-12-23T15:44:00Z");

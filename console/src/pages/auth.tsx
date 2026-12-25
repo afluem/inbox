@@ -3,11 +3,10 @@ import { Fingerprint } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, ask, client, errorText, fieldError, type PasskeyProof } from "../api.ts";
 import { ROLE } from "../format.ts";
-import { A, Alert, Button, CopyValue, Field, FORM, Input, KeyValue } from "../kit/index.ts";
+import { A, Alert, Button, CopyValue, Field, FORM, Input, KeyValue, Logo } from "../kit/index.ts";
 import { askPasskey, hasPasskeys, thisBrowser } from "../passkey.ts";
 import { LOGIN } from "../paths.ts";
 import { accountQuery, passkeyLoginQuery } from "../queries.ts";
-import { Mark } from "../shell.tsx";
 import { FormError, useAction, useTitle } from "../ui.tsx";
 import { addPasskey } from "./account.tsx";
 
@@ -15,8 +14,8 @@ export function Frame({ title, children }: { title: string; children: ReactNode 
   return (
     <main className="scroll-quiet flex h-dvh items-start justify-center overflow-y-auto px-4 pt-[max(48px,14dvh)]">
       <div className="flex w-full max-w-[380px] flex-col gap-7 pb-12">
-        <div className="flex flex-col gap-6">
-          <Mark size={32} />
+        <div className="flex flex-col gap-9">
+          <Logo />
           <h1 className="font-medium text-2xl [overflow-wrap:anywhere]">{title}</h1>
         </div>
         {children}

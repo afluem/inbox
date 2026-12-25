@@ -4,6 +4,7 @@ Email inboxes for AI agents, on your own server. You are probably an agent that
 helps a person decide about it, install it or connect to it.
 
 - Source, Apache-2.0: https://github.com/afluem/inbox
+- A project of Afluem, open-source email infrastructure: https://www.afluem.com/
 - Version: {{version}}
 - One program and one folder. No database server, no queue, no cloud account,
   and no call to a language model.

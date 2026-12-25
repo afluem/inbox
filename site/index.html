@@ -22,7 +22,9 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href="https://afluem.github.io/inbox/" />
     <link rel="alternate" type="text/plain" href="./llms.txt" title="For agents" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#0b0b0c" />
     <link rel="stylesheet" href="/src/style.css" />
@@ -31,10 +33,10 @@
   <body>
     <a class="skip" href="#how">Skip to the content</a>
     <header class="bar" data-over="dark">
-      <a class="brand" href="#top" aria-label="Inbox, to the top">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 13.4 6.6 6h10.8l3 7.4v4.7H3.6zm0 0h4.9l1.5 2.3h4l1.5-2.3h4.9" /></svg>
-        Inbox
-      </a>
+      <div class="brand">
+        <a class="afluem" href="https://www.afluem.com/" aria-label="Afluem">{{mark}}{{afluem}}</a>
+        <a href="#top" aria-label="Inbox, to the top">Inbox</a>
+      </div>
       <a class="count" href="#top" hidden><i></i><span>Letters wait</span></a>
       <nav aria-label="Site">
         <a href="https://github.com/afluem/inbox#documentation">Docs</a>
@@ -157,6 +159,7 @@
                   <p>Kind regards,<br />Dorian Vasseur</p>
                 </article>
                 <article class="letter answer">
+                  <div class="stamp">{{mark}}</div>
                   <dl>
                     <dt>From</dt><dd>support@inbox.example.com</dd>
                     <dt>To</dt><dd>Dorian Vasseur <span>dorian@vasseur.example</span></dd>
@@ -386,7 +389,8 @@ print(answer["message"]["codes"])</code><button type="button" class="copy" data-
     </main>
 
     <footer>
-      <p>Inbox {{version}}, Apache-2.0. A project of <a href="https://www.afluem.com/">Afluem</a>.</p>
+      <a class="afluem" href="https://www.afluem.com/" aria-label="Afluem">{{mark}}{{afluem}}</a>
+      <p>Inbox is a project of Afluem, open-source email infrastructure.<br />Version {{version}}, Apache-2.0.</p>
       <nav aria-label="Project">
         <a href="https://github.com/afluem/inbox/releases">Releases</a>
         <a href="https://github.com/afluem/inbox/blob/main/docs/security.md">Security</a>

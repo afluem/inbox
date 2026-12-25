@@ -42,6 +42,9 @@ in vec2 vUv;
 in vec2 vAt;
 in vec3 vNormal;
 uniform sampler2D uText;
+uniform sampler2D uInk;
+uniform vec4 uCorner;
+uniform vec3 uStamp;
 uniform vec4 uLight;
 uniform vec4 uShadow;
 uniform vec4 uView;
@@ -58,6 +61,12 @@ void main() {
   float soft = fwidth(edge);
   float cover = 1.0 - smoothstep(-soft, soft, edge);
   vec3 text = texture(uText, vUv, uLight.z).rgb;
+  vec2 ink = (vUv - uCorner.xy) / (uCorner.zw * uStamp.x);
+  vec2 left = vec2(clamp(ink.x + 0.5, 0.0, 1.0) * 0.5, ink.y + 0.5);
+  float along = fract((atan(ink.y, ink.x) + 2.2166) / 6.2832);
+  vec4 stamp = mix(texture(uInk, left), texture(uInk, left + vec2(0.5, 0.0)), smoothstep(0.0, 0.05, uStamp.z - along));
+  stamp *= uStamp.y * step(abs(ink.x), 0.5) * step(abs(ink.y), 0.5);
+  text = text * (1.0 - stamp.a) + stamp.rgb;
   float key = clamp(dot(normalize(vNormal), normalize(vec3(-0.45, 0.5, 0.95))), 0.0, 1.0);
   float above = max(gl_FragCoord.y - uLight.w, 0.0) / uView.z;
   float lamp = min(exp(-above * 3.6) * uLight.y, 1.0);
@@ -93,6 +102,10 @@ void main() {
   color = vec4(max(lit + (grain - 0.5) * 0.014 * uGlow.x, 0.0), 0.0);
 }`;
 
+/** The seconds a letter takes to leave: the stamp lands, the brush draws, and the letter drops. */
+const SEND = 1.3;
+const REJECT = 0.8;
+
 type Way = "queue" | "sent" | "rejected" | "gone";
 
 interface Sheet {
@@ -101,6 +114,7 @@ interface Sheet {
   /** The place in the queue, which follows the real one a moment later. */
   place: number;
   speed: number;
+  /** Seconds since it left the queue. */
   since: number;
   lean: number;
 }
@@ -108,6 +122,14 @@ interface Sheet {
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 const smooth = (x: number) => x * x * (3 - 2 * x);
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** The stamp before and after its circle is drawn, and its place on a sheet. */
+export interface Stamp {
+  ink: HTMLCanvasElement;
+  x: number;
+  y: number;
+  size: number;
+}
 
 /** Where the front letter stands, in CSS pixels from the bottom left of the canvas. */
 export interface Spot {
@@ -137,6 +159,7 @@ export class Desk {
   constructor(
     private readonly canvas: HTMLCanvasElement,
     pages: HTMLCanvasElement[],
+    stamp: Stamp,
   ) {
     const gl = canvas.getContext("webgl2", {
       alpha: true,
@@ -148,17 +171,28 @@ export class Desk {
     this.programs = { sheet: this.program(vertex, sheet), slit: this.program(full, slit) };
     this.points = this.grid();
     const sharp = gl.getExtension("EXT_texture_filter_anisotropic");
-    for (const [index, page] of pages.entries()) {
+    const load = (picture: HTMLCanvasElement) => {
       const texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, page);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       if (sharp) gl.texParameterf(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+      return texture;
+    };
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.activeTexture(gl.TEXTURE1);
+    load(stamp.ink);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.useProgram(this.programs.sheet);
+    gl.uniform1i(this.at(this.programs.sheet, "uInk"), 1);
+    const size = (stamp.size * 32) / 28;
+    gl.uniform4f(this.at(this.programs.sheet, "uCorner"), stamp.x, stamp.y, size, size * 0.75);
+    for (const [index, page] of pages.entries()) {
       this.sheets.push({
-        texture,
+        texture: load(page),
         way: "queue",
         place: index + 5,
         speed: 0,
@@ -248,17 +282,18 @@ export class Desk {
     this.flash *= Math.exp(-dt * 3.2);
     this.look.x += (this.pointer.x - this.look.x) * (1 - Math.exp(-dt * 5));
     this.look.y += (this.pointer.y - this.look.y) * (1 - Math.exp(-dt * 5));
+    const held = this.sheets.some((s) => s.way === "sent" && s.since < 0.4) ? 1 : 0;
     for (const [index, s] of this.queue().entries()) {
       const pull = 46 - Math.min(index, 4) * 5;
-      s.speed += ((index - s.place) * pull - s.speed * 11.5) * dt;
+      s.speed += ((index + held - s.place) * pull - s.speed * 11.5) * dt;
       s.place += s.speed * dt;
     }
     for (const s of this.sheets) {
       if (s.way !== "sent" && s.way !== "rejected") continue;
       const before = s.since;
-      s.since += dt / (s.way === "sent" ? 0.95 : 0.8);
-      if (s.way === "sent" && before < 0.5 && s.since >= 0.5) this.flash = 1;
-      if (s.since >= 1) s.way = "gone";
+      s.since += dt;
+      if (s.way === "sent" && before < 0.82 && s.since >= 0.82) this.flash = 1;
+      if (s.since >= (s.way === "sent" ? SEND : REJECT)) s.way = "gone";
     }
     this.paint(now);
   }
@@ -276,10 +311,20 @@ export class Desk {
       bend: 0.1 + Math.sin(now * 0.5 + s.lean * 50) * 0.02,
       light: mix(1, 0.44, clamp(q)) * Math.exp(-Math.max(q - 1, 0) * 0.42),
       fade: clamp((6.2 - q) * 0.7) * clamp(this.opened * 2),
+      stamp: { size: 1, ink: 0, drawn: 0 },
     };
     if (s.way === "sent") {
-      const lift = smooth(clamp(s.since / 0.34));
-      const drop = clamp((s.since - 0.3) / 0.7);
+      const land = clamp(s.since / 0.13);
+      pose.stamp = {
+        size: mix(1.7, 1, land * land),
+        ink: clamp(land * 2),
+        drawn: smooth(clamp((s.since - 0.12) / 0.42)),
+      };
+      const press = Math.sin(Math.PI * clamp((s.since - 0.1) / 0.24));
+      pose.z -= press * 0.035;
+      pose.pitch += press * 0.025;
+      const lift = smooth(clamp((s.since - 0.34) / 0.34));
+      const drop = clamp((s.since - 0.62) / (SEND - 0.62));
       pose.y += lift * 0.05 - drop * drop * 1.5;
       pose.z += lift * 0.06;
       pose.yaw = mix(pose.yaw, 0, lift);
@@ -288,7 +333,8 @@ export class Desk {
       pose.bend = mix(pose.bend, 0, lift) - drop * (1 - drop) * 0.5;
     }
     if (s.way === "rejected") {
-      const t = smooth(s.since);
+      const gone = clamp(s.since / REJECT);
+      const t = smooth(gone);
       pose.y += t * 0.62;
       pose.x += t * 0.5;
       pose.z -= t * 2.1;
@@ -296,7 +342,7 @@ export class Desk {
       pose.roll -= t * 0.35;
       pose.bend += t * 0.9;
       pose.light *= 1 - t * 0.8;
-      pose.fade *= 1 - clamp((s.since - 0.45) / 0.55);
+      pose.fade *= 1 - clamp((gone - 0.45) / 0.55);
     }
     return pose;
   }
@@ -349,6 +395,7 @@ export class Desk {
         over ? 0.78 * over.fade : 0,
       );
       gl.uniform1f(this.at(program, "uFade"), pose.fade);
+      gl.uniform3f(this.at(program, "uStamp"), pose.stamp.size, pose.stamp.ink, pose.stamp.drawn);
       gl.drawArrays(gl.TRIANGLES, 0, this.points);
     }
   }

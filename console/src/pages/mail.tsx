@@ -9,6 +9,7 @@ import {
   CopyButton,
   Current,
   cx,
+  Mark,
   Menu,
   PageIcon,
   type PageIconName,
@@ -19,7 +20,7 @@ import {
 } from "../kit/index.ts";
 import { INBOXES, inboxPath, type Place, reviewPath, threadPath, type View } from "../paths.ts";
 import { inboxesQuery, inboxQuery, messagesQuery } from "../queries.ts";
-import { AccountMenu, Mark, PANEL } from "../shell.tsx";
+import { AccountMenu, PANEL } from "../shell.tsx";
 import { Confirm, LoadFailed, useAction, usePhone, useRole, useTitle, useWide } from "../ui.tsx";
 import { MailList, useEntries, waitingFilter } from "./mail-list.tsx";
 import { Rules, RulesInForce } from "./rules.tsx";

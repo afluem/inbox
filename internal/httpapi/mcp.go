@@ -172,8 +172,16 @@ func (s *server) forAgent(m store.Message, from, size int) agentMessage {
 	return a
 }
 
+// icons are the files of the console that an agent's app shows beside the name.
+func (s *server) icons() []mcp.Icon {
+	return []mcp.Icon{
+		{Source: s.Config.PublicURL + "/icon.svg", MIMEType: "image/svg+xml", Sizes: []string{"any"}},
+		{Source: s.Config.PublicURL + "/apple-touch-icon.png", MIMEType: "image/png", Sizes: []string{"180x180"}},
+	}
+}
+
 func (s *server) mcp() http.Handler {
-	m := mcp.NewServer(&mcp.Implementation{Name: "inbox", Title: "Inbox", Version: s.version}, &mcp.ServerOptions{Instructions: instructions})
+	m := mcp.NewServer(&mcp.Implementation{Name: "inbox", Title: "Inbox", Version: s.version, Icons: s.icons()}, &mcp.ServerOptions{Instructions: instructions})
 	s.tools(m)
 	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return m }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, Logger: s.log})
 	guarded := auth.RequireBearerToken(s.verify, &auth.RequireBearerTokenOptions{Scopes: []string{scope}, ResourceMetadataURL: s.Config.PublicURL + "/.well-known/oauth-protected-resource/mcp"})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

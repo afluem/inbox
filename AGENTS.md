@@ -66,10 +66,13 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
   built into `internal/web/dist`. `src/kit/` has every component and
   `src/kit/theme.css` every color, size and font; pages use only those. The
   icon of a page is a `PageIcon`, whose drawings are generated in
-  `afluem/design-system`; the ones in controls are Lucide.
+  `afluem/design-system`; the ones in controls are Lucide. The logo is the mark
+  of Afluem (`Mark`, `Logo`, `public/`), copied from `packages/brand` there and
+  never redrawn or recolored.
 - `site/`: the page of the project, without a framework. `facts.ts` reads the
   attacks, the version and the scenarios from this repository, so the page never
-  repeats a number by hand, and `agents.md` is the same page for agents. A merge
+  repeats a number by hand, and `agents.md` is the same page for agents. A letter
+  gets the stamp, which is the mark, only when the visitor sends it. A merge
   that changes the page or one of those numbers publishes it at
   https://afluem.github.io/inbox/ (`.github/workflows/site.yml`).
 
