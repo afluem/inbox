@@ -69,7 +69,9 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
   `afluem/design-system`; the ones in controls are Lucide.
 - `site/`: the page of the project, without a framework. `facts.ts` reads the
   attacks, the version and the scenarios from this repository, so the page never
-  repeats a number by hand, and `agents.md` is the same page for agents.
+  repeats a number by hand, and `agents.md` is the same page for agents. A merge
+  that changes the page or one of those numbers publishes it at
+  https://afluem.github.io/inbox/ (`.github/workflows/site.yml`).
 
 ## Rules
 
