@@ -109,7 +109,8 @@ func Fill(ctx context.Context, dir string, key []byte, account Account, cases []
 			return fmt.Errorf("%s: %w", s.name, err)
 		}
 	}
-	return nil
+	f.set(now)
+	return f.service.CheckDue(ctx, 0)
 }
 
 type step struct {
@@ -641,7 +642,7 @@ func (z *zone) LookupTXT(_ context.Context, name string) ([]string, error) {
 		return []string{"v=DMARC1; p=quarantine"}, nil
 	case own && records == "all":
 		return []string{"v=spf1 include:spf.example.net -all"}, nil
-	case own || z.sender == Unverified || strings.Contains(domain, "_domainkey"):
+	case own || z.sender == Unverified || strings.Contains(domain, "_domainkey") || !strings.Contains(domain, "."):
 		return nil, unknown(name)
 	case policy:
 		return []string{"v=DMARC1; p=reject"}, nil

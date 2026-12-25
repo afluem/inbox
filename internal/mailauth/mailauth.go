@@ -1,14 +1,12 @@
 // Package mailauth checks who sent a message: SPF (RFC 7208), DKIM (RFC
-// 6376) and DMARC alignment (RFC 7489).
+// 6376) and DMARC (RFC 9989).
 package mailauth
 
 import (
 	"context"
-	"errors"
 	"io"
 	"net"
 	"net/netip"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -16,7 +14,6 @@ import (
 	"blitiri.com.ar/go/spf"
 	"github.com/emersion/go-msgauth/dkim"
 	"golang.org/x/net/idna"
-	"golang.org/x/net/publicsuffix"
 
 	"github.com/afluem/inbox/internal/store"
 )
@@ -70,8 +67,9 @@ type Checker struct {
 // Check answers what the message proves about the domain of its From
 // address. Exact is set when the proof is for that domain itself, and
 // not only for another domain of its organization, which DMARC takes
-// unless the domain asks for strict alignment. Enforce is set when that domain asks receivers not to trust
-// the message, or when DNS or its record could not say.
+// unless the domain asks for strict alignment. Enforce is set when that
+// domain asks receivers not to trust the message, or when DNS or its
+// record could not say.
 func (c Checker) Check(ctx context.Context, env Envelope, from string, raw io.Reader) store.Authentication {
 	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
 	defer cancel()
@@ -81,10 +79,15 @@ func (c Checker) Check(ctx context.Context, env Envelope, from string, raw io.Re
 		a.Enforce = true
 		return a
 	}
+	records := &reader{dns: c.DNS, read: map[string]answer{}}
+	var author walk
 	var p policy
-	var err error
+	var unsure error
 	var wg sync.WaitGroup
-	wg.Go(func() { p, err = c.policy(ctx, domain) })
+	wg.Go(func() {
+		author = records.walk(ctx, domain)
+		p, unsure = records.policy(ctx, author)
+	})
 	wg.Go(func() {
 		if env.IP.IsValid() {
 			result, _ := spf.CheckHostWithSender(net.IP(env.IP.Unmap().AsSlice()), env.Helo, env.From, spf.WithContext(ctx), spf.WithResolver(c.DNS))
@@ -95,12 +98,13 @@ func (c Checker) Check(ctx context.Context, env Envelope, from string, raw io.Re
 	wg.Wait()
 
 	a.DMARC = p.name
-	spfDomain := env.Helo
-	if d := domainOf(env.From); d != "" {
-		spfDomain = d
+	aligned := func(authenticated string, strict bool) bool {
+		ok, err := records.aligned(ctx, authenticated, author, strict)
+		if err != nil {
+			unsure = err
+		}
+		return ok
 	}
-	aligned := a.SPF == pass && Aligned(spfDomain, domain, p.strictSPF)
-	a.Exact = a.SPF == pass && Aligned(spfDomain, domain, true)
 	for _, s := range signatures {
 		if s.Err != nil {
 			if a.DKIM == none {
@@ -109,13 +113,28 @@ func (c Checker) Check(ctx context.Context, env Envelope, from string, raw io.Re
 			continue
 		}
 		a.DKIM = pass
-		aligned = aligned || Aligned(s.Domain, domain, p.strictDKIM)
-		a.Exact = a.Exact || Aligned(s.Domain, domain, true)
+		signer := bare(s.Domain)
+		a.Exact = a.Exact || signer == domain
+		if !a.SignerAligned {
+			a.SignerAligned = aligned(signer, p.strictDKIM)
+			if a.SignerAligned || a.Signer == "" {
+				a.Signer = signer
+			}
+		}
+	}
+	proved := a.SignerAligned
+	if a.SPF == pass {
+		sender := bare(env.Helo)
+		if d := domainOf(env.From); d != "" {
+			sender = d
+		}
+		a.Exact = a.Exact || sender == domain
+		proved = proved || aligned(sender, p.strictSPF)
 	}
 	switch {
-	case aligned:
+	case proved:
 		a.Result = pass
-	case err != nil:
+	case unsure != nil:
 		a.Enforce = true
 	case p.name != "":
 		a.Result = fail
@@ -123,6 +142,9 @@ func (c Checker) Check(ctx context.Context, env Envelope, from string, raw io.Re
 	}
 	return a
 }
+
+// bare answers a domain as this package compares it.
+func bare(domain string) string { return strings.ToLower(strings.TrimSuffix(domain, ".")) }
 
 // domainOf answers the domain of an address as DNS knows it, or as it is
 // when DNS cannot know it.
@@ -136,80 +158,4 @@ func domainOf(address string) string {
 		return ascii
 	}
 	return domain
-}
-
-// policy is what a domain asks of the receivers of its mail; an empty
-// name is nothing.
-type policy struct {
-	name                  string
-	strictSPF, strictDKIM bool
-}
-
-var errUnreadable = errors.New("the DMARC record is unreadable")
-
-// policy answers the DMARC policy of a domain, or of its organization
-// when it has none.
-func (c Checker) policy(ctx context.Context, domain string) (policy, error) {
-	p, err := c.record(ctx, domain, "p")
-	if org := organization(domain); err == nil && p.name == "" && org != domain {
-		return c.record(ctx, org, "sp")
-	}
-	return p, err
-}
-
-// record reads the DMARC record of a domain. It ignores the tags it does
-// not know and the case of the rest, since a domain that wrote p=Reject
-// did ask for something; of several records, the strictest counts.
-func (c Checker) record(ctx context.Context, domain, tag string) (policy, error) {
-	var found policy
-	list, err := c.DNS.LookupTXT(ctx, "_dmarc."+domain)
-	var dns *net.DNSError
-	if errors.As(err, &dns) && dns.IsNotFound {
-		return found, nil
-	}
-	if err != nil {
-		return found, err
-	}
-	names := []string{"", none, "quarantine", "reject"}
-	for _, txt := range list {
-		tags := map[string]string{}
-		for pair := range strings.SplitSeq(strings.ToLower(txt), ";") {
-			k, v, _ := strings.Cut(pair, "=")
-			tags[strings.TrimSpace(k)] = strings.TrimSpace(v)
-		}
-		if first, _, _ := strings.Cut(strings.ToLower(txt), ";"); strings.Join(strings.Fields(first), "") != "v=dmarc1" {
-			continue
-		}
-		name := tags["p"]
-		if v := tags[tag]; v != "" {
-			name = v
-		}
-		if name == "" || !slices.Contains(names, name) {
-			return policy{}, errUnreadable
-		}
-		if slices.Index(names, name) > slices.Index(names, found.name) {
-			found.name = name
-		}
-		found.strictSPF = found.strictSPF || tags["aspf"] == "s"
-		found.strictDKIM = found.strictDKIM || tags["adkim"] == "s"
-	}
-	return found, nil
-}
-
-// Aligned reports whether an authenticated domain speaks for the domain
-// of From: the same one when strict, the same organization otherwise.
-func Aligned(authenticated, from string, strict bool) bool {
-	authenticated = strings.ToLower(strings.TrimSuffix(authenticated, "."))
-	if authenticated == "" || from == "" {
-		return false
-	}
-	return authenticated == from || (!strict && organization(authenticated) == organization(from))
-}
-
-func organization(domain string) string {
-	org, err := publicsuffix.EffectiveTLDPlusOne(domain)
-	if err != nil {
-		return domain
-	}
-	return org
 }

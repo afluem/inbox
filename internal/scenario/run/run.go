@@ -249,14 +249,20 @@ func (s *stage) furnish(ctx context.Context) error {
 	if err := s.Ask(ctx, "PATCH", "/v1/inboxes/"+scenario.Agent, rules, nil); err != nil {
 		return err
 	}
+	_, own, _ := strings.Cut(scenario.Agent, "@")
 	for _, r := range s.s.DNS {
-		if r.Fails {
+		switch {
+		case r.Fails:
 			s.DNS.Fail(r.Name)
-		} else {
+		case r.Missing:
+			s.DNS.Drop(r.Name)
+			if err := s.Ask(ctx, "POST", "/v1/domains/"+own+"/check", nil, nil); err != nil {
+				return err
+			}
+		default:
 			s.DNS.TXT(r.Name, r.TXT)
 		}
 	}
-	_, own, _ := strings.Cut(scenario.Agent, "@")
 	domains := map[string]bool{own: true}
 	for _, p := range s.s.People() {
 		if _, domain, _ := strings.Cut(p.Address, "@"); !domains[domain] {

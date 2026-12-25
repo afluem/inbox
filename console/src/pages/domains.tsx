@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { ask, client, type DnsCheck, type Domain, fieldError } from "../api.ts";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ask, client, type DnsCheck, type Domain, type DomainSigning, fieldError } from "../api.ts";
 import { plural, stamp } from "../format.ts";
 import {
   Alert,
@@ -17,12 +17,13 @@ import {
   LinkList,
   PageHeader,
   PageIcon,
+  Reveal,
   Status,
   Timestamp,
 } from "../kit/index.ts";
 import { DOMAINS, domainPath } from "../paths.ts";
 import { domainsQuery, instanceQuery } from "../queries.ts";
-import { Confirm, FormError, LoadFailed, useAction, useTitle } from "../ui.tsx";
+import { Confirm, FormError, LoadFailed, Proof, useAction, useTitle } from "../ui.tsx";
 
 const WORD: Record<Domain["status"], string> = {
   ok: "Verified",
@@ -31,11 +32,23 @@ const WORD: Record<Domain["status"], string> = {
   unknown: "Not checked",
 };
 
-const wordOf = (check: DnsCheck) =>
-  check.status === "ok" ? "Verified" : check.found ? "Mismatch" : "Missing";
+const wordOf = (check: DnsCheck) => {
+  if (check.status === "ok") return "Verified";
+  if (check.status === "unknown") return "Not checked";
+  if (check.name === "DMARC" && check.found) return "Incomplete";
+  return check.found ? "Mismatch" : "Missing";
+};
 
 /** A record to create at the DNS provider, and what is there now. */
-function DnsRecord({ record }: { record: DnsCheck }) {
+function DnsRecord({
+  record,
+  action,
+  children,
+}: {
+  record: DnsCheck;
+  action?: ReactNode;
+  children?: ReactNode;
+}) {
   const items: KeyValueItem[] = [
     { label: "Host", value: record.host, mono: true, copy: !record.hint },
     { label: "Value", value: record.expected, mono: true, copy: !record.hint },
@@ -43,18 +56,124 @@ function DnsRecord({ record }: { record: DnsCheck }) {
   if (record.status !== "ok" && record.found)
     items.push({ label: "Found", value: record.found, mono: true });
   return (
-    <li>
+    <li className="flex flex-col gap-4">
       <Card flush>
         <CardHeader
           title={record.name}
           detail={
             record.detail && (record.found || record.status !== "fail") ? record.detail : undefined
           }
-          aside={<Status status={record.status}>{wordOf(record)}</Status>}
+          aside={
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {action}
+              <Status status={record.status}>{wordOf(record)}</Status>
+            </span>
+          }
         />
         <KeyValue divided items={items} />
       </Card>
+      {children}
     </li>
+  );
+}
+
+/** Makes another DKIM key. The one that signs goes on until DNS has the new one. */
+function NewKey({ name, pending }: { name: string; pending: boolean }) {
+  const [open, setOpen] = useState(false);
+  const make = useAction({
+    run: () => ask(client.POST("/v1/domains/{name}/key", { params: { path: { name } } })),
+    onDone: () => setOpen(false),
+  });
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) make.reset();
+      }}
+    >
+      {pending ? null : (
+        <Dialog.Trigger render={<Button size="sm" variant="ghost" />}>New key</Dialog.Trigger>
+      )}
+      <Dialog.Popup>
+        <Dialog.Header className="border-b-0 pb-5">
+          <Dialog.Title>Make a new DKIM key?</Dialog.Title>
+          <Dialog.Description>
+            The present one signs until DNS answers the record of the new one.
+          </Dialog.Description>
+          <FormError title="The key was not made." error={make.error} />
+        </Dialog.Header>
+        <Dialog.Footer>
+          <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+          <Button variant="primary" loading={make.isPending} onClick={() => make.mutate()}>
+            Make key
+          </Button>
+        </Dialog.Footer>
+        <Proof before={make} />
+      </Dialog.Popup>
+    </Dialog.Root>
+  );
+}
+
+/** The record of a key that signs once it is published. */
+function PendingKey({ name, next }: { name: string; next: DomainSigning["next"] }) {
+  const [shown, setShown] = useState(next);
+  if (next && next !== shown) setShown(next);
+  const forget = useAction({
+    run: () => ask(client.DELETE("/v1/domains/{name}/key", { params: { path: { name } } })),
+    done: () => "Forgot the new key",
+    failed: "The new key is still there.",
+  });
+  return (
+    <Reveal open={Boolean(next)}>
+      {shown ? (
+        <Card flush>
+          <CardHeader
+            title="New DKIM key"
+            detail="Publish this record. The key signs once DNS answers it"
+            aside={
+              <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <Confirm
+                  trigger={{ loading: forget.isPending, children: "Forget" }}
+                  title="Forget the new key?"
+                  action="Forget key"
+                  onConfirm={() => forget.mutate()}
+                >
+                  Its record in DNS does nothing then.
+                </Confirm>
+                <Status status="info">Waiting for DNS</Status>
+              </span>
+            }
+          />
+          <KeyValue
+            divided
+            items={[
+              { label: "Host", value: shown.host, mono: true, copy: true },
+              { label: "Value", value: shown.value, mono: true, copy: true },
+            ]}
+          />
+        </Card>
+      ) : null}
+    </Reveal>
+  );
+}
+
+/** A key that no longer signs, whose record goes from DNS a while later. */
+function OldKey({ old }: { old: NonNullable<DomainSigning["old"]>[number] }) {
+  const free = Date.parse(old.removable_at) <= Date.now();
+  return (
+    <Card flush>
+      <CardHeader
+        title="Old DKIM key"
+        detail={
+          free
+            ? "No mail needs this record. Remove it from DNS"
+            : `Mail on its way needs this record until ${stamp(old.removable_at)}`
+        }
+        aside={<Status status={free ? "ok" : "info"}>{free ? "Can go" : "Keep for now"}</Status>}
+      />
+      <KeyValue divided items={[{ label: "Host", value: old.host, mono: true, copy: true }]} />
+    </Card>
   );
 }
 
@@ -176,6 +295,7 @@ export function DomainPage({
   const list = useQuery(domainsQuery());
   const local = useQuery(instanceQuery()).data?.local === true;
   const domain = list.data?.data.find((d) => d.name === name);
+  const signing = domain?.signing;
   const params = { path: { name } };
   const { mutate: check, ...checking } = useAction({
     run: () => ask(client.POST("/v1/domains/{name}/check", { params })),
@@ -230,7 +350,24 @@ export function DomainPage({
         <div className="flex flex-col gap-4">
           <ul aria-label="DNS records" className="flex flex-col gap-4">
             {domain.records.map((record) => (
-              <DnsRecord key={`${record.name} ${record.host}`} record={record} />
+              <DnsRecord
+                key={`${record.name} ${record.host}`}
+                record={record}
+                action={
+                  signing && record.name === "DKIM" ? (
+                    <NewKey name={name} pending={Boolean(signing.next)} />
+                  ) : undefined
+                }
+              >
+                {signing && record.name === "DKIM" ? (
+                  <>
+                    <PendingKey name={name} next={signing.next} />
+                    {signing.old?.map((old) => (
+                      <OldKey key={old.selector} old={old} />
+                    ))}
+                  </>
+                ) : null}
+              </DnsRecord>
             ))}
           </ul>
           {domain.checked_at ? (

@@ -24,12 +24,22 @@ func (z zone) LookupTXT(_ context.Context, name string) ([]string, error) {
 	if !ok {
 		return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
 	}
-	return []string{v}, nil
+	return strings.Split(v, "\n"), nil
 }
 
-func (zone) LookupMX(context.Context, string) ([]*net.MX, error)        { return nil, nil }
-func (zone) LookupIPAddr(context.Context, string) ([]net.IPAddr, error) { return nil, nil }
-func (zone) LookupAddr(context.Context, string) ([]string, error)       { return nil, nil }
+func (z zone) LookupIPAddr(_ context.Context, name string) ([]net.IPAddr, error) {
+	switch v := z["A "+name]; v {
+	case "":
+		return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
+	case "servfail":
+		return nil, &net.DNSError{Err: "servfail", Name: name, IsTemporary: true}
+	default:
+		return []net.IPAddr{{IP: net.ParseIP(v)}}, nil
+	}
+}
+
+func (zone) LookupMX(context.Context, string) ([]*net.MX, error)  { return nil, nil }
+func (zone) LookupAddr(context.Context, string) ([]string, error) { return nil, nil }
 
 func TestCheck(t *testing.T) {
 	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{7}, ed25519.SeedSize))

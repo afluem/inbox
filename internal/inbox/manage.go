@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -575,40 +574,16 @@ func (s *Service) CheckDomain(ctx context.Context, a Actor, name string) (store.
 	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return store.Domain{}, err
 	}
-	d, err := store.GetDomain(ctx, s.DB.Read(), name)
-	if _, err := found(d, err, "domain"); err != nil {
+	d, err := foundDomain(store.GetDomain(ctx, s.DB.Read(), name))
+	if err != nil {
 		return d, err
 	}
 	if name != config.Local {
-		checks := s.records(ctx, name)
-		if err := s.DB.Write(ctx, func(q store.Q) error { return store.SaveChecks(ctx, q, name, checks, s.Now()) }); err != nil {
+		if err := s.refresh(ctx, d); err != nil {
 			return d, err
 		}
 	}
 	return store.GetDomain(ctx, s.DB.Read(), name)
-}
-
-// records asks DNS for everything at once.
-func (s *Service) records(ctx context.Context, name string) []store.Check {
-	ctx, cancel := context.WithTimeout(ctx, s.Mail.Timeout)
-	defer cancel()
-	looks := []func(context.Context, string) store.Check{s.checkMX}
-	if !s.receivesOverHTTP(ctx, name) {
-		looks = append(looks, s.checkServer)
-	}
-	if r := s.Relay(); r != nil {
-		looks = append(looks, s.checkSPF, s.checkDMARC)
-		if r.Direct {
-			looks = append(looks, s.checkDKIM, s.checkReverse)
-		}
-	}
-	checks := make([]store.Check, len(looks))
-	var wg sync.WaitGroup
-	for i, look := range looks {
-		wg.Go(func() { checks[i] = look(ctx, name) })
-	}
-	wg.Wait()
-	return checks
 }
 
 const (
@@ -616,116 +591,76 @@ const (
 	server    = "Server"
 )
 
-func (s *Service) checkMX(ctx context.Context, name string) store.Check {
+func (s *Service) checkMX(ctx context.Context, name string) (store.Check, error) {
 	host := s.Config.Hostname
 	c := store.Check{Name: receiving, Host: "MX " + name, Expected: "10 " + host, Status: "fail", Detail: "No MX record"}
-	records, _ := s.Mail.DNS.LookupMX(ctx, name)
+	records, err := s.Mail.DNS.LookupMX(ctx, name)
 	for _, r := range records {
 		got := strings.ToLower(strings.TrimSuffix(r.Host, "."))
 		c.Found, c.Detail = got, "The MX record names another server"
 		if got == host {
 			c.Status, c.Detail = "ok", ""
-			return c
+			return c, nil
 		}
 	}
 	if s.receivesOverHTTP(ctx, name) {
-		return overHTTP(c)
+		return overHTTP(c), nil
 	}
 	if strings.HasSuffix(c.Found, ".mx.cloudflare.net") {
 		c.Detail = "Cloudflare receives this mail; it arrives here once an Email Worker hands it in"
 	}
-	return c
+	return c, unanswered(err)
 }
 
-func (s *Service) checkServer(ctx context.Context, _ string) store.Check {
+func (s *Service) checkServer(ctx context.Context, _ string) (store.Check, error) {
 	c := store.Check{Name: server, Host: "A " + s.Config.Hostname, Expected: "The address of this server", Hint: true, Status: "fail", Detail: "No A or AAAA record"}
-	if ips, _ := s.Mail.DNS.LookupIPAddr(ctx, s.Config.Hostname); len(ips) > 0 {
+	ips, err := s.Mail.DNS.LookupIPAddr(ctx, s.Config.Hostname)
+	if len(ips) > 0 {
 		c.Found, c.Status, c.Detail = ips[0].String(), "ok", ""
 		if private(ips[0].IP) {
 			c.Status, c.Detail = "fail", "This address is not reachable from the internet"
 		}
 	}
-	return c
+	return c, unanswered(err)
 }
 
-func (s *Service) text(ctx context.Context, name, prefix string) string {
-	list, _ := s.Mail.DNS.LookupTXT(ctx, name)
+func (s *Service) text(ctx context.Context, name, prefix string) (string, error) {
+	list, err := s.Mail.DNS.LookupTXT(ctx, name)
 	for _, v := range list {
 		if strings.HasPrefix(strings.ToLower(v), prefix) {
-			return v
+			return v, nil
 		}
 	}
-	return ""
+	return "", unanswered(err)
 }
 
-func (s *Service) checkSPF(ctx context.Context, name string) store.Check {
-	c := store.Check{Name: "SPF", Host: "TXT " + name, Expected: "Given by your sending service", Hint: true, Found: s.text(ctx, name, "v=spf1"), Status: "ok"}
-	direct := s.Relay()
-	if direct == nil || !direct.Direct {
+func (s *Service) checkSPF(ctx context.Context, name string) (store.Check, error) {
+	c := store.Check{Name: "SPF", Host: "TXT " + name, Expected: "Given by your sending service", Hint: true, Status: "ok"}
+	var err error
+	c.Found, err = s.text(ctx, name, "v=spf1")
+	if !s.delivers() {
 		if c.Found == "" {
 			c.Status, c.Detail = "warn", "Mail then depends on the DKIM signature of the service. A test on the Sending page tells whether that is enough"
 		}
-		return c
+		return c, err
 	}
 	c.Expected, c.Hint = "v=spf1 a:"+s.Config.Hostname+" -all", false
 	if c.Found == "" {
 		c.Status, c.Detail = "warn", "Sent mail may be marked as spam"
-		return c
+		return c, err
 	}
-	ips, _ := s.Mail.DNS.LookupIPAddr(ctx, s.Config.Hostname)
+	ips, err := s.Mail.DNS.LookupIPAddr(ctx, s.Config.Hostname)
 	for _, ip := range ips {
-		if got, _ := spf.CheckHostWithSender(ip.IP, s.Config.Hostname, "test@"+name, spf.WithContext(ctx), spf.WithResolver(s.Mail.DNS)); got != spf.Pass {
+		got, err := spf.CheckHostWithSender(ip.IP, s.Config.Hostname, "test@"+name, spf.WithContext(ctx), spf.WithResolver(s.Mail.DNS))
+		if got == spf.TempError {
+			return c, err
+		}
+		if got != spf.Pass {
 			c.Status, c.Detail = "warn", "This record does not allow "+ip.String()+", the address of this server"
-			return c
+			return c, nil
 		}
 	}
-	return c
-}
-
-func (s *Service) checkDMARC(ctx context.Context, name string) store.Check {
-	c := store.Check{Name: "DMARC", Host: "TXT _dmarc." + name, Expected: "v=DMARC1; p=quarantine", Found: s.text(ctx, "_dmarc."+name, "v=dmarc1"), Status: "ok"}
-	if c.Found == "" {
-		c.Status, c.Detail = "warn", "Others can send mail that looks like yours"
-	}
-	return c
-}
-
-func (s *Service) checkDKIM(ctx context.Context, name string) store.Check {
-	host := Selector + "._domainkey." + name
-	c := store.Check{Name: "DKIM", Host: "TXT " + host, Status: "warn"}
-	var err error
-	if c.Expected, err = s.dkimRecord(ctx); err != nil {
-		c.Detail = "The signing key cannot be read"
-		return c
-	}
-	c.Found = s.text(ctx, host, "v=dkim1")
-	switch {
-	case c.Found == "":
-		c.Detail = "Gmail and Yahoo refuse unsigned mail from those who send a lot"
-	case strings.Join(strings.Fields(c.Found), "") != strings.Join(strings.Fields(c.Expected), ""):
-		c.Detail = "This is another key"
-	default:
-		c.Status = "ok"
-	}
-	return c
-}
-
-func (s *Service) checkReverse(ctx context.Context, _ string) store.Check {
-	c := store.Check{Name: "Reverse DNS", Host: "PTR of this server", Expected: s.Config.Hostname, Status: "warn", Detail: "Gmail and others refuse mail without it; your server provider sets it"}
-	ips, _ := s.Mail.DNS.LookupIPAddr(ctx, s.Config.Hostname)
-	if len(ips) == 0 {
-		return c
-	}
-	c.Host = "PTR " + ips[0].String()
-	names, _ := s.Mail.DNS.LookupAddr(ctx, ips[0].String())
-	for _, n := range names {
-		c.Found = strings.ToLower(strings.TrimSuffix(n, "."))
-		if c.Found == s.Config.Hostname {
-			c.Status, c.Detail = "ok", ""
-			break
-		}
-	}
-	return c
+	return c, unanswered(err)
 }
 
 const (

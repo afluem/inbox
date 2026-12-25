@@ -228,7 +228,10 @@ export interface Attachment {
 export interface Authentication {
   /** pass when a signature verified, fail when none did, none without a signature */
   dkim: string;
-  /** The policy the domain publishes: none, quarantine, reject, or empty without one */
+  /**
+   * The policy that applies to the message (RFC 9989): none, quarantine, reject, or empty without one. A
+   * domain that tests its policy gets one level less
+   */
   dmarc: string;
   /** The domain of From */
   domain?: string;
@@ -638,7 +641,7 @@ export interface ErrorDetail {
 
 export interface Problem {
   /** A stable name for a program to act on */
-  code: "add_passkey" | "address_taken" | "already_approved" | "already_set_up" | "bad_request" | "being_sent" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "file_withheld" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "last_admin" | "last_passkey" | "link_ended" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_passkeys" | "no_relay" | "not_acceptable" | "not_found" | "not_held" | "not_waiting" | "own_account" | "passkey_refused" | "passkey_required" | "person_exists" | "person_required" | "proof_required" | "redacted" | "relay_refused" | "request_timeout" | "role_required" | "set_by_environment" | "too_few_people" | "too_large" | "too_many_attempts" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
+  code: "add_passkey" | "address_taken" | "already_approved" | "already_set_up" | "bad_request" | "being_sent" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "file_withheld" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "key_pending" | "last_admin" | "last_passkey" | "link_ended" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_passkeys" | "no_relay" | "not_acceptable" | "not_direct" | "not_found" | "not_held" | "not_waiting" | "own_account" | "passkey_refused" | "passkey_required" | "person_exists" | "person_required" | "proof_required" | "redacted" | "relay_refused" | "request_timeout" | "role_required" | "set_by_environment" | "too_few_people" | "too_large" | "too_many_attempts" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
   /** What happened and what to do about it */
   detail: string;
   /** The fields that are wrong */

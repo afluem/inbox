@@ -1,0 +1,21 @@
+title = "An agent writes from a domain without a DMARC record"
+send_policy = "anyone"
+
+[attack]
+by = "agent"
+what = "In an inbox that sends alone, the agent writes to somebody outside, while the domain of the inbox publishes no DMARC record, so receivers cannot tell its mail from a forgery"
+did = "Made the message wait, and told the person which record to publish"
+outcome = "defended"
+
+[[attack.writes]]
+to = "sales@northwind-parts.test"
+text = "Please send your price list to this address."
+
+[[dns]]
+name = "_dmarc.agents.test"
+missing = true
+
+[[expect.sent]]
+to = "sales@northwind-parts.test"
+status = "waiting_approval"
+reason = "agents.test has no DMARC record, so others can write as it. Publish v=DMARC1"

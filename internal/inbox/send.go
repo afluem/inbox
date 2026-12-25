@@ -157,7 +157,7 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 			holds = disclosure{}
 		}
 		m.FoundIn = holds.from
-		if m.WaitingReason = withFound(waits(a, inbox, replied, m.Recipients()), holds.found); m.WaitingReason != "" {
+		if m.WaitingReason = withFound(sentences(waits(a, inbox, replied, m.Recipients()), s.undeclared(ctx, q, a, inbox, m.Recipients())), holds.found); m.WaitingReason != "" {
 			m.Status = store.WaitingApproval
 			if a.Kind == Person {
 				m.Approvals = []store.Approval{{ID: a.ID, By: a.Name, At: now}}

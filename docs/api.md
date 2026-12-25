@@ -100,6 +100,10 @@ without the marks of earlier answers in any language (`Re:`, `RE:`, `AW:`,
 `RES:`, `Antw:`, `SV:`, `R:`, `Re[2]:`), so they never stack: an answer to
 `AW: AW: Offer` is `Re: Offer`, and an answer to no subject is `Re:`.
 
+A message from a domain that [has no DMARC
+record](mail.md#the-records-of-a-domain) to somebody outside the instance is
+`waiting_approval`, and its `reason` has the record to publish.
+
 The statuses of a message:
 
 | Status | Means |

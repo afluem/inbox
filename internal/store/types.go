@@ -86,9 +86,13 @@ type Authentication struct {
 	Domain  string `json:"domain,omitempty" doc:"The domain of From"`
 	SPF     string `json:"spf" doc:"The SPF result (RFC 7208)"`
 	DKIM    string `json:"dkim" doc:"pass when a signature verified, fail when none did, none without a signature"`
-	DMARC   string `json:"dmarc" doc:"The policy the domain publishes: none, quarantine, reject, or empty without one"`
+	DMARC   string `json:"dmarc" doc:"The policy that applies to the message (RFC 9989): none, quarantine, reject, or empty without one. A domain that tests its policy gets one level less"`
 	Exact   bool   `json:"exact,omitempty" doc:"SPF or DKIM passed for the domain of From itself, not only for another domain of its organization. The trusted list asks for it"`
 	Enforce bool   `json:"-"`
+	// Signer is the domain of a DKIM signature that verified, one that is
+	// aligned with the domain of From when there is one.
+	Signer        string `json:"-"`
+	SignerAligned bool   `json:"-"`
 }
 
 // Origin names the received message that gave what another one has.
@@ -240,8 +244,9 @@ type Check struct {
 	Expected string `json:"expected" doc:"The value to publish"`
 	Hint     bool   `json:"hint,omitempty" doc:"expected describes the value, which this instance does not know"`
 	Found    string `json:"found,omitempty" doc:"What DNS answers"`
-	Status   string `json:"status" enum:"ok,warn,fail" doc:"ok, warn when mail still arrives without it, fail when mail does not arrive"`
+	Status   string `json:"status" enum:"ok,warn,fail,unknown" doc:"ok, warn when mail still arrives without it, fail when mail does not arrive, unknown when DNS did not answer or no test says"`
 	Detail   string `json:"detail,omitempty" doc:"What is wrong"`
+	Missing  bool   `json:"missing,omitempty" doc:"DNS answers that there is no such record"`
 }
 
 // Domain is a domain the instance receives mail for.
@@ -251,6 +256,7 @@ type Domain struct {
 	CheckedAt time.Time
 	CreatedAt time.Time
 	Inboxes   int
+	Signing   Signing
 }
 
 // Key is an API key; the key itself is not stored.

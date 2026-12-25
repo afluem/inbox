@@ -221,7 +221,7 @@
             "type": "string"
           },
           "dmarc": {
-            "description": "The policy the domain publishes: none, quarantine, reject, or empty without one",
+            "description": "The policy that applies to the message (RFC 9989): none, quarantine, reject, or empty without one. A domain that tests its policy gets one level less",
             "type": "string"
           },
           "domain": {
@@ -277,16 +277,21 @@
             "description": "The type and host of the record",
             "type": "string"
           },
+          "missing": {
+            "description": "DNS answers that there is no such record",
+            "type": "boolean"
+          },
           "name": {
             "description": "What the record is for",
             "type": "string"
           },
           "status": {
-            "description": "ok, warn when mail still arrives without it, fail when mail does not arrive",
+            "description": "ok, warn when mail still arrives without it, fail when mail does not arrive, unknown when DNS did not answer or no test says",
             "enum": [
               "ok",
               "warn",
-              "fail"
+              "fail",
+              "unknown"
             ],
             "type": "string"
           }
@@ -702,7 +707,7 @@
         "additionalProperties": false,
         "properties": {
           "checked_at": {
-            "description": "When DNS was asked",
+            "description": "When DNS was asked. The instance asks again every day for a domain with inboxes",
             "format": "date-time",
             "type": "string"
           },
@@ -725,6 +730,10 @@
               "$ref": "#/components/schemas/Check"
             },
             "type": "array"
+          },
+          "signing": {
+            "$ref": "#/components/schemas/Signing",
+            "description": "The DKIM keys of its mail, when the instance delivers mail itself"
           },
           "status": {
             "description": "The worst status of its records",
@@ -2452,6 +2461,35 @@
         ],
         "type": "object"
       },
+      "NextKey": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "description": "When it was made",
+            "format": "date-time",
+            "type": "string"
+          },
+          "host": {
+            "description": "The type and host of the record to publish",
+            "type": "string"
+          },
+          "selector": {
+            "description": "Its selector, with the date it was made",
+            "type": "string"
+          },
+          "value": {
+            "description": "The value to publish",
+            "type": "string"
+          }
+        },
+        "required": [
+          "selector",
+          "host",
+          "value",
+          "created_at"
+        ],
+        "type": "object"
+      },
       "Notice": {
         "additionalProperties": false,
         "properties": {
@@ -2823,6 +2861,7 @@
               "internal",
               "invalid",
               "invalid_client",
+              "key_pending",
               "last_admin",
               "last_passkey",
               "link_ended",
@@ -2832,6 +2871,7 @@
               "no_passkeys",
               "no_relay",
               "not_acceptable",
+              "not_direct",
               "not_found",
               "not_held",
               "not_waiting",
@@ -2979,6 +3019,30 @@
         },
         "type": "object"
       },
+      "RetiredKey": {
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "description": "The type and host of its record",
+            "type": "string"
+          },
+          "removable_at": {
+            "description": "When the record may go: 7 days after the key stopped signing, since mail it signed is still checked until then",
+            "format": "date-time",
+            "type": "string"
+          },
+          "selector": {
+            "description": "Its selector",
+            "type": "string"
+          }
+        },
+        "required": [
+          "selector",
+          "host",
+          "removable_at"
+        ],
+        "type": "object"
+      },
       "Returned": {
         "additionalProperties": false,
         "properties": {
@@ -3095,12 +3159,40 @@
           "to": {
             "description": "Where it went",
             "type": "string"
+          },
+          "warning": {
+            "description": "What to change when the message came back without a DKIM signature of its domain",
+            "type": "string"
           }
         },
         "required": [
           "to",
           "returns",
           "sent_at"
+        ],
+        "type": "object"
+      },
+      "Signing": {
+        "additionalProperties": false,
+        "properties": {
+          "next": {
+            "$ref": "#/components/schemas/NextKey",
+            "description": "A new key. It signs once DNS answers its record, and until then the one before it does"
+          },
+          "old": {
+            "description": "The keys that no longer sign and still have a record in DNS",
+            "items": {
+              "$ref": "#/components/schemas/RetiredKey"
+            },
+            "type": "array"
+          },
+          "selector": {
+            "description": "The selector of the key that signs",
+            "type": "string"
+          }
+        },
+        "required": [
+          "selector"
         ],
         "type": "object"
       },
@@ -5307,6 +5399,185 @@
           }
         ],
         "summary": "Ask DNS for the records of a domain",
+        "tags": [
+          "Console"
+        ]
+      }
+    },
+    "/v1/domains/{name}/key": {
+      "delete": {
+        "description": "For an administrator logged in to the console; an API key gets 403 person_required.",
+        "operationId": "cancelDomainKey",
+        "parameters": [
+          {
+            "description": "The domain",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "The domain",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Forget a new DKIM key that does not sign yet",
+        "tags": [
+          "Console"
+        ]
+      },
+      "post": {
+        "description": "For an administrator logged in to the console; an API key gets 403 person_required.",
+        "operationId": "newDomainKey",
+        "parameters": [
+          {
+            "description": "The domain",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "The domain",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Domain"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Make a new DKIM key for a domain",
         "tags": [
           "Console"
         ]

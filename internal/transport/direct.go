@@ -25,10 +25,13 @@ const (
 )
 
 // Direct hands messages to the servers that receive mail for each
-// recipient. It reaches public addresses only, unless Allowed is set.
+// recipient. It reaches public addresses only, unless Allowed is set. With
+// Policies it does what the domains with an MTA-STS policy ask for; TLS to
+// the others hides the mail and does not prove who takes it.
 type Direct struct {
 	Resolver carrier.Resolver
 	Dialer   carrier.Dialer
+	Policies *Policies
 	Allowed  func(netip.Addr) bool
 }
 
@@ -106,6 +109,17 @@ func (d Direct) deliver(ctx context.Context, domain string, m carrier.Message) (
 	if err != nil {
 		return settled(m.To, carrier.Result{}, err)
 	}
+	policy, err := d.policy(ctx, domain)
+	if err != nil {
+		return Result{}, err
+	}
+	dialer := d.Dialer
+	if policy != nil && policy.Enforce {
+		dialer.TLS = carrier.TLSRequired
+		if hosts = slices.DeleteFunc(hosts, func(host string) bool { return !policy.Matches(host) }); len(hosts) == 0 {
+			return Result{}, fmt.Errorf("the domain %w", errUnnamed)
+		}
+	}
 	last := errors.New("no server for its mail has an address")
 	for _, host := range hosts[:min(len(hosts), hostsTried)] {
 		addresses, err := d.Resolver.LookupNetIP(ctx, "ip", host)
@@ -118,11 +132,12 @@ func (d Direct) deliver(ctx context.Context, domain string, m carrier.Message) (
 				last = fmt.Errorf("%s has an address that is not public, %s", host, address)
 				continue
 			}
-			session, err := d.Dialer.Dial(ctx, host, address.Unmap())
+			session, err := dialer.Dial(ctx, host, address.Unmap())
 			if err != nil {
-				last = err
+				last = explained(host, err)
 				continue
 			}
+			d.report(ctx, domain, policy, session)
 			res, err := session.Send(ctx, m)
 			_ = session.Close()
 			var failure *carrier.Error

@@ -69,7 +69,10 @@ func open(ctx context.Context, cfg config.Config, log *slog.Logger) (*inbox.Serv
 		}}
 	}
 	service := inbox.New(db, blobs, cfg, mailauth.Checker{DNS: dns, Timeout: 15 * time.Second}, key, log)
-	service.Direct = transport.Direct{Resolver: dns, Dialer: carrier.Dialer{HELO: cfg.Hostname}}
+	service.Direct = transport.Direct{
+		Resolver: dns, Dialer: carrier.Dialer{HELO: cfg.Hostname},
+		Policies: &transport.Policies{DB: db, Resolver: dns, Log: log, Now: service.Now},
+	}
 	return service, db.Close, nil
 }
 
@@ -214,6 +217,7 @@ func listen(ctx context.Context, cfg config.Config, service *inbox.Service, hand
 		fail(webhook.Worker{Service: service, Client: webhook.Client(cfg.PrivateWebhooks), Log: log, Interval: 5 * time.Second}.Run(ctx))
 	})
 	wg.Go(func() { service.KeepIndexed(ctx, time.Minute) })
+	wg.Go(func() { service.KeepChecked(ctx, time.Minute) })
 	wg.Go(func() { clean(ctx, service, log) })
 	if ctx.Err() == nil {
 		ready()

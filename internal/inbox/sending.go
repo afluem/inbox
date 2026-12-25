@@ -6,11 +6,8 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hkdf"
-	"crypto/rand"
-	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -35,8 +32,8 @@ const (
 	sendingSetting = "sending"
 	dkimSetting    = "dkim_key"
 
-	// Selector is where a domain publishes the key of the instance, when it
-	// delivers mail itself.
+	// Selector is where a domain publishes the key it starts with, when the
+	// instance delivers mail itself. A later key has a date after it.
 	Selector = "inbox"
 
 	testLifetime = 15 * time.Minute
@@ -65,6 +62,8 @@ type SendingTest struct {
 	SentAt         time.Time
 	ArrivedAt      time.Time
 	Authentication store.Authentication
+	// Warning is what receivers miss in a message that came back.
+	Warning string
 }
 
 type storedSending struct {
@@ -304,12 +303,12 @@ func (s *Service) Submit(ctx context.Context, from string, to []string, raw io.R
 	if !r.Direct {
 		return transport.Send(ctx, *r, s.Config.Hostname, from, to, raw)
 	}
-	key, err := s.signer(ctx)
+	_, domain, _ := strings.Cut(from, "@")
+	selector, key, err := s.signerOf(ctx, domain)
 	if err != nil {
 		return transport.Result{}, err
 	}
-	_, domain, _ := strings.Cut(from, "@")
-	signed, err := transport.Sign(raw, domain, Selector, key)
+	signed, err := transport.Sign(raw, domain, selector, key)
 	if err != nil {
 		return transport.Result{}, err
 	}
@@ -387,16 +386,33 @@ func (s *Service) expects(address string) bool {
 
 // returned records that a test message came back, and reports whether
 // address is the one of a test.
-func (s *Service) returned(address string, auth store.Authentication) bool {
+func (s *Service) returned(ctx context.Context, address string, auth store.Authentication) bool {
+	_, domain, _ := strings.Cut(strings.ToLower(strings.TrimSpace(address)), "@")
+	auth.SignerAligned = auth.SignerAligned && auth.Domain == domain
+	expected, first := s.cameBack(address, domain, auth)
+	if first {
+		if err := s.signedBy(ctx, domain, auth); err != nil {
+			s.Log.ErrorContext(ctx, "the signature of the test", "error", err)
+		}
+	}
+	return expected
+}
+
+func (s *Service) cameBack(address, domain string, auth store.Authentication) (expected, first bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.expects(address) {
-		return false
+		return false, false
 	}
-	if s.sending.Test.ArrivedAt.IsZero() {
-		s.sending.Test.ArrivedAt, s.sending.Test.Authentication = s.Now(), auth
+	t := s.sending.Test
+	if !t.ArrivedAt.IsZero() {
+		return true, false
 	}
-	return true
+	t.ArrivedAt, t.Authentication = s.Now(), auth
+	if !auth.SignerAligned {
+		t.Warning = unaligned(auth.Signer, domain)
+	}
+	return true, true
 }
 
 // signer answers the key that signs mail the instance delivers itself,
@@ -412,22 +428,13 @@ func (s *Service) signer(ctx context.Context) (crypto.Signer, error) {
 		return nil, err
 	}
 	if text != "" {
-		der, err := s.unseal(text)
-		if err != nil {
-			return nil, errors.New("inbox: the key that signs mail was written with another INBOX_SECRET_KEY")
+		key, err := s.unsealKey(text)
+		if err == nil {
+			s.signs = key
 		}
-		key, err := x509.ParsePKCS1PrivateKey([]byte(der))
-		if err != nil {
-			return nil, err
-		}
-		s.signs = key
-		return key, nil
+		return key, err
 	}
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		return nil, err
-	}
-	sealed, err := s.seal(string(x509.MarshalPKCS1PrivateKey(key)))
+	key, sealed, err := s.makeKey()
 	if err != nil {
 		return nil, err
 	}
@@ -436,15 +443,6 @@ func (s *Service) signer(ctx context.Context) (crypto.Signer, error) {
 	}
 	s.signs = key
 	return key, nil
-}
-
-func (s *Service) dkimRecord(ctx context.Context) (string, error) {
-	key, err := s.signer(ctx)
-	if err != nil {
-		return "", err
-	}
-	der, err := x509.MarshalPKIXPublicKey(key.Public())
-	return "v=DKIM1; k=rsa; p=" + base64.StdEncoding.EncodeToString(der), err
 }
 
 func (s *Service) vault() (cipher.AEAD, error) {

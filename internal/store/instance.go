@@ -114,11 +114,11 @@ func DeleteSession(ctx context.Context, q Q, hash []byte) error {
 }
 
 func scanDomain(s scanner) (d Domain, err error) {
-	err = s.Scan(&d.Name, asJSON[[]Check]{&d.Checks}, millis{&d.CheckedAt}, millis{&d.CreatedAt}, &d.Inboxes)
+	err = s.Scan(&d.Name, asJSON[[]Check]{&d.Checks}, millis{&d.CheckedAt}, millis{&d.CreatedAt}, asJSON[Signing]{&d.Signing}, &d.Inboxes)
 	return d, err
 }
 
-const domainSelect = `SELECT d.name, d.checks, d.checked_at, d.created_at, (SELECT count(*) FROM inboxes i WHERE i.domain = d.name) FROM domains d `
+const domainSelect = `SELECT d.name, d.checks, d.checked_at, d.created_at, d.signing, (SELECT count(*) FROM inboxes i WHERE i.domain = d.name) FROM domains d `
 
 // DomainNames answers the name of every domain.
 func DomainNames(ctx context.Context, q Q) ([]string, error) {
@@ -312,6 +312,7 @@ func Expire(ctx context.Context, q Q, now time.Time) error {
 		{"DELETE FROM oauth_spent WHERE at < ?", now.Add(-60 * 24 * time.Hour)},
 		{"DELETE FROM idempotency WHERE created_at < ?", day},
 		{"DELETE FROM sends WHERE at < ?", day},
+		{"DELETE FROM tls_policies WHERE expires_at < ?", now},
 		{"DELETE FROM actor_sends WHERE at < ?", day},
 		{"DELETE FROM webhook_deliveries WHERE state <> 'queued' AND created_at < ?", now.Add(-7 * 24 * time.Hour)},
 		{"DELETE FROM webhook_deliveries WHERE state = 'queued' AND created_at < ? AND webhook_id IN (SELECT id FROM webhooks WHERE disabled_reason <> '')", now.Add(-KeptDeliveries)},
