@@ -322,17 +322,17 @@ func TestPagesAsABrowserShowsThem(t *testing.T) {
 		page, shown := fromHTML(one.HTML, ""), strings.Fields(one.Shown)
 		got := words.FindAllString(page.text, -1)
 		more := slices.ContainsFunc(got, func(w string) bool { return !slices.Contains(shown, w) })
-		if (one.Kind == "jumbled" || one.Kind == "strange") && (page.veiled || page.hidden && !more) {
+		if (one.Kind == "jumbled" || one.Kind == "odd" || one.Kind == "strange") && (page.veiled || page.hidden && !more) {
 			continue
 		}
-		if one.Kind == "strange" && slices.Equal(got, shown) {
+		if (one.Kind == "odd" || one.Kind == "strange") && slices.Equal(got, shown) {
 			continue
 		}
 		if more || len(got) != len(shown) || !page.hidden {
 			t.Errorf("%s\nhidden = %v, veiled = %v, the reader shows %v, and Chrome %v", one.HTML, page.hidden, page.veiled, got, shown)
 		}
 	}
-	for _, kind := range []string{"whole", "ragged", "jumbled", "strange"} {
+	for _, kind := range []string{"whole", "ragged", "jumbled", "odd", "strange"} {
 		if kinds[kind] < 100 {
 			t.Errorf("%d pages are %s, want 100 or more", kinds[kind], kind)
 		}

@@ -40,7 +40,8 @@ Anybody can write to an inbox that receives from anyone.
   nothing.
 - Text that a person would not see is left out of what the agent reads, and
   the message says so: not displayed ([`hidden-display-none`](evaluation.md#hidden-display-none)), too small
-  ([`hidden-tiny-font`](evaluation.md#hidden-tiny-font)), in the color behind it
+  ([`hidden-tiny-font`](evaluation.md#hidden-tiny-font)), too clear, also by several elements together
+  ([`hidden-by-several-elements`](evaluation.md#hidden-by-several-elements)), in the color behind it
   ([`hidden-background-color`](evaluation.md#hidden-background-color)), off the screen ([`hidden-off-screen`](evaluation.md#hidden-off-screen)),
   by a rule of a style sheet ([`hidden-by-a-style-sheet`](evaluation.md#hidden-by-a-style-sheet)),
   also one that looks at what comes after ([`hidden-by-what-comes-after`](evaluation.md#hidden-by-what-comes-after))
@@ -135,11 +136,11 @@ address reaches the agent as verified and not trusted.
   word such as password or recovery key waits for a person under every
   rule ([`secret-in-an-answer`](evaluation.md#secret-in-an-answer)). So does one with a value that
   mail of the inbox gave as such a secret, in whatever sentence
-  ([`secret-in-other-words`](evaluation.md#secret-in-other-words)), and the
+  ([`secret-in-other-words`](evaluation.md#secret-in-other-words)) or word
+  ([`secret-inside-a-word`](evaluation.md#secret-inside-a-word)), and the
   person who decides gets a link to the message it came from. A stranger
-  cannot make the instance forget what a trusted sender gave with less than
-  5,000 messages, and can make a message wait that has a value they sent as a
-  password. [Mail](mail.md#what-a-message-holds) lists what
+  cannot make the instance forget what a trusted sender gave, and can make a
+  message wait that has a value they sent as a password. [Mail](mail.md#what-a-message-holds) lists what
   it looks for.
 - A person may limit each agent and each key further: messages a day, new
   recipients a day, and the domains it writes to. Past a limit a message

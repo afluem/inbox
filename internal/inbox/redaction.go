@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/afluem/inbox/internal/link"
 	"github.com/afluem/inbox/internal/mail"
 	"github.com/afluem/inbox/internal/redact"
 	"github.com/afluem/inbox/internal/store"
@@ -101,22 +102,12 @@ func (c *cover) reason(s string) string {
 	return c.text(s)
 }
 
-// withheld reports whether the links of a message that name another site
-// than they go to are kept from who reads it masked. A trusted sender, or a
-// person who released the message, lets them through.
-func withheld(m store.Message) bool { return m.MisleadingLink && !m.Trusted && m.DecidedBy == "" }
-
 // withhold leaves out of a copy of m the address of each link that names
 // another site than it goes to, also where another link, the subject, the
 // text or a name has an address of that site.
 func withhold(m store.Message, start string) (store.Message, string) {
-	if !withheld(m) {
+	if !m.Withheld() {
 		return m, start
-	}
-	m.Links = slices.Clone(m.Links)
-	texts := []*string{&m.Subject, &m.Text, &m.Preview, &m.FromName, &start}
-	for i := range m.Links {
-		texts = append(texts, &m.Links[i].Text)
 	}
 	var targets []string
 	for _, l := range m.Links {
@@ -124,13 +115,14 @@ func withhold(m store.Message, start string) (store.Message, string) {
 			targets = append(targets, l.URL)
 		}
 	}
-	for _, s := range texts {
-		*s = mail.Unlink(*s, linkWithheld, targets...)
-	}
+	m, start = m.Cut(link.With(linkWithheld)), link.Cut(start, link.With(linkWithheld), targets...)
+	m.Links = slices.Clone(m.Links)
 	for i, l := range m.Links {
-		if slices.ContainsFunc(targets, func(t string) bool { return mail.SamePlace(l.URL, t) }) {
-			m.Links[i] = store.Link{Text: l.Text, Names: l.Names, Site: mail.Site(l.URL), Withheld: true}
+		l.Text = link.Cut(l.Text, link.With(linkWithheld), targets...)
+		if slices.ContainsFunc(targets, func(t string) bool { return link.Same(l.URL, t) }) {
+			l = store.Link{Text: l.Text, Names: l.Names, Site: link.Site(l.URL), Withheld: true}
 		}
+		m.Links[i] = l
 	}
 	if whole := cmp.Or(m.Text, start); whole != "" {
 		m.Preview = preview(whole, 160)
@@ -198,7 +190,7 @@ func (s *Service) mask(ctx context.Context, a Actor, whole bool, list ...*store.
 	if !whole {
 		var ids []string
 		for _, m := range list {
-			if !m.Masks.Empty() || withheld(*m) {
+			if !m.Masks.Empty() || m.Withheld() {
 				ids = append(ids, m.ID)
 			}
 		}
@@ -319,14 +311,14 @@ func subjectHas(m store.Message, part string) bool {
 	return strings.Contains(strings.ToLower(covered(withhold(m, "")).Subject), strings.ToLower(part))
 }
 
-// replyTitle answers the subject of an answer that a masked reader left
-// to the instance. Who had no part in the message it answers gets the one
-// the writer reads.
+// replyTitle answers the subject of an answer to r that a masked reader
+// left to the instance. Who had no part in r gets the one the writer
+// reads.
 func replyTitle(r store.Message, recipients []store.Address) string {
 	known := append([]string{r.From, r.ReplyTo, r.Inbox}, r.Recipients()...)
 	for _, to := range recipients {
 		if !slices.ContainsFunc(known, func(k string) bool { return strings.EqualFold(k, to.Address) }) {
-			return mail.ReplySubject(covered(withhold(r, "")).Subject)
+			return mail.ReplySubject(covered(r, "").Subject)
 		}
 	}
 	return mail.ReplySubject(r.Subject)

@@ -338,7 +338,7 @@ func TestColors(t *testing.T) {
 		"rebeccapurple":               {0.4, 0.2, 0.6, 1, known},
 		"rgb(255 0 0 / 50%)":          {1, 0, 0, 0.5, known},
 	} {
-		got := colorOf(value, false)
+		got := colorOf(value)
 		if got.state != want.state || math.Abs(got.r-want.r)+math.Abs(got.g-want.g)+math.Abs(got.b-want.b)+math.Abs(got.a-want.a) > 0.001 {
 			t.Errorf("%s: got %+v, want %+v", value, got, want)
 		}
@@ -520,6 +520,21 @@ func TestParseIsLinear(t *testing.T) {
 		},
 		"sums in brackets": func(n int) string {
 			return "<p style='height:calc(" + strings.Repeat("(1px + ", 20_000*n) + "'>x<p style='margin:" + strings.Repeat("calc(1px + 1%) ", 10_000*n) + "'>x"
+		},
+		"gradients in gradients": func(n int) string {
+			return styled("p{background:"+strings.Repeat("linear-gradient(red,", 3_000*n)+"red}", "<p>x")
+		},
+		"variables of variables": func(n int) string {
+			return styled("p{color:"+strings.Repeat("var(--a,", 3_000*n)+"red}", "<p>x")
+		},
+		"a long style that is opened again": func(n int) string {
+			return "<p><b style='" + strings.Repeat("x:0;", 10_000*n) + "'>x</p>" + strings.Repeat("<p>y", 1_000*n)
+		},
+		"long lists of what an element has": func(n int) string {
+			return styled(strings.Repeat(":has("+strings.Repeat("a,", 5_000)+"a){color:#222}", 5*n), strings.Repeat("<p>x", 100*n))
+		},
+		"many attributes and many rules": func(n int) string {
+			return styled(strings.Repeat("[zz]{color:#222}", 1_000*n), strings.Repeat("<p "+numbered(200, "a%d ")+">x", 200*n))
 		},
 		"many layers": func(n int) string {
 			return styled(numbered(5_000*n, "@layer l%d;")+"@layer a{p{display:none}}", strings.Repeat("<p>x", 5_000*n))

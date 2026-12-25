@@ -41,13 +41,16 @@ const (
 )
 
 // setting is what a declaration does to one property. It is loose when
-// the reader is not sure that a browser takes the value.
+// the reader is not sure that a browser takes the value, and wary when it
+// is not sure that the text can still be seen.
 type setting struct {
 	prop    prop
 	effect  effect
 	loud    bool
 	loose   bool
+	wary    bool
 	size    float64
+	em      float64
 	color   color
 	layer   layer
 	stops   []color
@@ -114,10 +117,10 @@ var (
 		"vh": pageHeight / 100.0, "vb": pageHeight / 100.0, "vmin": pageHeight / 100.0, "svw": pageWidth / 100.0, "lvw": pageWidth / 100.0, "dvw": pageWidth / 100.0,
 		"svh": pageHeight / 100.0, "lvh": pageHeight / 100.0, "dvh": pageHeight / 100.0, "cqw": 6, "cqh": 6, "cqi": 6, "cqb": 6, "cqmin": 6, "cqmax": 6,
 	}
-	idle      = strings.Fields("none auto normal initial inherit unset visible")
 	sums      = strings.Fields("calc -webkit-calc min max clamp")
 	defaults  = strings.Fields("inherit initial unset")
-	displays  = strings.Fields("block inline inline-block table inline-table table-row table-cell table-row-group table-header-group table-footer-group table-column table-column-group table-caption list-item flex inline-flex grid inline-grid flow-root contents -webkit-box -webkit-inline-box -webkit-flex -webkit-inline-flex inherit initial unset")
+	unitless  = strings.Fields("color background-color font-size text-indent letter-spacing word-spacing vertical-align width height max-width max-height left top right bottom margin margin-left margin-top margin-right margin-bottom")
+	displays  = strings.Fields("block inline inline-block table inline-table table-row table-cell table-row-group table-header-group table-footer-group table-caption list-item flex inline-flex grid inline-grid flow-root contents -webkit-box -webkit-inline-box -webkit-flex -webkit-inline-flex inherit initial unset")
 	extents   = strings.Fields("min-content max-content fit-content -webkit-fill-available -moz-available stretch inherit initial unset")
 	taken     = strings.Fields("env attr if inherit sibling-index sibling-count random random-item first-valid toggle")
 	generic   = strings.Fields("serif sans-serif monospace cursive fantasy system-ui math emoji")
@@ -135,7 +138,10 @@ var (
 )
 
 func (b *block) declare(name string, value []token) {
-	value = trim(value)
+	if value = trim(value); tangled(value) {
+		b.odd = true
+		return
+	}
 	loud := false
 	if n := len(value); n > 1 && value[n-1].says("important") {
 		if rest := trim(value[:n-1]); len(rest) > 0 && rest[len(rest)-1].is("!") {
@@ -152,11 +158,14 @@ func (b *block) declare(name string, value []token) {
 		return
 	}
 	name = strings.ToLower(name)
+	if other, ok := aliases[name]; ok {
+		name = other
+	}
 	concerned := concerns[name]
 	if len(value) == 0 {
 		return
 	}
-	b.weigh(name, unspaced(value))
+	wary := b.weigh(name, unspaced(value))
 	if len(concerned) == 0 {
 		return
 	}
@@ -177,7 +186,7 @@ func (b *block) declare(name string, value []token) {
 		return
 	}
 	for _, s := range settingsOf(name, concerned[0], unspaced(value)) {
-		s.loud = loud
+		s.loud, s.wary = loud, wary
 		b.settings = append(b.settings, s)
 	}
 }
@@ -191,7 +200,7 @@ func settingsOf(name string, p prop, value []token) []setting {
 	size, sized := extent(value)
 	switch p {
 	case propDisplay:
-		if keyword == "none" {
+		if keyword == "none" || keyword == "table-column" || keyword == "table-column-group" {
 			return one(hides)
 		}
 		if slices.Contains(displays, keyword) {
@@ -222,7 +231,10 @@ func settingsOf(name string, p prop, value []token) []setting {
 		if sized && size < minOpacity {
 			return one(hides)
 		}
-		if sized || slices.Contains(defaults, keyword) {
+		if sized {
+			return []setting{{prop: p, effect: shows, size: size}}
+		}
+		if slices.Contains(defaults, keyword) {
 			return one(shows)
 		}
 	case propHeight, propWidth, propMaxHeight, propMaxWidth:
@@ -269,8 +281,8 @@ func settingsOf(name string, p prop, value []token) []setting {
 			})
 			value = fontSizeIn(value)
 		}
-		if e, ok := fontEffect(value); ok {
-			return []setting{{prop: p, effect: e, size: math.Inf(1), loose: loose}}
+		if e, size, em, ok := fontEffect(value); ok {
+			return []setting{{prop: p, effect: e, size: size, em: em, loose: loose}}
 		}
 	case propInk:
 		if c, ok := tint(value); ok {
@@ -450,65 +462,6 @@ func (r *reckoner) factor() amount {
 	return amount{}
 }
 
-// weigh notes what a declaration can do that no setting has.
-func (b *block) weigh(name string, value []token) {
-	word := ""
-	if len(value) == 1 && value[0].kind == tokWord {
-		word = strings.ToLower(value[0].text)
-	}
-	quiet := slices.Contains(idle, word)
-	call := func(names ...string) bool {
-		return slices.ContainsFunc(value, func(t token) bool { return t.kind == tokCall && slices.Contains(names, t.text) })
-	}
-	number := func(fits func(size float64, unit string) bool) bool {
-		return slices.ContainsFunc(value, func(t token) bool { return t.kind == tokNumber && fits(t.size, t.text) })
-	}
-	small := func(size float64, unit string) bool { return size < minOpacity || unit == "%" && size < 100*minOpacity }
-	far := func(size float64, unit string) bool {
-		return size*units[unit] >= -farAway || unit == "%" && math.Abs(size) >= 100
-	}
-	away := func(size float64, unit string) bool { return far(size, unit) || size*units[unit] <= farAway }
-	_, how := reckon(value)
-	if len(concerns[name]) > 0 && slices.ContainsFunc(value, func(t token) bool { return t.kind == tokNumber && strings.HasPrefix(t.text, "cq") }) {
-		b.odd = true
-	}
-	switch name = strings.TrimPrefix(name, "-webkit-"); name {
-	case "all":
-		b.odd = true
-	case "animation", "animation-name":
-		b.moves = b.moves || !quiet
-	case "text-fill-color":
-		if c, ok := tint(value); ok && c.state != unset {
-			b.fills = append(b.fills, c)
-		}
-	case "content":
-		b.swap = b.swap || slices.ContainsFunc(value, func(t token) bool { return t.kind == tokURL || t.kind == tokCall && slices.Contains(pictures, t.text) })
-	case "clip-path", "mask", "mask-image":
-		b.odd = b.odd || !quiet
-	case "clip":
-		b.odd = b.odd || call("rect") && !number(func(size float64, unit string) bool { return size*units[unit] > 1 })
-	case "content-visibility":
-		b.odd = b.odd || word == "hidden"
-	case "filter":
-		b.odd = b.odd || call("blur") || call("opacity", "brightness", "contrast") && number(small)
-	case "transform", "scale", "zoom", "translate", "rotate":
-		flat := name == "scale" || name == "zoom" || call("scale", "scalex", "scaley", "scale3d")
-		b.odd = b.odd || flat && number(small) || call("matrix", "matrix3d", "rotatex", "rotatey", "rotate3d") || (name == "translate" || call("translate", "translatex", "translatey", "translate3d")) && number(away)
-	case "letter-spacing":
-		b.odd = b.odd || number(func(size float64, unit string) bool { return size*units[unit] <= -fontPixels/2 })
-	case "block-size", "inline-size", "max-block-size", "max-inline-size":
-		b.odd = b.odd || !quiet && number(func(size float64, _ string) bool { return size == 0 })
-	case "right", "margin-right", "inset", "inset-inline", "inset-inline-start", "inset-inline-end", "margin-inline", "margin-inline-start", "margin-inline-end":
-		b.odd = b.odd || number(away) && !number(func(_ float64, unit string) bool { return unit == "%" })
-	case "left", "margin-left", "margin", "text-indent":
-		b.odd = b.odd || how == perhaps || number(func(size float64, unit string) bool { return unit != "%" && far(size, unit) })
-	case "height", "max-height":
-		b.odd = b.odd || how == perhaps || len(value) == 1 && value[0].kind == tokNumber && value[0].text != "%" && value[0].size > 0 && value[0].size*units[value[0].text] < minFont
-	case "opacity", "top", "margin-top", "font-size":
-		b.odd = b.odd || how == perhaps
-	}
-}
-
 func margins(value []token) []setting {
 	var sides []effect
 	for len(value) > 0 {
@@ -590,40 +543,51 @@ func fontSizeIn(value []token) []token {
 	return size
 }
 
-func fontEffect(value []token) (effect, bool) {
+// fontEffect answers what the size of a font does to a text, and the size:
+// in pixels, or as a part of the size around it.
+func fontEffect(value []token) (e effect, size, em float64, ok bool) {
 	if len(value) != 1 || value[0].kind != tokNumber {
 		size, sized := extent(value)
 		switch {
 		case sized && size < minFont:
-			return hides, true
+			return hides, 0, 0, true
 		case sized:
-			return shows, true
+			return shows, size, 0, true
 		case len(value) != 1 || value[0].kind != tokWord:
-			return 0, false
+			return 0, 0, 0, false
 		}
-		name := strings.ToLower(value[0].text)
-		if name == "inherit" || name == "unset" || name == "smaller" || name == "larger" {
-			return inherits, true
+		switch name := strings.ToLower(value[0].text); name {
+		case "inherit", "unset":
+			return inherits, 0, 1, true
+		case "smaller":
+			return inherits, 0, 1 / 1.2, true
+		case "larger":
+			return inherits, 0, 1.2, true
+		default:
+			return shows, fontPixels, 0, slices.Contains(fontSizes, name)
 		}
-		return shows, slices.Contains(fontSizes, name)
 	}
-	size, ok := extent(value)
-	switch unit := value[0].text; {
+	size, ok = extent(value)
+	unit := value[0].text
+	if unit == "%" {
+		size *= fontPixels / 100.0
+	}
+	switch {
 	case !ok || size < 0:
-		return 0, false
-	case unit == "%" && size*fontPixels/100 < minFont, unit != "%" && size < minFont:
-		return hides, true
+		return 0, 0, 0, false
+	case size < minFont:
+		return hides, 0, 0, true
 	case unit == "%" || unit == "em":
-		return inherits, true
+		return inherits, 0, size / fontPixels, true
 	}
-	return shows, true
+	return shows, size, 0, true
 }
 
 func tint(value []token) (color, bool) {
 	switch {
 	case len(value) == 0:
 	case len(value) == 1 && value[0].kind == tokHash:
-		c := colorOf("#"+value[0].text, false)
+		c := colorOf("#" + value[0].text)
 		return c, c.state == known
 	case len(value) == 1 && value[0].kind == tokWord:
 		switch name := strings.ToLower(value[0].text); name {
@@ -632,7 +596,7 @@ func tint(value []token) (color, bool) {
 		case "initial":
 			return black, true
 		default:
-			c := colorOf(name, false)
+			c := colorOf(name)
 			return c, c.state == known
 		}
 	case value[0].kind == tokCall && closing(value, 0) == len(value)-1:
@@ -645,7 +609,7 @@ func tint(value []token) (color, bool) {
 			}
 			return light, ok && len(both) == 2
 		case ordered(name, inner):
-			return colorOf(spell(value), false), true
+			return colorOf(spell(value)), true
 		}
 		return color{state: unknown}, !strings.HasPrefix(name, "rgb") && !strings.HasPrefix(name, "hsl") ||
 			slices.ContainsFunc(inner, func(t token) bool { return t.kind == tokCall || t.says("from") })
@@ -826,6 +790,7 @@ func hints(t html.Token) *block {
 		}
 	}
 	set("hidden", setting{prop: propDisplay, effect: hides})
+	set("popover", setting{prop: propDisplay, effect: hides})
 	switch {
 	case t.DataAtom == atom.Button:
 		b.settings = append(b.settings, setting{prop: propInk, color: black}, setting{prop: propGround, color: solid(0xefefef)}, setting{prop: propFont, effect: shows})
@@ -834,7 +799,7 @@ func hints(t html.Token) *block {
 			b.settings = append(b.settings, setting{prop: propDisplay, effect: hides})
 		}
 	case t.DataAtom == atom.Font:
-		set("color", setting{prop: propInk, color: colorOf(attribute(t, "color"), true)})
+		set("color", setting{prop: propInk, color: attributeColor(attribute(t, "color"))})
 	case t.DataAtom == atom.Img:
 		for key, p := range map[string]prop{"width": propWidth, "height": propHeight} {
 			size := math.Inf(1)
@@ -845,9 +810,9 @@ func hints(t html.Token) *block {
 		}
 	case slices.Contains(boxes, t.DataAtom):
 		if t.DataAtom == atom.Body {
-			set("text", setting{prop: propInk, color: colorOf(attribute(t, "text"), true)})
+			set("text", setting{prop: propInk, color: attributeColor(attribute(t, "text"))})
 		}
-		set("bgcolor", setting{prop: propGround, color: colorOf(attribute(t, "bgcolor"), true)})
+		set("bgcolor", setting{prop: propGround, color: attributeColor(attribute(t, "bgcolor"))})
 		if strings.TrimSpace(attribute(t, "background")) != "" {
 			set("background", setting{prop: propLayer, layer: picture})
 		}

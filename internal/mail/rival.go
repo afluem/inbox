@@ -23,6 +23,9 @@ type claim struct {
 // reader: whether it fits, or how much it weighs.
 func (c *selector) dubious() bool { return c != nil && (c.fancy || c.heavy) }
 
+// idle reports whether a rule holds on no computer.
+func (c *selector) idle() bool { return c != nil && c.desk == never && !c.varies }
+
 // loose reports whether a browser may not take the value that wins.
 func (c *cascade) loose(p prop) bool {
 	return c.won[p] != nil && (c.won[p].loose || c.written[p].loose)
@@ -41,9 +44,10 @@ func (r *reader) question(l *look, c *cascade) {
 	for p := range props {
 		r.claims[p] = r.claims[p][:0]
 		doubt = doubt || c.unsure(p)
+		l.suspect = l.suspect || c.won[p] != nil && c.won[p].wary
 	}
 	for _, s := range r.sources {
-		if s.by != nil && s.by.desk == never {
+		if s.by.idle() {
 			continue
 		}
 		l.suspect = l.suspect || s.odd || s.swap || s.moves && r.sheet.frames
@@ -54,13 +58,13 @@ func (r *reader) question(l *look, c *cascade) {
 			}
 			l.inks = append(l.inks, o)
 		}
-		doubt = doubt || s.by.dubious() || s.by != nil && s.by.desk == perhaps
+		doubt = doubt || s.by.dubious() || s.by != nil && (s.by.desk == perhaps || s.by.varies)
 	}
 	if !doubt {
 		return
 	}
 	for _, s := range r.sources {
-		if s.by != nil && s.by.desk == never || !r.sheet.spend(len(s.settings)) {
+		if s.by.idle() || !r.sheet.spend(len(s.settings)) {
 			continue
 		}
 		for i := range s.settings {
@@ -96,7 +100,7 @@ func (r *reader) contest(l *look, c *cascade, p prop) {
 		}
 		return 0
 	})
-	passed, falling := false, c.unsure(p)
+	passed, falling := false, c.unsure(p) || c.by[p] != nil && c.by[p].varies
 	for _, w := range claims {
 		if len(l.inks) > maxOptions || len(l.grounds) > maxOptions {
 			l.suspect = true
@@ -110,7 +114,7 @@ func (r *reader) contest(l *look, c *cascade, p prop) {
 			r.consider(l, p, r.sheet.settle(w.setting, c.scope), w.by)
 		case falling:
 			r.consider(l, p, r.sheet.settle(w.setting, c.scope), c.by[p])
-			falling = w.loose || w.by.dubious() || w.by != nil && w.by.desk == perhaps
+			falling = w.loose || w.by.dubious() || w.by != nil && (w.by.desk == perhaps || w.by.varies)
 		}
 	}
 	if falling {
@@ -124,6 +128,7 @@ func (r *reader) consider(l *look, p prop, w *setting, by *selector) {
 	if w == nil {
 		w = &setting{prop: p}
 	}
+	l.suspect = l.suspect || w.wary
 	switch p {
 	case propVisibility:
 		l.suspect = l.suspect || w.effect == hides || w.effect == inherits && r.invisible()

@@ -56,12 +56,13 @@ const (
 )
 
 // UnverifiedCodes answers the codes that Unverified has for the last
-// messages of a thread.
+// messages of a thread, but for those of held mail: who writes numbers to
+// see which one is masked would learn what no agent may read.
 func UnverifiedCodes(ctx context.Context, q Q, thread string) ([]string, error) {
 	list, err := all(ctx, q, func(s scanner) (m Message, err error) {
 		err = s.Scan(&m.Direction, asJSON[Detail]{&m.Detail})
 		return m, err
-	}, "SELECT direction, detail FROM messages WHERE thread_id = ? ORDER BY seq DESC LIMIT ?", thread, quotable)
+	}, "SELECT direction, detail FROM messages WHERE thread_id = ? AND status <> 'held' ORDER BY seq DESC LIMIT ?", thread, quotable)
 	var codes []string
 	for _, m := range list {
 		for _, c := range m.Unverified() {
@@ -84,6 +85,9 @@ type MaskedEntry struct {
 // Entry answers m without what the inbox masks. The addresses stay, as
 // they do in what an agent reads.
 func (i MaskedInbox) Entry(m Message) MaskedEntry {
+	if m.Withheld() {
+		m = m.Cut(func(site string) string { return site })
+	}
 	masker, codes := redact.New(i.Masks.Kinds, i.Masks.Patterns), m.Unverified()
 	sender := []string{masker.Blank(m.FromName, codes), m.From}
 	for _, a := range m.To {

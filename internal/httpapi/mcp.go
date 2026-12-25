@@ -18,6 +18,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/afluem/inbox/internal/inbox"
+	"github.com/afluem/inbox/internal/link"
 	"github.com/afluem/inbox/internal/mail"
 	"github.com/afluem/inbox/internal/store"
 )
@@ -126,15 +127,15 @@ func (s *server) forAgent(m store.Message, from, size int) agentMessage {
 		if size += len(l.URL) + len(l.Text); size > maxLinkText && len(a.Links) > 0 {
 			break
 		}
-		link := agentLink{URL: l.URL, Text: l.Text}
+		one := agentLink{URL: l.URL, Text: l.Text}
 		switch {
 		case l.Withheld:
-			link.Notice = "The text of this link names " + l.Names + ", and the link goes to " + l.Site + ", another site. Its address is withheld: a person can read it at the url of this message."
+			one.Notice = "The text of this link names " + l.Names + ", and the link goes to " + l.Site + ", another site. Its address is withheld: a person can read it at the url of this message."
 			withheld = true
 		case l.Names != "":
-			link.Notice = "The text of this link names " + l.Names + ", and the link goes to " + mail.Site(l.URL) + ", another site."
+			one.Notice = "The text of this link names " + l.Names + ", and the link goes to " + link.Site(l.URL) + ", another site."
 		}
-		a.Links = append(a.Links, link)
+		a.Links = append(a.Links, one)
 	}
 	a.MoreLinks = len(v.Links) - len(a.Links)
 	if v.From.Name != "" {

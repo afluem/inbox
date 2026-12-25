@@ -23,7 +23,7 @@ const pick = (list) => list[Math.floor(random() * list.length)];
 const often = (odds) => random() < odds;
 const times = (most, make) => Array.from({ length: 1 + Math.floor(random() * most) }, make);
 
-const kinds = ["whole", "ragged", "jumbled", "strange"];
+const kinds = ["whole", "ragged", "jumbled", "odd", "strange"];
 let words = 0;
 const word = () => `w${words++}q `;
 const classes = () => (often(0.45) ? ` class="${pick(["x", "y", "z", "x y"])}"` : "");
@@ -53,8 +53,11 @@ function blocks(depth, end) {
   return times(3, one).join("");
 }
 
-function jumble(steps) {
-  const all = "div p ul li h2 h3 section blockquote table tr td span b i a em center dl dt dd".split(" ");
+const common = "div p ul li h2 h3 section blockquote table tr td span b i a em center dl dt dd".split(" ");
+// The odd tags keep an end tag inside them from ending what is around them.
+const odd = "div p div p ul li h2 table tr td span b a dd button button marquee applet object select template form hgroup nobr".split(" ");
+
+function jumble(steps, all) {
   const opened = [];
   let out = "";
   for (let i = 0; i < steps; i++) {
@@ -184,7 +187,8 @@ function page(i) {
   if (kind === "strange") return { kind, html: `<!DOCTYPE html>${strangePage()}` };
   const whole = (tag) => `</${tag}>`;
   const ragged = (tag) => (often(0.12) ? "" : `</${tag}>`);
-  const body = kind === "jumbled" ? jumble(6 + Math.floor(random() * 14)) : blocks(0, kind === "whole" ? whole : ragged);
+  const tags = { jumbled: common, odd }[kind];
+  const body = tags ? jumble(6 + Math.floor(random() * 14), tags) : blocks(0, kind === "whole" ? whole : ragged);
   return { kind, html: `<!DOCTYPE html><style>${times(3, statement).join("")}</style><body>${body}` };
 }
 

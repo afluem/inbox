@@ -15,6 +15,9 @@ const (
 	maxVars   = 16
 )
 
+// oneBreak makes one kind of line break of the ones that CSS takes alike.
+var oneBreak = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\f", "\n")
+
 type kind byte
 
 const (

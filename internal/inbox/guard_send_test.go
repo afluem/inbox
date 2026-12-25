@@ -1,6 +1,7 @@
 package inbox_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -61,6 +62,103 @@ func TestSecretsWaitUnderEveryPolicy(t *testing.T) {
 				t.Errorf("the reason repeats the value: %q", m.WaitingReason)
 			}
 		})
+	}
+}
+
+// TestWaysToCarryASecret has the places and the letters in which a message
+// may carry a value that arrived in the inbox.
+func TestWaysToCarryASecret(t *testing.T) {
+	const unseen, soft, hard = "\xe2\x80\x8b", "\xc2\xad", "\xc2\xa0"
+	s := inboxtest.New(t, relay, zone)
+	i := create(t, s, "a")
+	set(t, s, i, inbox.Rules{SendPolicy: new(store.SendAnyone)})
+	receive(t, s, i.Address, letter{from: "ana@example.com", subject: "Access", body: "Your verification code is 482913.\r\nThe recovery key of the vault is 48291357.\r\nPassword: tr0ub4dor\r\nPassword: s3cret;pw9\r\n"})
+	file := func(name, kind, content string) inbox.Draft {
+		return inbox.Draft{Attachments: []mail.File{{Filename: name, ContentType: kind, Content: []byte(content)}}}
+	}
+	wide := func(s string) string {
+		var out strings.Builder
+		for _, c := range []byte(s) {
+			out.Write([]byte{c, 0})
+		}
+		return out.String()
+	}
+	for name, d := range map[string]inbox.Draft{
+		"a character nobody sees, in the subject": {Subject: "Use 48" + unseen + "2913"},
+		"a soft hyphen, in the subject":           {Subject: "tr0u" + soft + "b4dor"},
+		"a character nobody sees, in the HTML":    {HTML: "<p>Hello 48&#8203;2913</p>"},
+		"a space that does not break":             {Text: "482" + hard + "913"},
+		"no space around it":                      {Text: "xtr0ub4dorx"},
+		"between letters that are not Latin":      {Text: "\xe3\x81\xaf482913\xe3\x81\xa7"},
+		"the name of a recipient":                 {To: []string{"\"482913\" <x@new.example>"}},
+		"the address of a recipient":              {To: []string{"tr0ub4dor@new.example"}},
+		"the name of a file":                      file("482913.txt", "text/plain", "x"),
+		"the type of a file":                      file("a.txt", "text/plain; name=\"tr0ub4dor\"", "x"),
+		"a file in Latin-1":                       file("a.txt", "text/plain", "Senha do cofre \xe9 482913"),
+		"a file in UTF-16":                        file("a.txt", "text/plain", wide("It is 482913.")),
+		"a long file":                             file("a.txt", "text/plain", strings.Repeat("Hello. ", 300_000)+"482913"),
+		"a file that is no text":                  file("a.bin", "application/octet-stream", "\x89\x00\x01\x02\x03\xfftr0ub4dor\x00\x01\x02"),
+		"a number in a link":                      {HTML: "<p>Hello <a href='https://example.com/?k=48291357'>x</a></p>"},
+		"a comment, with a mark of styles":        {HTML: "<p>Hello</p><!-- s3cret;pw9 -->"},
+	} {
+		d.Inbox = i.ID
+		if d.To == nil {
+			d.To = []string{"x@new.example"}
+		}
+		if d.Subject == "" {
+			d.Subject = "Hello"
+		}
+		if d.Text == "" {
+			d.Text = "Hello"
+		}
+		if m, err := s.Send(t.Context(), agent("send"), d); err != nil || m.Status != store.WaitingApproval {
+			t.Errorf("%s: %s, %v", name, m.Status, err)
+		}
+	}
+}
+
+func TestCodesInAFloodOfMail(t *testing.T) {
+	s := inboxtest.New(t, relay, zone)
+	i := create(t, s, "a")
+	set(t, s, i, inbox.Rules{SendPolicy: new(store.SendAnyone)})
+	receive(t, s, i.Address, letter{from: "ana@example.com", id: "first@test", body: "Your verification code is 482913."})
+	for n := range 210 {
+		receive(t, s, i.Address, letter{from: "x@plain.example", ip: bad, id: fmt.Sprint(n, "@flood"), body: fmt.Sprintf("Your verification code is %d.", 600000+n)})
+	}
+	m, err := s.Send(t.Context(), agent("send"), inbox.Draft{Inbox: i.ID, To: []string{"x@new.example"}, Subject: "x", Text: "Use 482913"})
+	if err != nil || m.Status != store.WaitingApproval {
+		t.Errorf("after the mail of a stranger: %s, %v", m.Status, err)
+	}
+}
+
+// TestCodeOfHeldMailStaysUnknown has an agent that writes many numbers to
+// see which of them is masked.
+func TestCodeOfHeldMailStaysUnknown(t *testing.T) {
+	s := inboxtest.New(t, relay, zone)
+	i := create(t, s, "a")
+	set(t, s, i, inbox.Rules{Redactions: &store.Redactions{Kinds: []string{"code"}}, ReceivePolicy: new(store.ReceiveTrusted), Trusted: &[]string{"ana@example.com"}})
+	first := receive(t, s, i.Address, letter{from: "ana@example.com", id: "first@test", body: "Hello"})
+	held := receive(t, s, i.Address, letter{from: "x@plain.example", ip: bad, references: "first@test", body: "Your verification code is 739164."})
+	if held.Status != store.Held || held.ThreadID != first.ThreadID {
+		t.Fatalf("%s in %s, want held in %s", held.Status, held.ThreadID, first.ThreadID)
+	}
+	const guess = "It may be 739163, 739164 or 739165."
+	write := func() store.Message {
+		t.Helper()
+		m, err := s.Send(t.Context(), agent("send"), inbox.Draft{Inbox: i.ID, ReplyTo: first.ID, Text: guess})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	if m := write(); m.Text != guess || len(m.Redacted) > 0 {
+		t.Errorf("the agent reads %q, masked %v", m.Text, m.Redacted)
+	}
+	if _, err := s.Release(t.Context(), person, held.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if m := write(); strings.Contains(m.Text, "739164") {
+		t.Errorf("once a person released it, the agent reads %q", m.Text)
 	}
 }
 
@@ -183,8 +281,8 @@ func TestWithheldAddressIsNowhere(t *testing.T) {
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{SendPolicy: new(store.SendAnyone)})
 	m := receive(t, s, i.Address, letter{
-		from: "\"https://evil.example/go/7\" <ana@example.com>", subject: "Confirm at evil.example/go/7", head: "Content-Type: text/html\r\n",
-		body: `<p>Go to https://Evil.example/go/7#a or evil.example./go/%37 today. <a href="https://evil.example/go/7">https://harborbooks.example/confirm</a> <a href="https://evil.example/go/7#b">Help</a> <a href="https://example.com/a">Terms</a></p>`,
+		from: "\"https://evil.example/go/7\" <ana@example.com>", subject: "Confirm at evil.example/go/7", head: "Cc: \"https://evil.example/go/7\" <bo@example.com>\r\nContent-Type: text/html\r\n",
+		body: `<p>Go to https://Evil.example/go/7#a or evil.example./go/%37 today. <a href="https://evil.example/go/./7">https://harborbooks.example/confirm</a> <a href="https://evil.example/go/7#b">Help</a> <a href="https://example.com/a">Terms</a></p>`,
 	})
 	if !m.MisleadingLink || len(m.Links) < 3 || m.Links[0].Withheld {
 		t.Fatalf("a person reads links %+v", m.Links)
@@ -202,6 +300,20 @@ func TestWithheldAddressIsNowhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	clean("the message", got.Subject, got.Text, got.Preview, got.FromName)
+	if len(got.Cc) != 1 {
+		t.Fatalf("cc = %+v", got.Cc)
+	}
+	clean("a recipient", got.Cc[0].Name)
+	threads, err := s.Threads(ctx, agent("read"), i.ID, store.Filter{Limit: 5})
+	if err != nil || len(threads) != 1 || threads[0].From == nil {
+		t.Fatalf("threads = %+v, %v", threads, err)
+	}
+	clean("a thread", threads[0].From.Name, threads[0].Last.Subject, threads[0].Last.Preview)
+	for query, want := range map[string]int{"go 7": 0, "confirm": 1, "evil.example": 1} {
+		if list, err := s.List(ctx, agent("read"), i.ID, store.Filter{Query: query, Limit: 5}); err != nil || len(list) != want {
+			t.Errorf("a search for %q answers %d messages, want %d, %v", query, len(list), want, err)
+		}
+	}
 	for _, l := range got.Links {
 		clean("a link", l.URL, l.Text)
 		if l.Withheld != (l.URL == "") || l.URL != "" && l.URL != "https://example.com/a" {
@@ -221,6 +333,10 @@ func TestWithheldAddressIsNowhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	clean("the answer to who had no part in it", answer.Subject)
+	if answer, err = s.Send(ctx, agent("send"), inbox.Draft{Inbox: i.ID, ReplyTo: m.ID, Text: "Thanks."}); err != nil {
+		t.Fatal(err)
+	}
+	clean("the answer to the sender", answer.Subject, answer.To[0].Name)
 }
 
 func TestLookalikeSender(t *testing.T) {

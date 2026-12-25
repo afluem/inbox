@@ -10,6 +10,7 @@ import (
 
 const (
 	maxSelectors = 5_000
+	maxListed    = 20_000
 	maxStages    = 16
 	maxTests     = 32
 	maxSteps     = 5_000_000
@@ -26,14 +27,15 @@ const (
 // reach says where a rule holds. It is fancy when a browser has to know
 // more than names, classes, ids and widths to tell, so that the reader and
 // a browser may differ, and adrift when the reader does not know the place
-// of its layer among the others.
+// of its layer among the others. It varies when it holds on one computer
+// and not on another.
 type reach struct {
-	desk, phone   odds
-	fancy, adrift bool
+	desk, phone           odds
+	fancy, adrift, varies bool
 }
 
 func (r reach) within(o reach) reach {
-	return reach{min(r.desk, o.desk), min(r.phone, o.phone), r.fancy || o.fancy, r.adrift || o.adrift}
+	return reach{min(r.desk, o.desk), min(r.phone, o.phone), r.fancy || o.fancy, r.adrift || o.adrift, r.varies || o.varies}
 }
 
 type node struct {
@@ -103,20 +105,23 @@ type sheet struct {
 	layer              int
 	astray             bool
 	size               int
+	listed             int
 	steps              int
 	mixed              bool
 	over               bool
 	late               bool
 	known              bool
+	quirky             bool
 	frames             bool
 	touched            bool
 	maybe              map[string]bool
 	spelled            map[string]string
+	styles             map[string]*block
 	anchor             *node
 }
 
 func newSheet() *sheet {
-	return &sheet{ids: map[string][]*selector{}, classes: map[string][]*selector{}, tags: map[string][]*selector{}, maybe: map[string]bool{}, spelled: map[string]string{}, steps: maxSteps}
+	return &sheet{ids: map[string][]*selector{}, classes: map[string][]*selector{}, tags: map[string][]*selector{}, maybe: map[string]bool{}, spelled: map[string]string{}, styles: map[string]*block{}, steps: maxSteps}
 }
 
 func (s *sheet) spend(steps int) bool {
@@ -126,16 +131,22 @@ func (s *sheet) spend(steps int) bool {
 	return s.steps >= 0
 }
 
+// inline reads the style of an element. A browser opens some elements
+// again and again, so each one is read once.
 func (s *sheet) inline(style string) *block {
+	if b, ok := s.styles[style]; ok {
+		return b
+	}
 	r := ruling{block: &block{}, inline: true}
-	p := scanner{rest: style}
+	p := scanner{rest: oneBreak.Replace(style)}
 	s.read(&p, reach{desk: always, phone: always}, &r, 1)
 	s.over = s.over || p.full
+	s.styles[style] = r.block
 	return r.block
 }
 
 func (s *sheet) learn(source string, where reach) {
-	p := scanner{rest: source}
+	p := scanner{rest: oneBreak.Replace(source)}
 	s.read(&p, where, nil, 0)
 	s.over = s.over || p.full
 }
@@ -176,7 +187,7 @@ func (s *sheet) read(p *scanner, where reach, around *ruling, depth int) {
 					s.nest(p, where, r, depth)
 				}
 			case around != nil:
-				around.block.add(tokens)
+				around.block.add(tokens, s.quirky)
 			}
 		}
 		if end == "}" && !around.isInline() {
@@ -187,13 +198,45 @@ func (s *sheet) read(p *scanner, where reach, around *ruling, depth int) {
 
 func (r *ruling) isInline() bool { return r != nil && r.inline }
 
-func (b *block) add(tokens []token) {
+func (b *block) add(tokens []token, quirky bool) {
 	if tokens[0].kind != tokWord {
 		return
 	}
 	if rest := trim(tokens[1:]); len(rest) > 0 && rest[0].is(":") {
-		b.declare(tokens[0].text, rest[1:])
+		name, value := tokens[0].text, rest[1:]
+		if quirky {
+			value = straight(strings.ToLower(name), value)
+		}
+		b.declare(name, value)
 	}
+}
+
+// straight answers a value of a page of the nineties as one of today: a
+// length without a unit is in pixels, and a color may lack its "#".
+func straight(name string, value []token) []token {
+	if name == "font" || !slices.Contains(unitless, name) {
+		return value
+	}
+	value = slices.Clone(value)
+	depth := []byte{}
+	for i, t := range value {
+		if depth = nest(depth, t); len(depth) > 0 {
+			continue
+		}
+		text := t.text
+		if t.kind == tokNumber && t.whole && !t.signed {
+			text = strings.Repeat("0", 6)[min(6, len(spell(value[i:i+1]))):] + spell(value[i:i+1])
+		}
+		switch {
+		case strings.HasSuffix(name, "color"):
+			if (t.kind == tokNumber && t.whole || t.kind == tokWord) && (len(text) == 3 || len(text) == 6) && strings.Trim(strings.ToLower(text), "0123456789abcdef") == "" {
+				value[i] = token{kind: tokHash, text: text}
+			}
+		case t.kind == tokNumber && t.text == "":
+			value[i].text = "px"
+		}
+	}
+	return value
 }
 
 func (s *sheet) nest(p *scanner, where reach, r *ruling, depth int) {
@@ -280,7 +323,9 @@ func (s *sheet) move(p *scanner, depth int) {
 		}
 		r := &ruling{block: &block{}}
 		s.read(p, reach{}, r, depth+1)
-		s.frames = s.frames || r.block.odd || slices.ContainsFunc(r.block.settings, func(w setting) bool { return w.effect == hides || w.prop == propInk || w.pending != nil })
+		s.frames = s.frames || r.block.odd || len(r.block.customs) > 0 || slices.ContainsFunc(r.block.settings, func(w setting) bool {
+			return w.effect == hides || w.prop >= propInk || w.pending != nil || w.wary
+		})
 	}
 }
 
@@ -340,7 +385,7 @@ func (s *sheet) keep(r *ruling, where reach) {
 	hiding := slices.ContainsFunc(r.block.settings, func(w setting) bool { return w.effect == hides })
 	for _, c := range r.selectors {
 		c.reach, c.block = c.within(where), r.block
-		if c.desk == never && c.phone == never {
+		if c.idle() && c.phone == never {
 			continue
 		}
 		if s.size == maxSelectors {
@@ -355,7 +400,7 @@ func (s *sheet) keep(r *ruling, where reach) {
 		c.heavy = c.heavy || s.layer > 0
 		s.late = s.late || c.late
 		s.mixed = s.mixed || c.desk != c.phone
-		if c.desk != always || c.fancy || c.heavy {
+		if c.desk != always || c.fancy || c.heavy || c.varies {
 			for _, v := range r.block.customs {
 				s.maybe[v.name] = true
 			}
@@ -511,12 +556,13 @@ func (s *sheet) holds(n *node, t *test) bool {
 	case "has":
 		return slices.ContainsFunc(t.among, func(parts []stage) bool { return s.holdsBeside(n, parts) })
 	}
+	s.spend(len(n.attrs) / 8)
 	i := slices.IndexFunc(n.attrs, func(a html.Attribute) bool { return a.Key == t.name })
 	if i < 0 || t.kind == "[" {
 		return i >= 0
 	}
 	have, want := n.attrs[i].Val, t.value
-	s.spend((len(n.attrs) + len(have)) / 16)
+	s.spend(len(have) / 16)
 	if t.fold {
 		have, want = strings.ToLower(have), strings.ToLower(want)
 	}
@@ -628,7 +674,7 @@ func (s *sheet) settle(w *setting, in *scope) *setting {
 	if value, ok := s.fill(w.pending, in, 0); ok {
 		var b block
 		b.declare(w.name, value)
-		s.touched = s.touched || b.odd
+		s.touched = s.touched || b.odd || s.quirky && slices.ContainsFunc(value, func(t token) bool { return t.kind == tokNumber && t.text == "" && t.size != 0 })
 		for i := range b.settings {
 			if b.settings[i].prop == w.prop {
 				return &b.settings[i]
@@ -689,7 +735,7 @@ func (s *sheet) fill(value []token, in *scope, depth int) ([]token, bool) {
 
 func (s *sheet) gather(source string, sure bool, base, body *html.Token) {
 	z := html.NewTokenizer(strings.NewReader(source))
-	templates := 0
+	templates, drawings := 0, 0
 	var within atom.Atom
 	var attrs []html.Attribute
 	for {
@@ -717,6 +763,13 @@ func (s *sheet) gather(source string, sure bool, base, body *html.Token) {
 			templates = max(templates-1, 0)
 		case name == atom.Template:
 			templates++
+		case name == atom.Svg || name == atom.Math:
+			switch kind {
+			case html.StartTagToken:
+				drawings++
+			case html.EndTagToken:
+				drawings = max(drawings-1, 0)
+			}
 		case kind == html.EndTagToken || templates > 0 || name != atom.Html && name != atom.Body && name != atom.Style && name != atom.Noscript && name != atom.Link:
 		default:
 			within, attrs = name, nil
@@ -730,6 +783,8 @@ func (s *sheet) gather(source string, sure bool, base, body *html.Token) {
 				base.Attr = append(base.Attr, attrs...)
 			case atom.Body:
 				body.Attr = append(body.Attr, attrs...)
+			case atom.Style:
+				s.over = s.over || drawings > 0
 			case atom.Link:
 				s.over = s.over || inline(attribute(html.Token{Attr: attrs}, "href"))
 			}

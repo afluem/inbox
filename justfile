@@ -63,7 +63,7 @@ evaluation: (evaluation-write "docs/evaluation.md")
 
 [doc("Ask Chrome again what it shows of random pages, for the test of hidden text")]
 browser-pages:
-    mise exec -- node internal/mail/testdata/browser.mjs 720 1
+    mise exec -- node internal/mail/testdata/browser.mjs 750 1
 
 [private]
 evaluation-write file:

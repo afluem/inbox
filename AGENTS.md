@@ -38,7 +38,8 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
   translates and decides nothing.
 - `internal/store`: every SQL query, and `schema.sql`. One connection writes,
   the others read. `TestPlans` explains every query.
-- `internal/mail`: parses and composes messages; `internal/mailauth`: SPF,
+- `internal/mail`: parses and composes messages; `internal/link`: where a link
+  goes and which site its text names; `internal/mailauth`: SPF,
   DKIM and DMARC; `internal/smtpd`: port 25; `internal/transport`: hands a message
   to an SMTP server or delivers it; `internal/relay` and `internal/webhook`:
   the two workers.

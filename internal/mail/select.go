@@ -419,6 +419,9 @@ func (p *picker) relatives(tokens []token) ([][]stage, int64, bool) {
 		p.shaky = true
 		return nil, 0, false
 	}
+	if p.sheet.listed > maxListed {
+		return nil, 0, false
+	}
 	links := []byte{}
 	var rest []token
 	for i, one := range divide(tokens, ",") {
@@ -444,14 +447,15 @@ func (p *picker) relatives(tokens []token) ([][]stage, int64, bool) {
 }
 
 func (p *picker) among(tokens []token) ([][]stage, int64, bool) {
-	if p.depth == maxAmong {
+	list := divide(tokens, ",")
+	if p.sheet.listed += len(list); p.depth == maxAmong || p.sheet.listed > maxListed {
 		p.sheet.over = true
 		return nil, 0, false
 	}
 	var out [][]stage
 	var top int64
 	good := true
-	for _, one := range divide(tokens, ",") {
+	for _, one := range list {
 		inner := picker{sheet: p.sheet, tokens: trim(one), depth: p.depth + 1, having: p.having, self: p.self, own: p.own}
 		parts, rank := inner.parse()
 		p.late = p.late || inner.late

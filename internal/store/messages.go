@@ -3,13 +3,14 @@ package store
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/afluem/inbox/internal/link"
 )
 
 const (
@@ -45,6 +46,9 @@ func InsertMessage(ctx context.Context, q Q, m Message) error {
 }
 
 func index(ctx context.Context, q Q, seq int64, m Message) error {
+	if m.Withheld() {
+		m = m.Cut(func(site string) string { return site })
+	}
 	sender := []string{m.FromName, m.From}
 	for _, a := range m.To {
 		sender = append(sender, a.Name, a.Address)
@@ -53,6 +57,43 @@ func index(ctx context.Context, q Q, seq int64, m Message) error {
 		return err
 	}
 	return indexMasked(ctx, q, seq, m)
+}
+
+// Withheld reports whether the links of a message that name another site
+// than they go to are kept from who reads it masked. A trusted sender, or a
+// person who released the message, lets them through.
+func (m Message) Withheld() bool { return m.MisleadingLink && !m.Trusted && m.DecidedBy == "" }
+
+func (m Message) misleading() []string {
+	var out []string
+	for _, l := range m.Links {
+		if l.Names != "" {
+			out = append(out, l.URL)
+		}
+	}
+	return out
+}
+
+// Cut answers a copy of m without the addresses that lead to the site of a
+// misleading link of it, in what it shows but its links: with answers what
+// stands in the place of one. The search index has the site there, so that
+// who looks for a word learns nothing of the rest.
+func (m Message) Cut(with func(site string) string) Message {
+	targets := m.misleading()
+	clean := func(s string) string { return link.Cut(s, with, targets...) }
+	names := func(list []Address) []Address {
+		list = slices.Clone(list)
+		for i := range list {
+			list[i].Name = clean(list[i].Name)
+		}
+		return list
+	}
+	m.Subject, m.Text, m.Preview, m.FromName, m.To, m.Cc = clean(m.Subject), clean(m.Text), clean(m.Preview), clean(m.FromName), names(m.To), names(m.Cc)
+	m.Attachments = slices.Clone(m.Attachments)
+	for i := range m.Attachments {
+		m.Attachments[i].Filename = clean(m.Attachments[i].Filename)
+	}
+	return m
 }
 
 // MoveLast stores what a decision changed in a message and gives it a Seq
@@ -324,7 +365,7 @@ func NewestBefore(ctx context.Context, q Q, inboxID string, t time.Time) (int64,
 	return one(ctx, q, value[int64], "SELECT coalesce((SELECT seq FROM messages WHERE inbox_id = ? AND max(created_at, decided_at) < ? ORDER BY seq DESC LIMIT 1), 0)", inboxID, ms(t))
 }
 
-// Kept is a value that a received message gave as a secret.
+// Kept is a value that a received message gave as a secret or as a code.
 type Kept struct {
 	Value string
 	From  Origin
@@ -335,44 +376,71 @@ const (
 	keptOfDomain = 100
 )
 
-// Secrets answers the values that the mail of an inbox gave as secrets, of
-// its last keptMessages messages that gave one. Those of trusted senders
-// come first, then those of verified ones, and each domain has its
-// keptOfDomain newest ones, so that no sender can push out what another one
-// gave. Mail that is held or was rejected counts for nothing.
+// Secrets answers the values that the mail of an inbox gave as secrets.
 func Secrets(ctx context.Context, q Q, inboxID string, limit int) ([]Kept, error) {
-	type given struct {
+	return given(ctx, q, "secrets", inboxID, 0, limit)
+}
+
+// Codes answers the one-time codes of the mail of an inbox after a Seq.
+func Codes(ctx context.Context, q Q, inboxID string, after int64, limit int) ([]Kept, error) {
+	return given(ctx, q, "codes", inboxID, after, limit)
+}
+
+// given answers what the mail of an inbox gave under a name in its detail.
+// Trusted senders come first, then verified ones, each kind with its last
+// keptMessages messages that gave something. Of those that are not
+// trusted, a domain has keptOfDomain values, the newest ones of each
+// address in turn, so that no sender can push out what another one gave.
+// Mail that is held or was rejected counts for nothing.
+func given(ctx context.Context, q Q, name, inboxID string, after int64, limit int) ([]Kept, error) {
+	type gave struct {
 		from     Origin
-		domain   string
+		address  string
 		standing int
 		values   []string
 	}
-	scan := func(s scanner) (given, error) {
-		var g given
-		var values []byte
-		if err := s.Scan(&g.from.ID, &g.from.ThreadID, &g.domain, &g.standing, &values); err != nil {
-			return g, err
-		}
-		return g, json.Unmarshal(values, &g.values)
+	scan := func(s scanner) (g gave, err error) {
+		err = s.Scan(&g.from.ID, &g.from.ThreadID, &g.address, &g.standing, asJSON[[]string]{&g.values})
+		return g, err
 	}
-	list, err := all(ctx, q, scan, `SELECT id, thread_id, substr(from_address, instr(from_address, '@')),
-			CASE WHEN detail ->> '$.trusted' THEN 2 WHEN detail ->> '$.authentication.result' = 'pass' THEN 1 ELSE 0 END, detail -> '$.secrets'
-		FROM messages WHERE inbox_id = ? AND detail ->> '$.secrets' IS NOT NULL AND status = 'received' ORDER BY seq DESC LIMIT ?`, inboxID, keptMessages)
+	const standing = "CASE WHEN detail ->> '$.trusted' THEN 2 WHEN detail ->> '$.authentication.result' = 'pass' THEN 1 ELSE 0 END"
+	var parts []string
+	var args []any
+	for rank := range 3 {
+		parts = append(parts, fmt.Sprintf("SELECT * FROM (SELECT id, thread_id, from_address, %[1]s, detail -> '$.%[2]s' FROM messages INDEXED BY messages_%[2]s WHERE inbox_id = ? AND %[1]s = %[3]d AND seq > ? AND detail ->> '$.%[2]s' IS NOT NULL AND status = 'received' ORDER BY seq DESC LIMIT ?)", standing, name, 2-rank))
+		args = append(args, inboxID, after, keptMessages)
+	}
+	list, err := all(ctx, q, scan, strings.Join(parts, " UNION ALL "), args...)
 	if err != nil {
 		return nil, err
 	}
-	slices.SortStableFunc(list, func(a, b given) int { return b.standing - a.standing })
+	type ranked struct {
+		Kept
+		domain         string
+		standing, turn int
+	}
+	var values []ranked
+	turns := map[string]int{}
+	for _, g := range list {
+		_, domain, _ := strings.Cut(g.address, "@")
+		for _, v := range g.values {
+			turn := 0
+			if g.standing < 2 {
+				key := strconv.Itoa(g.standing) + g.address
+				turn, turns[key] = turns[key], turns[key]+1
+			}
+			values = append(values, ranked{Kept{v, g.from}, strconv.Itoa(g.standing) + domain, g.standing, turn})
+		}
+	}
+	slices.SortStableFunc(values, func(a, b ranked) int { return cmp.Or(b.standing-a.standing, a.turn-b.turn) })
 	var out []Kept
 	taken := map[string]int{}
-	for _, g := range list {
-		for _, value := range g.values {
-			from := strconv.Itoa(g.standing) + g.domain
-			if len(out) == limit {
-				return out, nil
-			}
-			if taken[from]++; g.standing == 2 || taken[from] <= keptOfDomain {
-				out = append(out, Kept{value, g.from})
-			}
+	for _, v := range values {
+		if len(out) == limit {
+			break
+		}
+		if taken[v.domain]++; v.standing == 2 || taken[v.domain] <= keptOfDomain {
+			out = append(out, v.Kept)
 		}
 	}
 	return out, nil

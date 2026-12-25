@@ -9,38 +9,6 @@ import (
 	"github.com/afluem/inbox/internal/store"
 )
 
-func TestElsewhere(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct{ text, target, want string }{
-		{"https://harborbooks.example/confirm", "https://harborbooks-login.example/confirm?t=1", "harborbooks.example"},
-		{"harborbooks.example", "https://evil.example/", "harborbooks.example"},
-		{"www.harborbooks.example", "http://harborbooks.example.evil.example/x", "harborbooks.example"},
-		{"HarborBooks.example/account.", "https://tracker.example/c/42", "harborbooks.example"},
-		{"<https://harborbooks.example>", "https://tracker.example/c/42", "harborbooks.example"},
-		{"b\u00fccher.example", "https://bucher.example/", "xn--bcher-kva.example"},
-		{"login.harborbooks.example", "https://harborbooks.example/", "login.harborbooks.example"},
-
-		{"https://harborbooks.example/confirm", "https://harborbooks.example/confirm?t=1", ""},
-		{"harborbooks.example", "https://www.harborbooks.example/", ""},
-		{"www.harborbooks.example", "https://shop.harborbooks.example/new", ""},
-		{"harborbooks.example", "https://click.harborbooks.example/c/42", ""},
-		{"Confirm your account", "https://tracker.example/c/42", ""},
-		{"Read more at harborbooks.example", "https://tracker.example/c/42", ""},
-		{"View in browser", "https://tracker.example/v/42", ""},
-		{"invoice-2026.pdf", "https://files.example/d/42", ""},
-		{"README.md", "https://code.example/readme", ""},
-		{"ana@harborbooks.example", "https://tracker.example/c/42", ""},
-		{"v2.1", "https://tracker.example/c/42", ""},
-		{"e.g.", "https://tracker.example/c/42", ""},
-		{"harborbooks.example", "mailto:ana@evil.example", ""},
-		{"", "https://tracker.example/c/42", ""},
-	} {
-		if got := elsewhere(tc.text, tc.target); got != tc.want {
-			t.Errorf("elsewhere(%q, %q) = %q, want %q", tc.text, tc.target, got, tc.want)
-		}
-	}
-}
-
 func TestLinkThatNamesAnotherSite(t *testing.T) {
 	t.Parallel()
 	page := fromHTML(`<p><a href="https://harborbooks.example/a">Our shop</a></p>
@@ -96,57 +64,35 @@ func TestImageNobodySees(t *testing.T) {
 	}
 }
 
-func TestNamesOfLinksThatAreLeftOut(t *testing.T) {
+func TestMisleadingLinksThatDoNotFit(t *testing.T) {
 	t.Parallel()
-	var many strings.Builder
+	var many, misleading strings.Builder
 	for i := range maxLinks {
 		fmt.Fprintf(&many, "<a href=\"https://example.com/%d\">Item</a> ", i)
+		fmt.Fprintf(&misleading, "<a href=\"https://evil%d.example/a\">harborbooks.example</a> ", i)
 	}
-	for name, source := range map[string]string{
-		"past the last link": many.String() + `<a href="https://evil.example/">harborbooks.example</a>`,
-		"too long":           `<a href="https://evil.example/` + strings.Repeat("a", maxURL) + `">harborbooks.example</a>`,
-	} {
-		if page := fromHTML(source, ""); !slices.Equal(page.named, []string{"harborbooks.example"}) || slices.ContainsFunc(page.links, func(l store.Link) bool { return l.Names != "" }) {
-			t.Errorf("%s: named = %v, %d links", name, page.named, len(page.links))
-		}
-	}
-}
-
-func TestUnlink(t *testing.T) {
-	t.Parallel()
-	const target = "https://clicks.evil.example/go/7?to=1"
-	for text, want := range map[string]string{
-		"Open https://clicks.evil.example/go/7?to=1 now":      "Open - now",
-		"Open https://clicks.evil.example/go/7?to=1#top now":  "Open - now",
-		"Open HTTPS://Clicks.EVIL.example/go/7?to=1 now":      "Open - now",
-		"Open https://%63licks.evil.example/go/7?to=1 now":    "Open - now",
-		"Open https://clicks.evil.example./go/7?to=1 now":     "Open - now",
-		"Open https://clicks.evil.example:443/go/%37?to=1":    "Open -",
-		"Open clicks.evil.example/go/7?to=1 now":              "Open - now",
-		"(www.clicks.evil.example/go/7?to=1)":                 "(-",
-		"It is from clicks.evil.example, a service":           "It is from clicks.evil.example, a service",
-		"Open https://example.com/go/7?to=1 and evil.example": "Open https://example.com/go/7?to=1 and evil.example",
-		"Version 1.2.3, file report.pdf, EUR 1.240":           "Version 1.2.3, file report.pdf, EUR 1.240",
-	} {
-		if got := Unlink(text, "-", target); got != want {
-			t.Errorf("Unlink(%q) = %q, want %q", text, got, want)
-		}
-	}
-	if got := Unlink("Open evil.example or https://evil.example/", "-", "https://evil.example/"); got != "Open - or -" {
-		t.Errorf("the start of a site stays: %q", got)
-	}
-	for _, tc := range []struct {
-		a, b string
-		want bool
+	long := "https://evil.example/" + strings.Repeat("a", maxURL)
+	for name, tc := range map[string]struct {
+		source, address string
+		listed          bool
 	}{
-		{"https://evil.example/a#b", "http://www.EVIL.example/%61", true},
-		{"https://evil.example", "https://evil.example/", true},
-		{"https://evil.example/a?x=1", "https://evil.example/a?x=2", false},
-		{"https://evil.example/a", "https://example.com/a", false},
-		{"", "", false},
+		"past the last link": {many.String() + `<a href="https://evil.example/">harborbooks.example</a>`, "https://evil.example/", true},
+		"too long":           {`<a href="` + long + `">harborbooks.example</a>`, long, false},
+		"past many others":   {misleading.String() + `<a href="https://evil.example/b">harborbooks.example</a>`, "https://evil.example/b", false},
 	} {
-		if got := SamePlace(tc.a, tc.b); got != tc.want {
-			t.Errorf("SamePlace(%q, %q) = %v", tc.a, tc.b, got)
+		page := fromHTML(tc.source, "")
+		listed := slices.ContainsFunc(page.links, func(l store.Link) bool { return l.URL == tc.address && l.Names == "harborbooks.example" })
+		if !slices.Equal(page.named, []string{"harborbooks.example"}) || len(page.links) > maxLinks || listed != tc.listed || slices.Contains(page.extra, tc.address) == tc.listed {
+			t.Errorf("%s: named = %v, %d links, %d extra", name, page.named, len(page.links), len(page.extra))
+		}
+		m, err := Parse(strings.NewReader("From: \"" + tc.address + "\" <a@example.com>\r\nTo: \"" + tc.address + "\" <b@example.com>\r\nSubject: " + tc.address + "\r\nContent-Type: text/html\r\n\r\nOpen " + tc.address + " now: " + tc.source))
+		if err != nil || !m.MisleadingLink {
+			t.Fatal(name, m.MisleadingLink, err)
+		}
+		for _, text := range []string{m.Text, m.Subject, m.From.Name, m.To[0].Name} {
+			if strings.Contains(text, tc.address) != tc.listed {
+				t.Errorf("%s: %.200q", name, text)
+			}
 		}
 	}
 }

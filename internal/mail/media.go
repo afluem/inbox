@@ -5,19 +5,28 @@ import (
 	"strings"
 )
 
+// device is what a page is read on. Its sizes go from the smallest to the
+// largest one it has.
 type device struct {
-	sizes map[string]float64
+	sizes map[string][2]float64
 	facts map[string]string
+	open  []string
 }
 
 var (
 	computer = device{
-		map[string]float64{"width": pageWidth, "device-width": pageWidth, "height": pageHeight, "device-height": pageHeight},
-		map[string]string{"orientation": "landscape", "hover": "hover", "any-hover": "hover", "pointer": "fine", "any-pointer": "fine"},
+		sizes: map[string][2]float64{"width": {pageWidth, pageWidth}, "device-width": {pageWidth, pageWidth}, "height": {pageHeight, pageHeight}, "device-height": {pageHeight, pageHeight}},
+		facts: map[string]string{"orientation": "landscape", "hover": "hover", "any-hover": "hover", "pointer": "fine", "any-pointer": "fine"},
+	}
+	// computers are all the ones that people read mail on: from the width
+	// of a message in the console to a wide screen, as each person set it up.
+	computers = device{
+		sizes: map[string][2]float64{"width": {760, 2560}, "device-width": {1024, 3840}, "height": {500, 1600}, "device-height": {720, 2160}},
+		open:  strings.Fields("orientation hover any-hover pointer any-pointer update prefers-reduced-motion prefers-contrast forced-colors inverted-colors"),
 	}
 	telephone = device{
-		map[string]float64{"width": 390, "device-width": 390, "height": 844, "device-height": 844},
-		map[string]string{"orientation": "portrait", "hover": "none", "any-hover": "none", "pointer": "coarse", "any-pointer": "coarse"},
+		sizes: map[string][2]float64{"width": {390, 390}, "device-width": {390, 390}, "height": {844, 844}, "device-height": {844, 844}},
+		facts: map[string]string{"orientation": "portrait", "hover": "none", "any-hover": "none", "pointer": "coarse", "any-pointer": "coarse"},
 	}
 	common = map[string]string{
 		"prefers-color-scheme": "light", "prefers-reduced-motion": "no-preference", "prefers-contrast": "no-preference", "forced-colors": "none",
@@ -31,7 +40,8 @@ var (
 var simple = strings.Fields("only screen all and width device-width min-width max-width min-device-width max-device-width prefers-color-scheme light dark")
 
 func media(tokens []token) reach {
-	return reach{desk: computer.media(tokens), phone: telephone.media(tokens), fancy: slices.ContainsFunc(tokens, func(t token) bool {
+	desk := computer.media(tokens)
+	return reach{desk: desk, phone: telephone.media(tokens), varies: desk != computers.media(tokens), fancy: slices.ContainsFunc(tokens, func(t token) bool {
 		return t.kind != tokBlank && t.kind != tokNumber && !t.is("(") && !t.is(")") && !t.is(":") && !t.is(",") && (t.kind != tokWord || !slices.Contains(simple, strings.ToLower(t.text)))
 	})}
 }
@@ -188,6 +198,8 @@ func (d *device) feature(tokens []token) odds {
 	}
 	fact, ok := d.fact(name)
 	switch {
+	case slices.Contains(d.open, name):
+		return perhaps
 	case !ok:
 		return strange(name)
 	case fact == "none" || fact == "no-preference" || fact == "0":
@@ -224,7 +236,7 @@ func turned(tokens []token) string {
 }
 
 func (d *device) compare(name, by string, value []token) odds {
-	if len(value) != 1 {
+	if len(value) != 1 || slices.Contains(d.open, name) {
 		return perhaps
 	}
 	if fact, ok := d.fact(name); ok && by == "=" {
@@ -238,8 +250,8 @@ func (d *device) compare(name, by string, value []token) odds {
 	if slices.Contains(ratios, name) {
 		dot, known := dots[value[0].text]
 		want, ok = value[0].size*dot, value[0].kind == tokNumber && known
-		if sized = true; have == 0 {
-			have = 1
+		if sized = true; have[0] == 0 {
+			have = [2]float64{1, 1}
 		}
 		if want > 1 && want <= 3 {
 			return perhaps
@@ -251,23 +263,24 @@ func (d *device) compare(name, by string, value []token) odds {
 	if !ok {
 		return never
 	}
-	good := false
-	switch by {
-	case ">=":
-		good = have >= want
-	case "<=":
-		good = have <= want
-	case ">":
-		good = have > want
-	case "<":
-		good = have < want
-	case "=":
-		good = have == want
-	default:
-		return never
+	holds := func(size float64) bool {
+		switch by {
+		case ">=":
+			return size >= want
+		case "<=":
+			return size <= want
+		case ">":
+			return size > want
+		case "<":
+			return size < want
+		}
+		return by == "=" && size == want
 	}
-	if good {
+	switch low, high := holds(have[0]), holds(have[1]); {
+	case low && high:
 		return always
+	case low || high || by == "=" && have[0] < want && want < have[1]:
+		return perhaps
 	}
 	return never
 }

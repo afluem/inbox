@@ -23,6 +23,7 @@ func TestSecretsOfEachSender(t *testing.T) {
 	}
 	add("ana@partner.example", true, "pass", Received, "trusted-1")
 	add("ops@vendor.example", false, "pass", Received, "vendor-1", "vendor-2")
+	add("rui@mail.example", false, "pass", Received, "shared-1")
 	add("x@held.example", false, "pass", Held, "held-1")
 	add("x@held.example", false, "pass", Rejected, "rejected-1")
 	flood := make([]string, 20)
@@ -31,20 +32,21 @@ func TestSecretsOfEachSender(t *testing.T) {
 			flood[k] = fmt.Sprintf("flood-%d-%d", i, k)
 		}
 		add("x@flood.example", false, "pass", Received, flood...)
+		add("mallory@mail.example", false, "pass", Received, flood...)
 		add("ops@vendor.example", false, "none", Received, flood...)
 	}
-	list, err := Secrets(ctx, db.Read(), "inb_0", 150)
+	list, err := Secrets(ctx, db.Read(), "inb_0", 250)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 150 || list[0] != (Kept{"trusted-1", Origin{"msg_1", "thr_a"}}) {
+	if len(list) != 250 || list[0] != (Kept{"trusted-1", Origin{"msg_1", "thr_a"}}) {
 		t.Fatalf("%d values, the first one %+v", len(list), list[0])
 	}
 	from := map[string]int{}
 	for _, k := range list {
 		from[k.From.ID]++
 	}
-	if !slices.Contains(list, Kept{"vendor-1", Origin{"msg_2", "thr_a"}}) || !slices.Contains(list, Kept{"vendor-2", Origin{"msg_2", "thr_a"}}) || from["msg_3"]+from["msg_4"] > 0 {
+	if !slices.Contains(list, Kept{"vendor-1", Origin{"msg_2", "thr_a"}}) || !slices.Contains(list, Kept{"vendor-2", Origin{"msg_2", "thr_a"}}) || !slices.Contains(list, Kept{"shared-1", Origin{"msg_3", "thr_a"}}) || from["msg_4"]+from["msg_5"] > 0 {
 		t.Errorf("a flood pushes out what another sender gave, or held mail counts: %v", from)
 	}
 }
