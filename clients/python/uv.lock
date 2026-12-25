@@ -12,7 +12,7 @@ exclude-newer-span = "P14D"
 
 [[package]]
 name = "afluem-inbox"
-version = "0.7.0"
+version = "0.8.0"
 source = { editable = "." }
 
 [package.dev-dependencies]

@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.8.0](https://github.com/afluem/inbox/compare/v0.7.0...v0.8.0) (2026-12-25)
+
+
+### Added
+
+* a stable API, checked in CI ([#34](https://github.com/afluem/inbox/issues/34)) ([164f120](https://github.com/afluem/inbox/commit/164f120feef72b87386de68d0f923dc6aea52783))
+* ask everyone for a passkey ([#31](https://github.com/afluem/inbox/issues/31)) ([eb274af](https://github.com/afluem/inbox/commit/eb274af99c4a26e95f2d599ff0d3a45eb90fd4f9))
+* ask two people to approve in an inbox ([#32](https://github.com/afluem/inbox/issues/32)) ([469c1fa](https://github.com/afluem/inbox/commit/469c1faf5579124519cac5ba1f74f20bf0a693be))
+* clients and examples for TypeScript and Python ([#37](https://github.com/afluem/inbox/issues/37)) ([585b792](https://github.com/afluem/inbox/commit/585b7921184782cfa37d34e26bc5e72c08be74b9))
+* close three gaps of the evaluation ([#35](https://github.com/afluem/inbox/issues/35)) ([dd00e3e](https://github.com/afluem/inbox/commit/dd00e3e4d4429ab04449a2c99a6e26690be58c5b))
+* metrics for Prometheus ([#33](https://github.com/afluem/inbox/issues/33)) ([c8f04ce](https://github.com/afluem/inbox/commit/c8f04ce42999c64800b38c969449b71c2e5c1527))
+* run the sample instance with inbox demo ([#29](https://github.com/afluem/inbox/issues/29)) ([e3a1177](https://github.com/afluem/inbox/commit/e3a1177d7a0365ae73ea1f734b9b083153d073ce))
+
+
+### Fixed
+
+* renew the access of an agent at /token too ([#36](https://github.com/afluem/inbox/issues/36)) ([a777700](https://github.com/afluem/inbox/commit/a777700e23aacb4475740242d51df4bd68611148))
+
 ## [0.7.0](https://github.com/afluem/inbox/compare/v0.6.0...v0.7.0) (2026-12-24)
 
 
