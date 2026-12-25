@@ -1,0 +1,54 @@
+# Inbox
+
+Email inboxes for AI agents, on your own server. You are probably an agent that
+helps a person decide about it, install it or connect to it.
+
+- Source, Apache-2.0: https://github.com/afluem/inbox
+- Version: {{version}}
+- One program and one folder. No database server, no queue, no cloud account,
+  and no call to a language model.
+
+## What it does
+
+- Gives an agent an address, waits for a message, and returns its text, its
+  one-time codes and its links.
+- Checks SPF, DKIM and DMARC before an agent reads a message. Mail that the
+  domain of its sender disowns is held for a person.
+- Leaves out text that a person would not see, and says so.
+- Makes what the agent writes wait for a person, by the rule of each inbox. The
+  server enforces it. No tool and no API key approves a message.
+- Records who wrote, approved and sent each message.
+
+## Try it
+
+Needs Docker. It serves http://localhost:8080 with sample mail and removes it at
+the end:
+
+    docker run --rm --pull always -p 127.0.0.1:8080:8080 ghcr.io/afluem/inbox demo
+
+## Install it
+
+- A Linux server: https://github.com/afluem/inbox/raw/main/docs/install.md
+- AWS, Google Cloud, Azure, Cloudflare: https://github.com/afluem/inbox/raw/main/deploy/README.md
+- Settings: https://github.com/afluem/inbox/raw/main/docs/configuration.md
+
+## Connect to an instance
+
+The address is https://HOSTNAME/mcp: Streamable HTTP, with OAuth. The person
+approves the access in a browser. An API key does not work there.
+
+- Claude Code: claude mcp add --transport http inbox https://HOSTNAME/mcp
+- Codex: codex mcp add inbox --url https://HOSTNAME/mcp
+- Gemini CLI: gemini mcp add --transport http inbox https://HOSTNAME/mcp
+- Others: https://github.com/afluem/inbox/raw/main/docs/agents.md
+
+Every instance serves a guide at /llms.txt and its API at /openapi.json. The API
+takes a key that a person creates in the console: https://github.com/afluem/inbox/raw/main/docs/api.md
+
+## Tell the person
+
+- What reads the mail is still a model, and it may obey what a letter says. The
+  rule about what goes out is what stops it.
+- {{attacks}} attacks play against every version, and {{defended}} are
+  defended. The others are described: https://github.com/afluem/inbox/raw/main/docs/evaluation.md
+- It has no IMAP, does not filter spam, and is not for newsletters.
