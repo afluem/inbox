@@ -1,3 +1,5 @@
+<img alt="Afluem" src="https://raw.githubusercontent.com/afluem/design-system/main/packages/brand/assets/mark.svg" width="48" height="48">
+
 # Inbox
 
 [![Your agent writes. You press Send. A queue of letters that wait for a person.](site/public/card.jpg)](https://afluem.github.io/inbox/)
@@ -144,4 +146,5 @@ beyond checking who sent a message, and is not for newsletters.
 
 ## License
 
-Apache-2.0.
+Apache-2.0. Inbox is a project of [Afluem](https://www.afluem.com/), open-source
+email infrastructure; the license does not cover its name and mark.

@@ -27,6 +27,7 @@
 
   --gutter: clamp(1.25rem, 5.6vw, 7rem);
   --swift: cubic-bezier(0.2, 0, 0, 1);
+  --stroke: cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 *,
@@ -233,19 +234,93 @@ fieldset {
 }
 
 .brand {
+  --mark: 1.875rem;
+  --name: 1;
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
   font-weight: 600;
   font-size: 1.125rem;
   letter-spacing: -0.03em;
 
-  svg {
-    width: 1.5rem;
+  a + a {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  a + a::before {
+    content: "";
+    width: 1px;
+    height: 1em;
+    margin-inline: calc(0.25rem + var(--name) * 0.5rem);
+    background: var(--line-strong);
+    opacity: var(--name);
+    transition: margin 260ms var(--swift);
+  }
+
+  @media (width < 23rem) {
+    --name: 0;
+  }
+
+  @media (width < 40rem) {
+    &:has(+ .count:not([hidden])) {
+      --name: 0;
+    }
+  }
+}
+
+/* The mark and the name of Afluem, in the proportions of its brand. Without room the name closes. */
+.afluem {
+  display: inline-flex;
+  align-items: center;
+  margin-left: calc(var(--mark) / -16);
+
+  .name {
+    width: calc(var(--name, 1) * var(--mark) * 2.342);
+    height: calc(var(--mark) * 0.786);
+    margin-left: calc(var(--name, 1) * var(--mark) * 0.19);
+    opacity: var(--name, 1);
+    transition:
+      width 260ms var(--swift),
+      margin 260ms var(--swift),
+      opacity 160ms;
+  }
+}
+
+/* The stamp of a letter that left. A brush draws its circle, and again for whoever points at it. */
+.mark {
+  width: var(--mark);
+  height: var(--mark);
+
+  mask {
+    mask-type: alpha;
+  }
+
+  circle {
     fill: none;
-    stroke: currentColor;
-    stroke-width: 1.7;
-    stroke-linejoin: round;
+    stroke: #000;
+    stroke-width: 3.6;
+    stroke-linecap: round;
+    stroke-dasharray: 1 2;
+  }
+}
+
+.bar .mark circle {
+  animation: brush 900ms 300ms var(--stroke) backwards;
+}
+
+.afluem:is(:hover, :focus-visible) .mark circle {
+  animation: brush-again 700ms var(--stroke);
+}
+
+@keyframes brush {
+  from {
+    stroke-dashoffset: 1.05;
+  }
+}
+
+@keyframes brush-again {
+  from {
+    stroke-dashoffset: 1.05;
   }
 }
 
@@ -700,6 +775,37 @@ h1 {
   top: 17%;
   translate: 0 46em;
   rotate: 1.4deg;
+
+  dd {
+    padding-right: 5.5em;
+  }
+}
+
+/* The place of the stamp stays empty until a person approves the letter. */
+.stamp {
+  --mark: 4.1em;
+  position: absolute;
+  top: 1.25em;
+  right: 2.1em;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 7%;
+    border: 1px dashed #c9c3b4;
+    border-radius: 0.5em;
+  }
+
+  .mark {
+    display: block;
+    position: relative;
+    opacity: 0;
+    scale: 1.7;
+  }
+
+  circle {
+    stroke-dashoffset: 1.05;
+  }
 }
 
 .ghost {
@@ -881,7 +987,21 @@ h1 {
   .answer {
     translate: 0 46em;
     rotate: 0deg;
+    transition-delay: 720ms;
     transition-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5);
+  }
+
+  .stamp .mark {
+    opacity: 1;
+    scale: 1;
+    transition:
+      opacity 80ms,
+      scale 140ms cubic-bezier(0.5, 0, 1, 0.6);
+  }
+
+  .stamp circle {
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset 460ms 130ms var(--stroke);
   }
 }
 
@@ -1438,22 +1558,28 @@ h1 {
 }
 
 footer {
+  --mark: 2.75rem;
   color-scheme: dark;
   position: relative;
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 1rem 3rem;
-  padding: 2rem var(--gutter) 2.5rem;
+  align-items: center;
+  gap: 1.5rem 2.5rem;
+  padding: 2.5rem var(--gutter) 3rem;
   border-top: 1px solid var(--line);
   background: var(--night);
   color: var(--muted);
   font-size: 0.9375rem;
 
+  .afluem {
+    color: var(--ink);
+  }
+
   nav {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem 1.5rem;
+    margin-left: auto;
   }
 
   nav a {
@@ -1701,6 +1827,15 @@ footer {
 
   .kind {
     font-size: 1.5rem;
+  }
+
+  .bar {
+    height: 7rem;
+  }
+
+  .brand {
+    --mark: 2.75rem;
+    font-size: 1.625rem;
   }
 
   .spot {

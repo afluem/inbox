@@ -13,6 +13,7 @@ import {
   cx,
   Drawer,
   Kbd,
+  Mark,
   Menu,
   PageIcon,
   type PageIconName,
@@ -79,19 +80,6 @@ export const navOf = (role: Role) =>
     group,
     pages: pages.filter((page) => reaches(role, page.role ?? "reader")),
   })).filter(({ pages }) => pages.length > 0);
-
-/** The mark of the product. */
-export const Mark = ({ size = 24 }: { size?: number }) => (
-  <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
-    <rect width="24" height="24" rx="6.5" className="fill-primary" />
-    <path
-      d="M5.5 13.2 8 7.5h8l2.5 5.7v3.3h-13zm0 0h3.7l1.2 1.8h3.2l1.2-1.8h3.7"
-      className="fill-none stroke-on-primary"
-      strokeWidth="1.5"
-      strokeLinejoin="round"
-    />
-  </svg>
-);
 
 /** The account: the look of the console, its shortcuts, and the way out. */
 export function AccountMenu({ email, rail }: { email: string; rail?: boolean }) {
@@ -164,7 +152,7 @@ function Sidebar({
 }) {
   return (
     <>
-      <A href={INBOXES} className="flex h-13 shrink-0 items-center gap-2.5 rounded-md px-4.5">
+      <A href={INBOXES} className="flex h-13 shrink-0 items-center gap-2.5 rounded-md px-4">
         <Mark />
         <span className="min-w-0 truncate font-medium">{instance.hostname}</span>
       </A>
@@ -262,6 +250,7 @@ export function Shell({
         <Button variant="ghost" iconOnly aria-label="Menu" onClick={() => setMenu(true)}>
           <MenuIcon size={18} aria-hidden />
         </Button>
+        <Mark />
         <span className="min-w-0 truncate font-medium">{instance.hostname}</span>
       </div>
       <Drawer open={menu} onOpenChange={setMenu} label="Menu">
