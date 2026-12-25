@@ -44,7 +44,12 @@ func labeled(labels string) string {
 	return `(?:[\s:#]*(?:` + labels + `)\.?)*(?:\s*(?:is|are|was|\x{e9}|es|est|ist|lautet|\x{306f}|\x{647}\x{648}))?[\s:#\x{ff1a}=-]*$`
 }
 
-const maxCodes = 5
+const (
+	maxCodes = 5
+	// longLine is the length from which a line is prose, and too long to
+	// look at each part of it.
+	longLine = 400
+)
 
 // Codes answers what looks like a one-time code in a message, the best
 // candidate first: digits or capitals near a word such as code or OTP.
@@ -56,6 +61,9 @@ func Codes(subject, text string) []string {
 				out = append(out, c)
 			}
 		}
+	}
+	if len(subject) > longLine {
+		subject = subject[:longLine]
 	}
 	if names(subject) {
 		add(subject, "", false)
@@ -72,11 +80,11 @@ func Codes(subject, text string) []string {
 		}
 		if near > 0 {
 			near--
-			if len(line) <= 400 {
+			if len(line) <= longLine {
 				add(line, above, !named)
 			}
 		}
-		if above = line; len(line) > 400 {
+		if above = line; len(line) > longLine {
 			above = ""
 		}
 	}
