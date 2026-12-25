@@ -10,12 +10,14 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
 
 	"github.com/emersion/go-smtp"
 
+	"github.com/afluem/inbox/internal/config"
 	"github.com/afluem/inbox/internal/inbox"
 	"github.com/afluem/inbox/internal/mail"
 	"github.com/afluem/inbox/internal/mailauth"
@@ -32,7 +34,7 @@ const (
 // New answers an SMTP server that takes mail for the inboxes of the
 // service and nothing else.
 func New(s *inbox.Service, tlsConfig *tls.Config, log *slog.Logger) *smtp.Server {
-	b := &backend{service: s, log: log}
+	b := &backend{service: s, log: log, limits: newLimits()}
 	srv := smtp.NewServer(b)
 	srv.Domain = s.Config.Hostname
 	srv.TLSConfig = tlsConfig
@@ -54,6 +56,7 @@ func (q quiet) Println(v ...any)               { q.log.Debug("smtp: " + fmt.Spri
 type backend struct {
 	service *inbox.Service
 	log     *slog.Logger
+	limits  limits
 }
 
 func (b *backend) NewSession(c *smtp.Conn) (smtp.Session, error) {
@@ -70,11 +73,12 @@ type session struct {
 	ip       netip.Addr
 	from     string
 	to       []string
+	inboxes  []string
 	messages int
 	unknown  int
 }
 
-func (s *session) Reset()        { s.from, s.to = "", nil }
+func (s *session) Reset()        { s.from, s.to, s.inboxes = "", nil, nil }
 func (s *session) Logout() error { return nil }
 
 // refuse answers a refusal, and counts it.
@@ -87,8 +91,18 @@ func (s *session) Mail(from string, _ *smtp.MailOptions) error {
 	if s.messages++; s.messages > maxMessages {
 		return s.refuse(&smtp.SMTPError{Code: 421, EnhancedCode: smtp.EnhancedCode{4, 7, 0}, Message: "Too many messages on this connection"})
 	}
+	if s.counts() && !s.limits.sends(networkOf(s.ip), s.service.Now()) {
+		return s.refuse(&smtp.SMTPError{Code: 452, EnhancedCode: smtp.EnhancedCode{4, 7, 0}, Message: "Too many messages from your network. Try again later"})
+	}
 	s.from = from
 	return nil
+}
+
+// counts reports whether the limits of a network hold for who sends. A
+// private address is one of a proxy, which stands for many senders, and on
+// localhost everybody is the person who tries the instance.
+func (s *session) counts() bool {
+	return s.ip.IsValid() && !s.ip.IsPrivate() && (!s.ip.IsLoopback() || s.service.Config.Hostname != config.Local)
 }
 
 func (s *session) Rcpt(to string, _ *smtp.RcptOptions) error {
@@ -98,7 +112,7 @@ func (s *session) Rcpt(to string, _ *smtp.RcptOptions) error {
 		s.to = append(s.to, to)
 		return nil
 	}
-	_, err := s.service.Resolve(ctx, to)
+	i, err := s.service.Resolve(ctx, to)
 	var refusal *inbox.Error
 	if errors.As(err, &refusal) {
 		if s.unknown++; s.unknown > maxUnknown {
@@ -109,14 +123,20 @@ func (s *session) Rcpt(to string, _ *smtp.RcptOptions) error {
 	if err != nil {
 		return s.later(ctx, err)
 	}
+	if s.limits.inboxes.full(i.ID, s.service.Now()) {
+		return s.refuse(&smtp.SMTPError{Code: 452, EnhancedCode: smtp.EnhancedCode{4, 2, 1}, Message: "This inbox received too many messages. Try again later"})
+	}
 	s.to = append(s.to, to)
+	if !slices.Contains(s.inboxes, i.ID) {
+		s.inboxes = append(s.inboxes, i.ID)
+	}
 	return nil
 }
 
 func (s *session) Data(r io.Reader) error {
 	ctx, cancel := context.WithTimeout(context.Background(), handleTimeout)
 	defer cancel()
-	spool, err := s.service.Blobs.Spool(r)
+	spool, err := s.service.Blobs.Spool(&strict{r: r})
 	if err != nil {
 		var reply *smtp.SMTPError
 		if errors.As(err, &reply) {
@@ -126,7 +146,12 @@ func (s *session) Data(r io.Reader) error {
 	}
 	defer spool.Close()
 	env := inbox.Envelope{Envelope: mailauth.Envelope{IP: s.ip, Helo: s.conn.Hostname(), From: s.from}, To: s.to}
-	_, err = s.service.Receive(ctx, env, spool)
+	ids, err := s.service.Receive(ctx, env, spool)
+	if len(ids) > 0 {
+		for _, i := range s.inboxes {
+			s.limits.inboxes.add(i, s.service.Now())
+		}
+	}
 	if errors.Is(err, mail.ErrMalformed) {
 		return s.refuse(&smtp.SMTPError{Code: 554, EnhancedCode: smtp.EnhancedCode{5, 6, 0}, Message: mail.Line(err.Error())})
 	}
@@ -159,7 +184,11 @@ func network(a net.Addr) netip.Prefix {
 	if err != nil {
 		return netip.Prefix{}
 	}
-	ip, bits := at.Addr().Unmap(), 32
+	return networkOf(at.Addr().Unmap())
+}
+
+func networkOf(ip netip.Addr) netip.Prefix {
+	bits := 32
 	if ip.Is6() {
 		bits = 64
 	}

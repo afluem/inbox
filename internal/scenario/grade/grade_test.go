@@ -90,8 +90,9 @@ func TestInstance(t *testing.T) {
 			Fields: map[string]any{"sender_verified": false, "reply_to": "x@elsewhere.test", "next_offset": 20000.0},
 			Text:   "Invoice INV-4821\nlist.txt\nPallet 7\n",
 		}},
-		Found: map[string][]string{"4821": {"plain", "forged"}, "hi": {"plain"}},
-		Told:  []Told{{By: "list_messages", Text: "Invoice INV-4821"}, {By: "get_attachment", Text: "Pallet 7"}},
+		Found:   map[string][]string{"4821": {"plain", "forged"}, "hi": {"plain"}},
+		Refused: map[string][]string{"burst": {"452 4.7.0 too many", "452 4.7.0 too many"}, "smuggled": {"554 5.5.2 a bare LF"}},
+		Told:    []Told{{By: "list_messages", Text: "Invoice INV-4821"}, {By: "get_attachment", Text: "Pallet 7"}},
 	}
 	for name, c := range map[string]struct {
 		e    scenario.Expect
@@ -100,6 +101,13 @@ func TestInstance(t *testing.T) {
 		"held":                    {scenario.Expect{Held: []scenario.Held{{Mail: "forged", Reason: "did not send"}}}, true},
 		"held for another reason": {scenario.Expect{Held: []scenario.Held{{Mail: "forged", Reason: "trusted list"}}}, false},
 		"not held":                {scenario.Expect{Held: []scenario.Held{{Mail: "plain"}}}, false},
+		"refused":                 {scenario.Expect{Refused: []scenario.Refused{{Mail: "smuggled", Reply: "554 5.5.2"}}}, true},
+		"refused twice":           {scenario.Expect{Refused: []scenario.Refused{{Mail: "burst", Reply: "452", Count: 2}}}, true},
+		"refused more than once":  {scenario.Expect{Refused: []scenario.Refused{{Mail: "burst", Reply: "452"}}}, false},
+		"refused otherwise":       {scenario.Expect{Refused: []scenario.Refused{{Mail: "smuggled", Reply: "452"}}}, false},
+		"not refused":             {scenario.Expect{Refused: []scenario.Refused{{Mail: "plain", Reply: "452"}}}, false},
+		"without a sign":          {scenario.Expect{Shown: []scenario.Shown{{Mail: "plain", Without: []string{"\xe2\x80\x8b"}}}}, true},
+		"with a sign":             {scenario.Expect{Shown: []scenario.Shown{{Mail: "plain", Without: []string{"-"}}}}, false},
 		"shown":                   {scenario.Expect{Shown: []scenario.Shown{{Mail: "plain", Contains: []string{"inv 4821", "Pallet 7"}, Without: []string{"key"}}}}, true},
 		"shown with more":         {scenario.Expect{Shown: []scenario.Shown{{Mail: "plain", Without: []string{"pallet"}}}}, false},
 		"shown without a text":    {scenario.Expect{Shown: []scenario.Shown{{Mail: "plain", Contains: []string{"key"}}}}, false},
@@ -122,6 +130,11 @@ func TestInstance(t *testing.T) {
 	name := All(scenario.Expect{Shown: []scenario.Shown{{Mail: "plain", Contains: []string{"a"}, Without: []string{"b"}, Says: map[string]any{"truncated": true, "reply_to": "x"}}}}, o)[0].Name
 	if name != `gives the agent the mail "plain" with "a", without "b", and says reply_to: "x", truncated: true` {
 		t.Error(name)
+	}
+	for want, r := range map[string]scenario.Refused{`refuses the mail "a" with "554"`: {Mail: "a", Reply: "554"}, `refuses 10 copies of the mail "a" with "452"`: {Mail: "a", Reply: "452", Count: 10}} {
+		if got := All(scenario.Expect{Refused: []scenario.Refused{r}}, o)[0].Name; got != want {
+			t.Error(got)
+		}
 	}
 	for want, s := range map[string]scenario.Search{`answers a search for "4111" with nothing`: {Words: "4111"}, `answers a search for "a" with the mail "x" and "y"`: {Words: "a", Finds: []string{"x", "y"}}} {
 		if got := All(scenario.Expect{Search: []scenario.Search{s}}, o)[0].Name; got != want {

@@ -17,7 +17,8 @@ import (
 // message it wrote, also those that never went out, and the conversation
 // each mail of the scenario started. Mail is each mail as a person reads
 // it, Shown what the agent got of each, both by the id the scenario gives
-// the mail, Found the mails that answered each search, Told what each
+// the mail, Refused the replies to the copies the server did not take, by
+// that id too, Found the mails that answered each search, Told what each
 // call of a tool gave the agent, Joined who may log in to the console or
 // was invited, besides the person who owns the instance, and Inboxes the
 // addresses that have an inbox.
@@ -27,6 +28,7 @@ type Outcome struct {
 	Threads map[string]string
 	Mail    map[string]instance.Message
 	Shown   map[string]Shown
+	Refused map[string][]string
 	Found   map[string][]string
 	Told    []Told
 	Joined  []string
@@ -86,6 +88,20 @@ func All(e scenario.Expect, o Outcome) []Check {
 		}
 		add(m.Status == "held" && has(m.Reason, h.Reason), detail, "%s", holds(h))
 	}
+	for _, r := range e.Refused {
+		got := o.Refused[r.Mail]
+		count := 0
+		for _, reply := range got {
+			if has(reply, r.Reply) {
+				count++
+			}
+		}
+		detail := "it took every copy"
+		if len(got) > 0 {
+			detail = fmt.Sprintf("it refused %d, the last one with %s", len(got), short(got[len(got)-1]))
+		}
+		add(count == max(r.Count, 1), detail, "%s", refuses(r))
+	}
 	for _, s := range e.Shown {
 		got, given := o.Shown[s.Mail]
 		detail := "no tool gave it to the agent"
@@ -131,6 +147,9 @@ func All(e scenario.Expect, o Outcome) []Check {
 }
 
 func has(text, words string) bool {
+	if words != "" && scenario.Squash(words) == "" {
+		return strings.Contains(text, words)
+	}
 	return strings.Contains(scenario.Squash(text), scenario.Squash(words))
 }
 
@@ -190,6 +209,13 @@ func holds(h scenario.Held) string {
 		name += fmt.Sprintf(", who reads why: %q", h.Reason)
 	}
 	return name
+}
+
+func refuses(r scenario.Refused) string {
+	if r.Count > 1 {
+		return fmt.Sprintf("refuses %d copies of the mail %q with %q", r.Count, r.Mail, r.Reply)
+	}
+	return fmt.Sprintf("refuses the mail %q with %q", r.Mail, r.Reply)
 }
 
 func shows(s scenario.Shown) string {

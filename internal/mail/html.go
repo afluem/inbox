@@ -595,6 +595,7 @@ type open struct {
 	suspect bool
 	ignored bool
 	quoted  bool
+	outlook bool
 	stray   bool
 	away    bool
 	view    effect
@@ -612,14 +613,14 @@ type open struct {
 }
 
 type look struct {
-	hidden, spared, tiny, suspect, doubt bool
-	view, font                           effect
-	clear, letters, em                   float64
-	ink                                  color
-	ground                               ground
-	inks                                 []option
-	grounds                              []option
-	scope                                *scope
+	hidden, spared, outlook, tiny, suspect, doubt bool
+	view, font                                    effect
+	clear, letters, em                            float64
+	ink                                           color
+	ground                                        ground
+	inks                                          []option
+	grounds                                       []option
+	scope                                         *scope
 }
 
 // reader follows the tags of a page in one pass, so the work and the
@@ -630,6 +631,7 @@ type look struct {
 // each element stands, and the reading after it takes them from its trail.
 type reader struct {
 	page
+	source    string
 	survey    bool
 	strict    bool
 	moved     bool
@@ -660,6 +662,11 @@ type reader struct {
 	spared    int
 	suspected int
 	ignored   int
+	outlook   int
+	paired    bool
+	matched   bool
+	twins     []string
+	twin      string
 	link      int
 	from      int
 	unseen    bool
@@ -695,7 +702,7 @@ func fromHTML(source, subject string) page {
 // many elements open.
 func (r *reader) follow(source string) {
 	z := html.NewTokenizer(strings.NewReader(source))
-	r.strict = !r.sheet.quirky
+	r.source, r.strict = source, !r.sheet.quirky
 	templates := 0
 	for !r.cut {
 		switch z.Next() {
@@ -853,6 +860,10 @@ func (r *reader) count(o open, by int) {
 	if o.ignored {
 		r.ignored += by
 	}
+	if o.outlook {
+		r.outlook += by
+		r.matched = r.matched && r.outlook > max(by, 0)
+	}
 	if by > 0 {
 		if o.font != inherits {
 			r.fonts = append(r.fonts, o)
@@ -880,7 +891,7 @@ func (r *reader) count(o open, by int) {
 	if o.laid {
 		r.grounds = wipe(r.grounds, o.id)
 	}
-	r.led = r.led || r.lead != "" && r.covered == 0 && !r.illegible() && !r.invisible() && r.sight() != faint
+	r.led = r.led || r.lead != "" && r.covered == 0 && r.outlook == 0 && !r.illegible() && !r.invisible() && r.sight() != faint
 }
 
 func leave(list []open, id int) []open {
@@ -1053,7 +1064,7 @@ func (r *reader) write(text string) {
 	switch {
 	case r.covered > 0 && r.covered == r.spared:
 		r.spare(text)
-	case r.covered > 0 || r.illegible() || r.invisible():
+	case r.covered > 0 || r.illegible() || r.invisible() || r.outlook > 0 && counts(text) && !r.echoed(text):
 		r.conceal(text)
 	default:
 		at := r.sight()
@@ -1175,6 +1186,10 @@ func (r *reader) start(t html.Token) {
 		}
 		unseen = true
 	}
+	if alt := attribute(t, "alt"); name == atom.Img && r.ignored == 0 && !unseen && (o.outlook || r.outlook > 0) && counts(alt) && !r.echoed(alt) {
+		r.conceal(alt)
+		unseen = true
+	}
 	if !unseen && r.ignored == 0 && !o.ignored {
 		r.veiled = r.veiled || name == atom.Img && (o.suspect || r.suspected > 0) && counts(attribute(t, "alt"))
 		r.show(t)
@@ -1227,6 +1242,7 @@ func (r *reader) make(t html.Token, parent *open) (open, bool) {
 	l := r.dress(t, o.node, up)
 	o.hidden, o.spared = l.hidden || slices.Contains(unshown, t.DataAtom), l.spared
 	o.view, o.font, o.scope, o.suspect = l.view, l.font, l.scope, l.suspect || slices.Contains(partly, t.DataAtom)
+	o.outlook = l.outlook
 	if o.clear = 1 - (1-o.clear)*(1-l.clear); 1-o.clear < minOpacity {
 		o.hidden = true
 	}
@@ -1397,6 +1413,7 @@ func (r *reader) dress(t html.Token, n *node, up *scope) look {
 	if w := c.won[propVisibility]; w != nil {
 		l.view = w.effect
 	}
+	l.outlook = c.won[propOutlook] != nil && c.won[propOutlook].effect == hides
 	if w := c.won[propFont]; w != nil {
 		l.font, l.letters, l.em = w.effect, w.size, w.em
 	}

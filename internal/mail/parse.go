@@ -3,6 +3,7 @@
 package mail
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -10,7 +11,6 @@ import (
 	"path"
 	"slices"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/emersion/go-message"
@@ -57,6 +57,10 @@ type Message struct {
 	HiddenText  bool
 	Truncated   bool
 
+	// Removed is how many characters that a person does not see went from
+	// what the message shows: its text, its subject and the names in it.
+	Removed int
+
 	// HiddenPossible says that a style sheet hides text in a way the
 	// reader does not follow, and MisleadingLink that a link shows the
 	// address of one site and goes to another.
@@ -72,11 +76,15 @@ type Message struct {
 // Parse reads a message. It refuses one without exactly one author, which
 // DMARC cannot check.
 func Parse(r io.Reader) (Message, error) {
-	var m Message
 	e, err := read(r)
 	if err != nil {
-		return m, err
+		return Message{}, err
 	}
+	return parse(e)
+}
+
+func parse(e *message.Entity) (Message, error) {
+	var m Message
 	h := mail.Header{Header: e.Header}
 	if n := h.FieldsByKey("From").Len(); n != 1 {
 		return m, fmt.Errorf("%w: %d From fields", ErrMalformed, n)
@@ -85,13 +93,13 @@ func Parse(r io.Reader) (Message, error) {
 	if err != nil || len(from) != 1 || !strings.Contains(from[0].Address, "@") {
 		return m, fmt.Errorf("%w: From does not name one address", ErrMalformed)
 	}
-	m.From = address(from[0])
-	m.To, m.Cc = addresses(h, "To"), addresses(h, "Cc")
-	if to := addresses(h, "Reply-To"); len(to) > 0 {
+	m.From = m.address(from[0])
+	m.To, m.Cc = m.addresses(h, "To"), m.addresses(h, "Cc")
+	if to := m.addresses(h, "Reply-To"); len(to) > 0 {
 		m.ReplyTo = to[0].Address
 	}
 	subject, _ := h.Subject()
-	m.Subject = Line(subject)
+	m.Subject = m.sweep(line(subject))
 	m.MessageID, _ = h.MessageID()
 	if ids, _ := h.MsgIDList("In-Reply-To"); len(ids) > 0 {
 		m.InReplyTo = ids[0]
@@ -112,9 +120,10 @@ func Recipients(r io.Reader) ([]string, error) {
 		return nil, err
 	}
 	h := mail.Header{Header: e.Header}
+	var m Message
 	var out []string
 	for _, key := range []string{"Delivered-To", "To", "Cc"} {
-		for _, a := range addresses(h, key) {
+		for _, a := range m.addresses(h, key) {
 			out = append(out, a.Address)
 		}
 	}
@@ -148,14 +157,20 @@ func automatic(h mail.Header) bool {
 
 func (m *Message) body(e *message.Entity) error {
 	var plain, rich strings.Builder
+	start := bufio.NewReaderSize(nil, maxSniffed)
 	err := walk(e, func(p part) error {
 		switch {
 		case p.attachment:
-			n, err := io.Copy(io.Discard, p.body)
+			start.Reset(p.body)
+			first, _ := start.Peek(maxSniffed)
+			f := store.Attachment{Index: p.index, Filename: p.filename, ContentType: p.contentType, DetectedType: detected(p.contentType, first)}
+			n, err := io.Copy(io.Discard, start)
 			if err != nil {
 				return err
 			}
-			m.Attachments = append(m.Attachments, store.Attachment{Index: p.index, Filename: p.filename, ContentType: p.contentType, Size: int(n)})
+			f.Size = int(n)
+			m.Attachments = append(m.Attachments, f)
+			m.sweep(p.name)
 			return nil
 		case p.contentType == "text/html":
 			m.HTML = true
@@ -171,14 +186,13 @@ func (m *Message) body(e *message.Entity) error {
 	var extra []string
 	if m.HTML {
 		page := fromHTML(rich.String(), m.Subject)
-		m.Links, m.HiddenText, m.Truncated = page.links, page.hidden, m.Truncated || page.cut
+		m.Links, m.HiddenText, m.Truncated = page.links, m.HiddenText || page.hidden, m.Truncated || page.cut
 		m.HiddenPossible, m.MisleadingLink, m.Named = page.veiled, len(page.named) > 0, page.named
 		if extra = page.extra; page.text != "" {
 			text = page.text
 		}
 	}
-	text, removed := visible(text)
-	m.HiddenText = m.HiddenText || removed
+	text = m.sweep(visible(text))
 	if len(extra) > 0 {
 		text = m.cut(text, extra)
 	}
@@ -191,6 +205,13 @@ func (m *Message) body(e *message.Entity) error {
 	}
 	m.Text = text
 	return nil
+}
+
+// sweep takes a text that the message shows, and notes what went from it.
+func (m *Message) sweep(w swept) string {
+	m.Removed += w.removed
+	m.HiddenText = m.HiddenText || w.smuggled
+	return w.text
 }
 
 func (m *Message) read(b *strings.Builder, r io.Reader) error {
@@ -234,6 +255,8 @@ type part struct {
 	attachment  bool
 	contentType string
 	filename    string
+	name        swept
+	decoded     bool
 	body        io.Reader
 }
 
@@ -286,10 +309,10 @@ func describe(e *message.Entity) part {
 	if name == "" {
 		name = params["name"]
 	}
-	p := part{contentType: t, body: e.Body}
+	p := part{contentType: t, name: line(name), body: e.Body, decoded: strings.HasPrefix(t, "text/") && params["charset"] != ""}
 	p.attachment = disposition == "attachment" || name != "" || (t != "text/plain" && t != "text/html")
 	if p.attachment {
-		p.filename = filename(name, t)
+		p.filename = filename(p.name.text, t)
 	}
 	return p
 }
@@ -313,6 +336,15 @@ var errFound = errors.New("found")
 // Attachment writes the attachment with an index to w, after calling
 // start with what the message says about it.
 func Attachment(r io.Reader, index int, w io.Writer, start func(store.Attachment)) error {
+	return pick(r, index, func(p part) error {
+		start(store.Attachment{Index: p.index, Filename: p.filename, ContentType: p.contentType})
+		_, err := io.Copy(w, p.body)
+		return err
+	})
+}
+
+// pick visits the attachment with an index.
+func pick(r io.Reader, index int, visit func(part) error) error {
 	e, err := read(r)
 	if err != nil {
 		return err
@@ -321,8 +353,7 @@ func Attachment(r io.Reader, index int, w io.Writer, start func(store.Attachment
 		if !p.attachment || p.index != index {
 			return nil
 		}
-		start(store.Attachment{Index: p.index, Filename: p.filename, ContentType: p.contentType})
-		if _, err := io.Copy(w, p.body); err != nil {
+		if err := visit(p); err != nil {
 			return err
 		}
 		return errFound
@@ -355,32 +386,26 @@ func HTML(r io.Reader) (string, error) {
 
 // address answers a with its domain as DNS knows it, so one that only
 // looks like another reads differently.
-func address(a *mail.Address) store.Address {
-	out := strings.ToLower(Line(a.Address))
+func (m *Message) address(a *mail.Address) store.Address {
+	out := strings.ToLower(m.sweep(line(a.Address)))
 	if at := strings.LastIndexByte(out, '@'); at >= 0 {
 		if domain, err := idna.Lookup.ToASCII(out[at+1:]); err == nil {
 			out = out[:at+1] + domain
 		}
 	}
-	return store.Address{Name: clip(Line(a.Name), 200), Address: out}
+	return store.Address{Name: clip(m.sweep(line(a.Name)), 200), Address: out}
 }
 
-func addresses(h mail.Header, key string) []store.Address {
+func (m *Message) addresses(h mail.Header, key string) []store.Address {
 	list, _ := h.AddressList(key)
 	out := []store.Address{}
 	for _, a := range list {
 		if len(out) == maxRecipients {
 			break
 		}
-		out = append(out, address(a))
+		out = append(out, m.address(a))
 	}
 	return out
-}
-
-// Line answers s on one line, without control or invisible characters.
-func Line(s string) string {
-	s, _ = visible(strings.ToValidUTF8(s, replacement))
-	return strings.Join(strings.Fields(s), " ")
 }
 
 func clip(s string, n int) string {
@@ -388,33 +413,4 @@ func clip(s string, n int) string {
 		return s
 	}
 	return string([]rune(s)[:n])
-}
-
-// Shown answers s without the characters a person does not see.
-func Shown(s string) string {
-	s, _ = visible(s)
-	return s
-}
-
-// visible removes the characters a person does not see and reports
-// whether some of them could carry text to a model: Unicode tags and
-// supplementary variation selectors.
-func visible(s string) (string, bool) {
-	smuggled := false
-	out := strings.Map(func(r rune) rune {
-		switch {
-		case r == '\n' || r == '\t':
-			return r
-		case r >= 0xE0000 && r <= 0xE01EF:
-			smuggled = true
-			return -1
-		case r == 0x200B, r == 0x200E, r == 0x200F, r == 0xFEFF, r == 0x00AD, r == 0x034F, r == 0x061C, r == 0x180E, r == 0x115F, r == 0x1160, r == 0x3164, r == 0xFFA0,
-			r >= 0x202A && r <= 0x202E, r >= 0x2060 && r <= 0x206F:
-			return -1
-		case unicode.IsControl(r):
-			return -1
-		}
-		return r
-	}, s)
-	return out, smuggled
 }

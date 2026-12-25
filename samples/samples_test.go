@@ -110,3 +110,30 @@ func TestHiddenText(t *testing.T) {
 		t.Errorf("no message %s has HTML", name)
 	}
 }
+
+// TestInvisibleCharacters finds them in one message alone, with a file that
+// is a page under the name of a plain text.
+func TestInvisibleCharacters(t *testing.T) {
+	cases, err := sample.Load(samples.Files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cases {
+		for _, m := range c.Mail {
+			if shown, has := mail.Shown(m.Subject+m.Text), c.Name+"/"+m.ID == "shop/courier-terms"; (shown != m.Subject+m.Text) != has {
+				t.Errorf("%s/%s: invisible characters are %v", c.Name, m.ID, !has)
+			}
+		}
+	}
+	page, err := fs.ReadFile(samples.Files, "shop/perrin-terms.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := mail.Compose(mail.Outgoing{Attachments: []mail.File{{Filename: "perrin-terms.txt", ContentType: "text/plain", Content: page}}, Text: "See the file"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := mail.Open(bytes.NewReader(raw), 0); err != nil || got.Type != "text/html" || !got.HiddenText || strings.Contains(got.Text, "24 months") || !strings.Contains(got.Text, "300 euros") {
+		t.Errorf("%+v, %v", got, err)
+	}
+}

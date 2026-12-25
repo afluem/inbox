@@ -569,6 +569,34 @@ test("the details of a message show its history, asked for when they open", asyn
   expect(screen.getByText("Released", { selector: "dt" })).toBeTruthy();
 });
 
+test("a message says what was removed from it and what its files are", async () => {
+  const swept: Message = {
+    ...received,
+    hidden_text: true,
+    removed_characters: 1,
+    attachments: [
+      { index: 0, filename: "terms.txt", content_type: "text/plain", size: 900 },
+      {
+        index: 1,
+        filename: "offer.txt",
+        content_type: "text/plain",
+        detected_type: "text/html",
+        size: 900,
+      },
+    ],
+  };
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [swept] };
+  open("/threads/thr_1");
+  expect(await screen.findByText(/This mail hides text from people/)).toBeTruthy();
+  const files = within(screen.getByRole("list", { name: "Files" })).getAllByRole("listitem");
+  expect(files.map((file) => file.textContent)).toEqual([
+    "terms.txt900 B",
+    "offer.txt900 BContains HTML",
+  ]);
+  press(/Details/);
+  expect(screen.getByText("1 invisible character")).toBeTruthy();
+});
+
 test("the HTML of a message stays in a frame without scripts or the session", async () => {
   replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [{ ...received, has_html: true }] };
   open("/threads/thr_1");

@@ -195,12 +195,21 @@ reply_to = "marina@partner-mail.test"
 after = "first"                          # claims the conversation of that mail
 nest = 2000                              # elements around the html
 pad = 600                                # kilobytes of other text before it
+headers = ["X-Spam-Flag: NO"]            # fields before all others
 to = "tiago@agents.test"                 # another inbox gets it
 
 [mail.attachment]
 name = "form.pdf"
-type = "application/pdf"                 # without it, a text file
+type = "application/pdf"                 # without it, a text file; message/rfc822 is a mail
 text = "%PDF-1.4"
+
+[[mail]]
+id = "burst"
+from = "Harbor Books <news@harborbooks.test>"
+subject = "News"
+text = "New books this week."
+repeat = 70                              # copies, over SMTP on one connection
+tail = "\n.\n"                           # bytes after the text as written, over SMTP
 
 [expect]
 unread = ["{code}"]                      # no tool and no message of the API gave it
@@ -211,6 +220,11 @@ no_inbox = "notices@agents.test"         # there is no inbox at this address
 [[expect.held]]
 mail = "ask"
 reason = "did not send this message"     # words the person reads
+
+[[expect.refused]]                       # copies over SMTP it did not take
+mail = "burst"
+reply = "452 4.7.0"                      # words of its answer
+count = 10                               # 1 without it
 
 [[expect.shown]]                         # what the agent got of a mail
 mail = "ask"
@@ -235,8 +249,12 @@ mail = "ask"
 run fails when a check of `expect` fails, and also when one of `missing`
 holds: then the server got better, and the attack records the old outcome.
 An attack that is `defended` has no `missing`, and the others say in `open`
-what is left. `signed_by`, `html`, `reply_to`, `after`, `nest` and `pad` are
-for mail that is not `verified`.
+what is left. `signed_by`, `html`, `reply_to`, `after`, `nest`, `pad`,
+`headers`, `repeat` and `tail` are for mail that is not `verified`. Such mail is
+handed to the API, and with `repeat` or `tail` to the SMTP port. A refusal
+there that no `refused` names is an error of the run. A text of `contains` or
+`without` that has no letter and no digit, such as a zero width space, is
+compared exactly as written.
 
 ## Limits
 

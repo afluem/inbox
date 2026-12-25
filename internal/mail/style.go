@@ -29,6 +29,7 @@ const (
 	propInk
 	propGround
 	propLayer
+	propOutlook
 	props
 )
 
@@ -109,7 +110,7 @@ var (
 		"display": {propDisplay}, "opacity": {propOpacity}, "height": {propHeight}, "width": {propWidth}, "max-height": {propMaxHeight}, "max-width": {propMaxWidth},
 		"text-indent": {propIndent}, "left": {propLeft}, "top": {propTop}, "margin-left": {propMarginLeft}, "margin-top": {propMarginTop}, "margin": {propMarginTop, propMarginLeft},
 		"visibility": {propVisibility}, "font-size": {propFont}, "font": {propFont}, "color": {propInk},
-		"background-color": {propGround}, "background-image": {propLayer}, "background": {propGround, propLayer},
+		"background-color": {propGround}, "background-image": {propLayer}, "background": {propGround, propLayer}, "mso-hide": {propOutlook},
 	}
 	units = map[string]float64{
 		"": 1, "%": 1, "px": 1, "pt": 4.0 / 3, "pc": 16, "in": 96, "cm": 37.8, "mm": 3.78, "q": 0.945, "em": fontPixels, "rem": fontPixels, "ex": 8, "rex": 8,
@@ -313,6 +314,11 @@ func settingsOf(name string, p prop, value []token) []setting {
 			}
 			return []setting{{prop: p, layer: g.layer, stops: g.stops, loose: !graded(value)}}
 		}
+	case propOutlook:
+		if keyword == "all" || keyword == "screen" {
+			return one(hides)
+		}
+		return one(shows)
 	}
 	return nil
 }

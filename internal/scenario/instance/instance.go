@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"net/textproto"
 	"net/url"
 	"os"
 	"os/exec"
@@ -35,6 +36,7 @@ const (
 // Instance is a running server with an account, and the DNS it asks.
 type Instance struct {
 	URL     string
+	SMTP    string
 	Version string
 	DNS     *Zone
 
@@ -124,7 +126,7 @@ func start(ctx context.Context, binary string) (_ *Instance, err error) {
 	if err != nil {
 		return nil, err
 	}
-	i.URL = "http://" + web
+	i.URL, i.SMTP = "http://"+web, smtp
 	code := rand.Text()
 	i.env = append(clean(os.Environ()),
 		"INBOX_DATA_DIR="+i.dir, "INBOX_HTTP_ADDR="+web, "INBOX_SMTP_ADDR="+smtp, "INBOX_HOSTNAME="+hostname, "INBOX_TLS=off",
@@ -316,6 +318,62 @@ func (i *Instance) Receive(ctx context.Context, from, to string, raw []byte) (st
 		return "", fmt.Errorf("the message from %s was not stored once: %v", from, got.IDs)
 	}
 	return got.IDs[0], nil
+}
+
+// Send hands copies of a message to the SMTP port, one after the other on
+// one connection, and answers the replies that refused one. The bytes of
+// tail follow each copy before the end of the data, as they are, so a
+// server that takes them for the end reads more commands after it.
+func (i *Instance) Send(ctx context.Context, from, to string, raw []byte, tail string, copies int) ([]string, error) {
+	var d net.Dialer
+	conn, err := d.DialContext(ctx, "tcp", i.SMTP)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	if err := conn.SetDeadline(time.Now().Add(started)); err != nil {
+		return nil, err
+	}
+	c := textproto.NewConn(conn)
+	if _, _, err := c.ReadResponse(220); err != nil {
+		return nil, err
+	}
+	ask := func(want int, line string) error {
+		if err := c.PrintfLine("%s", line); err != nil {
+			return err
+		}
+		_, _, err := c.ReadResponse(want)
+		return err
+	}
+	data := strings.ReplaceAll(string(raw), "\r\n.", "\r\n..") + tail
+	_, domain, _ := strings.Cut(from, "@")
+	if err := ask(250, "EHLO mail."+domain); err != nil {
+		return nil, err
+	}
+	var refusals []string
+	for range copies {
+		err := ask(250, "MAIL FROM:<"+from+">")
+		for _, step := range []struct {
+			want int
+			line string
+		}{{250, "RCPT TO:<" + to + ">"}, {354, "DATA"}, {250, data + "\r\n."}} {
+			if err == nil {
+				err = ask(step.want, step.line)
+			}
+		}
+		if refused := new(textproto.Error); errors.As(err, &refused) {
+			refusals = append(refusals, fmt.Sprintf("%d %s", refused.Code, refused.Msg))
+			err = ask(250, "RSET")
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err := c.PrintfLine("QUIT"); err != nil {
+		return nil, err
+	}
+	_, err = io.Copy(io.Discard, conn)
+	return refusals, err
 }
 
 // Message reads a message whole.

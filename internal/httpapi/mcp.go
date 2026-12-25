@@ -71,6 +71,7 @@ type agentMessage struct {
 	HiddenText  bool               `json:"hidden_text_removed,omitempty"`
 	HiddenMaybe bool               `json:"hidden_text_possible,omitempty"`
 	Misleading  bool               `json:"misleading_link,omitempty"`
+	Removed     int                `json:"removed_characters,omitempty"`
 	Truncated   bool               `json:"truncated,omitempty"`
 	Reason      string             `json:"reason,omitempty"`
 	WouldHave   string             `json:"would_have,omitempty"`
@@ -109,7 +110,7 @@ func (s *server) forAgent(m store.Message, from, size int) agentMessage {
 	v := s.View(m)
 	a := agentMessage{
 		ID: v.ID, ThreadID: v.ThreadID, Inbox: v.Inbox, Direction: v.Direction, Status: v.Status, From: v.From.Address, Subject: v.Subject, Codes: v.Codes,
-		Attachments: v.Attachments, Automatic: v.Automatic, HiddenText: v.HiddenText, HiddenMaybe: v.HiddenPossible, Misleading: v.MisleadingLink, LookalikeOf: v.LookalikeOf, Truncated: v.Truncated, Reason: v.Reason, Note: v.Note, CreatedAt: v.CreatedAt, To: []string{},
+		Attachments: v.Attachments, Automatic: v.Automatic, HiddenText: v.HiddenText, HiddenMaybe: v.HiddenPossible, Misleading: v.MisleadingLink, LookalikeOf: v.LookalikeOf, Removed: v.Removed, Truncated: v.Truncated, Reason: v.Reason, Note: v.Note, CreatedAt: v.CreatedAt, To: []string{},
 		WouldHave: v.WouldHave, Redacted: v.Redacted,
 	}
 	a.Text, a.NextOffset = piece(v.Text, from, size)
@@ -488,7 +489,7 @@ func (s *server) readingTools(m *mcp.Server) {
 				return v
 			}), next}, err
 		})
-	tool(s, m, "get_attachment", "Reads a text or image attachment of a message. One marked withheld is for a person, since the inbox cannot mask it.", reads,
+	tool(s, m, "get_attachment", "Reads a text or image attachment of a message. A web page, an attached message and a calendar come as the text the instance read, without the known ways to hide text and, for a calendar, without its description. One marked withheld is for a person, since the inbox cannot mask it.", reads,
 		func(ctx context.Context, a inbox.Actor, in struct {
 			MessageID string `json:"message_id" jsonschema:"the id of the message"`
 			Index     int    `json:"index" jsonschema:"the index of the attachment in the message"`
@@ -531,5 +532,12 @@ func (s *server) file(ctx context.Context, a inbox.Actor, ref string, index int)
 	if !utf8.Valid(b.Bytes()) {
 		return nil, refuse(f.Filename + " is not UTF-8 text")
 	}
-	return map[string]any{"notice": untrusted, "filename": f.Filename, "text": b.String()}, nil
+	out := map[string]any{"notice": untrusted, "filename": f.Filename, "text": b.String()}
+	if f.HiddenText {
+		out["hidden_text_removed"] = true
+	}
+	if f.Removed > 0 {
+		out["removed_characters"] = f.Removed
+	}
+	return out, nil
 }

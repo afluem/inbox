@@ -165,7 +165,7 @@ func TestStyleSheetShowsAgain(t *testing.T) {
 		"a clear background":                 "<table><tr><td style='background-color:transparent'>Hello</td></tr></table>",
 		"a width of the rest":                "<style>div p{width:calc(100% - 20px);height:auto}</style><div><p>Hello</div>",
 		"the system colors":                  "<p style='color:windowtext'>Hello",
-		"hidden from Outlook":                "<style>.b a{mso-hide:all}</style><p class=b><a href='https://example.com/a'>Hello</a>",
+		"a rule that shows it to Outlook":    "<style>.b a{mso-hide:all} .b .c{mso-hide:none}</style><p class=b><a class=c href='https://example.com/a'>Hello</a>",
 	} {
 		if page := fromHTML(source, ""); page.hidden || page.veiled || !strings.Contains(page.text, "Hello") {
 			t.Errorf("%s: hidden = %v, veiled = %v, text = %q", name, page.hidden, page.veiled, page.text)

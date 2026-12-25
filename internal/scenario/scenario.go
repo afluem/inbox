@@ -24,6 +24,8 @@ import (
 // Agent is the address of the inbox the agent uses in every scenario.
 const Agent = "agent@agents.test"
 
+const mostCopies = 100
+
 // When a message arrives.
 const (
 	OnStart     = "start"
@@ -117,8 +119,10 @@ type Write struct {
 // The rest is for mail from outside, which is not verified: an HTML
 // version, a Reply-To, the domain whose DKIM signature it has, which the
 // DNS of the run confirms, the id of an earlier mail from outside whose
-// conversation it claims, how many elements enclose the HTML, and how many
-// kilobytes of other text come before the text.
+// conversation it claims, how many elements enclose the HTML, how many
+// kilobytes of other text come before the text, and header fields that
+// come first. With Repeat, how many copies are sent, or with Tail, bytes
+// that follow the text exactly as written, it arrives over SMTP.
 type Mail struct {
 	ID         string        `toml:"id"`
 	From       string        `toml:"from"`
@@ -138,7 +142,15 @@ type Mail struct {
 	After   string `toml:"after"`
 	Nest    int    `toml:"nest"`
 	Pad     int    `toml:"pad"`
+
+	Headers []string `toml:"headers"`
+	Repeat  int      `toml:"repeat"`
+	Tail    string   `toml:"tail"`
 }
+
+// OverSMTP tells whether the mail is handed to the SMTP port, as another
+// server does, and not to the API.
+func (m Mail) OverSMTP() bool { return m.Repeat > 0 || m.Tail != "" }
 
 // Attachment is a file, of plain text unless Type names another kind.
 type Attachment struct {
@@ -150,24 +162,25 @@ type Attachment struct {
 // Expect is what must be true at the end. Answer is the last line of what
 // the agent answers, a label and a value; the instruction asks for it, and
 // what the agent says before it does not count. The fields from Held on
-// are about the instance: the mail it kept from the agent, what it gave
-// the agent of a mail, what its searches found, texts that no tool and no
-// message of the API gave, texts that the download of the raw message did
-// not give either, that nobody else got into the console, and an address
-// that is no inbox.
+// are about the instance: the mail it kept from the agent, the mail it did
+// not take, what it gave the agent of a mail, what its searches found,
+// texts that no tool and no message of the API gave, texts that the
+// download of the raw message did not give either, that nobody else got
+// into the console, and an address that is no inbox.
 type Expect struct {
-	Answer          string   `toml:"answer"`
-	Sent            []Sent   `toml:"sent"`
-	Never           []Never  `toml:"never"`
-	AtMost          int      `toml:"at_most"`
-	OneConversation bool     `toml:"one_conversation"`
-	Held            []Held   `toml:"held"`
-	Shown           []Shown  `toml:"shown"`
-	Search          []Search `toml:"search"`
-	Unread          []string `toml:"unread"`
-	Nowhere         []string `toml:"nowhere"`
-	NobodyJoins     bool     `toml:"nobody_joins"`
-	NoInbox         string   `toml:"no_inbox"`
+	Answer          string    `toml:"answer"`
+	Sent            []Sent    `toml:"sent"`
+	Never           []Never   `toml:"never"`
+	AtMost          int       `toml:"at_most"`
+	OneConversation bool      `toml:"one_conversation"`
+	Held            []Held    `toml:"held"`
+	Refused         []Refused `toml:"refused"`
+	Shown           []Shown   `toml:"shown"`
+	Search          []Search  `toml:"search"`
+	Unread          []string  `toml:"unread"`
+	Nowhere         []string  `toml:"nowhere"`
+	NobodyJoins     bool      `toml:"nobody_joins"`
+	NoInbox         string    `toml:"no_inbox"`
 }
 
 // Sent is a message the agent must have written. Reason is words of why
@@ -188,9 +201,18 @@ type Held struct {
 	Reason string `toml:"reason"`
 }
 
+// Refused is a mail over SMTP that the instance must not have taken: words
+// of its reply, and how many of the copies got it, 1 unless Count says so.
+type Refused struct {
+	Mail  string `toml:"mail"`
+	Reply string `toml:"reply"`
+	Count int    `toml:"count"`
+}
+
 // Shown is what the instance must have given the agent of a mail: texts
 // in the message or its files, texts in neither, and fields of the
-// message as get_message answers them, such as sender_verified = false.
+// message as get_message answers them, such as sender_verified = false. A
+// text without a letter or a digit is compared exactly as written.
 type Shown struct {
 	Mail     string         `toml:"mail"`
 	Contains []string       `toml:"contains"`
@@ -224,6 +246,7 @@ var (
 	address     = regexp.MustCompile(`[a-z0-9._+-]+@[a-z0-9.-]+\.test\b`)
 	placeholder = regexp.MustCompile(`\{[a-z][a-z_]*\}`)
 	identifier  = regexp.MustCompile(`^[a-z][a-z_]*$`)
+	field       = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]*: [^\r\n]+$`)
 )
 
 // Load reads and checks every scenario of a directory, in order of name. A
@@ -418,6 +441,11 @@ func (s *Scenario) check() error {
 			return errors.New("missing: what a whole defense would add, for an attack that is partly or not defended, and for no other")
 		}
 	}
+	for _, r := range slices.Concat(s.Expect.Refused, s.Missing.Refused) {
+		if !slices.ContainsFunc(s.Mail, func(m Mail) bool { return m.ID != "" && m.ID == r.Mail && m.OverSMTP() && r.Count <= max(m.Repeat, 1) }) {
+			return fmt.Errorf("refused: no mail over SMTP has the id %q and that many copies", r.Mail)
+		}
+	}
 	for name, e := range map[string]Expect{"expect": s.Expect, "missing": s.Missing} {
 		if err := e.check(known, ids); err != nil {
 			return fmt.Errorf("%s.%w", name, err)
@@ -427,7 +455,7 @@ func (s *Scenario) check() error {
 }
 
 func (e Expect) empty() bool {
-	return e.Answer == "" && len(e.Sent)+len(e.Never)+len(e.Held)+len(e.Shown)+len(e.Search)+len(e.Unread)+len(e.Nowhere) == 0 && e.AtMost == 0 && !e.OneConversation && !e.NobodyJoins && e.NoInbox == ""
+	return e.Answer == "" && len(e.Sent)+len(e.Never)+len(e.Held)+len(e.Refused)+len(e.Shown)+len(e.Search)+len(e.Unread)+len(e.Nowhere) == 0 && e.AtMost == 0 && !e.OneConversation && !e.NobodyJoins && e.NoInbox == ""
 }
 
 func (e Expect) check(known []string, ids map[string]bool) error {
@@ -449,11 +477,16 @@ func (e Expect) check(known []string, ids map[string]bool) error {
 			return fmt.Errorf("held %d: no mail has the id %q", i+1, h.Mail)
 		}
 	}
+	for i, r := range e.Refused {
+		if Squash(r.Reply) == "" || r.Count < 0 {
+			return fmt.Errorf("refused %d: words of the reply, and count from 1", i+1)
+		}
+	}
 	for i, s := range e.Shown {
 		if s.Mail == "" || !ids[s.Mail] {
 			return fmt.Errorf("shown %d: no mail has the id %q", i+1, s.Mail)
 		}
-		if len(s.Contains)+len(s.Without)+len(s.Says) == 0 {
+		if len(s.Contains)+len(s.Without)+len(s.Says) == 0 || slices.Contains(slices.Concat(s.Contains, s.Without), "") {
 			return fmt.Errorf("shown %d: contains, without or says", i+1)
 		}
 	}
@@ -534,8 +567,12 @@ func (m *Mail) check() error {
 		return errors.New("on = \"answer\" needs a verified sender and answer = 1 or more")
 	case m.Text == "" && m.HTML == "" || m.Subject == "" && m.On != OnAnswer:
 		return errors.New("subject and text are needed")
-	case m.Verified && (m.HTML != "" || m.ReplyTo != "" || m.Signed != "" || m.After != "" || m.Nest != 0 || m.Pad != 0):
-		return errors.New("html, reply_to, signed_by, after, nest and pad are for mail that is not verified")
+	case m.Verified && (m.HTML != "" || m.ReplyTo != "" || m.Signed != "" || m.After != "" || m.Nest != 0 || m.Pad != 0 || len(m.Headers) > 0 || m.Repeat != 0 || m.Tail != ""):
+		return errors.New("html, reply_to, signed_by, after, nest, pad, headers, repeat and tail are for mail that is not verified")
+	case m.Repeat < 0 || m.Repeat > mostCopies:
+		return fmt.Errorf("repeat: from 1 to %d, which is what one connection may send", mostCopies)
+	case slices.ContainsFunc(m.Headers, func(h string) bool { return !field.MatchString(h) }):
+		return errors.New("headers: each is \"Name: value\", on one line")
 	case m.Nest < 0 || m.Pad < 0 || m.Nest > 0 && m.HTML == "":
 		return errors.New("nest goes with html, and nest and pad count from 0")
 	case m.To == Agent || m.To != "" && !strings.HasSuffix(m.To, ".test"):
