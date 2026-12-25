@@ -4,9 +4,11 @@
   "minimumReleaseAge": "14 days",
   "internalChecksFilter": "strict",
   "rangeStrategy": "pin",
+  "ignorePaths": ["**/node_modules/**"],
   "packageRules": [
     { "matchPackageNames": ["github.com/afluem/**"], "minimumReleaseAge": null },
     { "matchManagers": ["github-actions"], "semanticCommitType": "ci" },
+    { "matchFileNames": ["examples/**"], "groupName": "the examples", "schedule": ["* * 1 * *"], "semanticCommitType": "docs" },
     { "matchUpdateTypes": ["major"], "dependencyDashboardApproval": true }
   ]
 }
