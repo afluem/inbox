@@ -25,8 +25,14 @@ func (s *Service) History(ctx context.Context, a Actor, ref string) ([]store.Eve
 		return nil, err
 	}
 	list, err := store.ListEvents(ctx, s.DB.Read(), m.ID)
-	if err != nil || !a.masked() || m.Masks.Empty() {
+	if err != nil || !a.masked() {
 		return list, err
+	}
+	for n := range list {
+		list[n].Evidence.Checks, list[n].Evidence.Digest = nil, ""
+	}
+	if m.Masks.Empty() {
+		return list, nil
 	}
 	c := coverOf(m)
 	for n := range list {

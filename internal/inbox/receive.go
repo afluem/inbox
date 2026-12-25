@@ -96,7 +96,7 @@ func (s *Service) Receive(ctx context.Context, env Envelope, raw io.ReadSeeker) 
 				Attachments: a.Attachments, Authentication: auth, Automatic: a.Automatic, HiddenText: a.HiddenText, HiddenPossible: a.HiddenPossible, MisleadingLink: a.MisleadingLink, Truncated: a.Truncated, Removed: a.Removed, HTML: a.HTML, Local: env.Local, Test: env.Test, Handed: env.Handed, Size: a.size,
 			},
 		}
-		added, err := s.put(ctx, inbox, m, env.Test, a.dsn, raw)
+		added, err := s.put(ctx, inbox, m, a, env.Test, markIn(to), raw)
 		if err != nil {
 			return ids, err
 		}
@@ -176,7 +176,7 @@ func (s *Service) read(ctx context.Context, raw io.ReadSeeker) (a arrived, err e
 	return a, err
 }
 
-func (s *Service) put(ctx context.Context, inbox store.Inbox, m store.Message, test bool, dsn *bounce.DSN, raw io.Reader) (bool, error) {
+func (s *Service) put(ctx context.Context, inbox store.Inbox, m store.Message, from arrived, test bool, mark string, raw io.Reader) (bool, error) {
 	if dup, err := store.HasDigest(ctx, s.DB.Read(), inbox.ID, m.Digest); err != nil || dup {
 		return false, err
 	}
@@ -194,7 +194,7 @@ func (s *Service) put(ctx context.Context, inbox store.Inbox, m store.Message, t
 			return err
 		}
 		if !m.Authentication.Enforce {
-			if returned, err = s.bounced(ctx, q, inbox, dsn, m.ID); err != nil {
+			if returned, err = s.bounced(ctx, q, inbox, from.dsn, mark, m.ID); err != nil {
 				return err
 			}
 		}
@@ -216,6 +216,9 @@ func (s *Service) put(ctx context.Context, inbox store.Inbox, m store.Message, t
 			return err
 		}
 		if err := store.InsertMessage(ctx, q, m); err != nil {
+			return err
+		}
+		if err := store.KeepFiles(ctx, q, m, from.Files); err != nil {
 			return err
 		}
 		if err := s.arrived(ctx, q, inbox, m); err != nil {
@@ -347,14 +350,21 @@ func (s *Service) admitSender(ctx context.Context, q store.Q, inbox store.Inbox,
 
 // bounced marks the sent message a delivery status notification is about
 // and answers it, or nil when it is about none: the notification has to
-// name the message and one of its recipients. notice is the id of the
-// message that carries the notification.
-func (s *Service) bounced(ctx context.Context, q store.Q, inbox store.Inbox, dsn *bounce.DSN, notice string) (*store.Message, error) {
-	if dsn == nil || len(dsn.OriginalHeader["Message-Id"]) == 0 {
+// name the message, or come to the address with the mark of one, and name
+// one of its recipients. notice is the id of the message that carries the
+// notification.
+func (s *Service) bounced(ctx context.Context, q store.Q, inbox store.Inbox, dsn *bounce.DSN, mark, notice string) (*store.Message, error) {
+	if dsn == nil {
 		return nil, nil
 	}
-	named := []string{strings.Trim(dsn.OriginalHeader["Message-Id"][0], "<>\t ")}
+	var named []string
+	if ids := dsn.OriginalHeader["Message-Id"]; len(ids) > 0 {
+		named = append(named, strings.Trim(ids[0], "<>\t "))
+	}
 	m, err := store.ByHeaderIDs(ctx, q, inbox.ID, named)
+	if mark != "" {
+		named = append(named, mark)
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		m, err = store.ByRelayIDs(ctx, q, inbox.ID, named)
 	}
@@ -372,7 +382,17 @@ func (s *Service) bounced(ctx context.Context, q store.Q, inbox store.Inbox, dsn
 			continue
 		}
 		about = true
-		if r.Action != bounce.ActionFailed || m.Status != store.Sent {
+		if r.Action != bounce.ActionFailed {
+			continue
+		}
+		address := r.FinalRecipient.Address
+		if !slices.ContainsFunc(m.Recipients(), func(to string) bool { return strings.EqualFold(to, address) }) {
+			address = r.OriginalRecipient.Address
+		}
+		if err := s.cameBack(ctx, q, m, address, r.Classify(), r.Diagnostic.Text); err != nil {
+			return nil, err
+		}
+		if m.Status != store.Sent {
 			continue
 		}
 		m.Status = store.Bounced
@@ -529,6 +549,9 @@ func (s *Service) Wait(ctx context.Context, a Actor, w Waited) (m *store.Message
 			return nil, "", err
 		}
 		if m != nil {
+			if err := s.expose(ctx, a, m); err != nil {
+				return nil, "", err
+			}
 			return m, Cursor(m.Seq), s.mask(ctx, a, true, m)
 		}
 		f.After = max(f.After, newest)
@@ -640,6 +663,9 @@ func (s *Service) Record(ctx context.Context, m store.Message, event string, a A
 			return err
 		}
 		if err := s.tried(ctx, q, m, a, len(remote) == 0); err != nil {
+			return err
+		}
+		if err := s.answers(ctx, q, m, remote, a.Replies); err != nil {
 			return err
 		}
 		if event == "" {

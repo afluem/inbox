@@ -4,6 +4,8 @@ package mail
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -71,6 +73,9 @@ type Message struct {
 	// Named has the sites that the misleading links name, also those of
 	// links that Links has no room for.
 	Named []string
+
+	// Files has the SHA-256 of each attachment that is not empty, in hex.
+	Files []string
 }
 
 // Parse reads a message. It refuses one without exactly one author, which
@@ -164,9 +169,13 @@ func (m *Message) body(e *message.Entity) error {
 			start.Reset(p.body)
 			first, _ := start.Peek(maxSniffed)
 			f := store.Attachment{Index: p.index, Filename: p.filename, ContentType: p.contentType, DetectedType: detected(p.contentType, first)}
-			n, err := io.Copy(io.Discard, start)
+			hash := sha256.New()
+			n, err := io.Copy(hash, start)
 			if err != nil {
 				return err
+			}
+			if n > 0 {
+				m.Files = append(m.Files, hex.EncodeToString(hash.Sum(nil)))
 			}
 			f.Size = int(n)
 			m.Attachments = append(m.Attachments, f)

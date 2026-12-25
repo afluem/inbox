@@ -71,6 +71,7 @@ func (s *Service) emit(ctx context.Context, q store.Q, event string, m store.Mes
 		return err
 	}
 	safe := covered(withhold(m, ""))
+	safe.Review = nil
 	var shown, original any = s.View(safe), nil
 	switch {
 	case m.Status == store.Held:

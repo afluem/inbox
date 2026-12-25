@@ -299,10 +299,4 @@ func TestStranger(t *testing.T) {
 			t.Errorf("%s: waits = %q, want %q", tc.name, got, tc.want)
 		}
 	}
-	if got := withFound("", "a private key"); got != "This message has a private key, so a person decides" {
-		t.Error(got)
-	}
-	if got := withFound("This inbox sends only after a person approves", "a private key"); got != "This inbox sends only after a person approves. This message has a private key" {
-		t.Error(got)
-	}
 }

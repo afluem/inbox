@@ -145,6 +145,24 @@ export const sendingQuery = () =>
     },
   });
 
+/** What came back lately, and what no longer sends without a person. */
+export const healthQuery = () =>
+  queryOptions({
+    queryKey: ["sending", "health"],
+    queryFn: () => ask(client.GET("/v1/sending/health")),
+    refetchInterval: LIVE,
+  });
+
+/** The addresses that get no mail. */
+export const suppressionsQuery = (q: string) =>
+  pages(["suppressions", q], (cursor) =>
+    ask(
+      client.GET("/v1/suppressions", {
+        params: { query: { ...(q ? { q } : {}), cursor, limit: PAGE_SIZE } },
+      }),
+    ),
+  );
+
 export const domainsQuery = () =>
   queryOptions({ queryKey: ["domains"], queryFn: () => ask(client.GET("/v1/domains")) });
 

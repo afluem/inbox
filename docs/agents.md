@@ -101,7 +101,14 @@ each of them is trusted.
 
 **Limits.** A message past a limit of the agent comes back as
 `waiting_approval` with a `reason` that names the limit. `get_limits` says
-beforehand what is left.
+beforehand what is left, and how many messages of the agent wait: past 50 the
+next one gets `too_many_waiting`.
+
+**What makes a message wait.** Beside the rule of the inbox, a message waits for
+[something a person looks at first](mail.md#what-a-person-looks-at-first), such as
+a new link, a file that arrived or a card number, and `reason` says which. An
+address that does not exist gets `suppressed`: the agent tells the person instead of
+trying another way.
 
 **Practice.** In an inbox in [practice](api.md#practice), `list_inboxes`
 says `practice: true`, and `send_message` answers status `practice` with a
@@ -152,8 +159,9 @@ what those can do:
   way](mail.md#attached-files);
   An inbox can [hold such mail](api.md#mail-with-a-warning) for a person;
 - what the agent sends waits for a person, by default, and under every
-  rule when it has a one-time code of the inbox, a secret that arrived there or
-  what looks like a credential.
+  rule when it has a one-time code of the inbox, a secret, or another thing that
+  [a person looks at first](mail.md#what-a-person-looks-at-first), and when the
+  agent starts a conversation after it read mail that could not be verified.
 
 The first is a request to the model, and a model can ignore it. The other
 two are enforced by the server. An agent that reads mail from strangers and

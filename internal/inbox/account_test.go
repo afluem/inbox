@@ -498,7 +498,7 @@ func TestPasskeysRequired(t *testing.T) {
 	for name, err := range map[string]error{
 		"read":    errOf(s.Inboxes(ctx, bare, "", "", 10)),
 		"count":   func() error { _, _, err := s.Pending(ctx, bare); return err }(),
-		"approve": errOf(s.Approve(ctx, bare, "msg_x", "")),
+		"approve": errOf(s.Approve(ctx, bare, "msg_x", "", "")),
 		"notices": s.SetNotices(ctx, bare, true),
 	} {
 		if code(err) != "add_passkey" {

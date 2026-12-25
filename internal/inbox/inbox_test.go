@@ -281,11 +281,11 @@ func TestDecide(t *testing.T) {
 	}
 	m := write()
 	for _, by := range []inbox.Actor{agent("manage"), {Kind: inbox.APIKey, Name: "ci", Access: "manage"}} {
-		if _, err := s.Approve(t.Context(), by, m.ID, ""); code(err) != "person_required" {
+		if _, err := s.Approve(t.Context(), by, m.ID, "", ""); code(err) != "person_required" {
 			t.Errorf("%s approved: %v", by.Kind, err)
 		}
 	}
-	if got, err := s.Approve(t.Context(), person, m.ID, ""); err != nil || got.Status != store.Queued || got.DecidedBy != person.Name {
+	if got, err := s.Approve(t.Context(), person, m.ID, "", ""); err != nil || got.Status != store.Queued || got.DecidedBy != person.Name {
 		t.Errorf("approved: %s by %q, %v", got.Status, got.DecidedBy, err)
 	}
 	if _, err := s.Reject(t.Context(), person, m.ID, ""); code(err) != "not_waiting" {

@@ -73,7 +73,7 @@ func TestMailOfADomainWithoutDMARCWaits(t *testing.T) {
 	if m := write(key(t, s, "send"), outside); m.Status != store.WaitingApproval {
 		t.Errorf("the message of a key is %s", m.Status)
 	}
-	if got, err := s.Approve(ctx, person, m.ID, ""); err != nil || got.Status != store.Queued {
+	if got, err := s.Approve(ctx, person, m.ID, "", ""); err != nil || got.Status != store.Queued {
 		t.Errorf("approved, it is %s, %v", got.Status, err)
 	}
 	goes("mail of a person", write(person, outside))

@@ -316,6 +316,34 @@ func queued(t *testing.T, r *config.Relay, to string) (*inbox.Service, Worker, s
 	return s, w, due[0]
 }
 
+func TestOnlyWhatWasWrittenLeaves(t *testing.T) {
+	srv, r := start(t)
+	s, w, m := queued(t, r, "ana@example.com")
+	m.Review = &store.Review{SHA256: strings.Repeat("0", 64)}
+	if err := w.attempt(t.Context(), m); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Get(t.Context(), inboxtest.Person, m.ID)
+	if err != nil || got.Status != store.Failed || got.Error != inbox.ErrAltered.Error() || len(srv.to) != 0 {
+		t.Errorf("a message with other bytes is %s %q after %d copies, %v", got.Status, got.Error, len(srv.to), err)
+	}
+}
+
+func TestASuppressedAddressGetsNothingThatWaited(t *testing.T) {
+	srv, r := start(t)
+	s, w, m := queued(t, r, "gone@example.com")
+	if _, err := s.Suppress(t.Context(), inboxtest.Person, "Gone@example.com", "She asked for no more"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.attempt(t.Context(), m); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Get(t.Context(), inboxtest.Person, m.ID)
+	if err != nil || got.Status != store.Failed || got.Error != "gone@example.com: This address gets no mail from here: an administrator added it" || len(srv.to) != 0 {
+		t.Errorf("it is %s %q after %d copies, %v", got.Status, got.Error, len(srv.to), err)
+	}
+}
+
 func TestResultIsStoredOnceTheDatabaseTakesIt(t *testing.T) {
 	srv, r := start(t)
 	s, w, m := queued(t, r, "ana@example.com")

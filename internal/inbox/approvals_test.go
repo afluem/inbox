@@ -64,7 +64,7 @@ func TestTwoPeopleApprove(t *testing.T) {
 	if m.Status != store.WaitingApproval || m.Needed != 2 || len(m.Approvals) != 0 || !strings.Contains(m.WaitingReason, "two people") {
 		t.Fatalf("an agent wrote %s for %d, %q", m.Status, m.Needed, m.WaitingReason)
 	}
-	got, err := p.s.Approve(ctx, p.marina, m.ID, "I checked the amount")
+	got, err := p.s.Approve(ctx, p.marina, m.ID, "I checked the amount", "")
 	if err != nil || got.Status != store.WaitingApproval || got.DecidedBy != "" || !got.DecidedAt.IsZero() || by(got) != p.marina.Name {
 		t.Fatalf("after one approval it is %s, approved by %q and decided by %q, %v", got.Status, by(got), got.DecidedBy, err)
 	}
@@ -77,10 +77,10 @@ func TestTwoPeopleApprove(t *testing.T) {
 	if mine, others := p.waits(p.marina), p.waits(p.ana); mine != 0 || others != 1 {
 		t.Errorf("%d wait for who approved, and %d for somebody else", mine, others)
 	}
-	if _, err := p.s.Approve(ctx, p.marina, m.ID, ""); code(err) != "already_approved" {
+	if _, err := p.s.Approve(ctx, p.marina, m.ID, "", ""); code(err) != "already_approved" {
 		t.Errorf("the same person again: %v", err)
 	}
-	got, err = p.s.Approve(ctx, p.ana, m.ID, "")
+	got, err = p.s.Approve(ctx, p.ana, m.ID, "", "")
 	if err != nil || got.Status != store.Queued || got.DecidedBy != p.ana.Name || by(got) != p.marina.Name+" "+p.ana.Name {
 		t.Fatalf("after two approvals it is %s, approved by %q and decided by %q, %v", got.Status, by(got), got.DecidedBy, err)
 	}
@@ -110,10 +110,10 @@ func TestWhoWritesApprovesOnce(t *testing.T) {
 	if mine, others := p.waits(p.marina), p.waits(p.ana); mine != 0 || others != 1 {
 		t.Errorf("%d wait for who wrote, and %d for somebody else", mine, others)
 	}
-	if _, err := p.s.Approve(ctx, p.marina, m.ID, ""); code(err) != "already_approved" {
+	if _, err := p.s.Approve(ctx, p.marina, m.ID, "", ""); code(err) != "already_approved" {
 		t.Errorf("who wrote it approves: %v", err)
 	}
-	if got, err := p.s.Approve(ctx, p.ana, m.ID, ""); err != nil || got.Status != store.Queued || by(got) != p.marina.Name+" "+p.ana.Name {
+	if got, err := p.s.Approve(ctx, p.ana, m.ID, "", ""); err != nil || got.Status != store.Queued || by(got) != p.marina.Name+" "+p.ana.Name {
 		t.Errorf("somebody else approves: %s by %q, %v", got.Status, by(got), err)
 	}
 	m = p.write(p.marina)
@@ -121,7 +121,7 @@ func TestWhoWritesApprovesOnce(t *testing.T) {
 		t.Errorf("who wrote it takes it back: %s, %v", got.Status, err)
 	}
 	m = p.write(agent("send"))
-	if _, err := p.s.Approve(ctx, p.marina, m.ID, ""); err != nil {
+	if _, err := p.s.Approve(ctx, p.marina, m.ID, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := p.s.Reject(ctx, p.ana, m.ID, "No"); err != nil || got.Status != store.Rejected || got.DecidedBy != p.ana.Name {
@@ -172,7 +172,7 @@ func TestApprovalOfSomebodyWhoLeft(t *testing.T) {
 			p := twoApprove(t)
 			bia, _ := inboxtest.Join(t, p.s, "bia@example.com", store.RoleApprover, p.i.ID)
 			m := p.write(agent("send"))
-			if _, err := p.s.Approve(ctx, bia, m.ID, ""); err != nil {
+			if _, err := p.s.Approve(ctx, bia, m.ID, "", ""); err != nil {
 				t.Fatal(err)
 			}
 			if err := leave(p, bia); err != nil {
@@ -189,10 +189,10 @@ func TestApprovalOfSomebodyWhoLeft(t *testing.T) {
 			if err != nil || len(threads) != 1 || len(threads[0].Last.Approvals) != 0 {
 				t.Errorf("the threads say %+v, %v", threads, err)
 			}
-			if got, err := p.s.Approve(ctx, p.marina, m.ID, ""); err != nil || got.Status != store.WaitingApproval || by(got) != p.marina.Name {
+			if got, err := p.s.Approve(ctx, p.marina, m.ID, "", ""); err != nil || got.Status != store.WaitingApproval || by(got) != p.marina.Name {
 				t.Errorf("one approval that counts: %s by %q, %v", got.Status, by(got), err)
 			}
-			if got, err := p.s.Approve(ctx, p.ana, m.ID, ""); err != nil || got.Status != store.Queued {
+			if got, err := p.s.Approve(ctx, p.ana, m.ID, "", ""); err != nil || got.Status != store.Queued {
 				t.Errorf("two that count: %s, %v", got.Status, err)
 			}
 		})
@@ -203,14 +203,14 @@ func TestTheRuleFollowsTheInbox(t *testing.T) {
 	ctx := t.Context()
 	p := twoApprove(t)
 	m := p.write(agent("send"))
-	if _, err := p.s.Approve(ctx, p.marina, m.ID, ""); err != nil {
+	if _, err := p.s.Approve(ctx, p.marina, m.ID, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	set(t, p.s, p.i, inbox.Rules{Approvals: new(1)})
 	if n := p.waits(p.marina); n != 1 {
 		t.Errorf("%d wait for who approved, once one person is enough", n)
 	}
-	if got, err := p.s.Approve(ctx, p.marina, m.ID, ""); err != nil || got.Status != store.Queued || by(got) != p.marina.Name {
+	if got, err := p.s.Approve(ctx, p.marina, m.ID, "", ""); err != nil || got.Status != store.Queued || by(got) != p.marina.Name {
 		t.Errorf("one person is enough: %s by %q, %v", got.Status, by(got), err)
 	}
 	if m := p.write(p.marina); m.Status != store.Queued || len(m.Approvals) != 0 {
@@ -218,7 +218,7 @@ func TestTheRuleFollowsTheInbox(t *testing.T) {
 	}
 	m = p.write(agent("send"))
 	set(t, p.s, p.i, inbox.Rules{Approvals: new(2)})
-	if got, err := p.s.Approve(ctx, p.ana, m.ID, ""); err != nil || got.Status != store.WaitingApproval {
+	if got, err := p.s.Approve(ctx, p.ana, m.ID, "", ""); err != nil || got.Status != store.WaitingApproval {
 		t.Errorf("what waits follows the new rule: %s, %v", got.Status, err)
 	}
 	if err := p.s.DeleteInbox(ctx, agent("manage"), p.i.ID); err != nil {
@@ -266,13 +266,13 @@ func TestApprovalWithoutThePasskeyEveryoneNeeds(t *testing.T) {
 	p.s.Passkeys = passkey.New("https://inbox.example")
 	addPasskey(t, p.s, p.ana, "Phone")
 	m := p.write(agent("send"))
-	if _, err := p.s.Approve(ctx, p.marina, m.ID, ""); err != nil {
+	if _, err := p.s.Approve(ctx, p.marina, m.ID, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.s.RequirePasskeys(ctx, p.ana, true); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := p.s.Approve(ctx, p.ana, m.ID, ""); err != nil || got.Status != store.WaitingApproval || by(got) != p.ana.Name {
+	if got, err := p.s.Approve(ctx, p.ana, m.ID, "", ""); err != nil || got.Status != store.WaitingApproval || by(got) != p.ana.Name {
 		t.Errorf("without the passkey of who approved first: %s by %q, %v", got.Status, by(got), err)
 	}
 }

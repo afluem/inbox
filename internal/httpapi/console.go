@@ -300,6 +300,18 @@ type Decision struct {
 	Note string `json:"note,omitempty" maxLength:"1000" doc:"Why; it stays in the history of the message"`
 }
 
+// ApprovalDecision is a yes to a message.
+type ApprovalDecision struct {
+	Note   string `json:"note,omitempty" maxLength:"1000" doc:"Why; it stays in the history of the message"`
+	Digest string `json:"digest,omitempty" maxLength:"64" doc:"The digest in the review of the message as you saw it. When it is another by now the answer is 409 changed, and nothing is approved"`
+}
+
+// Precheck is what a person should look at in a message before they send
+// it.
+type Precheck struct {
+	Findings []store.Finding `json:"findings" doc:"What cannot be taken back once the message leaves; empty when there is nothing"`
+}
+
 func (d *Decision) note() string {
 	if d == nil {
 		return ""
@@ -379,6 +391,7 @@ func (s *server) console(api huma.API) {
 	s.control(api)
 	s.decisions(api)
 	s.sending(api)
+	s.suppressions(api)
 	s.domains(api)
 	s.access(api)
 	s.people(api)
@@ -424,11 +437,22 @@ func (s *server) instance(ctx context.Context, a inbox.Actor) (Instance, error) 
 }
 
 func (s *server) decisions(api huma.API) {
+	add(s, api, route{"POST", "/v1/messages/check", "checkMessage", approver, tagConsole, "Look at a message before you send it", 200, sendLimit, []int{404}}, func(ctx context.Context, a inbox.Actor, r *in[NewMessage]) (*out[Precheck], error) {
+		d, err := s.draft(ctx, a, r.Body, "")
+		if err != nil {
+			return nil, err
+		}
+		list, err := s.Precheck(ctx, a, d)
+		return answer(Precheck{list}, err)
+	})
 	add(s, api, route{"POST", "/v1/messages/{id}/approve", "approveMessage", approver, tagConsole, "Approve a message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *struct {
 		ByID
-		Body *Decision
+		Body *ApprovalDecision
 	}) (*out[inbox.Message], error) {
-		m, err := s.Approve(ctx, a, r.ID, r.Body.note())
+		if r.Body == nil {
+			r.Body = &ApprovalDecision{}
+		}
+		m, err := s.Approve(ctx, a, r.ID, r.Body.Note, r.Body.Digest)
 		return answer(s.View(m), err)
 	})
 	add(s, api, route{"POST", "/v1/messages/{id}/reject", "rejectMessage", approver, tagConsole, "Reject a message", 200, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *struct {

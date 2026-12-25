@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -45,6 +46,77 @@ type Draft struct {
 	Key         string `json:"-"`
 }
 
+// readied is a draft with everything a message needs, and what the
+// instance found out about it.
+type readied struct {
+	Draft
+	to, cc, bcc []store.Address
+	replied     *store.Message
+	inbox       store.Inbox
+	examined
+}
+
+// ready completes a draft from the message it answers, checks its fields
+// and examines it.
+func (s *Service) ready(ctx context.Context, a Actor, inbox store.Inbox, d Draft) (v readied, err error) {
+	d.Text, d.HTML = mail.Shown(d.Text), mail.Shown(d.HTML)
+	var seen store.Message
+	titled := true
+	if d.ReplyTo != "" {
+		r, err := s.get(ctx, s.DB.Read(), a, d.ReplyTo)
+		if err != nil {
+			return v, err
+		}
+		if r.InboxID != inbox.ID {
+			return v, invalid("in_reply_to names a message of another inbox")
+		}
+		if v.replied, titled = &r, d.Subject != ""; a.masked() {
+			seen, _ = withhold(r, "")
+		} else {
+			seen = r
+		}
+		complete(&d, inbox, seen)
+	} else if d.ReplyAll {
+		return v, invalid("reply_all: name the message to answer with in_reply_to")
+	}
+	if v.to, v.cc, v.bcc, err = s.check(ctx, &d); err != nil {
+		return v, err
+	}
+	if !titled && a.masked() {
+		d.Subject = replyTitle(seen, slices.Concat(v.to, v.cc, v.bcc))
+	}
+	if v.inbox, err = foundInbox(store.GetInbox(ctx, s.DB.Read(), inbox.ID)); err != nil {
+		return v, err
+	}
+	v.Draft = d
+	v.examined, err = s.examine(ctx, a, v.inbox, d, v.to, v.cc, v.bcc, v.replied)
+	return v, err
+}
+
+// Precheck answers what a person should look at in a message before they
+// send it: what cannot be taken back, and makes a message of an agent wait
+// under every rule. It stores nothing.
+func (s *Service) Precheck(ctx context.Context, a Actor, d Draft) ([]store.Finding, error) {
+	if err := a.RequirePerson(); err != nil {
+		return nil, err
+	}
+	if err := a.Require(store.AccessSend); err != nil {
+		return nil, err
+	}
+	inbox, err := s.Inbox(ctx, a, d.Inbox)
+	if err != nil {
+		return nil, err
+	}
+	v, err := s.ready(ctx, a, inbox, d)
+	list := []store.Finding{}
+	for _, f := range v.counted(v.inbox) {
+		if f.grave {
+			list = append(list, store.Finding{Check: f.check, Detail: f.says})
+		}
+	}
+	return list, err
+}
+
 // Send writes a message from an inbox. The rules of the inbox decide
 // whether it goes out or waits for a person. One that a person writes goes
 // out, unless the inbox asks for two people: then it waits like any other,
@@ -67,43 +139,16 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 	if first, err := s.repeated(ctx, s.DB.Read(), a, d.Key, hash[:]); err != nil || first != "" {
 		return s.again(ctx, a, first, err)
 	}
-	d.Text, d.HTML = mail.Shown(d.Text), mail.Shown(d.HTML)
-	var replied *store.Message
-	var seen store.Message
-	titled := true
-	if d.ReplyTo != "" {
-		r, err := s.get(ctx, s.DB.Read(), a, d.ReplyTo)
-		if err != nil {
-			return m, err
-		}
-		if r.InboxID != inbox.ID {
-			return m, invalid("in_reply_to names a message of another inbox")
-		}
-		if replied, titled = &r, d.Subject != ""; a.masked() {
-			seen, _ = withhold(r, "")
-		} else {
-			seen = r
-		}
-		complete(&d, inbox, seen)
-	} else if d.ReplyAll {
-		return m, invalid("reply_all: name the message to answer with in_reply_to")
-	}
-	to, cc, bcc, err := s.check(ctx, &d)
+	ready, err := s.ready(ctx, a, inbox, d)
 	if err != nil {
 		return m, err
 	}
-	if !titled && a.masked() {
-		d.Subject = replyTitle(seen, slices.Concat(to, cc, bcc))
-	}
-	holds, err := s.discloses(ctx, inbox, d, slices.Concat(to, cc, bcc))
-	if err != nil {
-		return m, err
-	}
+	d, to, cc, bcc, replied, exam := ready.Draft, ready.to, ready.cc, ready.bcc, ready.replied, ready.examined
 	now := s.Now()
 	m = store.Message{
 		ID: id.New("msg"), InboxID: inbox.ID, Inbox: inbox.Address, ThreadID: id.New("thr"), Direction: store.Outbound, Status: store.Queued,
 		From: inbox.Address, Subject: mail.Line(d.Subject), Preview: preview(d.Text, 160), Text: d.Text, CreatedAt: now, Next: now,
-		Detail: store.Detail{FromName: inbox.Name, To: to, Cc: cc, HTML: d.HTML != "", Differs: d.HTML != "" && mail.Differ(d.Text, d.HTML), CreatedBy: a.Name},
+		Detail: store.Detail{FromName: inbox.Name, To: to, Cc: cc, HTML: d.HTML != "", Differs: d.HTML != "" && mail.Differ(d.Text, d.HTML), CreatedBy: a.Name, Writer: a.ID, WriterKind: a.Kind},
 	}
 	m.HeaderID = m.ID + "@" + inbox.Domain
 	for _, b := range bcc {
@@ -126,6 +171,8 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 		return m, err
 	}
 	m.Size = len(raw)
+	sum := sha256.Sum256(raw)
+	exam.review.SHA256 = hex.EncodeToString(sum[:])
 	if err := s.Blobs.Put(m.ID, bytes.NewReader(raw)); err != nil {
 		return m, err
 	}
@@ -153,17 +200,22 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 		if err := store.CountSend(ctx, q, m); err != nil {
 			return err
 		}
-		if a.Kind == Person && inbox.Approvals < 2 {
-			holds = disclosure{}
+		m.Revision = inbox.Revision
+		if !decides(a, inbox) {
+			m.Review, m.FoundIn = &exam.review, exam.from
+			m.Review.Sensitive = exam.sensitive(inbox)
 		}
-		m.FoundIn = holds.from
-		if m.WaitingReason = withFound(sentences(waits(a, inbox, replied, m.Recipients()), s.undeclared(ctx, q, a, inbox, m.Recipients())), holds.found); m.WaitingReason != "" {
+		if says := s.undeclared(ctx, q, a, inbox, m.Recipients()); says != "" {
+			exam.found = slices.Insert(exam.found, 0, finding{check: CheckDMARC, says: says})
+		}
+		var list []store.Finding
+		if m.WaitingReason, list = exam.reasons(a, inbox, replied, m); m.WaitingReason != "" {
 			m.Status = store.WaitingApproval
 			if a.Kind == Person {
-				m.Approvals = []store.Approval{{ID: a.ID, By: a.Name, At: now}}
+				m.Approvals = []store.Approval{{ID: a.ID, By: a.Name, At: now, Digest: digest(m)}}
 			}
 		}
-		if err := s.control(ctx, q, a, inbox, &m); err != nil {
+		if err := s.control(ctx, q, a, inbox, &m, list); err != nil {
 			return err
 		}
 		if err := quote(ctx, q, &m); err != nil {
@@ -322,7 +374,7 @@ func (s *Service) reachable(ctx context.Context, addresses []string) error {
 	if s.Relay() == nil {
 		return errNoRelay
 	}
-	return nil
+	return s.suppressed(ctx, remote)
 }
 
 // recipientLocal leaves out what a relay could read as another
@@ -355,7 +407,7 @@ func trustedEntry(s string) (entry string, ok bool) {
 // person before it goes out, or "". Under the rule that a person approves
 // everything, it also says which recipient the other rules would stop.
 func waits(a Actor, inbox store.Inbox, replied *store.Message, recipients []string) string {
-	if a.Kind == Person && inbox.Approvals < 2 {
+	if decides(a, inbox) {
 		return ""
 	}
 	if inbox.SendPolicy == store.SendApproval {
@@ -375,15 +427,27 @@ func waits(a Actor, inbox store.Inbox, replied *store.Message, recipients []stri
 }
 
 // Approve lets a waiting message go out, once as many people did as its
-// inbox asks for. Its history keeps note, which nobody else reads.
-func (s *Service) Approve(ctx context.Context, a Actor, ref, note string) (store.Message, error) {
+// inbox asks for. Its history keeps note, which nobody else reads. Seen is
+// the digest of the message as the person looked at it, or ""; one that is
+// not the digest it has now approves nothing. What cannot be taken back
+// asks the person to have proved lately who they are.
+func (s *Service) Approve(ctx context.Context, a Actor, ref, note, seen string) (store.Message, error) {
 	return s.decide(ctx, a, ref, "message.approved", store.KindApproved, note, func(q store.Q, m *store.Message, _ string) (string, error) {
+		now := digest(*m)
+		if seen != "" && seen != now {
+			return "", refuse(http.StatusConflict, "changed", "the rules of %s changed since you opened this message; look at it again before you approve it", m.Inbox)
+		}
+		if m.Review != nil && m.Review.Sensitive {
+			if err := s.proved(ctx, q, a); err != nil {
+				return "", err
+			}
+		}
 		if err := s.standing(ctx, q, m); err != nil {
 			return "", err
 		}
 		before := slices.ContainsFunc(m.Approvals, func(g store.Approval) bool { return g.ID == a.ID })
 		if !before {
-			m.Approvals = append(m.Approvals, store.Approval{ID: a.ID, By: a.Name, At: s.Now()})
+			m.Approvals = append(m.Approvals, store.Approval{ID: a.ID, By: a.Name, At: s.Now(), Digest: now})
 		}
 		if len(m.Approvals) >= m.Needed {
 			m.Status, m.Next = store.Queued, s.Now()
@@ -395,7 +459,7 @@ func (s *Service) Approve(ctx context.Context, a Actor, ref, note string) (store
 }
 
 // standing leaves in messages that wait the approvals that count: those of
-// people who could approve in the inbox now.
+// people who could approve in the inbox now, under the rules it has now.
 func (s *Service) standing(ctx context.Context, q store.Q, list ...*store.Message) error {
 	var people []store.Account
 	var required bool
@@ -412,8 +476,9 @@ func (s *Service) standing(ctx context.Context, q store.Q, list ...*store.Messag
 				return err
 			}
 		}
+		now := digest(*m)
 		m.Approvals = slices.DeleteFunc(m.Approvals, func(g store.Approval) bool {
-			return !slices.ContainsFunc(people, func(p store.Account) bool {
+			return g.Digest != "" && g.Digest != now || !slices.ContainsFunc(people, func(p store.Account) bool {
 				return p.ID == g.ID && approves(p, m.InboxID) && (p.Passkeys > 0 || !required)
 			})
 		})
@@ -441,6 +506,9 @@ func (s *Service) wrote(ctx context.Context, q store.Q, a Actor, inbox store.Inb
 		return err
 	}
 	e.Reason, e.SendPolicy, e.Limit = m.WaitingReason, inbox.SendPolicy, m.Limit
+	if m.Review != nil {
+		e.Checks = m.Review.Checks()
+	}
 	if inbox.Approvals > 1 {
 		e.Approvals, e.ApprovalsNeeded = len(m.Approvals), inbox.Approvals
 	}
@@ -488,9 +556,13 @@ func (s *Service) decide(ctx context.Context, a Actor, ref, action, kind, note s
 			return err
 		}
 		e, about := store.Evidence{Status: m.Status, Note: note}, "to "+strings.Join(m.Recipients(), ", ")+" from "+m.Inbox
-		if kind == store.KindApproved && m.Needed > 1 {
-			e.Approvals, e.ApprovalsNeeded = len(m.Approvals), m.Needed
-			about += fmt.Sprintf(", %d of %d approvals", e.Approvals, e.ApprovalsNeeded)
+		if kind == store.KindApproved {
+			e.Digest = digest(m)
+			about += ", digest " + e.Digest[:16]
+			if m.Needed > 1 {
+				e.Approvals, e.ApprovalsNeeded = len(m.Approvals), m.Needed
+				about += fmt.Sprintf(", %d of %d approvals", e.Approvals, e.ApprovalsNeeded)
+			}
 		}
 		if err := s.happened(ctx, q, m, kind, a, e); err != nil {
 			return err

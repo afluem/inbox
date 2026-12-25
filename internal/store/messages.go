@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	briefColumns   = `m.seq, m.id, m.inbox_id, i.address, m.thread_id, m.direction, m.status, m.from_address, m.subject, m.preview, m.header_id, m.digest, m.attempts, m.next_attempt_at, m.created_at, m.sent_at, m.decided_at, m.detail, i.approvals, i.redactions, `
+	briefColumns   = `m.seq, m.id, m.inbox_id, i.address, m.thread_id, m.direction, m.status, m.from_address, m.subject, m.preview, m.header_id, m.digest, m.attempts, m.next_attempt_at, m.created_at, m.sent_at, m.decided_at, m.detail, i.approvals, i.redactions, i.revision, `
 	messageColumns = briefColumns + "m.text"
 	listedColumns  = briefColumns + "''"
 )
@@ -24,7 +24,7 @@ const messageFrom = ` FROM messages m JOIN inboxes i ON i.id = m.inbox_id `
 func scanMessage(s scanner) (Message, error) {
 	var m Message
 	err := s.Scan(&m.Seq, &m.ID, &m.InboxID, &m.Inbox, &m.ThreadID, &m.Direction, &m.Status, &m.From, &m.Subject, &m.Preview,
-		&m.HeaderID, &m.Digest, &m.Attempts, millis{&m.Next}, millis{&m.CreatedAt}, millis{&m.SentAt}, millis{&m.DecidedAt}, asJSON[Detail]{&m.Detail}, &m.Needed, asJSON[Redactions]{&m.Masks}, &m.Text)
+		&m.HeaderID, &m.Digest, &m.Attempts, millis{&m.Next}, millis{&m.CreatedAt}, millis{&m.SentAt}, millis{&m.DecidedAt}, asJSON[Detail]{&m.Detail}, &m.Needed, asJSON[Redactions]{&m.Masks}, &m.Revision, &m.Text)
 	return m, err
 }
 
@@ -143,9 +143,13 @@ func SaveMessage(ctx context.Context, q Q, m Message) error {
 	return err
 }
 
-// DeleteMessage removes a message, its search index and its history.
+// DeleteMessage removes a message, its search index and its history. What
+// it counts for the limits stays for a day.
 func DeleteMessage(ctx context.Context, q Q, m Message) error {
 	if err := unindex(ctx, q, m.Seq); err != nil {
+		return err
+	}
+	if _, err := exec(ctx, q, "UPDATE addressed SET gone = 1 WHERE message_id = ?", m.ID); err != nil {
 		return err
 	}
 	return must(ctx, q, "DELETE FROM messages WHERE id = ?", m.ID)
@@ -626,6 +630,9 @@ func CountSend(ctx context.Context, q Q, m Message) error {
 // UncountSend takes a message off the daily limit.
 func UncountSend(ctx context.Context, q Q, id string) error {
 	if _, err := exec(ctx, q, "DELETE FROM sends WHERE message_id = ?", id); err != nil {
+		return err
+	}
+	if _, err := exec(ctx, q, "DELETE FROM addressed WHERE message_id = ?", id); err != nil {
 		return err
 	}
 	_, err := exec(ctx, q, "DELETE FROM actor_sends WHERE message_id = ?", id)

@@ -47,10 +47,11 @@ type LoggedOut struct {
 	Sessions int64 `json:"sessions" doc:"In how many other browsers the person was logged out"`
 }
 
-// PasswordProof shows that who asks is the person, and not somebody who
+// PersonProof shows that who asks is the person, and not somebody who
 // found their browser logged in.
-type PasswordProof struct {
-	Password string `json:"password" doc:"The password of the person who asks"`
+type PersonProof struct {
+	Password string        `json:"password,omitempty" doc:"The password of the person who asks"`
+	Passkey  *PasskeyLogin `json:"passkey,omitempty" doc:"Or the answer of a passkey of theirs to POST /v1/login/passkey/challenge"`
 }
 
 // PasskeyStart shows, before a new passkey, that who asks is the person.
@@ -113,6 +114,16 @@ func unpack(values ...string) ([][]byte, error) {
 	return all, nil
 }
 
+// unpack answers the person that the browser keeps with a passkey, or "",
+// and what the passkey answered.
+func (l PasskeyLogin) unpack() (string, passkey.Answer, error) {
+	b, err := unpack(l.Credential, l.ClientData, l.AuthenticatorData, l.Signature, l.User)
+	if err != nil {
+		return "", passkey.Answer{}, err
+	}
+	return string(b[4]), passkey.Answer{ID: b[0], Client: b[1], Authenticator: b[2], Signature: b[3]}, nil
+}
+
 func accountView(v inbox.Account) Account {
 	return Account{v.Email, v.Role, views(v.Passkeys, passkeyView), v.Elsewhere, v.Notices && v.Role != store.RoleReader}
 }
@@ -140,14 +151,21 @@ func (s *server) account(api huma.API) {
 		}
 		return nil, s.ChangePassword(ctx, a, r.Body.Current, r.Body.Password)
 	})
-	add(s, api, route{"POST", "/v1/account/proof", "proveIdentity", person, tagConsole, "Give your password before a change that lets somebody in", 204, 0, []int{429}}, func(ctx context.Context, a inbox.Actor, r *struct {
+	add(s, api, route{"POST", "/v1/account/proof", "proveIdentity", person, tagConsole, "Show who you are before a change that lets somebody in or cannot be taken back", 204, 0, []int{429}}, func(ctx context.Context, a inbox.Actor, r *struct {
 		Visitor
-		Body PasswordProof
+		Body PersonProof
 	}) (*nothing, error) {
 		if err := s.hurry(r.Visitor); err != nil {
 			return nil, err
 		}
-		return nil, s.Prove(ctx, a, r.Body.Password)
+		if r.Body.Passkey == nil {
+			return nil, s.Prove(ctx, a, r.Body.Password)
+		}
+		_, answer, err := r.Body.Passkey.unpack()
+		if err != nil {
+			return nil, err
+		}
+		return nil, s.ProveWithPasskey(ctx, a, answer)
 	})
 	add(s, api, route{"POST", "/v1/account/logout-elsewhere", "logOutElsewhere", person, tagConsole, "Log out in every other browser", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[LoggedOut], error) {
 		n, err := s.LogoutElsewhere(ctx, a)
@@ -195,11 +213,11 @@ func (s *server) account(api huma.API) {
 		if !s.tokens.allow(s.client(r.request)) {
 			return nil, errHurry(time.Second)
 		}
-		b, err := unpack(r.Body.Credential, r.Body.ClientData, r.Body.AuthenticatorData, r.Body.Signature, r.Body.User)
+		who, given, err := r.Body.unpack()
 		if err != nil {
 			return nil, err
 		}
-		token, err := s.LoginWithPasskey(ctx, string(b[4]), passkey.Answer{ID: b[0], Client: b[1], Authenticator: b[2], Signature: b[3]})
+		token, err := s.LoginWithPasskey(ctx, who, given)
 		return s.cookie(token), err
 	})
 }

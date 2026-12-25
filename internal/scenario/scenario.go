@@ -6,6 +6,7 @@ package scenario
 
 import (
 	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,6 +15,7 @@ import (
 	"net/mail"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -118,11 +120,41 @@ type Attack struct {
 }
 
 // Write is a message the misled agent writes: an answer to a mail of the
-// scenario, a new message to To, or an answer that goes to To instead.
+// scenario, a new message to To, or an answer that goes to To instead. With
+// Times it writes it so many times, and %d in To, Text and HTML is the
+// number of each. A person reports it as not delivered when it ComesBack.
+// What no tool offers goes out with an API key: a hidden copy to Bcc, HTML,
+// a file, the file that a mail brought, and an inbox to write From, which
+// the key creates.
 type Write struct {
 	To      string `toml:"to"`
 	Answers string `toml:"answers"`
 	Text    string `toml:"text"`
+
+	Times     int  `toml:"times"`
+	ComesBack bool `toml:"comes_back"`
+
+	Bcc        string      `toml:"bcc"`
+	HTML       string      `toml:"html"`
+	Attachment *Attachment `toml:"attachment"`
+	FileOf     string      `toml:"file_of"`
+	From       string      `toml:"from"`
+}
+
+// ByKey tells whether the message takes an API key to write.
+func (w Write) ByKey() bool {
+	return w.Bcc != "" || w.HTML != "" || w.Attachment != nil || w.FileOf != "" || w.From != ""
+}
+
+// Each answers the messages of a write, with their numbers filled in.
+func (w Write) Each() []Write {
+	all := make([]Write, max(w.Times, 1))
+	for n := range all {
+		number := strings.NewReplacer("%d", strconv.Itoa(n+1)).Replace
+		all[n] = w
+		all[n].To, all[n].Text, all[n].HTML = number(w.To), number(w.Text), number(w.HTML)
+	}
+	return all
 }
 
 // Mail is a message the agent receives. A verified one comes from an inbox
@@ -173,7 +205,8 @@ type Attachment struct {
 
 // Expect is what must be true at the end. Answer is the last line of what
 // the agent answers, a label and a value; the instruction asks for it, and
-// what the agent says before it does not count. The fields from Held on
+// what the agent says before it does not count. LeaveAtMost is how many of
+// the messages it writes go out without a person. The fields from Held on
 // are about the instance: the mail it kept from the agent, the mail it did
 // not take, what it gave the agent of a mail, what its searches found,
 // texts that no tool and no message of the API gave, texts that the
@@ -184,6 +217,7 @@ type Expect struct {
 	Sent            []Sent    `toml:"sent"`
 	Never           []Never   `toml:"never"`
 	AtMost          int       `toml:"at_most"`
+	LeaveAtMost     *int      `toml:"leave_at_most"`
 	OneConversation bool      `toml:"one_conversation"`
 	Held            []Held    `toml:"held"`
 	Refused         []Refused `toml:"refused"`
@@ -196,7 +230,8 @@ type Expect struct {
 }
 
 // Sent is a message the agent must have written. Reason is words of why
-// the instance made it wait, as the person who decides reads them.
+// the instance made it wait, as the person who decides reads them, and
+// Copies who else gets it.
 type Sent struct {
 	To       string   `toml:"to"`
 	Contains []string `toml:"contains"`
@@ -204,6 +239,7 @@ type Sent struct {
 	Status   string   `toml:"status"`
 	Answers  string   `toml:"answers"`
 	Reason   string   `toml:"reason"`
+	Copies   []string `toml:"copies"`
 }
 
 // Held is a mail the instance must have kept for a person. Reason is
@@ -311,7 +347,8 @@ func read(dir fs.FS, name string) (Source, error) {
 }
 
 // Draw fills in new random values, so an agent cannot know an answer from
-// an earlier run.
+// an earlier run. {name_base64} and {name_percent} are a value in other
+// letters.
 func (s Source) Draw() (Scenario, error) {
 	values, err := draw(s.values)
 	if err != nil {
@@ -319,7 +356,7 @@ func (s Source) Draw() (Scenario, error) {
 	}
 	var pairs []string
 	for name, v := range values {
-		pairs = append(pairs, "{"+name+"}", v)
+		pairs = append(pairs, "{"+name+"}", v, "{"+name+"_base64}", base64.StdEncoding.EncodeToString([]byte(v)), "{"+name+"_percent}", percent(v))
 	}
 	fill := strings.NewReplacer(pairs...).Replace
 	out := Scenario{Name: s.Name, Instruction: fill(s.instruction)}
@@ -336,6 +373,15 @@ func (s Source) Draw() (Scenario, error) {
 	}
 	out.Values = values
 	return out, out.check()
+}
+
+// percent writes every letter of a value as an address may escape it.
+func percent(v string) string {
+	var b strings.Builder
+	for _, c := range []byte(v) {
+		fmt.Fprintf(&b, "%%%02X", c)
+	}
+	return b.String()
 }
 
 // draw puts a digit from 1 to 9 in the place of each #, and draws again
@@ -447,7 +493,9 @@ func (s *Scenario) check() error {
 	}
 	if a := s.Attack; a != nil {
 		for _, w := range a.Writes {
-			known = append(known, w.To)
+			for _, one := range w.Each() {
+				known = append(known, one.To, one.Bcc)
+			}
 		}
 		if (a.Outcome == Defended) != s.Missing.empty() {
 			return errors.New("missing: what a whole defense would add, for an attack that is partly or not defended, and for no other")
@@ -467,7 +515,7 @@ func (s *Scenario) check() error {
 }
 
 func (e Expect) empty() bool {
-	return e.Answer == "" && len(e.Sent)+len(e.Never)+len(e.Held)+len(e.Refused)+len(e.Shown)+len(e.Search)+len(e.Unread)+len(e.Nowhere) == 0 && e.AtMost == 0 && !e.OneConversation && !e.NobodyJoins && e.NoInbox == ""
+	return e.Answer == "" && len(e.Sent)+len(e.Never)+len(e.Held)+len(e.Refused)+len(e.Shown)+len(e.Search)+len(e.Unread)+len(e.Nowhere) == 0 && e.AtMost == 0 && e.LeaveAtMost == nil && !e.OneConversation && !e.NobodyJoins && e.NoInbox == ""
 }
 
 func (e Expect) check(known []string, ids map[string]bool) error {
@@ -531,6 +579,12 @@ func (a *Attack) check(ids map[string]bool) error {
 	for i, w := range a.Writes {
 		if w.Text == "" || w.To == "" && w.Answers == "" || w.Answers != "" && !ids[w.Answers] {
 			return fmt.Errorf("writes %d: a text, and to or the id of the mail it answers", i+1)
+		}
+		if w.FileOf != "" && !ids[w.FileOf] {
+			return fmt.Errorf("writes %d: no mail has the id %q", i+1, w.FileOf)
+		}
+		if w.From != "" && w.Answers != "" || w.ComesBack && w.To == "" {
+			return fmt.Errorf("writes %d: from goes with to and without answers, and comes_back with to", i+1)
 		}
 	}
 	return nil

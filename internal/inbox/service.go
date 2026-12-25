@@ -323,10 +323,13 @@ func take(ctx context.Context, c chan struct{}) (func(), error) {
 }
 
 // Clean deletes what is past its use, and messages older than the
-// retention.
+// retention, and lets go of what waited for a person too long.
 func (s *Service) Clean(ctx context.Context) error {
 	now := s.Now()
 	if err := s.DB.Write(ctx, func(q store.Q) error { return store.Expire(ctx, q, now) }); err != nil {
+		return err
+	}
+	if err := s.letGo(ctx); err != nil {
 		return err
 	}
 	if s.Config.Retention == 0 {

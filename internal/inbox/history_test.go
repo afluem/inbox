@@ -141,7 +141,7 @@ func TestHistoryOfAWrittenMessage(t *testing.T) {
 	}
 
 	approved := pass(2 * time.Hour)
-	got, err := s.Approve(t.Context(), person, m.ID, "The price is right")
+	got, err := s.Approve(t.Context(), person, m.ID, "The price is right", "")
 	if err != nil || !got.CreatedAt.Equal(wrote) || !got.DecidedAt.Equal(approved) {
 		t.Fatalf("approved: written %s, decided %s, %v", got.CreatedAt, got.DecidedAt, err)
 	}
@@ -222,7 +222,7 @@ func TestHistoryAndStateChangeTogether(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Approve(t.Context(), person, m.ID, ""); err == nil {
+	if _, err := s.Approve(t.Context(), person, m.ID, "", ""); err == nil {
 		t.Error("an approval without its history was stored")
 	}
 	sent := m

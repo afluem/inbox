@@ -28,6 +28,7 @@ import {
   subjectOf,
   warningsOf,
   when,
+  whyOf,
 } from "../format.ts";
 import {
   A,
@@ -60,12 +61,15 @@ import {
   Confirm,
   FormError,
   LoadFailed,
+  Proof,
   submitKeys,
   useAction,
   useMe,
   useRole,
   useTitle,
 } from "../ui.tsx";
+import { Review } from "./review.tsx";
+import { Findings, useSend } from "./write.tsx";
 
 /** The messages of a thread, loaded from its end. */
 export const useThread = (id: string | undefined) =>
@@ -73,9 +77,15 @@ export const useThread = (id: string | undefined) =>
 
 type Decision = "approve" | "release" | "reject";
 
-function decide(id: string, decision: Decision, note?: string) {
+function decide({ id, review }: Message, decision: Decision, note?: string) {
   const params = { path: { id } };
-  if (decision === "approve") return ask(client.POST("/v1/messages/{id}/approve", { params }));
+  if (decision === "approve")
+    return ask(
+      client.POST("/v1/messages/{id}/approve", {
+        params,
+        body: review?.digest ? { digest: review.digest } : {},
+      }),
+    );
   if (decision === "release") return ask(client.POST("/v1/messages/{id}/release", { params }));
   return ask(
     client.POST("/v1/messages/{id}/reject", {
@@ -117,7 +127,7 @@ function Reject({ onReject }: { onReject: (note: string) => void }) {
 function Decide({ message, onDecided }: { message: Message; onDecided: () => void }) {
   const me = useMe();
   const decision = useAction({
-    run: ({ kind, note }: { kind: Decision; note?: string }) => decide(message.id, kind, note),
+    run: ({ kind, note }: { kind: Decision; note?: string }) => decide(message, kind, note),
     done: (m, { kind }) =>
       ({
         approve:
@@ -127,7 +137,7 @@ function Decide({ message, onDecided }: { message: Message; onDecided: () => voi
         release: "Released the message",
         reject: "Rejected the message",
       })[kind],
-    failed: "The message did not change.",
+    failed: "Nothing was decided.",
     onDone: onDecided,
   });
   const pending = decision.isPending ? decision.variables.kind : undefined;
@@ -164,6 +174,7 @@ function Decide({ message, onDecided }: { message: Message; onDecided: () => voi
       {state ? (
         <span className="min-w-0 text-muted text-sm [overflow-wrap:anywhere]">{state}</span>
       ) : null}
+      <Proof before={decision} />
     </>
   );
 }
@@ -469,6 +480,7 @@ function MessageView({
         <Reveal id={details} open={open}>
           <div className="flex flex-col gap-4 rounded-lg border border-line bg-sunken p-4">
             <KeyValue items={facts(m)} />
+            {m.review && !undecided ? <Review message={m} review={m.review} /> : null}
             <History id={m.id} open={open} />
           </div>
         </Reveal>
@@ -502,8 +514,8 @@ function MessageView({
         <Status status={word.kind}>
           <span className="font-medium text-ink">{word.word}</span>
         </Status>
-        {m.reason ? (
-          <span className="min-w-0 text-muted text-sm [overflow-wrap:anywhere]">{m.reason}</span>
+        {whyOf(m) ? (
+          <span className="min-w-0 text-muted text-sm [overflow-wrap:anywhere]">{whyOf(m)}</span>
         ) : null}
         {m.found_in ? (
           <A href={threadPath(m.found_in.thread_id, m.found_in.id)} className={cx(LINK, "text-sm")}>
@@ -512,6 +524,11 @@ function MessageView({
         ) : null}
         {approval && !decides ? <Status status={approval.kind}>{approval.word}</Status> : null}
       </div>
+      {m.review ? (
+        <div className="border-line border-b px-4 py-1 sm:px-5">
+          <Review message={m} review={m.review} />
+        </div>
+      ) : null}
       <div className="flex flex-col gap-4 p-4 sm:p-5">{message}</div>
       {decides ? (
         <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-line border-t bg-sunken px-4 py-3 sm:px-5">
@@ -539,15 +556,7 @@ function Reply({ to, primary, go }: { to: Message; primary: boolean; go: (href: 
   const field = useRef<HTMLTextAreaElement>(null);
   const address = to.reply_to || to.from.address;
   const others = othersOf(to, address);
-  const send = useAction({
-    run: () =>
-      ask(
-        client.POST("/v1/messages", {
-          body: { in_reply_to: to.id, text, ...(everyone ? { reply_all: true } : {}) },
-        }),
-      ),
-    onDone: () => setText(""),
-  });
+  const { send, findings, changed } = useSend({ onDone: () => setText("") });
   useShortcut({
     keys: "r",
     description: "Reply",
@@ -572,12 +581,13 @@ function Reply({ to, primary, go }: { to: Message; primary: boolean; go: (href: 
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        send.mutate();
+        send.mutate({ in_reply_to: to.id, text, ...(everyone ? { reply_all: true } : {}) });
       }}
     >
       <FormError title="The reply was not sent." error={send.error} />
+      <Findings of={findings} />
       <span className="sr-only" role="status">
-        {send.isSuccess && !text
+        {send.data && !text
           ? send.data.status === "waiting_approval"
             ? "Another person approves the reply before it leaves"
             : `Replied to ${address}`
@@ -588,7 +598,10 @@ function Reply({ to, primary, go }: { to: Message; primary: boolean; go: (href: 
           label="Reply to everyone"
           hint={`Also to ${others.join(", ")}`}
           checked={everyone}
-          onChange={(e) => setEveryone(e.currentTarget.checked)}
+          onChange={(e) => {
+            setEveryone(e.currentTarget.checked);
+            changed();
+          }}
         />
       ) : null}
       <div className="flex items-end gap-2 rounded-xl border border-line-strong bg-surface p-1.5 pl-3.5 shadow-control focus-within:border-focus focus-within:outline-1 focus-within:outline-focus">
@@ -601,7 +614,10 @@ function Reply({ to, primary, go }: { to: Message; primary: boolean; go: (href: 
           placeholder={`Reply to ${address}`}
           className="field-sizing-content scroll-quiet block max-h-[40dvh] min-h-8 w-full min-w-0 resize-none bg-transparent py-1.5 outline-none placeholder:truncate pointer-coarse:min-h-10 pointer-coarse:py-2 pointer-coarse:text-[16px]"
           value={text}
-          onChange={(e) => setText(e.currentTarget.value)}
+          onChange={(e) => {
+            setText(e.currentTarget.value);
+            changed();
+          }}
           onKeyDown={submitKeys}
         />
         <Button
@@ -610,7 +626,7 @@ function Reply({ to, primary, go }: { to: Message; primary: boolean; go: (href: 
           disabled={!text.trim()}
           loading={send.isPending}
         >
-          Send reply
+          {findings.length ? "Send anyway" : "Send reply"}
         </Button>
       </div>
     </form>

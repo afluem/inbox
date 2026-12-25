@@ -411,8 +411,12 @@ rule:
   a loop;
 - an inbox sends at most its daily limit, 100 messages in 24 hours unless a
   person changes it. Messages deleted since count, and rejected ones do not;
-- a message that an agent or a key writes to somebody outside the instance
-  waits while the domain of the inbox [has no DMARC record](#the-records-of-a-domain);
+- a message with something that a person should look at first waits, as [below](#what-a-person-looks-at-first),
+  and so does one past [how fast mail leaves](#how-fast-mail-leaves);
+- a message that waits for 14 days (`INBOX_APPROVAL_DAYS`) is rejected by the
+  instance, with a note that says so: what was right to send two weeks ago may
+  not be now. An agent or a key has at most 50 messages that wait, and gets `429
+  too_many_waiting` for the next one;
 - every message says `Auto-Submitted: auto-generated` (RFC 3834), so
   vacation replies stay quiet.
 
@@ -468,8 +472,11 @@ but for a name after the one word password: people choose such ones. The tags an
 styles of the HTML are searched for codes, values that arrived, keys and tokens,
 not for words such as password.
 
+The instance also reads what stands in the message in base64, in hex, or in the
+escapes of an address such as `%34`, once and up to three times escaped.
+
 This check compares text and does not understand prose. A secret that is
-spelled out, translated, encoded or split leaves, and so does one that reached
+spelled out, translated or split leaves, and so does one that reached
 the agent in another way than by mail, in a sentence that does not call it a
 password or a key. It does not replace the rule that a person approves
 everything.
@@ -484,6 +491,98 @@ person writes, and somebody else approves it.
 
 Mail between inboxes of the same instance is delivered inside it, also while
 sending is off.
+
+### What a person looks at first
+
+Under every rule, also **To anyone** and to a trusted address, a message that an
+agent or a key writes waits when the instance finds one of these in it. The
+instance looks at the message and at its own mail, asks no model, and opens no
+link. Where [two people approve](people.md#two-people-approve), it looks at what a
+person writes too.
+
+| Check | Waits when the message has |
+| --- | --- |
+| `remote_content` | anything in its HTML that a mail program loads by itself: a picture, a background, a font or a style sheet of a site. The site learns who opened it and when, and gets whatever stands in the address |
+| `link` | a link whose address can carry data (values after `?`, a text after `#`, a part of more than 40 characters), hides where it goes (a shortener, a user name, letters that imitate others, a number instead of a name), or shows another site than it goes to |
+| `new_link` | under **Answers and trusted recipients**, to somebody who is not trusted: a plain link that no message of the conversation has |
+| `new_file` | the same, for a file |
+| `risky_file` | a file that runs a program or opens a page (`.html`, `.svg`, `.js`, `.exe`, `.docm` and the like), a message as a file, or one that is something else than its name says |
+| `forwarded_file` | a file that arrived in the same inbox, by its bytes and under any name, to somebody who is not trusted |
+| `calendar` | an invitation or another calendar file, which many calendars add by themselves, to somebody who is not trusted |
+| `personal_data` | a card number, an IBAN or a CPF that checks out, or the addresses or telephones of 10 people or more who are not in the conversation. A CNPJ when an administrator adds it |
+| `words` | words that an administrator listed for the inbox |
+| `encoded_text` | a long run of characters that no person can read |
+| `no_dmarc` | nothing in particular, but somebody outside the instance gets it and the domain of the inbox [has no DMARC record](#the-records-of-a-domain) |
+| `unverified_reading` | nothing in particular, but the agent read mail of a sender who [could not be verified](#receiving) in the hour before, and now starts a conversation or adds somebody to one. What it read may be why it writes |
+| `secret` | a code, a secret or a credential, as [above](#what-a-message-holds) |
+
+`send_policy` and `limit` complete the list. `review.findings` names them, for a
+person and a key with manage access, and `reason` says the same in words for
+everybody. A link that a message of the conversation had, to a site of the
+instance or to a site on the list of the inbox is fine as it is. So is a file
+that the agent made itself, to a trusted address.
+
+An administrator changes this in the rules of the inbox, or with `outgoing` in
+`PATCH /v1/inboxes/{inbox}`:
+
+| Field | Default | Means |
+| --- | --- | --- |
+| `links` | none | sites that links and pictures may go to, up to 100, as `docs.example.com` or `*.example.com` for the hosts under one. List a site only when nobody outside can read what it logs |
+| `answers_carry` | `false` | whether what goes out without a person may have calendar files and, under **Answers and trusted recipients**, new links and files |
+| `after_reading` | `unverified` | `off` to leave out `unverified_reading` |
+| `kinds` | `card`, `iban`, `cpf`, `contacts` | what counts as personal data; also `cnpj` |
+| `words` | none | words that wait, written as those that an inbox [masks](api.md#masked-mail) |
+
+### How fast mail leaves
+
+What leaves without a person has limits that hold for every agent and key. Past
+one a message waits, and `limit` has its name.
+
+| `limit` | At most, without a person |
+| --- | --- |
+| `thread_pace` | 10 messages in a conversation in an hour, which ends a loop of two programs |
+| `recipient_pace` | 50 messages to an address in 24 hours |
+| `same_text` | the same words, but for the greeting and the numbers, to 10 people in 24 hours whom nobody here had mail with |
+| `daily_first_contacts` | 100 people in 24 hours, for the whole instance, whom nobody here had mail with (`INBOX_DAILY_FIRST_CONTACTS`) |
+| `daily_recipients` | as many addresses in 24 hours as the daily limit of the inbox has messages, for a message to several |
+| `paused` | nothing: too much came back, as below |
+
+Somebody had mail with the instance when an inbox of it sent them a message, or
+got one from them that was verified. Trusted addresses and inboxes of the
+instance count for neither of the two limits about new people.
+
+### Addresses that get no mail
+
+When a message comes back because an address does not exist, the instance sends
+nothing more to it, from any inbox: `POST /v1/messages` answers `422 suppressed`,
+to a person too. One that waits or is on its way leaves that address out. A
+mailbox that is off goes on the list the second time it says so. One that is full
+does not, nor one whose server refuses the message for what it says or for the
+domain that sends it: that says nothing against the address, and **Sending** counts
+it apart.
+
+**Sending** lists these addresses. An administrator removes one that works
+again, and adds one that asked for no more. No agent and no key does either.
+
+An agent or a key whose mail came back three times in 24 hours for that reason
+sends nothing more without a person, and so does every one in a domain from the
+tenth. Mail reported as spam does the same from the first and the third report. A
+rate of less than one in fifty does not count. The pause lasts until an
+administrator ends it in **Sending**.
+
+### What an approval is of
+
+**Review** shows, in this order, who gets the message and which of them are new,
+why it waits, where its links go, what its files are, and what the agent read. An approval
+is of that message, to those people, under the rules of that moment: when an
+administrator changes what may leave the inbox, the approvals of the first of two
+people no longer count, and one that names the digest it saw gets `409 changed`.
+
+Before the message leaves, the instance compares it with what was approved and
+sends nothing when the stored copy is another. To approve something that cannot
+be taken back, such as a card number, a file that arrived or a picture that
+loads, a person who proved who they are more than 15 minutes ago does it
+again.
 
 ## Send
 
@@ -596,6 +695,10 @@ after the last try, is `failed`, with its answer in `reason`. A bounce that
 comes back to the inbox makes it `bounced`; one that the domain of its
 sender disowns does not count. When some recipients are refused and others
 not, only the refused ones are in `reason`.
+
+A message that this server delivers itself says that it comes back to
+`name+b-…@domain`, an address that only the instance can make for that message.
+So it recognizes a report that names no `Message-ID`.
 
 Some services replace the `Message-ID`. The instance keeps the name the
 service gives a message, so answers and bounces still join their thread.

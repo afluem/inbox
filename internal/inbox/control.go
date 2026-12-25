@@ -1,12 +1,17 @@
 package inbox
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/afluem/inbox/internal/config"
+	"github.com/afluem/inbox/internal/link"
 	"github.com/afluem/inbox/internal/redact"
 	"github.com/afluem/inbox/internal/store"
 )
@@ -14,15 +19,31 @@ import (
 const (
 	maxLimit   = 100000
 	maxDomains = 100
+
+	// What leaves without a person before the next message waits, whatever
+	// the policy of the inbox. They are far above what a conversation needs,
+	// and stop a program that runs in circles.
+	mostInThread  = 10
+	mostToAddress = 50
+	mostSameText  = 10
+
+	// MostWaiting is how many messages of one agent or API key wait for a
+	// person at a time.
+	MostWaiting = 50
 )
 
-// control applies to a new message what a person set beside the send
-// policy of its inbox: the limits of the agent or the API key that wrote
-// it, which make it wait, and the practice mode of the inbox, in which it
-// ends without leaving. Neither holds for a person. A message that starts to
-// wait asks for a notice.
-func (s *Service) control(ctx context.Context, q store.Q, a Actor, inbox store.Inbox, m *store.Message) error {
+// control applies to a new message what holds beside the send policy of
+// its inbox: the limits of the agent or the API key that wrote it, a pause,
+// and how fast mail leaves, which make it wait, and the practice mode of
+// the inbox, in which it ends without leaving. None holds for a person.
+// Checks are the names of those that made it wait before. A message that
+// starts to wait asks for a notice.
+func (s *Service) control(ctx context.Context, q store.Q, a Actor, inbox store.Inbox, m *store.Message, found []store.Finding) error {
 	limited := a.Kind == APIKey || a.Kind == Agent
+	stop := func(reason, limit string) {
+		found = append(found, store.Finding{Check: CheckLimit, Detail: reason})
+		m.Status, m.WaitingReason, m.Limit = store.WaitingApproval, sentences(m.WaitingReason, reason), limit
+	}
 	if limited && a.ID != "" {
 		reason, limit, fresh, err := s.limited(ctx, q, a, inbox, *m)
 		if err != nil {
@@ -35,7 +56,38 @@ func (s *Service) control(ctx context.Context, q store.Q, a Actor, inbox store.I
 			return err
 		}
 		if reason != "" {
-			m.Status, m.WaitingReason, m.Limit = store.WaitingApproval, sentences(m.WaitingReason, reason), limit
+			stop(reason, limit)
+		}
+	}
+	words := gist(m.Text)
+	strangers, err := s.strangers(ctx, q, inbox, *m)
+	if err != nil {
+		return err
+	}
+	if limited && m.Limit == "" {
+		reason, limit, err := s.paced(ctx, q, a, inbox, *m, words, strangers)
+		if err != nil {
+			return err
+		}
+		if reason != "" {
+			stop(reason, limit)
+		}
+	}
+	if m.Review != nil {
+		m.Review.Findings = found
+	}
+	if limited && m.Status == store.WaitingApproval && !inbox.Practice && a.ID != "" {
+		waiting, err := store.WaitingOf(ctx, q, a.ID)
+		if err != nil {
+			return err
+		}
+		if waiting >= MostWaiting {
+			return refuse(http.StatusTooManyRequests, "too_many_waiting", "%s from %s wait for a person, and that is the most; one of them has to be decided before another can wait", count(waiting, "message"), a.Name)
+		}
+	}
+	if !inbox.Practice || !limited {
+		if err := store.CountAddressed(ctx, q, *m, store.Addressed{Actor: a.ID, Gist: words, Alone: limited && m.Status == store.Queued, First: strangers}); err != nil {
+			return err
 		}
 	}
 	if limited && inbox.Practice {
@@ -54,6 +106,60 @@ func (s *Service) control(ctx context.Context, q store.Q, a Actor, inbox store.I
 		return s.notice(ctx, q, inbox, m.WaitingReason, writer)
 	}
 	return nil
+}
+
+// WaitingOf counts the messages of an agent or an API key that wait for a
+// person, of which it has MostWaiting at the most.
+func (s *Service) WaitingOf(ctx context.Context, a Actor) (int, error) {
+	return store.WaitingOf(ctx, s.DB.Read(), a.ID)
+}
+
+// strangers answers the recipients that no inbox of the instance had mail
+// with, apart from its own inboxes and those on the trusted list.
+func (s *Service) strangers(ctx context.Context, q store.Q, inbox store.Inbox, m store.Message) ([]string, error) {
+	local, err := store.FindInboxes(ctx, q, m.Recipients())
+	if err != nil {
+		return nil, err
+	}
+	return store.Strangers(ctx, q, slices.DeleteFunc(m.Recipients(), func(r string) bool { return local[r] != "" || inbox.Trusts(r) }))
+}
+
+// paced answers why how fast mail leaves makes a message of an agent or an
+// API key wait, with the name of the limit, or "": a pause since mail came
+// back, or more than a person would write.
+func (s *Service) paced(ctx context.Context, q store.Q, a Actor, inbox store.Inbox, m store.Message, words string, strangers []string) (reason, limit string, err error) {
+	paused, err := store.PausedFor(ctx, q, a.ID, inbox.Domain)
+	if err == nil {
+		return paused.Name + " sends nothing without a person: " + paused.Reason, store.LimitPaused, nil
+	}
+	if !errors.Is(err, store.ErrNotFound) {
+		return "", "", err
+	}
+	p, err := store.PaceOf(ctx, q, m, words, m.CreatedAt.Add(-time.Hour), m.CreatedAt.Add(-day))
+	if err != nil {
+		return "", "", err
+	}
+	budget := cmp.Or(s.Config.DailyFirstContacts, config.DailyFirstContacts)
+	switch n := len(m.Recipients()); {
+	case n > 1 && p.Recipients+n > inbox.DailyLimit:
+		return fmt.Sprintf("%s wrote to %s in 24 hours, and with these it would pass its limit of %d", inbox.Address, plural(p.Recipients, "address", "addresses"), inbox.DailyLimit), store.LimitInboxRecipients, nil
+	case p.Thread >= mostInThread:
+		return fmt.Sprintf("%s left in this conversation in an hour without a person", count(p.Thread, "message")), store.LimitThreadPace, nil
+	case p.ToAddress >= mostToAddress:
+		return fmt.Sprintf("%s got %s in 24 hours without a person", p.Address, count(p.ToAddress, "message")), store.LimitAddressPace, nil
+	case len(strangers) > 0 && p.Same+len(strangers) > mostSameText:
+		return fmt.Sprintf("%s who had no mail from here before got these words in 24 hours", plural(p.Same, "person", "people")), store.LimitSameText, nil
+	case len(strangers) > 0 && p.First+len(strangers) > budget:
+		return fmt.Sprintf("this instance wrote to %s for the first time in 24 hours without a person, and its limit is %d", plural(p.First, "address", "addresses"), budget), store.LimitFirstContacts, nil
+	}
+	return "", "", nil
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
 }
 
 // rehearsed adds to the history of a message written in practice what
@@ -250,8 +356,9 @@ func (r Rules) controls(i *store.Inbox, changed []string) ([]string, error) {
 		i.HoldWarnings = *r.HoldWarnings
 		changed = append(changed, "holds mail with a warning: "+onOff[i.HoldWarnings])
 	}
-	if r.Redactions == nil {
-		return changed, nil
+	changed, err := r.outgoing(i, changed)
+	if err != nil || r.Redactions == nil {
+		return changed, err
 	}
 	next := store.Redactions{Kinds: []string{}, Patterns: []string{}, UnmaskedFiles: r.Redactions.UnmaskedFiles}
 	for _, k := range redact.Kinds {
@@ -264,20 +371,8 @@ func (r Rules) controls(i *store.Inbox, changed []string) ([]string, error) {
 			return nil, invalid("redactions: %q is not one of %s", k, strings.Join(redact.Kinds, ", "))
 		}
 	}
-	for _, p := range r.Redactions.Patterns {
-		if strings.TrimSpace(p) == "" {
-			continue
-		}
-		p, err := redact.Pattern(p)
-		if err != nil {
-			return nil, invalid("redactions: %q: %s", p, err.Error())
-		}
-		if !slices.Contains(next.Patterns, p) {
-			next.Patterns = append(next.Patterns, p)
-		}
-	}
-	if len(next.Patterns) > redact.MaxPatterns {
-		return nil, invalid("redactions has at most %d patterns", redact.MaxPatterns)
+	if next.Patterns, err = patterns("redactions", r.Redactions.Patterns); err != nil {
+		return nil, err
 	}
 	if next.UnmaskedFiles != i.Redactions.UnmaskedFiles {
 		changed = append(changed, "files that cannot be masked go to agents: "+onOff[next.UnmaskedFiles])
@@ -294,4 +389,93 @@ func (r Rules) controls(i *store.Inbox, changed []string) ([]string, error) {
 		what = []string{"nothing"}
 	}
 	return append(changed, "masks for agents: "+strings.Join(what, ", ")), nil
+}
+
+// OutgoingKinds are the kinds of personal data an inbox looks for in what
+// agents write.
+var OutgoingKinds = []string{redact.Card, redact.IBAN, redact.CPF, redact.CNPJ, store.Contacts}
+
+// outgoing applies the checks on what agents write of a change of rules.
+func (r Rules) outgoing(i *store.Inbox, changed []string) ([]string, error) {
+	if r.Outgoing == nil {
+		return changed, nil
+	}
+	o := *r.Outgoing
+	next := store.Outgoing{Links: []string{}, AnswersCarry: o.AnswersCarry, AfterReading: cmp.Or(o.AfterReading, store.ReadingUnverified), Kinds: []string{}, Words: []string{}}
+	if next.AfterReading != store.ReadingOff && next.AfterReading != store.ReadingUnverified {
+		return nil, invalid("outgoing: after_reading is off or unverified")
+	}
+	for _, l := range o.Links {
+		entry, ok := trustedEntry(l)
+		if strings.Contains(l, "/") {
+			entry, ok = trustedEntry(link.Site(link.Full(l)))
+		}
+		if entry == "" || slices.Contains(next.Links, entry) {
+			continue
+		}
+		if !ok || strings.Contains(entry, "@") {
+			return nil, invalid("outgoing: %q is not a site, such as docs.example.com, or *.example.com for the hosts under one", l)
+		}
+		next.Links = append(next.Links, entry)
+	}
+	if len(next.Links) > maxDomains {
+		return nil, invalid("outgoing: links has at most %d entries", maxDomains)
+	}
+	for _, k := range OutgoingKinds {
+		if slices.Contains(o.Kinds, k) {
+			next.Kinds = append(next.Kinds, k)
+		}
+	}
+	for _, k := range o.Kinds {
+		if !slices.Contains(OutgoingKinds, k) {
+			return nil, invalid("outgoing: %q is not one of %s", k, strings.Join(OutgoingKinds, ", "))
+		}
+	}
+	var err error
+	if next.Words, err = patterns("outgoing", o.Words); err != nil {
+		return nil, err
+	}
+	if next.Same(i.Outgoing) {
+		return changed, nil
+	}
+	i.Outgoing = next
+	what := slices.Clone(next.Kinds)
+	if n := len(next.Words); n > 0 {
+		what = append(what, count(n, "word"))
+	}
+	if next.AfterReading != store.ReadingOff {
+		what = append(what, "mail that agents read")
+	}
+	if len(what) == 0 {
+		what = []string{"links only"}
+	}
+	said := "checks what agents write for: " + strings.Join(what, ", ")
+	if len(next.Links) > 0 {
+		said += "; links that may go out: " + strings.Join(next.Links, ", ")
+	}
+	if next.AnswersCarry {
+		said += "; answers may have new links and files"
+	}
+	return append(changed, said), nil
+}
+
+// patterns answers the words a person lists in a field as they are stored.
+func patterns(field string, list []string) ([]string, error) {
+	out := []string{}
+	for _, p := range list {
+		if strings.TrimSpace(p) == "" {
+			continue
+		}
+		p, err := redact.Pattern(p)
+		if err != nil {
+			return nil, invalid("%s: %q: %s", field, p, err.Error())
+		}
+		if !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	if len(out) > redact.MaxPatterns {
+		return nil, invalid("%s has at most %d patterns", field, redact.MaxPatterns)
+	}
+	return out, nil
 }

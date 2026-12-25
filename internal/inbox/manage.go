@@ -57,7 +57,8 @@ func (s *Service) Inbox(ctx context.Context, a Actor, ref string) (store.Inbox, 
 // the one of the instance, or be empty, for a random one. The rules of
 // the new inbox are the defaults of the instance, or those a deleted one
 // had under the same address unless a person creates it: only a person
-// changes rules.
+// changes rules. One that an agent or an API key creates sends nothing
+// without a person, whatever the default, or it could give itself a way out.
 func (s *Service) CreateInbox(ctx context.Context, a Actor, address, name string) (store.Inbox, error) {
 	if err := a.Require(store.AccessManage); err != nil {
 		return store.Inbox{}, err
@@ -78,7 +79,10 @@ func (s *Service) CreateInbox(ctx context.Context, a Actor, address, name string
 	}
 	i := store.Inbox{
 		ID: id.New("inb"), Address: local + "@" + domain, Domain: domain, Name: name, ReceivePolicy: store.ReceiveAnyone, SendPolicy: s.Config.DefaultSendPolicy, Approvals: 1,
-		Trusted: []string{}, DailyLimit: DefaultDailyLimit, CreatedBy: a.Name, CreatedAt: s.Now(),
+		Trusted: []string{}, DailyLimit: DefaultDailyLimit, Outgoing: store.NewOutgoing(), CreatedBy: a.Name, CreatedAt: s.Now(),
+	}
+	if a.Kind != Person {
+		i.SendPolicy = store.SendApproval
 	}
 	if i.Address == s.noticeFrom() {
 		return store.Inbox{}, invalid("address: the instance writes from %s, and agents would read what comes back to it; use another one", i.Address)
@@ -144,6 +148,7 @@ type Rules struct {
 	Practice      *bool
 	Redactions    *store.Redactions
 	HoldWarnings  *bool
+	Outgoing      *store.Outgoing
 }
 
 // MostApprovals is the most people an inbox asks to approve a message.
@@ -212,6 +217,9 @@ func (s *Service) UpdateInbox(ctx context.Context, a Actor, ref string, r Rules)
 			if err := s.enough(ctx, q, i); err != nil {
 				return err
 			}
+		}
+		if i.SendPolicy != before.SendPolicy || !slices.Equal(i.Trusted, before.Trusted) || !i.Outgoing.Same(before.Outgoing) {
+			i.Revision++
 		}
 		if err := store.SaveInbox(ctx, q, i); err != nil {
 			return err
@@ -354,6 +362,9 @@ func (s *Service) List(ctx context.Context, a Actor, inbox string, f store.Filte
 	if err := s.standing(ctx, s.DB.Read(), each...); err != nil {
 		return nil, err
 	}
+	if err := s.expose(ctx, a, each...); err != nil {
+		return nil, err
+	}
 	return list, s.mask(ctx, a, f.Text, each...)
 }
 
@@ -374,6 +385,9 @@ func (s *Service) Threads(ctx context.Context, a Actor, inbox string, f store.Fi
 		each[i] = &list[i].Last
 	}
 	if err := s.standing(ctx, s.DB.Read(), each...); err != nil {
+		return nil, err
+	}
+	if err := s.expose(ctx, a, each...); err != nil {
 		return nil, err
 	}
 	return list, s.mask(ctx, a, false, each...)
@@ -413,6 +427,9 @@ func (s *Service) maskThread(ctx context.Context, a Actor, t *store.Thread) (err
 func (s *Service) Get(ctx context.Context, a Actor, ref string) (store.Message, error) {
 	m, err := s.get(ctx, s.DB.Read(), a, ref)
 	if err != nil {
+		return m, err
+	}
+	if err := s.expose(ctx, a, &m); err != nil {
 		return m, err
 	}
 	return m, s.mask(ctx, a, true, &m)

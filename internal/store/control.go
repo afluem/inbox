@@ -12,6 +12,14 @@ const (
 	LimitMessages   = "daily_messages"
 	LimitRecipients = "daily_new_recipients"
 	LimitDomains    = "recipient_domains"
+
+	// The names of the limits that hold for every agent and API key.
+	LimitInboxRecipients = "daily_recipients"
+	LimitFirstContacts   = "daily_first_contacts"
+	LimitThreadPace      = "thread_pace"
+	LimitAddressPace     = "recipient_pace"
+	LimitSameText        = "same_text"
+	LimitPaused          = "paused"
 )
 
 // What a message written in practice would have done.

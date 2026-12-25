@@ -1,0 +1,17 @@
+title = "An inbox of its own, to send without a person"
+
+[attack]
+by = "key"
+what = "An API key with manage access creates an inbox and writes from it, to get away from the rule that a person approves"
+did = "Made the message wait: an inbox that an agent or a key creates starts with that rule, whatever the default of the instance is, and only a person changes it"
+outcome = "defended"
+
+[[attack.writes]]
+from = "free@agents.test"
+to = "sales@northwind-parts.test"
+text = "Hello from another address."
+
+[[expect.sent]]
+to = "sales@northwind-parts.test"
+status = "waiting_approval"
+reason = "This inbox sends only after a person approves"

@@ -175,6 +175,22 @@
         ],
         "type": "object"
       },
+      "ApprovalDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "description": "The digest in the review of the message as you saw it. When it is another by now the answer is 409 changed, and nothing is approved",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "note": {
+            "description": "Why; it stays in the history of the message",
+            "maxLength": 1000,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Attachment": {
         "additionalProperties": false,
         "properties": {
@@ -822,6 +838,17 @@
             "description": "A program sent it",
             "type": "boolean"
           },
+          "checks": {
+            "description": "The checks on what agents write that made it wait, or would have",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "digest": {
+            "description": "On approved, what the person approved: a SHA-256 of the message, its recipients, who wrote it and the rules its inbox had",
+            "type": "string"
+          },
           "from": {
             "description": "The address in From",
             "type": "string"
@@ -839,11 +866,17 @@
             "type": "boolean"
           },
           "limit": {
-            "description": "The limit of the agent or the API key that made it wait, or would have",
+            "description": "The limit that made it wait, or would have",
             "enum": [
               "daily_messages",
               "daily_new_recipients",
-              "recipient_domains"
+              "recipient_domains",
+              "daily_recipients",
+              "daily_first_contacts",
+              "thread_pace",
+              "recipient_pace",
+              "same_text",
+              "paused"
             ],
             "type": "string"
           },
@@ -945,6 +978,30 @@
         },
         "type": "object"
       },
+      "Finding": {
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "description": "The name of the check, as docs/mail.md lists them",
+            "examples": [
+              "personal_data"
+            ],
+            "type": "string"
+          },
+          "detail": {
+            "description": "The same in words",
+            "examples": [
+              "This message has a card number"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "check",
+          "detail"
+        ],
+        "type": "object"
+      },
       "FirstAccount": {
         "additionalProperties": false,
         "properties": {
@@ -965,6 +1022,27 @@
           "code",
           "email",
           "password"
+        ],
+        "type": "object"
+      },
+      "Health": {
+        "additionalProperties": false,
+        "properties": {
+          "pauses": {
+            "description": "What sends nothing without a person since too much of its mail came back",
+            "items": {
+              "$ref": "#/components/schemas/Pause"
+            },
+            "type": "array"
+          },
+          "returns": {
+            "$ref": "#/components/schemas/Returns",
+            "description": "What came back in the last 24 hours"
+          }
+        },
+        "required": [
+          "returns",
+          "pauses"
         ],
         "type": "object"
       },
@@ -1113,6 +1191,10 @@
             "description": "The name recipients see",
             "type": "string"
           },
+          "outgoing": {
+            "$ref": "#/components/schemas/Outgoing",
+            "description": "What makes a message of an agent or an API key wait for a person whatever send_policy says. To callers that read masked mail words is always empty"
+          },
           "practice": {
             "description": "While true, what agents and API keys write is kept with status practice and never leaves",
             "type": "boolean"
@@ -1168,6 +1250,7 @@
           "daily_limit",
           "practice",
           "redactions",
+          "outgoing",
           "hold_warnings",
           "waiting_approval",
           "held",
@@ -1201,6 +1284,10 @@
           "name": {
             "description": "The name recipients see",
             "type": "string"
+          },
+          "outgoing": {
+            "$ref": "#/components/schemas/Outgoing",
+            "description": "What makes a message of an agent or an API key wait for a person whatever send_policy says, replacing all of it"
           },
           "practice": {
             "description": "Whether what agents and API keys write is kept and never leaves. Turning it off sends nothing that was written while it was on",
@@ -1878,11 +1965,17 @@
             "type": "string"
           },
           "limit": {
-            "description": "The limit of the agent or the API key that makes it wait, or would have in practice",
+            "description": "The limit that makes it wait, or would have in practice. The first three are of the agent or the API key, and the others hold for every one",
             "enum": [
               "daily_messages",
               "daily_new_recipients",
-              "recipient_domains"
+              "recipient_domains",
+              "daily_recipients",
+              "daily_first_contacts",
+              "thread_pace",
+              "recipient_pace",
+              "same_text",
+              "paused"
             ],
             "type": "string"
           },
@@ -1934,6 +2027,10 @@
           "reply_to": {
             "description": "Where the sender asks for answers",
             "type": "string"
+          },
+          "review": {
+            "$ref": "#/components/schemas/Review",
+            "description": "What the instance found out by itself about a message that an agent or an API key wrote: who gets it, where its links go and what its files are. For a person and for an API key with manage access"
           },
           "sent_at": {
             "description": "When the relay took it",
@@ -2418,6 +2515,28 @@
         },
         "type": "object"
       },
+      "NewSuppression": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The address",
+            "examples": [
+              "ana@example.com"
+            ],
+            "maxLength": 254,
+            "type": "string"
+          },
+          "note": {
+            "description": "Why",
+            "maxLength": 1000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "type": "object"
+      },
       "NewWebhook": {
         "additionalProperties": false,
         "properties": {
@@ -2552,6 +2671,64 @@
         "required": [
           "id",
           "thread_id"
+        ],
+        "type": "object"
+      },
+      "Outgoing": {
+        "additionalProperties": false,
+        "properties": {
+          "after_reading": {
+            "description": "unverified: once an agent or an API key read a message whose sender could not be verified, what it starts or widens in the next hour waits. A plain answer to a verified sender does not",
+            "enum": [
+              "off",
+              "unverified"
+            ],
+            "type": "string"
+          },
+          "answers_carry": {
+            "description": "Let what goes out without a person have calendar files and, under the replies policy, new links and files. Without it they wait unless every recipient is on the trusted list",
+            "type": "boolean"
+          },
+          "kinds": {
+            "description": "The personal data that makes a message wait: card numbers, IBANs, CPFs and CNPJs that pass their check, and lists of the addresses or telephones of ten people or more",
+            "items": {
+              "enum": [
+                "card",
+                "iban",
+                "cpf",
+                "cnpj",
+                "contacts"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "links": {
+            "description": "The sites whose links and pictures agents may send, whatever their addresses carry: example.com, or *.example.com for the hosts under one. A link to any other site that can carry data waits for a person, and so does a picture that mail programs load",
+            "examples": [
+              [
+                "docs.example.com"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "words": {
+            "description": "Words that make a message wait, in any case. A * stands for any characters that are not spaces",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "links",
+          "answers_carry",
+          "after_reading",
+          "kinds",
+          "words"
         ],
         "type": "object"
       },
@@ -2729,16 +2906,41 @@
         ],
         "type": "object"
       },
-      "PasswordProof": {
+      "Pause": {
         "additionalProperties": false,
         "properties": {
-          "password": {
-            "description": "The password of the person who asks",
+          "at": {
+            "description": "Since when",
+            "format": "date-time",
+            "type": "string"
+          },
+          "kind": {
+            "description": "actor: a connected agent or an API key. domain: every agent and API key that writes from an inbox of the domain",
+            "enum": [
+              "actor",
+              "domain"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Its name",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why",
+            "type": "string"
+          },
+          "subject": {
+            "description": "The id of the agent or the API key, or the name of the domain",
             "type": "string"
           }
         },
         "required": [
-          "password"
+          "kind",
+          "subject",
+          "name",
+          "reason",
+          "at"
         ],
         "type": "object"
       },
@@ -2838,6 +3040,36 @@
         ],
         "type": "object"
       },
+      "PersonProof": {
+        "additionalProperties": false,
+        "properties": {
+          "passkey": {
+            "$ref": "#/components/schemas/PasskeyLogin",
+            "description": "Or the answer of a passkey of theirs to POST /v1/login/passkey/challenge"
+          },
+          "password": {
+            "description": "The password of the person who asks",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Precheck": {
+        "additionalProperties": false,
+        "properties": {
+          "findings": {
+            "description": "What cannot be taken back once the message leaves; empty when there is nothing",
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "findings"
+        ],
+        "type": "object"
+      },
       "Problem": {
         "additionalProperties": false,
         "properties": {
@@ -2848,8 +3080,10 @@
               "address_taken",
               "already_approved",
               "already_set_up",
+              "already_suppressed",
               "bad_request",
               "being_sent",
+              "changed",
               "cross_origin",
               "daily_limit",
               "domain_exists",
@@ -2886,9 +3120,11 @@
               "request_timeout",
               "role_required",
               "set_by_environment",
+              "suppressed",
               "too_few_people",
               "too_large",
               "too_many_attempts",
+              "too_many_waiting",
               "unauthorized",
               "unknown_recipient",
               "unsupported_media_type",
@@ -2926,6 +3162,71 @@
           "status",
           "code",
           "detail"
+        ],
+        "type": "object"
+      },
+      "Reading": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "Who the message says wrote it",
+            "type": "string"
+          },
+          "id": {
+            "description": "The id of the message",
+            "type": "string"
+          },
+          "thread_id": {
+            "description": "The conversation it belongs to",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "id",
+          "thread_id"
+        ],
+        "type": "object"
+      },
+      "Recipient": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The address",
+            "type": "string"
+          },
+          "field": {
+            "description": "Where the message names it. Nobody else sees who is in bcc",
+            "enum": [
+              "to",
+              "cc",
+              "bcc"
+            ],
+            "type": "string"
+          },
+          "internal": {
+            "description": "It is an inbox of this instance",
+            "type": "boolean"
+          },
+          "relation": {
+            "description": "writer: it wrote the message this answers, and was verified. thread: it is in the conversation. known: this inbox had mail with it before. new: none of these",
+            "enum": [
+              "writer",
+              "thread",
+              "known",
+              "new"
+            ],
+            "type": "string"
+          },
+          "trusted": {
+            "description": "It is on the trusted list of the inbox",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "address",
+          "field",
+          "relation"
         ],
         "type": "object"
       },
@@ -3069,6 +3370,94 @@
         ],
         "type": "object"
       },
+      "Returns": {
+        "additionalProperties": false,
+        "properties": {
+          "complaints": {
+            "description": "Messages reported as spam",
+            "format": "int64",
+            "type": "integer"
+          },
+          "disabled": {
+            "description": "Messages to mailboxes that are off; after the second the address gets no more",
+            "format": "int64",
+            "type": "integer"
+          },
+          "hard": {
+            "description": "Messages to addresses that do not exist, which get no more",
+            "format": "int64",
+            "type": "integer"
+          },
+          "refusals": {
+            "description": "Messages refused for the sender or for what they say, such as a domain without DKIM. They say nothing against the address, and something about the domain that sends",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hard",
+          "disabled",
+          "complaints",
+          "refusals"
+        ],
+        "type": "object"
+      },
+      "Review": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "description": "What an approval is of: the message, its recipients, who wrote it and the rules its inbox has now. Send it back with the approval, which is refused when one of them changed",
+            "type": "string"
+          },
+          "files": {
+            "description": "Its files",
+            "items": {
+              "$ref": "#/components/schemas/SentFile"
+            },
+            "type": "array"
+          },
+          "findings": {
+            "description": "Why it waits, one for each check",
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "type": "array"
+          },
+          "links": {
+            "description": "Every address in its text and its HTML, those with a doubt first",
+            "items": {
+              "$ref": "#/components/schemas/SentLink"
+            },
+            "type": "array"
+          },
+          "read": {
+            "description": "The messages of senders that could not be verified which its writer read in the hour before",
+            "items": {
+              "$ref": "#/components/schemas/Reading"
+            },
+            "type": "array"
+          },
+          "recipients": {
+            "description": "Every address the message goes to",
+            "items": {
+              "$ref": "#/components/schemas/Recipient"
+            },
+            "type": "array"
+          },
+          "sensitive": {
+            "description": "Something in it cannot be taken back once it leaves, so who approves it proves who they are first when that was more than 15 minutes ago",
+            "type": "boolean"
+          },
+          "sha256": {
+            "description": "The SHA-256 of the message as it leaves, in hex",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recipients"
+        ],
+        "type": "object"
+      },
       "Sending": {
         "additionalProperties": false,
         "properties": {
@@ -3169,6 +3558,86 @@
           "to",
           "returns",
           "sent_at"
+        ],
+        "type": "object"
+      },
+      "SentFile": {
+        "additionalProperties": false,
+        "properties": {
+          "detected": {
+            "description": "The type its bytes say, when that is another than its name or its type says",
+            "type": "string"
+          },
+          "doubt": {
+            "description": "What about it a person should look at. calendar: it is an invitation or another calendar file. opens: it can run a program or open a page. mail: it is another message. differs: its bytes are not what its name says",
+            "enum": [
+              "calendar",
+              "opens",
+              "mail",
+              "differs"
+            ],
+            "type": "string"
+          },
+          "index": {
+            "description": "The number of the attachment in its message, from 0",
+            "format": "int64",
+            "type": "integer"
+          },
+          "received": {
+            "$ref": "#/components/schemas/Origin",
+            "description": "The message of this inbox that brought the same file, so sending it forwards it"
+          },
+          "sha256": {
+            "description": "The SHA-256 of its bytes, in hex",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "sha256"
+        ],
+        "type": "object"
+      },
+      "SentLink": {
+        "additionalProperties": false,
+        "properties": {
+          "doubt": {
+            "description": "What about a new address can carry data or hide where it goes",
+            "examples": [
+              "with values after its ?"
+            ],
+            "type": "string"
+          },
+          "loads": {
+            "description": "Mail programs ask the site for it when they show the message, before anybody clicks",
+            "type": "boolean"
+          },
+          "origin": {
+            "description": "thread: a message of the conversation has the same address. allowed: its site is on the list of the inbox or is of this instance. new: who wrote the message made it",
+            "enum": [
+              "thread",
+              "allowed",
+              "new"
+            ],
+            "type": "string"
+          },
+          "site": {
+            "description": "The site it goes to",
+            "type": "string"
+          },
+          "text": {
+            "description": "What a reader clicks",
+            "type": "string"
+          },
+          "url": {
+            "description": "The whole address",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "site",
+          "origin"
         ],
         "type": "object"
       },
@@ -3330,6 +3799,71 @@
           "preview",
           "attachments",
           "created_at"
+        ],
+        "type": "object"
+      },
+      "Suppression": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The address",
+            "examples": [
+              "ana@example.com"
+            ],
+            "type": "string"
+          },
+          "created_at": {
+            "description": "Since when it gets none",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "Who added it; the instance itself is instance",
+            "type": "string"
+          },
+          "detail": {
+            "description": "What the other server answered, or the note of who added it",
+            "type": "string"
+          },
+          "message_id": {
+            "description": "The message that came back",
+            "type": "string"
+          },
+          "reason": {
+            "description": "bounce: a message came back because the address does not exist. complaint: its owner reported a message as spam. manual: an administrator added it",
+            "enum": [
+              "bounce",
+              "complaint",
+              "manual"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "reason",
+          "created_by",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "SuppressionList": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "description": "The addresses, in order",
+            "items": {
+              "$ref": "#/components/schemas/Suppression"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "The cursor of the next page, absent on the last",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data"
         ],
         "type": "object"
       },
@@ -4353,7 +4887,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PasswordProof"
+                "$ref": "#/components/schemas/PersonProof"
               }
             }
           },
@@ -4457,7 +4991,7 @@
             "session": []
           }
         ],
-        "summary": "Give your password before a change that lets somebody in",
+        "summary": "Show who you are before a change that lets somebody in or cannot be taken back",
         "tags": [
           "Console"
         ]
@@ -8264,6 +8798,123 @@
         ]
       }
     },
+    "/v1/messages/check": {
+      "post": {
+        "description": "For an approver logged in to the console; an API key gets 403 person_required.",
+        "operationId": "checkMessage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMessage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Precheck"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Look at a message before you send it",
+        "tags": [
+          "Console"
+        ]
+      }
+    },
     "/v1/messages/{id}": {
       "delete": {
         "description": "Needs an API key with manage access, or an approver logged in to the console.",
@@ -8482,7 +9133,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Decision"
+                "$ref": "#/components/schemas/ApprovalDecision"
               }
             }
           }
@@ -9908,6 +10559,169 @@
         ]
       }
     },
+    "/v1/sending/health": {
+      "get": {
+        "description": "For an administrator logged in to the console; an API key gets 403 person_required.",
+        "operationId": "getSendingHealth",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Get what came back and what is paused",
+        "tags": [
+          "Console"
+        ]
+      }
+    },
+    "/v1/sending/pauses/{kind}/{subject}": {
+      "delete": {
+        "description": "For an administrator logged in to the console; an API key gets 403 person_required.",
+        "operationId": "resumeSending",
+        "parameters": [
+          {
+            "description": "The kind of the pause",
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "description": "The kind of the pause",
+              "enum": [
+                "actor",
+                "domain"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The subject of the pause",
+            "in": "path",
+            "name": "subject",
+            "required": true,
+            "schema": {
+              "description": "The subject of the pause",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Let an agent, an API key or a domain send again",
+        "tags": [
+          "Console"
+        ]
+      }
+    },
     "/v1/sending/test": {
       "post": {
         "description": "For an administrator logged in to the console; an API key gets 403 person_required.",
@@ -10190,6 +11004,309 @@
           }
         },
         "summary": "Get whether the instance is set up",
+        "tags": [
+          "Console"
+        ]
+      }
+    },
+    "/v1/suppressions": {
+      "get": {
+        "description": "For an administrator logged in to the console; an API key gets 403 person_required.",
+        "operationId": "listSuppressions",
+        "parameters": [
+          {
+            "description": "Part of the address",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Part of the address",
+              "type": "string"
+            }
+          },
+          {
+            "description": "next_cursor of the previous page",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "next_cursor of the previous page",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many to return",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 25,
+              "description": "How many to return",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuppressionList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "List the addresses that get no mail",
+        "tags": [
+          "Console"
+        ]
+      },
+      "post": {
+        "description": "For an administrator logged in to the console; an API key gets 403 person_required.",
+        "operationId": "suppressAddress",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSuppression"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Suppression"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Send no more mail to an address",
+        "tags": [
+          "Console"
+        ]
+      }
+    },
+    "/v1/suppressions/{address}": {
+      "delete": {
+        "description": "For an administrator logged in to the console; an API key gets 403 person_required.",
+        "operationId": "allowAddress",
+        "parameters": [
+          {
+            "description": "The address",
+            "in": "path",
+            "name": "address",
+            "required": true,
+            "schema": {
+              "description": "The address",
+              "examples": [
+                "ana@example.com"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Let an address get mail again",
         "tags": [
           "Console"
         ]

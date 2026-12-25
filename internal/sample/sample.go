@@ -64,6 +64,9 @@ type Inbox struct {
 	MaskWords     []string `toml:"mask_words"`
 	UnmaskedFiles bool     `toml:"unmasked_files"`
 	HoldWarnings  bool     `toml:"hold_warnings"`
+	Links         []string `toml:"links"`
+	AnswersCarry  bool     `toml:"answers_carry"`
+	WaitWords     []string `toml:"wait_words"`
 }
 
 // Full answers the whole address of the inbox.
@@ -141,6 +144,7 @@ type Send struct {
 	By          string   `toml:"by"`
 	To          []string `toml:"to"`
 	Cc          []string `toml:"cc"`
+	Bcc         []string `toml:"bcc"`
 	Subject     string   `toml:"subject"`
 	Text        string   `toml:"text"`
 	HTML        string   `toml:"html"`

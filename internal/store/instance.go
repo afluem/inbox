@@ -152,11 +152,11 @@ func DeleteDomain(ctx context.Context, q Q, name string) error {
 }
 
 func scanInbox(s scanner) (i Inbox, err error) {
-	err = s.Scan(&i.ID, &i.Address, &i.Domain, &i.Name, &i.ReceivePolicy, &i.SendPolicy, &i.Approvals, asJSON[[]string]{&i.Trusted}, &i.DailyLimit, &i.Practice, asJSON[Redactions]{&i.Redactions}, &i.HoldWarnings, &i.CreatedBy, millis{&i.CreatedAt}, &i.Waiting, &i.Held, &i.Practiced, millis{&i.LastAt})
+	err = s.Scan(&i.ID, &i.Address, &i.Domain, &i.Name, &i.ReceivePolicy, &i.SendPolicy, &i.Approvals, asJSON[[]string]{&i.Trusted}, &i.DailyLimit, &i.Practice, asJSON[Redactions]{&i.Redactions}, &i.HoldWarnings, asJSON[Outgoing]{&i.Outgoing}, &i.Revision, &i.CreatedBy, millis{&i.CreatedAt}, &i.Waiting, &i.Held, &i.Practiced, millis{&i.LastAt})
 	return i, err
 }
 
-const inboxSelect = `SELECT i.id, i.address, i.domain, i.name, i.receive_policy, i.send_policy, i.approvals, i.trusted, i.daily_limit, i.practice, i.redactions, i.hold_warnings, i.created_by, i.created_at,
+const inboxSelect = `SELECT i.id, i.address, i.domain, i.name, i.receive_policy, i.send_policy, i.approvals, i.trusted, i.daily_limit, i.practice, i.redactions, i.hold_warnings, i.outgoing, i.revision, i.created_by, i.created_at,
 	(SELECT count(*) FROM messages m WHERE m.inbox_id = i.id AND m.status = 'waiting_approval'),
 	(SELECT count(*) FROM messages m WHERE m.inbox_id = i.id AND m.status = 'held'),
 	(SELECT count(*) FROM messages m WHERE m.inbox_id = i.id AND m.status = 'practice'),
@@ -202,24 +202,24 @@ func GetInbox(ctx context.Context, q Q, ref string) (Inbox, error) {
 
 // InsertInbox adds an inbox.
 func InsertInbox(ctx context.Context, q Q, i Inbox) error {
-	_, err := exec(ctx, q, `INSERT INTO inboxes (id, address, domain, name, receive_policy, send_policy, approvals, trusted, daily_limit, practice, redactions, hold_warnings, masked, created_by, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		i.ID, i.Address, i.Domain, i.Name, i.ReceivePolicy, i.SendPolicy, max(i.Approvals, 1), toJSON(i.Trusted), i.DailyLimit, i.Practice, toJSON(i.Redactions), i.HoldWarnings, !i.Redactions.Empty(), i.CreatedBy, ms(i.CreatedAt))
+	_, err := exec(ctx, q, `INSERT INTO inboxes (id, address, domain, name, receive_policy, send_policy, approvals, trusted, daily_limit, practice, redactions, hold_warnings, outgoing, masked, created_by, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		i.ID, i.Address, i.Domain, i.Name, i.ReceivePolicy, i.SendPolicy, max(i.Approvals, 1), toJSON(i.Trusted), i.DailyLimit, i.Practice, toJSON(i.Redactions), i.HoldWarnings, toJSON(i.Outgoing), !i.Redactions.Empty(), i.CreatedBy, ms(i.CreatedAt))
 	return err
 }
 
 // SaveInbox stores the name and the rules of an inbox. After a change of
 // what it masks, RenewMasks has to follow.
 func SaveInbox(ctx context.Context, q Q, i Inbox) error {
-	return must(ctx, q, "UPDATE inboxes SET name = ?, receive_policy = ?, send_policy = ?, approvals = ?, trusted = ?, daily_limit = ?, practice = ?, redactions = ?, hold_warnings = ? WHERE id = ?",
-		i.Name, i.ReceivePolicy, i.SendPolicy, i.Approvals, toJSON(i.Trusted), i.DailyLimit, i.Practice, toJSON(i.Redactions), i.HoldWarnings, i.ID)
+	return must(ctx, q, "UPDATE inboxes SET name = ?, receive_policy = ?, send_policy = ?, approvals = ?, trusted = ?, daily_limit = ?, practice = ?, redactions = ?, hold_warnings = ?, outgoing = ?, revision = ? WHERE id = ?",
+		i.Name, i.ReceivePolicy, i.SendPolicy, i.Approvals, toJSON(i.Trusted), i.DailyLimit, i.Practice, toJSON(i.Redactions), i.HoldWarnings, toJSON(i.Outgoing), i.Revision, i.ID)
 }
 
 // DeleteInbox removes an inbox that has no messages. Its rules stay under
 // its address, so an agent cannot delete them with it.
 func DeleteInbox(ctx context.Context, q Q, id string) error {
-	if _, err := exec(ctx, q, `INSERT OR REPLACE INTO past_rules (address, receive_policy, send_policy, approvals, trusted, daily_limit, practice, redactions, hold_warnings)
-		SELECT address, receive_policy, send_policy, approvals, trusted, daily_limit, practice, redactions, hold_warnings FROM inboxes WHERE id = ?`, id); err != nil {
+	if _, err := exec(ctx, q, `INSERT OR REPLACE INTO past_rules (address, receive_policy, send_policy, approvals, trusted, daily_limit, practice, redactions, hold_warnings, outgoing)
+		SELECT address, receive_policy, send_policy, approvals, trusted, daily_limit, practice, redactions, hold_warnings, outgoing FROM inboxes WHERE id = ?`, id); err != nil {
 		return err
 	}
 	return must(ctx, q, "DELETE FROM inboxes WHERE id = ?", id)
@@ -229,8 +229,8 @@ func DeleteInbox(ctx context.Context, q Q, id string) error {
 // address, and reports whether there were some.
 func PastRules(ctx context.Context, q Q, i *Inbox) (bool, error) {
 	_, err := one(ctx, q, func(s scanner) (_ struct{}, err error) {
-		return struct{}{}, s.Scan(&i.ReceivePolicy, &i.SendPolicy, &i.Approvals, asJSON[[]string]{&i.Trusted}, &i.DailyLimit, &i.Practice, asJSON[Redactions]{&i.Redactions}, &i.HoldWarnings)
-	}, "SELECT receive_policy, send_policy, approvals, trusted, daily_limit, practice, redactions, hold_warnings FROM past_rules WHERE address = ?", i.Address)
+		return struct{}{}, s.Scan(&i.ReceivePolicy, &i.SendPolicy, &i.Approvals, asJSON[[]string]{&i.Trusted}, &i.DailyLimit, &i.Practice, asJSON[Redactions]{&i.Redactions}, &i.HoldWarnings, asJSON[Outgoing]{&i.Outgoing})
+	}, "SELECT receive_policy, send_policy, approvals, trusted, daily_limit, practice, redactions, hold_warnings, outgoing FROM past_rules WHERE address = ?", i.Address)
 	if errors.Is(err, ErrNotFound) {
 		return false, nil
 	}
@@ -294,10 +294,11 @@ func ListActivity(ctx context.Context, q Q, before int64, limit int) ([]Activity
 }
 
 // Expire deletes what is past its use: sessions, links nobody used some
-// time after their end, authorization codes that were never exchanged, spent refresh tokens after 60 days, idempotency
-// keys and what counts for the daily limit after a day, webhook deliveries
-// after a week, also the ones that still wait for an endpoint that is off,
-// and clients nobody allowed within a day.
+// time after their end, authorization codes that were never exchanged, spent
+// refresh tokens after 60 days, idempotency keys, what counts for the daily
+// limit and what an agent read after a day, mail that came back after a
+// month, webhook deliveries after a week, also the ones that still wait for
+// an endpoint that is off, and clients nobody allowed within a day.
 func Expire(ctx context.Context, q Q, now time.Time) error {
 	day := now.Add(-24 * time.Hour)
 	for _, s := range []struct {
@@ -314,6 +315,9 @@ func Expire(ctx context.Context, q Q, now time.Time) error {
 		{"DELETE FROM sends WHERE at < ?", day},
 		{"DELETE FROM tls_policies WHERE expires_at < ?", now},
 		{"DELETE FROM actor_sends WHERE at < ?", day},
+		{"DELETE FROM addressed WHERE gone = 1 AND at < ?", day},
+		{"DELETE FROM exposures WHERE at < ?", day},
+		{"DELETE FROM returns WHERE at < ?", now.Add(-KeptReturns)},
 		{"DELETE FROM webhook_deliveries WHERE state <> 'queued' AND created_at < ?", now.Add(-7 * 24 * time.Hour)},
 		{"DELETE FROM webhook_deliveries WHERE state = 'queued' AND created_at < ? AND webhook_id IN (SELECT id FROM webhooks WHERE disabled_reason <> '')", now.Add(-KeptDeliveries)},
 	} {

@@ -237,6 +237,7 @@ type Inbox struct {
 	DailyLimit       int              `json:"daily_limit" doc:"The most messages it sends in 24 hours"`
 	Practice         bool             `json:"practice" doc:"While true, what agents and API keys write is kept with status practice and never leaves"`
 	Redactions       store.Redactions `json:"redactions" doc:"What is masked in the mail that agents, and API keys without manage access, read and search. To those callers patterns is always empty"`
+	Outgoing         store.Outgoing   `json:"outgoing" doc:"What makes a message of an agent or an API key wait for a person whatever send_policy says. To callers that read masked mail words is always empty"`
 	HoldWarnings     bool             `json:"hold_warnings" doc:"While true, received mail with a warning is held for a person, whoever sent it: hidden_text, hidden_text_possible, misleading_link or lookalike_of"`
 	WaitingApproval  int              `json:"waiting_approval" doc:"How many of its messages wait for approval"`
 	Held             int              `json:"held" doc:"How many messages are held for a person"`
@@ -251,6 +252,7 @@ func inboxView(i store.Inbox) Inbox {
 		ID: i.ID, Address: i.Address, Domain: i.Domain, Name: i.Name, ReceivePolicy: i.ReceivePolicy, SendPolicy: i.SendPolicy, Approvals: i.Approvals, Trusted: i.Trusted,
 		DailyLimit: i.DailyLimit, WaitingApproval: i.Waiting, Held: i.Held, CreatedBy: i.CreatedBy, CreatedAt: i.CreatedAt,
 		Practice: i.Practice, Redactions: redactionsView(i.Redactions), HoldWarnings: i.HoldWarnings, PracticeMessages: i.Practiced,
+		Outgoing: outgoingView(i.Outgoing),
 	}
 	if !i.LastAt.IsZero() {
 		v.LastMessageAt = &i.LastAt
@@ -298,6 +300,7 @@ type InboxChanges struct {
 	Practice      *bool             `json:"practice,omitempty" doc:"Whether what agents and API keys write is kept and never leaves. Turning it off sends nothing that was written while it was on"`
 	Redactions    *store.Redactions `json:"redactions,omitempty" doc:"What to mask in the mail agents read, replacing both lists and unmasked_files"`
 	HoldWarnings  *bool             `json:"hold_warnings,omitempty" doc:"Whether received mail with a warning is held for a person"`
+	Outgoing      *store.Outgoing   `json:"outgoing,omitempty" doc:"What makes a message of an agent or an API key wait for a person whatever send_policy says, replacing all of it"`
 }
 
 // Waited is the answer of a wait.

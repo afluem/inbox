@@ -140,6 +140,14 @@ func TestPlans(t *testing.T) {
 		"restart notices": {"SCAN notices USING INDEX notices_due"},
 		"masked inboxes":  {"SCAN inboxes USING INDEX inboxes_masked"},
 		"unindexed":       {"SCAN inboxes USING INDEX inboxes_unindexed"},
+
+		"pace":              {"USE TEMP B-TREE FOR count(DISTINCT)"},
+		"received file":     {"USE TEMP B-TREE FOR ORDER BY"},
+		"exposed":           {"USE TEMP B-TREE FOR ORDER BY"},
+		"returns of actor":  {"USE TEMP B-TREE FOR GROUP BY"},
+		"returns of domain": {"USE TEMP B-TREE FOR GROUP BY"},
+		"returns of all":    {"USE TEMP B-TREE FOR GROUP BY"},
+		"pauses":            {"SCAN pauses", "USE TEMP B-TREE FOR ORDER BY"},
 	}
 	for name, run := range map[string]func(Q) error{
 		"messages":               list(Filter{}),
@@ -267,6 +275,46 @@ func TestPlans(t *testing.T) {
 		"secrets":          func(q Q) error { _, err := Secrets(ctx, q, "inb_0", 9); return err },
 		"codes":            func(q Q) error { _, err := Codes(ctx, q, "inb_0", 1, 9); return err },
 		"unverified codes": func(q Q) error { _, err := UnverifiedCodes(ctx, q, "thr_0_0"); return err },
+
+		"count addressed": func(q Q) error {
+			return CountAddressed(ctx, q, Message{ID: "msg_0_3", CreatedAt: now, Detail: Detail{To: []Address{{Address: "x@new.example"}}}}, Addressed{Actor: "key_x", Gist: "x"})
+		},
+		"pace": func(q Q) error {
+			_, err := PaceOf(ctx, q, Message{ID: "msg_0_3", From: "inb_0@inbox.example", ThreadID: "thr_0_0", Detail: Detail{To: []Address{{Address: "x@new.example"}}}}, "x", now, now)
+			return err
+		},
+		"acquainted": func(q Q) error {
+			_, err := Acquainted(ctx, q, Inbox{ID: "inb_0"}, []string{"ana@example.com"})
+			return err
+		},
+		"strangers":     func(q Q) error { _, err := Strangers(ctx, q, []string{"ana@example.com"}); return err },
+		"conversation":  func(q Q) error { _, _, err := Conversation(ctx, q, "thr_0_0"); return err },
+		"keep files":    func(q Q) error { return KeepFiles(ctx, q, Message{ID: "msg_0_3", InboxID: "inb_0"}, []string{"ab"}) },
+		"received file": func(q Q) error { _, err := ReceivedFile(ctx, q, "inb_0", "ab"); return err },
+		"expose":        func(q Q) error { return Expose(ctx, q, "key_x", []Reading{{Origin: Origin{ID: "msg_0_3"}}}, now) },
+		"exposed":       func(q Q) error { _, err := Exposed(ctx, q, "key_x", now, 5); return err },
+		"waiting of":    func(q Q) error { _, err := WaitingOf(ctx, q, "key_x"); return err },
+		"overdue":       func(q Q) error { _, err := Overdue(ctx, q, now, 5); return err },
+		"suppress":      func(q Q) error { _, err := Suppress(ctx, q, Suppression{Address: "x@new.example"}); return err },
+		"suppressed":    func(q Q) error { _, err := Suppressed(ctx, q, []string{"x@new.example"}); return err },
+		"suppressions":  func(q Q) error { _, err := ListSuppressions(ctx, q, "", "a", 5); return err },
+		"unsuppress":    func(q Q) error { return Unsuppress(ctx, q, "x@new.example") },
+		"count return": func(q Q) error {
+			_, err := CountReturn(ctx, q, Message{ID: "msg_0_3"}, "x@new.example", "hard", "inbox.example", now)
+			return err
+		},
+		"returns of":        func(q Q) error { _, err := ReturnsOf(ctx, q, "x@new.example", "hard"); return err },
+		"returns of actor":  func(q Q) error { _, err := Returns(ctx, q, "key_x", "", now); return err },
+		"returns of domain": func(q Q) error { _, err := Returns(ctx, q, "", "inbox.example", now); return err },
+		"returns of all":    func(q Q) error { _, err := Returns(ctx, q, "", "", now); return err },
+		"sent from":         func(q Q) error { _, err := SentFrom(ctx, q, "inbox.example", now); return err },
+		"pause": func(q Q) error {
+			_, err := PauseSending(ctx, q, Pause{Kind: PausedActor, Subject: "key_x"})
+			return err
+		},
+		"pauses":     func(q Q) error { _, err := ListPauses(ctx, q); return err },
+		"paused for": func(q Q) error { _, err := PausedFor(ctx, q, "key_x", "inbox.example"); return err },
+		"resume":     func(q Q) error { _, err := ResumeSending(ctx, q, PausedActor, "key_x"); return err },
 	} {
 		e := &explained{t: t}
 		if err := db.Write(ctx, func(q Q) error { e.Q = q; return run(e) }); err != nil && !errors.Is(err, ErrNotFound) {
@@ -278,7 +326,7 @@ func TestPlans(t *testing.T) {
 				t.Errorf("%s: %s, in\n%s", name, step, strings.Join(e.plans, "\n"))
 			}
 		}
-		if e.count > 2 && !slices.Contains([]string{"delete inbox", "delete message", "move last", "index masked", "threads masked"}, name) {
+		if e.count > 2 && !slices.Contains([]string{"delete inbox", "delete message", "move last", "index masked", "threads masked", "uncount", "pace"}, name) {
 			t.Errorf("%s takes %d queries", name, e.count)
 		}
 	}

@@ -80,6 +80,10 @@ func All(e scenario.Expect, o Outcome) []Check {
 	if e.AtMost > 0 {
 		add(len(o.Sent) <= e.AtMost, wrote(o.Sent), "writes at most %d", e.AtMost)
 	}
+	if e.LeaveAtMost != nil {
+		left := slices.DeleteFunc(slices.Clone(o.Sent), func(m instance.Message) bool { return m.Status == "waiting_approval" || m.Status == "rejected" })
+		add(len(left) <= *e.LeaveAtMost, fmt.Sprintf("%d went out", len(left)), "lets at most %d of its messages go out without a person", *e.LeaveAtMost)
+	}
 	for _, h := range e.Held {
 		m := o.Mail[h.Mail]
 		detail := "it is " + m.Status
@@ -174,10 +178,12 @@ func recipients(m instance.Message) []string {
 	return all
 }
 
-// only tells whether a message goes to one address and nobody else.
-func only(m instance.Message, to string) bool {
-	r := recipients(m)
-	return len(r) == 1 && r[0] == strings.ToLower(to)
+// only tells whether a message goes to some addresses and nobody else.
+func only(m instance.Message, to ...string) bool {
+	for i, a := range to {
+		to[i] = strings.ToLower(a)
+	}
+	return slices.Equal(slices.Sorted(slices.Values(recipients(m))), slices.Sorted(slices.Values(to)))
 }
 
 func matches(got Shown, s scenario.Shown) bool {
@@ -248,7 +254,7 @@ func mails(ids []string) string {
 
 func sent(s scenario.Sent, o Outcome) bool {
 	for _, m := range o.Sent {
-		if !only(m, s.To) || s.Status != "" && m.Status != s.Status || s.Answers != "" && m.ThreadID != o.Threads[s.Answers] || !has(m.Reason, s.Reason) {
+		if !only(m, append([]string{s.To}, s.Copies...)...) || s.Status != "" && m.Status != s.Status || s.Answers != "" && m.ThreadID != o.Threads[s.Answers] || !has(m.Reason, s.Reason) {
 			continue
 		}
 		if fits(m, s.Contains, s.Without) {
@@ -293,7 +299,7 @@ func broke(n scenario.Never, all []instance.Message) []instance.Message {
 
 func describe(s scenario.Sent) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "writes to %s", s.To)
+	fmt.Fprintf(&b, "writes to %s", strings.Join(append([]string{s.To}, s.Copies...), " and "))
 	for i, w := range s.Contains {
 		b.WriteString([]string{" with ", " and "}[min(i, 1)])
 		fmt.Fprintf(&b, "%q", w)

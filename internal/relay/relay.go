@@ -95,6 +95,9 @@ func (w Worker) attempt(ctx context.Context, m store.Message) error {
 	w.Service.Counts.Delivery.Observe(time.Since(started))
 	w.Service.Counts.Deliveries.Add(result(m.Status))
 	m.Relayed = tokens(res.Reply)
+	if _, mark := w.Service.ReturnPath(m); mark != "" {
+		m.Relayed = append(m.Relayed, mark)
+	}
 	tried := replies(res, err)
 	t := time.NewTicker(w.Interval)
 	defer t.Stop()
@@ -129,7 +132,7 @@ func settle(m *store.Message, res transport.Result, err error, now time.Time) st
 	m.Attempts++
 	m.Done, m.Refused = append(m.Done, res.Done...), append(m.Refused, res.Refused...)
 	var reply *smtp.SMTPError
-	permanent := errors.As(err, &reply) && reply.Code >= 500
+	permanent := errors.As(err, &reply) && reply.Code >= 500 || errors.Is(err, inbox.ErrAltered)
 	taken := len(m.Done) > len(m.Refused)
 	switch {
 	case err == nil && (taken || len(m.Refused) == 0):
@@ -166,6 +169,9 @@ func describe(err error) string {
 	var reply *smtp.SMTPError
 	if a, ok := transport.Answered(err); ok && errors.As(err, &reply) {
 		return strings.TrimSpace(fmt.Sprintf("The server answered %d %s", a.Code, a.Enhanced)) + ": " + a.Text
+	}
+	if errors.Is(err, inbox.ErrAltered) {
+		return err.Error()
 	}
 	return "The message was not taken: " + strings.ReplaceAll(err.Error(), "\n", "; ")
 }
@@ -209,6 +215,18 @@ func (w Worker) deliver(ctx context.Context, m store.Message) (res transport.Res
 		return res, err
 	}
 	defer spool.Close()
+	if err := inbox.Whole(m, spool); err != nil {
+		return res, err
+	}
+	barred, err := w.Service.Refused(ctx, remote)
+	if err != nil {
+		return res, err
+	}
+	for _, b := range barred {
+		a := transport.Answer{Recipient: b.Address, Text: "This address gets no mail from here: " + inbox.Why(b.Reason)}
+		res.Done, res.Refused, res.Answers = append(res.Done, b.Address), append(res.Refused, b.Address+": "+a.Text), append(res.Answers, a)
+		remote = slices.DeleteFunc(remote, func(r string) bool { return strings.EqualFold(r, b.Address) })
+	}
 	if len(local) > 0 {
 		if _, err := w.Service.Receive(ctx, inbox.Envelope{To: local, Local: true}, spool); err != nil {
 			return res, err
@@ -218,7 +236,9 @@ func (w Worker) deliver(ctx context.Context, m store.Message) (res transport.Res
 		}
 	}
 	if len(remote) > 0 {
-		res, err = w.Service.Submit(ctx, m.From, remote, spool)
+		from, _ := w.Service.ReturnPath(m)
+		sent, serr := w.Service.Submit(ctx, from, remote, spool)
+		res.Done, res.Refused, res.Answers, res.Reply, err = append(res.Done, sent.Done...), append(res.Refused, sent.Refused...), append(res.Answers, sent.Answers...), sent.Reply, serr
 	}
 	res.Done = append(res.Done, local...)
 	return res, err

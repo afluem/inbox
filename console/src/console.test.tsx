@@ -42,6 +42,13 @@ const inbox: Inbox = {
   created_at: AT,
   created_by: "ana@example.com",
   send_policy: "approval",
+  outgoing: {
+    links: [],
+    answers_carry: false,
+    after_reading: "unverified",
+    kinds: ["card", "iban", "cpf", "contacts"],
+    words: [],
+  },
   approvals: 1,
   receive_policy: "anyone",
   hold_warnings: false,
@@ -135,6 +142,7 @@ beforeEach(() => {
       records: [],
     }),
     "GET /v1/messages": page(summary(waiting)),
+    "POST /v1/messages/check": { findings: [] },
     "GET /v1/threads": page({ id: "thr_1", messages: 2, last: summary(waiting) }),
     "GET /v1/threads/thr_1": { id: "thr_1", data: [received, waiting] },
   };
@@ -427,7 +435,7 @@ test("a refused approval says why and keeps the message", async () => {
   open("/threads/thr_1");
   await screen.findByText("I sent two new ones.");
   press("Approve and send");
-  expect(await screen.findAllByText("The message did not change.")).not.toHaveLength(0);
+  expect(await screen.findAllByText("Nothing was decided.")).not.toHaveLength(0);
   expect(screen.getAllByText("This inbox sent its 100 messages of today.")).not.toHaveLength(0);
   expect(screen.getByRole("button", { name: "Approve and send" })).toBeTruthy();
 });
@@ -775,8 +783,187 @@ test("the rules of an inbox are saved as the API takes them", async () => {
       daily_limit: 100,
       practice: false,
       redactions: { kinds: [], patterns: [], unmasked_files: false },
+      outgoing: inbox.outgoing,
     }),
   );
+});
+
+test("what waits under every rule is a rule of an inbox that sends without a person", async () => {
+  replies["PATCH /v1/inboxes/inb_1"] = {
+    ...inbox,
+    send_policy: "replies",
+    outgoing: { ...inbox.outgoing, links: ["docs.example.com"], words: ["Heron"] },
+  };
+  open("/inboxes/support@inbox.example.com?tab=rules");
+  await screen.findByLabelText(/^Trusted/);
+  expect(screen.queryByLabelText(/^Sites that links may go to/)).toBeNull();
+  fireEvent.click(screen.getByLabelText(/Answers and trusted recipients/));
+  fireEvent.click(screen.getByLabelText(/^CNPJs/));
+  fireEvent.click(
+    within(screen.getByRole("group", { name: "Waits under every rule" })).getByLabelText("IBANs"),
+  );
+  fireEvent.click(screen.getByLabelText(/What it starts waits for an hour/));
+  fireEvent.click(screen.getByLabelText(/May have new links, files and invitations/));
+  type(/^Sites that links may go to/, "Docs.example.com\n\n");
+  type(/^Words that wait/, " Heron \n");
+  press("Save rules");
+  await waitFor(() =>
+    expect(bodyOf("PATCH /v1/inboxes/inb_1")).toMatchObject({
+      outgoing: {
+        links: ["Docs.example.com"],
+        answers_carry: true,
+        after_reading: "off",
+        kinds: ["card", "cpf", "contacts", "cnpj"],
+        words: ["Heron"],
+      },
+    }),
+  );
+  await waitFor(() =>
+    expect(screen.getByLabelText(/^Sites that links may go to/)).toHaveProperty(
+      "value",
+      "docs.example.com",
+    ),
+  );
+});
+
+const looked: Message = {
+  ...waiting,
+  attachments: [{ index: 0, filename: "terms.pdf", content_type: "application/pdf", size: 900 }],
+  review: {
+    recipients: [
+      { address: "tiago@example.org", field: "to", relation: "writer" },
+      { address: "bia@new.example", field: "to", relation: "new" },
+      { address: "rui@example.org", field: "bcc", relation: "known", trusted: true },
+    ],
+    links: [
+      {
+        url: "https://collect.example/p.png?d=482913",
+        site: "collect.example",
+        origin: "new",
+        loads: true,
+        doubt: "with values after its ?",
+      },
+      { url: "https://example.org/order", site: "example.org", origin: "thread" },
+    ],
+    files: [{ index: 0, sha256: "00", received: { id: "msg_9", thread_id: "thr_9" } }],
+    read: [{ id: "msg_8", thread_id: "thr_8", from: "promo@shop.example" }],
+    findings: [
+      { check: "send_policy", detail: "This starts a conversation with bia@new.example" },
+      { check: "remote_content", detail: "This message has content that mail programs load" },
+      { check: "forwarded_file", detail: "This message has a file that arrived in this inbox" },
+    ],
+    sensitive: true,
+    digest: "d1",
+  },
+};
+
+test("who approves sees who gets a message and what is in it before its words, and approves that", async () => {
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [looked] };
+  replies["GET /v1/account"] = { email: instance.email, role: "admin", passkeys: [], sessions: 1 };
+  wantsProof("POST /v1/messages/msg_2/approve", { ...looked, status: "queued" });
+  open("/threads/thr_1");
+  const found = await screen.findByLabelText("What the instance found");
+  const rows = within(found)
+    .getAllByRole("listitem")
+    .map((row) => row.textContent);
+  expect(rows).toEqual([
+    "bia@new.exampleNew to this inbox",
+    "tiago@example.orgSender of the message it answers",
+    "rui@example.orgTrusted",
+    "collect.examplehttps://collect.example/p.png?d=482913Loads when the message opensHas values after its ?",
+    "example.orghttps://example.org/orderIn the conversation",
+    "terms.pdfArrived in this inboxShow",
+    "promo@shop.exampleUnverified senderShow",
+  ]);
+  expect(within(found).queryByRole("link", { name: /collect/ })).toBeNull();
+  expect(screen.getByText("This starts a conversation with bia@new.example")).toBeTruthy();
+  expect(screen.queryByText(/content that mail programs load/)).toBeNull();
+  const words = screen.getByText("I sent two new ones.");
+  expect(found.compareDocumentPosition(words) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  press("Approve and send");
+  await screen.findByRole("dialog", { name: "Confirm it is you" });
+  type("Password", "correct horse battery");
+  press("Continue");
+  expect(await screen.findAllByText("Approved the message")).not.toHaveLength(0);
+  expect(bodyOf("POST /v1/messages/msg_2/approve")).toEqual({ digest: "d1" });
+});
+
+test("a long list of recipients shows the new ones first, and the rest when asked", async () => {
+  const recipients: NonNullable<Message["review"]>["recipients"] = [1, 2, 3, 4, 5, 6, 7, 8].map(
+    (n) => ({
+      address: `p${n}@example.org`,
+      field: "to",
+      relation: n === 8 ? "new" : "known",
+    }),
+  );
+  replies["GET /v1/threads/thr_1"] = {
+    id: "thr_1",
+    data: [{ ...waiting, review: { recipients } }],
+  };
+  open("/threads/thr_1");
+  const found = await screen.findByLabelText("What the instance found");
+  expect(within(found).getAllByRole("listitem")).toHaveLength(5);
+  expect(within(found).getAllByRole("listitem")[0]?.textContent).toMatch(/^p8/);
+  press("Show 3 more recipients");
+  expect(within(found).getAllByRole("listitem")).toHaveLength(8);
+});
+
+test("a person is told once what they are about to send", async () => {
+  replies["POST /v1/messages/check"] = {
+    findings: [{ check: "personal_data", detail: "This message has a card number" }],
+  };
+  replies["POST /v1/messages"] = { ...waiting, status: "queued" };
+  open("/inboxes/support@inbox.example.com");
+  fireEvent.click(await screen.findByRole("button", { name: "Compose" }));
+  type("To", "tiago@example.org");
+  type("Subject", "Order 4821");
+  type("Message", "Charge 4111 1111 1111 1111.");
+  press("Send message");
+  expect(await screen.findByText("This message has a card number")).toBeTruthy();
+  expect(bodyOf("POST /v1/messages")).toBeUndefined();
+  type("Message", "Charge 4111 1111 1111 1111 today.");
+  expect(screen.queryByText("This message has a card number")).toBeNull();
+  press("Send message");
+  await screen.findByText("This message has a card number");
+  press("Send anyway");
+  await waitFor(() =>
+    expect(bodyOf("POST /v1/messages")).toMatchObject({
+      text: "Charge 4111 1111 1111 1111 today.",
+    }),
+  );
+});
+
+test("Sending says what came back, lets a paused agent send, and lists who gets no mail", async () => {
+  replies["GET /v1/sending"] = ses;
+  replies["GET /v1/sending/health"] = {
+    returns: { hard: 3, disabled: 0, complaints: 1, refusals: 0 },
+    pauses: [
+      { kind: "actor", subject: "agt_1", name: "Claude Code", reason: "Three came back", at: AT },
+    ],
+  };
+  replies["GET /v1/suppressions"] = page({
+    address: "gone@example.org",
+    reason: "bounce",
+    detail: "550 5.1.1 No such user",
+    created_by: "instance",
+    created_at: AT,
+  });
+  replies["DELETE /v1/sending/pauses/actor/agt_1"] = () => new Response(null, { status: 204 });
+  replies["DELETE /v1/suppressions/gone%40example.org"] = () => new Response(null, { status: 204 });
+  replies["POST /v1/suppressions"] = () =>
+    problem(409, "already_suppressed", "ana@example.org gets no mail already");
+  open("/sending");
+  expect(await screen.findByText(/sends nothing without a person/)).toBeTruthy();
+  press("Let it send");
+  expect(await screen.findAllByText("Claude Code sends again")).not.toHaveLength(0);
+  expect(await screen.findByText("Does not exist. 550 5.1.1 No such user")).toBeTruthy();
+  press("Allow mail to gone@example.org");
+  expect(await screen.findAllByText("gone@example.org gets mail again")).not.toHaveLength(0);
+  press("Add address");
+  const dialog = await screen.findByRole("dialog", { name: "Stop mail to an address" });
+  type("Address", "ana@example.org");
+  fireEvent.submit(dialog.querySelector("form") as HTMLFormElement);
+  expect(await screen.findByText("ana@example.org gets no mail already.")).toBeTruthy();
 });
 
 test("practice and what is masked for agents are rules of the inbox", async () => {

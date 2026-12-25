@@ -389,7 +389,7 @@ func (s *Service) expects(address string) bool {
 func (s *Service) returned(ctx context.Context, address string, auth store.Authentication) bool {
 	_, domain, _ := strings.Cut(strings.ToLower(strings.TrimSpace(address)), "@")
 	auth.SignerAligned = auth.SignerAligned && auth.Domain == domain
-	expected, first := s.cameBack(address, domain, auth)
+	expected, first := s.testArrived(address, domain, auth)
 	if first {
 		if err := s.signedBy(ctx, domain, auth); err != nil {
 			s.Log.ErrorContext(ctx, "the signature of the test", "error", err)
@@ -398,7 +398,7 @@ func (s *Service) returned(ctx context.Context, address string, auth store.Authe
 	return expected
 }
 
-func (s *Service) cameBack(address, domain string, auth store.Authentication) (expected, first bool) {
+func (s *Service) testArrived(address, domain string, auth store.Authentication) (expected, first bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.expects(address) {
