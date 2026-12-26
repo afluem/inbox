@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import {
@@ -10,18 +10,17 @@ import {
   type Person,
   type Role,
 } from "../api.ts";
-import { plural, ROLE, stamp, when } from "../format.ts";
+import { ROLE, stamp, when } from "../format.ts";
 import {
-  A,
   Alert,
   Button,
-  Checkbox,
   type Column,
   DataTable,
   Dialog,
   Field,
+  Form,
   Input,
-  LINK,
+  Loading,
   Menu,
   PageHeader,
   RadioGroup,
@@ -30,7 +29,6 @@ import {
   Status,
   Timestamp,
 } from "../kit/index.ts";
-import { SETTINGS } from "../paths.ts";
 import { instanceQuery, invitationsQuery, peopleQuery } from "../queries.ts";
 import {
   Confirm,
@@ -38,10 +36,13 @@ import {
   InboxScope,
   LoadFailed,
   Proof,
+  Proved,
   RowMenu,
   Scope,
   useAction,
+  useOpener,
   useReach,
+  useSettled,
   useTitle,
 } from "../ui.tsx";
 
@@ -121,6 +122,7 @@ function Invite() {
   const [draft, setDraft] = useState(NOBODY);
   const [created, setCreated] = useState<CreatedInvitation>();
   const first = useRef<HTMLInputElement>(null);
+  useOpener("invite", () => setOpen(true));
   const create = useAction({
     run: () => invite({ ...draft, email: draft.email.trim() }),
     onDone: (invitation) => {
@@ -143,40 +145,36 @@ function Invite() {
           Invite
         </Dialog.Trigger>
         <Dialog.Popup initialFocus={first}>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              create.mutate();
-            }}
-          >
-            <Dialog.Header>
-              <Dialog.Title>Invite someone</Dialog.Title>
-            </Dialog.Header>
-            <Dialog.Body>
-              <FormError title="Nobody was invited." error={create.error} fields={["email"]} />
-              <Field label="Email" error={fieldError(create.error, "email")}>
-                <Input
-                  ref={first}
-                  required
-                  type="email"
-                  autoComplete="off"
-                  value={draft.email}
-                  onChange={(e) => setDraft({ ...draft, email: e.currentTarget.value })}
+          <Proved before={create}>
+            <Form onSubmit={() => create.mutate()}>
+              <Dialog.Header>
+                <Dialog.Title>Invite someone</Dialog.Title>
+              </Dialog.Header>
+              <Dialog.Body>
+                <FormError title="Nobody was invited." error={create.error} fields={["email"]} />
+                <Field label="Email" error={fieldError(create.error, "email")}>
+                  <Input
+                    ref={first}
+                    required
+                    type="email"
+                    autoComplete="off"
+                    value={draft.email}
+                    onChange={(e) => setDraft({ ...draft, email: e.currentTarget.value })}
+                  />
+                </Field>
+                <AccessChoice
+                  value={draft}
+                  onValueChange={(next) => setDraft({ ...draft, ...next })}
                 />
-              </Field>
-              <AccessChoice
-                value={draft}
-                onValueChange={(next) => setDraft({ ...draft, ...next })}
-              />
-            </Dialog.Body>
-            <Dialog.Footer>
-              <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
-              <Button variant="primary" type="submit" loading={create.isPending}>
-                Invite
-              </Button>
-            </Dialog.Footer>
-          </form>
-          <Proof before={create} />
+              </Dialog.Body>
+              <Dialog.Footer>
+                <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+                <Button variant="primary" type="submit" loading={create.isPending}>
+                  Invite
+                </Button>
+              </Dialog.Footer>
+            </Form>
+          </Proved>
         </Dialog.Popup>
       </Dialog.Root>
       <InvitationLink created={created} onClose={() => setCreated(undefined)} />
@@ -199,13 +197,8 @@ function AccessForm({ person, onDone }: { person: Person; onDone: () => void }) 
     onDone,
   });
   return (
-    <>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          save.mutate();
-        }}
-      >
+    <Proved before={save}>
+      <Form onSubmit={() => save.mutate()}>
         <Dialog.Header>
           <Dialog.Title>{`Access of ${person.email}`}</Dialog.Title>
         </Dialog.Header>
@@ -225,9 +218,8 @@ function AccessForm({ person, onDone }: { person: Person; onDone: () => void }) 
             Save access
           </Button>
         </Dialog.Footer>
-      </form>
-      <Proof before={save} />
-    </>
+      </Form>
+    </Proved>
   );
 }
 
@@ -282,7 +274,7 @@ function PersonMenu({ person, only }: { person: Person; only: boolean }) {
       >
         {link.data ? (
           <p className="text-muted text-sm">
-            {`Send it to them. It works once, until ${stamp(link.data.expires_at)}. They log in as before until they choose a password${person.passkeys > 0 ? ", which also removes their passkeys" : ""}.`}
+            {`Send it to them. It works once, until ${stamp(link.data.expires_at)}. They log in as before until they choose a password${person.passkeys > 0 ? ", which also deletes their passkeys" : ""}.`}
           </p>
         ) : null}
       </SecretDialog>
@@ -297,27 +289,27 @@ function InvitationMenu({ invitation }: { invitation: Invitation }) {
       invite({ email: invitation.email, role: invitation.role, inboxes: invitation.inboxes }),
     failed: "The link was not made.",
   });
-  const withdraw = useAction({
+  const remove = useAction({
     run: () =>
       ask(client.DELETE("/v1/invitations/{id}", { params: { path: { id: invitation.id } } })),
-    done: () => `Withdrew the invitation of ${invitation.email}`,
-    failed: "The invitation was not withdrawn.",
+    done: () => `Deleted the invitation of ${invitation.email}`,
+    failed: "The invitation was not deleted.",
   });
   return (
     <>
-      <RowMenu of={invitation.email} loading={renew.isPending || withdraw.isPending}>
+      <RowMenu of={invitation.email} loading={renew.isPending || remove.isPending}>
         <Menu.Item onClick={() => renew.mutate()}>Invite again</Menu.Item>
         <Menu.Separator />
         <Menu.Item variant="danger" onClick={() => setAsking(true)}>
-          Withdraw
+          Delete
         </Menu.Item>
       </RowMenu>
       <Confirm
         open={asking}
         onOpenChange={setAsking}
-        title={`Withdraw the invitation of ${invitation.email}?`}
-        action="Withdraw"
-        onConfirm={() => withdraw.mutate()}
+        title={`Delete the invitation of ${invitation.email}?`}
+        action="Delete invitation"
+        onConfirm={() => remove.mutate()}
       >
         The link stops working.
       </Confirm>
@@ -327,49 +319,15 @@ function InvitationMenu({ invitation }: { invitation: Invitation }) {
   );
 }
 
-/** Whether everyone needs a passkey. The rule holds at once, so it says whom it stops. */
-function PasskeyRule({ people, required }: { people: Person[]; required: boolean }) {
-  const queryClient = useQueryClient();
-  const save = useAction({
-    run: (passkeys_required: boolean) =>
-      ask(client.PATCH("/v1/instance", { body: { passkeys_required } })),
-    done: (saved) =>
-      saved.passkeys_required ? "Everyone needs a passkey" : "Passkeys are optional",
-    failed: "The rule did not change.",
-    onDone: (saved) => queryClient.setQueryData(instanceQuery().queryKey, saved),
-  });
-  const without = people.filter((p) => p.passkeys === 0);
-  const own = without.some((p) => p.you);
-  const stopped = `${plural(without.length, "person has", "people have")} none, and ${without.length === 1 ? "adds" : "add"} one before anything else.`;
-  return (
-    <div>
-      <Checkbox
-        label="Everyone needs a passkey"
-        hint={without.length ? stopped : "Everyone has one. Who joins later adds one first."}
-        checked={save.isPending ? save.variables : required}
-        disabled={own && !required}
-        onChange={(event) => save.mutate(event.currentTarget.checked)}
-      />
-      {own && !required ? (
-        <p className="pl-[26px] text-muted">
-          <A href={SETTINGS} className={LINK}>
-            Add one to your account
-          </A>
-          {" first."}
-        </p>
-      ) : null}
-      <Proof before={save} />
-    </div>
-  );
-}
-
 /** The inboxes a role reaches. */
 const Reach = ({ role, inboxes }: Access) =>
   role === "admin" ? "Every inbox" : <Scope ids={inboxes} />;
 
 export function PeoplePage() {
   const people = useQuery(peopleQuery());
-  const invitations = useQuery(invitationsQuery()).data?.data ?? [];
+  const asked = useQuery(invitationsQuery());
+  const invitations = asked.data?.data ?? [];
+  const ready = useSettled(people, asked);
   const required =
     useQuery({ ...instanceQuery(), enabled: false }).data?.passkeys_required ?? false;
   const reach = useReach();
@@ -466,17 +424,18 @@ export function PeoplePage() {
       <PageHeader title="People" actions={<Invite />} />
       {people.isError && !people.data ? (
         <LoadFailed what="The people" error={people.error} />
-      ) : (
+      ) : ready ? (
         <DataTable
           label="People"
           columns={columns}
           rows={people.data?.data ?? []}
           rowKey={(p) => p.id}
-          loading={people.isPending}
           empty={null}
         />
+      ) : (
+        <Loading label="the people" />
       )}
-      {invitations.length > 0 ? (
+      {ready && invitations.length > 0 ? (
         <Section title="Invited">
           <DataTable
             label="Invited"
@@ -487,7 +446,6 @@ export function PeoplePage() {
           />
         </Section>
       ) : null}
-      {people.data ? <PasskeyRule people={people.data.data} required={required} /> : null}
     </>
   );
 }

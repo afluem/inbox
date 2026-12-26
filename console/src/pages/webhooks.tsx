@@ -20,23 +20,27 @@ import {
   Dialog,
   EmptyState,
   Field,
+  Form,
   Input,
+  Loading,
   Menu,
   PageHeader,
   SecretDialog,
   Status,
   Timestamp,
 } from "../kit/index.ts";
-import { webhooksQuery } from "../queries.ts";
+import { screeningQuery, webhooksQuery } from "../queries.ts";
 import {
   Confirm,
   FormError,
   InboxScope,
   LoadFailed,
-  Proof,
+  Proved,
   RowMenu,
   Scope,
   useAction,
+  useOpener,
+  useSettled,
   useTitle,
 } from "../ui.tsx";
 import { Screening } from "./screening.tsx";
@@ -80,62 +84,58 @@ function WebhookDialog({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Popup initialFocus={first}>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            save.mutate();
-          }}
-        >
-          <Dialog.Header>
-            <Dialog.Title>{webhook ? "Edit webhook" : "Create webhook"}</Dialog.Title>
-          </Dialog.Header>
-          <Dialog.Body>
-            <FormError title="The webhook was not saved." error={save.error} fields={["url"]} />
-            <Field label="URL" error={fieldError(save.error, "url")}>
-              <Input
-                ref={first}
-                required
-                mono
-                type="url"
-                autoComplete="off"
-                placeholder="https://example.com/hooks/mail"
-                value={url}
-                onChange={(e) => setURL(e.currentTarget.value)}
-              />
-            </Field>
-            <Choices label="Events">
-              {EVENTS.map(({ value, label }) => (
-                <Checkbox
-                  key={value}
-                  label={label}
-                  checked={events.includes(value)}
-                  required={events.length === 0}
-                  onChange={(e) =>
-                    setEvents(
-                      e.currentTarget.checked
-                        ? [...events, value]
-                        : events.filter((event) => event !== value),
-                    )
-                  }
+        <Proved before={save}>
+          <Form onSubmit={() => save.mutate()}>
+            <Dialog.Header>
+              <Dialog.Title>{webhook ? "Edit webhook" : "Create webhook"}</Dialog.Title>
+            </Dialog.Header>
+            <Dialog.Body>
+              <FormError title="The webhook was not saved." error={save.error} fields={["url"]} />
+              <Field label="URL" error={fieldError(save.error, "url")}>
+                <Input
+                  ref={first}
+                  required
+                  mono
+                  type="url"
+                  autoComplete="off"
+                  placeholder="https://example.com/hooks/mail"
+                  value={url}
+                  onChange={(e) => setURL(e.currentTarget.value)}
                 />
-              ))}
-            </Choices>
-            <InboxScope value={inboxes} onValueChange={setInboxes} />
-            <Checkbox
-              label="Send what inboxes mask"
-              hint="Leave this off when an agent reads the events."
-              checked={originals}
-              onChange={(e) => setOriginals(e.currentTarget.checked)}
-            />
-          </Dialog.Body>
-          <Dialog.Footer>
-            <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
-            <Button variant="primary" type="submit" loading={save.isPending}>
-              {action}
-            </Button>
-          </Dialog.Footer>
-        </form>
-        <Proof before={save} />
+              </Field>
+              <Choices label="Events" missing="Choose an event.">
+                {EVENTS.map(({ value, label }) => (
+                  <Checkbox
+                    key={value}
+                    label={label}
+                    checked={events.includes(value)}
+                    required={events.length === 0}
+                    onChange={(e) =>
+                      setEvents(
+                        e.currentTarget.checked
+                          ? [...events, value]
+                          : events.filter((event) => event !== value),
+                      )
+                    }
+                  />
+                ))}
+              </Choices>
+              <InboxScope value={inboxes} onValueChange={setInboxes} />
+              <Checkbox
+                label="Send what inboxes mask"
+                hint="Leave this off when an agent reads the events."
+                checked={originals}
+                onChange={(e) => setOriginals(e.currentTarget.checked)}
+              />
+            </Dialog.Body>
+            <Dialog.Footer>
+              <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+              <Button variant="primary" type="submit" loading={save.isPending}>
+                {action}
+              </Button>
+            </Dialog.Footer>
+          </Form>
+        </Proved>
       </Dialog.Popup>
     </Dialog.Root>
   );
@@ -144,6 +144,7 @@ function WebhookDialog({
 function CreateWebhook() {
   const [open, setOpen] = useState(false);
   const [created, setCreated] = useState<CreatedWebhook>();
+  useOpener("create-webhook", () => setOpen(true));
   return (
     <>
       <Button variant="primary" onClick={() => setOpen(true)}>
@@ -180,7 +181,10 @@ function Trouble({ webhook }: { webhook: Webhook }) {
   return trouble ? <Status status={trouble.kind}>{trouble.word}</Status> : null;
 }
 
-/** A webhook the instance turned off for failing: why, when, and the way back. */
+const sentence = (text: string) =>
+  `${text.charAt(0).toUpperCase()}${text.slice(1).replace(/[.\s]+$/, "")}. `;
+
+/** A webhook the instance turned off for failing: why, when, and the way back, each in a sentence of its own. */
 function Stopped({ webhook }: { webhook: Webhook }) {
   const turnOn = useAction({
     run: () =>
@@ -204,14 +208,16 @@ function Stopped({ webhook }: { webhook: Webhook }) {
         </Button>
       }
     >
-      {[webhook.disabled_reason, webhook.last_error].filter(Boolean).join(": ")}
+      {webhook.disabled_reason ? sentence(webhook.disabled_reason) : null}
+      {webhook.last_error ? sentence(webhook.last_error) : null}
       {webhook.disabled_at ? (
         <>
-          {". Stopped "}
+          {"It stopped "}
           <Timestamp value={webhook.disabled_at}>{when(webhook.disabled_at)}</Timestamp>
+          {". "}
         </>
       ) : null}
-      {waiting ? `. ${plural(waiting, "event waits", "events wait")} for it` : null}
+      {waiting ? `${plural(waiting, "event waits", "events wait")} for it.` : null}
     </Alert>
   );
 }
@@ -266,12 +272,14 @@ function Actions({ webhook }: { webhook: Webhook }) {
 
 export function WebhooksPage() {
   const list = useQuery(webhooksQuery());
+  const screening = useQuery(screeningQuery());
+  const ready = useSettled(list, screening);
   useTitle("Webhooks");
   const columns: Column<Webhook>[] = [
     {
       id: "url",
       header: "URL",
-      cell: (w) => <span title={w.url}>{w.url}</span>,
+      cell: (w) => w.url,
       detail: (w) =>
         (w.status === "stopped" ? undefined : w.last_delivery?.error) ??
         (w.originals ? "Sends what inboxes mask" : undefined),
@@ -284,17 +292,13 @@ export function WebhooksPage() {
       wide: true,
       cell: (w) => <Scope ids={w.inboxes} />,
     },
-    ...(list.data?.data.some(troubleOf)
-      ? [
-          {
-            id: "status",
-            header: "Status",
-            width: 112,
-            wide: true,
-            cell: (w: Webhook) => <Trouble webhook={w} />,
-          },
-        ]
-      : []),
+    {
+      id: "status",
+      header: "Status",
+      width: 112,
+      wide: true,
+      cell: (w) => <Trouble webhook={w} />,
+    },
     {
       id: "actions",
       header: "",
@@ -304,6 +308,13 @@ export function WebhooksPage() {
       cell: (w) => <Actions webhook={w} />,
     },
   ];
+  if (!ready)
+    return (
+      <>
+        <PageHeader title="Webhooks" actions={<CreateWebhook />} />
+        <Loading label="the webhooks" />
+      </>
+    );
   return (
     <>
       <PageHeader title="Webhooks" actions={<CreateWebhook />} />
@@ -319,7 +330,6 @@ export function WebhooksPage() {
           columns={columns}
           rows={list.data?.data ?? []}
           rowKey={(w) => w.id}
-          loading={list.isPending}
           empty={<EmptyState title="No webhooks yet." />}
         />
       )}

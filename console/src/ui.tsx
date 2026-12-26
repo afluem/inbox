@@ -11,6 +11,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -22,24 +23,71 @@ import {
   Button,
   type ButtonProps,
   Checkbox,
+  cx,
   Dialog,
   EmptyState,
   Field,
+  Form,
   Input,
   LINK,
   Menu,
+  Missing,
   RadioGroup,
+  Tooltip,
   useToast,
 } from "./kit/index.ts";
 import { askPasskey, hasPasskeys } from "./passkey.ts";
 import { INBOXES } from "./paths.ts";
 import { accountQuery, inboxesQuery, instanceQuery, passkeyLoginQuery } from "./queries.ts";
 
-/** Names the page in the tab of the browser; `undefined` leaves that to another part of it. */
-export function useTitle(title: string | undefined) {
+/** A value that parts of the console which do not share a parent tell each other. */
+function shared<Value>(first: Value) {
+  let value = first;
+  const watchers = new Set<() => void>();
+  return {
+    get: () => value,
+    set: (next: Value) => {
+      value = next;
+      for (const changed of watchers) changed();
+    },
+    watch: (changed: () => void) => {
+      watchers.add(changed);
+      return () => {
+        watchers.delete(changed);
+      };
+    },
+  };
+}
+
+const title = shared("");
+
+/** Names the page in the tab of the browser, and to who hears the console; `undefined` leaves that to another part of it. */
+export function useTitle(name: string | undefined) {
   useEffect(() => {
-    if (title) document.title = `${title} - Inbox`;
-  }, [title]);
+    if (!name) return;
+    document.title = `${name} - Inbox`;
+    title.set(name);
+  }, [name]);
+}
+
+/** The name of the page on screen, for the line that tells a screen reader that the page changed. */
+export const useAnnounced = () => useSyncExternalStore(title.watch, title.get);
+
+const asked = shared<string | undefined>(undefined);
+
+/** Asks the page that is about to open for one of its dialogs, such as the one that creates a key. */
+export const openLater = (what: string) => asked.set(what);
+
+/** Opens a dialog of a page when something outside of the page asked for it, before or after the page came. */
+export function useOpener(what: string, open: () => void) {
+  const wanted = useSyncExternalStore(asked.watch, asked.get) === what;
+  const run = useRef(open);
+  run.current = open;
+  useEffect(() => {
+    if (!wanted) return;
+    asked.set(undefined);
+    run.current();
+  }, [wanted]);
 }
 
 /** Whether the person who is signed in has a role, or one that does more. */
@@ -75,20 +123,52 @@ export const usePhone = () => useMedia("(max-width: 639px)");
 /** Whether a list and a thread fit side by side. */
 export const useWide = () => useMedia("(min-width: 1120px)");
 
+/**
+ * Whether everything a page shows at first has come or has failed. Once it
+ * has, it stays so: asking again later never brings the placeholder back.
+ */
+export function useSettled(...queries: { data: unknown; isError: boolean }[]) {
+  const settled = useRef(false);
+  if (queries.every((query) => query.data !== undefined || query.isError)) settled.current = true;
+  return settled.current;
+}
+
 /** Says that something did not load, or that it is not there, with the way back. */
-export function LoadFailed({ what, error }: { what: string; error: unknown }) {
-  if (error instanceof ApiError && error.status === 404)
-    return (
-      <EmptyState
-        title={`${what} does not exist.`}
-        action={
-          <A href={INBOXES} className={LINK}>
-            All inboxes
-          </A>
-        }
-      />
-    );
-  return <EmptyState title={`${what} did not load.`} description={errorText(error)} />;
+export function LoadFailed({
+  what,
+  error,
+  action,
+  back,
+}: {
+  what: string;
+  error: unknown;
+  /** What to do about a failure, such as a button that loads it again. */
+  action?: ReactNode;
+  /** Where to go instead; without it, a thing that is not there leads to the inboxes. */
+  back?: { label: string; href: string };
+}) {
+  const missing = error instanceof ApiError && error.status === 404;
+  const way = back ?? (missing ? { label: "All inboxes", href: INBOXES } : undefined);
+  const link = way ? (
+    <A href={way.href} className={LINK}>
+      {way.label}
+    </A>
+  ) : null;
+  if (missing) return <EmptyState title={`${what} does not exist.`} action={link} />;
+  return (
+    <EmptyState
+      title={`${what} did not load.`}
+      description={errorText(error)}
+      action={
+        action || link ? (
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+            {action}
+            {link}
+          </div>
+        ) : undefined
+      }
+    />
+  );
 }
 
 /** Whether the instance wants the password before a change that lets somebody in. */
@@ -140,13 +220,13 @@ export function FormError({
 }) {
   if (!error || needsProof(error) || fields.some((field) => fieldError(error, field))) return null;
   return (
-    <Alert tone="fail" title={title}>
+    <Alert tone="fail" live="alert" title={title}>
       {errorText(error)}
     </Alert>
   );
 }
 
-function ProofForm({ onDone }: { onDone: () => void }) {
+function ProofForm({ onDone, back }: { onDone: () => void; back: ReactNode }) {
   const [password, setPassword] = useState("");
   const email = useMe();
   const account = useQuery({ ...accountQuery(), enabled: hasPasskeys() }).data;
@@ -175,18 +255,12 @@ function ProofForm({ onDone }: { onDone: () => void }) {
     },
   });
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        prove.mutate();
-      }}
-    >
+    <Form className="contents" onSubmit={() => prove.mutate()}>
       <Dialog.Header>
-        <Dialog.Title>Confirm it is you</Dialog.Title>
-        <Dialog.Description>
+        <h2 className="font-semibold text-lg">Confirm it is you</h2>
+        <p className="text-muted [overflow-wrap:anywhere]">
           {`You logged in more than 15 minutes ago. Give your password, or ${has ? "use your passkey" : "log in again"}.`}
-        </Dialog.Description>
+        </p>
       </Dialog.Header>
       <Dialog.Body>
         <FormError
@@ -198,6 +272,7 @@ function ProofForm({ onDone }: { onDone: () => void }) {
         <Field label="Password" error={fieldError(prove.error, "password")}>
           <Input
             required
+            autoFocus
             type="password"
             autoComplete="current-password"
             value={password}
@@ -219,18 +294,19 @@ function ProofForm({ onDone }: { onDone: () => void }) {
             Use a passkey
           </Button>
         ) : null}
-        <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+        {back}
         <Button variant="primary" type="submit" loading={prove.isPending}>
           Continue
         </Button>
       </Dialog.Footer>
-    </form>
+    </Form>
   );
 }
 
 /**
  * Asks for the password when the instance wants it before a change, and then
- * makes the change. It stands inside the dialog the change is made in.
+ * makes the change. For a change that no dialog makes: one made in a dialog
+ * has `Proved` around its form.
  */
 export function Proof<Output, Input>({
   before: change,
@@ -244,10 +320,48 @@ export function Proof<Output, Input>({
         if (!open) change.reset();
       }}
     >
-      <Dialog.Popup>
-        <ProofForm onDone={() => change.mutate(change.variables as Input)} />
+      <Dialog.Popup label="Confirm it is you">
+        <ProofForm
+          onDone={() => change.mutate(change.variables as Input)}
+          back={<Dialog.Close render={<Button />}>Cancel</Dialog.Close>}
+        />
       </Dialog.Popup>
     </Dialog.Root>
+  );
+}
+
+/**
+ * The form of a dialog. When the instance wants the password before the
+ * change, the question takes the place of the form in the same dialog, and
+ * going back shows the form again with what a person entered.
+ */
+export function Proved<Output, Input>({
+  before: change,
+  children,
+}: {
+  before: UseMutationResult<Output, Error, Input>;
+  children: ReactNode;
+}) {
+  const asks = needsProof(change.error);
+  const asked = useRef(asks);
+  if (asks) asked.current = true;
+  return (
+    <>
+      <div
+        hidden={asks}
+        className={cx("flex min-h-0 flex-col [&>form]:contents", asked.current && "arrive")}
+      >
+        {children}
+      </div>
+      {asks ? (
+        <div className="arrive flex min-h-0 flex-col">
+          <ProofForm
+            onDone={() => change.mutate(change.variables as Input)}
+            back={<Button onClick={() => change.reset()}>Back</Button>}
+          />
+        </div>
+      ) : null}
+    </>
   );
 }
 
@@ -257,6 +371,7 @@ export function Confirm({
   title,
   children,
   action,
+  cancel = "Cancel",
   onConfirm,
   open,
   onOpenChange,
@@ -265,6 +380,8 @@ export function Confirm({
   title: string;
   children?: ReactNode;
   action: string;
+  /** What the button that changes nothing says. */
+  cancel?: string;
   onConfirm: () => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -280,7 +397,7 @@ export function Confirm({
           {children ? <Dialog.Description>{children}</Dialog.Description> : null}
         </Dialog.Header>
         <Dialog.Footer>
-          <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+          <Dialog.Close render={<Button />}>{cancel}</Dialog.Close>
           <Dialog.Close render={<Button variant="danger" onClick={onConfirm} />}>
             {action}
           </Dialog.Close>
@@ -290,13 +407,17 @@ export function Confirm({
   );
 }
 
-/** What can be done with one row of a list. */
+/** What can be done with one row of a list, or with a page when `label` names the button. */
 export function RowMenu({
   of,
+  label,
+  size = "sm",
   loading,
   children,
 }: {
-  of: string;
+  of?: string;
+  label?: string;
+  size?: "sm" | "md";
   loading?: boolean;
   children: ReactNode;
 }) {
@@ -305,10 +426,10 @@ export function RowMenu({
       <Menu.Trigger
         render={
           <Button
-            size="sm"
+            size={size}
             variant="ghost"
             iconOnly
-            aria-label={`Actions for ${of}`}
+            aria-label={label ?? `Actions for ${of}`}
             loading={loading}
           />
         }
@@ -331,6 +452,7 @@ export function InboxScope({
   const [some, setSome] = useState(value.length > 0);
   const [q, setQ] = useState("");
   const [first] = useState(value);
+  const group = useRef<HTMLFieldSetElement>(null);
   const every = useQuery(inboxesQuery()).data?.data ?? [];
   const found = useQuery(inboxesQuery(q)).data?.data ?? [];
   const inboxes = [
@@ -362,6 +484,7 @@ export function InboxScope({
       ) : null}
       {some ? (
         <fieldset
+          ref={group}
           className="scroll-quiet relative -mt-2 max-h-52 overflow-y-auto rounded-lg border border-line px-3.5 py-1.5"
           aria-label="Which inboxes"
         >
@@ -394,6 +517,7 @@ export function InboxScope({
           ))}
         </fieldset>
       ) : null}
+      {some ? <Missing within={group}>Choose an inbox.</Missing> : null}
     </>
   );
 }
@@ -425,17 +549,35 @@ export function useReach() {
     `${may} in ${ids.length ? scope(ids).join(", ") : "every inbox"}`;
 }
 
-/** The inboxes that ids name, on one line: the first, and how many more. Pointing at it names them all. */
+/**
+ * The inboxes that ids name, on one line: the first, and how many more.
+ * Inboxes of one domain are named by what differs, before the domain.
+ * Pointing at several, or the Tab key, names them all.
+ */
 export function Scope({ ids }: { ids: string[] }) {
   const names = useScope()(ids);
   const more = names.length - 1;
+  const parts = names.map((name) => name.split("@"));
+  const domain = parts[0]?.[1];
+  const shared = more > 0 && domain !== undefined && parts.every((p) => p[1] === domain);
+  if (more < 1) return <span data-full={names[0]}>{names[0]}</span>;
   return (
-    <span className="flex min-w-0 items-baseline gap-1.5" title={names.join(", ")}>
-      <span className="truncate">{names[0]}</span>
-      {more > 0 ? (
-        <span className="shrink-0 text-faint text-sm tabular-nums">{`+${more}`}</span>
-      ) : null}
-    </span>
+    <Tooltip label={names.join(", ")}>
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the names that do not fit are read with the focus on it */}
+      <span tabIndex={0} data-tip className="flex min-w-0 items-baseline gap-1.5 rounded-sm">
+        {shared ? (
+          <span className="truncate">
+            {parts.map((p) => p[0]).join(", ")}
+            <span className="text-faint">{`@${domain}`}</span>
+          </span>
+        ) : (
+          <>
+            <span className="truncate">{names[0]}</span>
+            <span className="shrink-0 text-faint text-sm tabular-nums">{`+${more}`}</span>
+          </>
+        )}
+      </span>
+    </Tooltip>
   );
 }
 

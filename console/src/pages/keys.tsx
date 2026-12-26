@@ -11,6 +11,7 @@ import {
   Dialog,
   EmptyState,
   Field,
+  Form,
   Input,
   Menu,
   PageHeader,
@@ -25,10 +26,11 @@ import {
   FormError,
   InboxScope,
   LoadFailed,
-  Proof,
+  Proved,
   RowMenu,
   Scope,
   useAction,
+  useOpener,
   useReach,
   useTitle,
 } from "../ui.tsx";
@@ -107,6 +109,7 @@ function CreateKey() {
   const [limits, setLimits] = useState(NO_LIMITS);
   const [created, setCreated] = useState<CreatedKey>();
   const first = useRef<HTMLInputElement>(null);
+  useOpener("create-key", () => setOpen(true));
   const create = useAction({
     run: () =>
       ask(
@@ -142,46 +145,50 @@ function CreateKey() {
           Create key
         </Dialog.Trigger>
         <Dialog.Popup initialFocus={first}>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              create.mutate();
-            }}
-          >
-            <Dialog.Header>
-              <Dialog.Title>Create API key</Dialog.Title>
-            </Dialog.Header>
-            <Dialog.Body>
-              <FormError title="The key was not created." error={create.error} fields={["name"]} />
-              <Field label="Name" error={fieldError(create.error, "name")}>
-                <Input
-                  ref={first}
-                  required
-                  maxLength={100}
-                  autoComplete="off"
-                  value={name}
-                  onChange={(e) => setName(e.currentTarget.value)}
+          <Proved before={create}>
+            <Form onSubmit={() => create.mutate()}>
+              <Dialog.Header>
+                <Dialog.Title>Create API key</Dialog.Title>
+              </Dialog.Header>
+              <Dialog.Body>
+                <FormError
+                  title="The key was not created."
+                  error={create.error}
+                  fields={["name"]}
                 />
-              </Field>
-              <RadioGroup
-                label="Access"
-                value={access}
-                onValueChange={setAccess}
-                options={LEVELS.map((value) => ({ value, ...ACCESS[value] }))}
-              />
-              <InboxScope value={inboxes} onValueChange={setInboxes} />
-              {access === "ingest" ? null : (
-                <LimitChoice writes={writes({ access })} value={limits} onValueChange={setLimits} />
-              )}
-            </Dialog.Body>
-            <Dialog.Footer>
-              <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
-              <Button variant="primary" type="submit" loading={create.isPending}>
-                Create key
-              </Button>
-            </Dialog.Footer>
-          </form>
-          <Proof before={create} />
+                <Field label="Name" error={fieldError(create.error, "name")}>
+                  <Input
+                    ref={first}
+                    required
+                    maxLength={100}
+                    autoComplete="off"
+                    value={name}
+                    onChange={(e) => setName(e.currentTarget.value)}
+                  />
+                </Field>
+                <RadioGroup
+                  label="Access"
+                  value={access}
+                  onValueChange={setAccess}
+                  options={LEVELS.map((value) => ({ value, ...ACCESS[value] }))}
+                />
+                <InboxScope value={inboxes} onValueChange={setInboxes} />
+                {access === "ingest" ? null : (
+                  <LimitChoice
+                    writes={writes({ access })}
+                    value={limits}
+                    onValueChange={setLimits}
+                  />
+                )}
+              </Dialog.Body>
+              <Dialog.Footer>
+                <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+                <Button variant="primary" type="submit" loading={create.isPending}>
+                  Create key
+                </Button>
+              </Dialog.Footer>
+            </Form>
+          </Proved>
         </Dialog.Popup>
       </Dialog.Root>
       <SecretDialog

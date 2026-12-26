@@ -12,12 +12,14 @@ import {
   Dialog,
   EmptyState,
   Field,
+  Form,
   Input,
   KeyValue,
   ListSearch,
   LoadMore,
   Section,
   Timestamp,
+  Tooltip,
 } from "../kit/index.ts";
 import { healthQuery, suppressionsQuery } from "../queries.ts";
 import { FormError, LoadFailed, rowsOf, useAction } from "../ui.tsx";
@@ -109,7 +111,7 @@ function AddAddress() {
           body: { address: address.trim(), ...(note.trim() ? { note: note.trim() } : {}) },
         }),
       ),
-    done: (s) => `${s.address} gets no more mail`,
+    done: (s) => `Suppressed ${s.address}`,
     onDone: () => {
       setOpen(false);
       setAddress("");
@@ -126,21 +128,22 @@ function AddAddress() {
     >
       <Dialog.Trigger render={<Button size="sm" />}>
         <Plus size={14} aria-hidden />
-        Add address
+        Suppress an address
       </Dialog.Trigger>
       <Dialog.Popup initialFocus={first}>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            add.mutate();
-          }}
-        >
+        <Form onSubmit={() => add.mutate()}>
           <Dialog.Header>
-            <Dialog.Title>Stop mail to an address</Dialog.Title>
-            <Dialog.Description>From every inbox, also for people.</Dialog.Description>
+            <Dialog.Title>Suppress an address</Dialog.Title>
+            <Dialog.Description>
+              It gets no mail from any inbox, also when a person writes.
+            </Dialog.Description>
           </Dialog.Header>
           <Dialog.Body>
-            <FormError title="The address was not added." error={add.error} fields={["address"]} />
+            <FormError
+              title="The address was not suppressed."
+              error={add.error}
+              fields={["address"]}
+            />
             <Field label="Address" error={fieldError(add.error, "address")}>
               <Input
                 ref={first}
@@ -154,7 +157,7 @@ function AddAddress() {
                 onChange={(e) => setAddress(e.currentTarget.value)}
               />
             </Field>
-            <Field label="Note">
+            <Field label="Note" optional>
               <Input
                 maxLength={1000}
                 placeholder="Asked for no more mail"
@@ -166,10 +169,10 @@ function AddAddress() {
           <Dialog.Footer>
             <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
             <Button variant="primary" type="submit" loading={add.isPending}>
-              Add address
+              Suppress
             </Button>
           </Dialog.Footer>
-        </form>
+        </Form>
       </Dialog.Popup>
     </Dialog.Root>
   );
@@ -179,25 +182,34 @@ function Allow({ address }: { address: string }) {
   const allow = useAction({
     run: () => ask(client.DELETE("/v1/suppressions/{address}", { params: { path: { address } } })),
     done: () => `${address} gets mail again`,
-    failed: "The address still gets no mail.",
+    failed: "The address is still suppressed.",
   });
   return (
     <Button
       size="sm"
       variant="ghost"
-      aria-label={`Allow mail to ${address}`}
+      aria-label={`Allow ${address} again`}
       loading={allow.isPending}
       onClick={() => allow.mutate()}
     >
-      Allow
+      Allow again
     </Button>
   );
 }
 
 /** Why an address gets no mail: what a person noted, or else what the instance saw. Pointing at it says what the other server answered. */
-const Why = ({ of: s }: { of: Suppression }) => (
-  <span title={s.detail}>{(s.reason === "manual" && s.detail) || SUPPRESSED[s.reason]}</span>
-);
+const Why = ({ of: s }: { of: Suppression }) => {
+  const why = (s.reason === "manual" && s.detail) || SUPPRESSED[s.reason];
+  if (!s.detail || s.detail === why) return why;
+  return (
+    <Tooltip label={s.detail}>
+      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: what the other server answered is read with the focus on it */}
+      <span tabIndex={0} data-tip className="rounded-sm">
+        {why}
+      </span>
+    </Tooltip>
+  );
+};
 
 const COLUMNS: Column<Suppression>[] = [
   {
@@ -218,20 +230,20 @@ const COLUMNS: Column<Suppression>[] = [
   {
     id: "actions",
     header: "",
-    width: 80,
+    width: 112,
     align: "end",
     control: true,
     cell: (s) => <Allow address={s.address} />,
   },
 ];
 
-/** The addresses that get no mail from any inbox. */
+/** The suppressed addresses: those that get no mail from any inbox. */
 export function Suppressions() {
   const [q, setQ] = useState("");
   const query = useInfiniteQuery(suppressionsQuery(q));
   const { rows, more } = rowsOf(query);
   return (
-    <Section title="Addresses that get no mail" aside={<AddAddress />}>
+    <Section id="suppressed" title="Suppressed addresses" aside={<AddAddress />}>
       {query.isError && !query.data ? <LoadFailed what="The list" error={query.error} /> : null}
       {rows.length || q ? (
         <>
@@ -239,7 +251,7 @@ export function Suppressions() {
             <ListSearch label="Search addresses" value={q} onSearch={setQ} />
           </div>
           <DataTable
-            label="Addresses that get no mail"
+            label="Suppressed addresses"
             columns={COLUMNS}
             rows={rows}
             rowKey={(s) => s.address}

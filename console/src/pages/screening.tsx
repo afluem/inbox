@@ -8,7 +8,9 @@ import {
   Card,
   Checkbox,
   Dialog,
+  EmptyState,
   Field,
+  Form,
   Input,
   KeyValue,
   Menu,
@@ -17,6 +19,7 @@ import {
   Section,
   Status,
   Timestamp,
+  useToast,
 } from "../kit/index.ts";
 import { screeningQuery } from "../queries.ts";
 import {
@@ -25,6 +28,7 @@ import {
   InboxScope,
   LoadFailed,
   Proof,
+  Proved,
   RowMenu,
   Scope,
   useAction,
@@ -61,71 +65,67 @@ function ScreeningDialog({
   return (
     <Dialog.Root open onOpenChange={(open) => (open ? undefined : onClose())}>
       <Dialog.Popup initialFocus={first}>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            save.mutate();
-          }}
-        >
-          <Dialog.Header>
-            <Dialog.Title>
-              {hook.url ? "Edit screening program" : "Connect screening program"}
-            </Dialog.Title>
-          </Dialog.Header>
-          <Dialog.Body>
-            <FormError title="The program was not saved." error={save.error} fields={["url"]} />
-            <Field
-              label="URL"
-              help="It gets the text, the addresses and the names of the files of each message."
-              error={fieldError(save.error, "url")}
-            >
-              <Input
-                ref={first}
-                required
-                mono
-                type="url"
-                autoComplete="off"
-                placeholder="https://example.com/screening"
-                value={url}
-                onChange={(e) => setURL(e.currentTarget.value)}
+        <Proved before={save}>
+          <Form onSubmit={() => save.mutate()}>
+            <Dialog.Header>
+              <Dialog.Title>
+                {hook.url ? "Edit screening program" : "Connect screening program"}
+              </Dialog.Title>
+            </Dialog.Header>
+            <Dialog.Body>
+              <FormError title="The program was not saved." error={save.error} fields={["url"]} />
+              <Field
+                label="URL"
+                help="It gets the text, the addresses and the names of the files of each message."
+                error={fieldError(save.error, "url")}
+              >
+                <Input
+                  ref={first}
+                  required
+                  mono
+                  type="url"
+                  autoComplete="off"
+                  placeholder="https://example.com/screening"
+                  value={url}
+                  onChange={(e) => setURL(e.currentTarget.value)}
+                />
+              </Field>
+              <InboxScope value={inboxes} onValueChange={setInboxes} />
+              <Field label="Time to answer" help="Who sends the message waits for it.">
+                <Input
+                  required
+                  type="number"
+                  min={1}
+                  max={10}
+                  suffix="seconds"
+                  value={seconds}
+                  onChange={(e) => setSeconds(e.currentTarget.value)}
+                />
+              </Field>
+              <RadioGroup
+                label="Without an answer"
+                value={unanswered}
+                onValueChange={setUnanswered}
+                options={[
+                  { value: "let", label: "Let the message in" },
+                  { value: "hold", label: "Hold the message" },
+                ]}
               />
-            </Field>
-            <InboxScope value={inboxes} onValueChange={setInboxes} />
-            <Field label="Time to answer" help="Who sends the message waits for it.">
-              <Input
-                required
-                type="number"
-                min={1}
-                max={10}
-                suffix="seconds"
-                value={seconds}
-                onChange={(e) => setSeconds(e.currentTarget.value)}
+              <Checkbox
+                label="Only watch"
+                hint="Each message says what the program would have held, and none is held for it."
+                checked={shadow}
+                onChange={(e) => setShadow(e.currentTarget.checked)}
               />
-            </Field>
-            <RadioGroup
-              label="Without an answer"
-              value={unanswered}
-              onValueChange={setUnanswered}
-              options={[
-                { value: "let", label: "Let the message in" },
-                { value: "hold", label: "Hold the message" },
-              ]}
-            />
-            <Checkbox
-              label="Only watch"
-              hint="Each message says what the program would have held, and none is held for it."
-              checked={shadow}
-              onChange={(e) => setShadow(e.currentTarget.checked)}
-            />
-          </Dialog.Body>
-          <Dialog.Footer>
-            <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
-            <Button variant="primary" type="submit" loading={save.isPending}>
-              {hook.url ? "Save program" : "Connect program"}
-            </Button>
-          </Dialog.Footer>
-        </form>
-        <Proof before={save} />
+            </Dialog.Body>
+            <Dialog.Footer>
+              <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+              <Button variant="primary" type="submit" loading={save.isPending}>
+                {hook.url ? "Save program" : "Connect program"}
+              </Button>
+            </Dialog.Footer>
+          </Form>
+        </Proved>
       </Dialog.Popup>
     </Dialog.Root>
   );
@@ -146,10 +146,14 @@ const Unanswered = ({ answer }: { answer: ScreeningAnswer }) => (
 
 function Actions({ onEdit, onSecret }: { onEdit: () => void; onSecret: (secret: string) => void }) {
   const [asked, setAsked] = useState<"secret" | "stop">();
+  const toast = useToast();
   const test = useAction({
     run: () => ask(client.POST("/v1/screening/test")),
     done: ({ action }) => (action === "unanswered" ? "" : "The program answered"),
     failed: "The program was not asked.",
+    onDone: ({ action }) => {
+      if (action === "unanswered") toast.add({ kind: "fail", title: "The program did not answer" });
+    },
   });
   const renew = useAction({
     run: () => ask(client.POST("/v1/screening/secret")),
@@ -158,8 +162,8 @@ function Actions({ onEdit, onSecret }: { onEdit: () => void; onSecret: (secret: 
   });
   const stop = useAction({
     run: () => ask(client.DELETE("/v1/screening")),
-    done: () => "Disconnected the screening program",
-    failed: "The program was not disconnected.",
+    done: () => "Revoked the screening program",
+    failed: "The program was not revoked.",
   });
   const close = (open: boolean) => {
     if (!open) setAsked(undefined);
@@ -175,7 +179,7 @@ function Actions({ onEdit, onSecret }: { onEdit: () => void; onSecret: (secret: 
         <Menu.Item onClick={() => setAsked("secret")}>Make new secret</Menu.Item>
         <Menu.Separator />
         <Menu.Item variant="danger" onClick={() => setAsked("stop")}>
-          Disconnect
+          Revoke
         </Menu.Item>
       </RowMenu>
       <Confirm
@@ -190,8 +194,8 @@ function Actions({ onEdit, onSecret }: { onEdit: () => void; onSecret: (secret: 
       <Confirm
         open={asked === "stop"}
         onOpenChange={close}
-        title="Disconnect screening program?"
-        action="Disconnect program"
+        title="Revoke the screening program?"
+        action="Revoke program"
         onConfirm={() => stop.mutate()}
       >
         It is asked about no more mail. What it held stays held until a person releases it.
@@ -209,13 +213,15 @@ export function Screening() {
   const hook = query.data;
   if (!hook)
     return query.isError ? (
-      <Section title="Screening program">
+      <Section id="screening" title="Screening program">
         <LoadFailed what="The screening program" error={query.error} />
       </Section>
     ) : null;
   return (
     <Section
+      id="screening"
       title="Screening program"
+      help="A program of yours can read received mail before agents do, and hold a message."
       aside={
         hook.url ? (
           <Actions onEdit={() => setEditing(true)} onSecret={setSecret} />
@@ -249,9 +255,7 @@ export function Screening() {
           />
         </Card>
       ) : (
-        <p className="text-muted">
-          A program of yours can read received mail before agents do, and hold a message.
-        </p>
+        <EmptyState title="No screening program." />
       )}
       {editing ? (
         <ScreeningDialog hook={hook} onClose={() => setEditing(false)} onSecret={setSecret} />

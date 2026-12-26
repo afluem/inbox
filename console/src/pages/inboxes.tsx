@@ -10,6 +10,7 @@ import {
   Dialog,
   EmptyState,
   Field,
+  Form,
   Input,
   ItemList,
   ListSearch,
@@ -20,18 +21,33 @@ import {
   Timestamp,
   useShortcut,
 } from "../kit/index.ts";
-import { AGENTS, DOMAINS, inboxPath, SENDING } from "../paths.ts";
+import { DOMAINS, inboxPath, KEYS, REVIEW, SENDING } from "../paths.ts";
 import {
   agentsQuery,
+  approvedQuery,
   domainsQuery,
   inboxPagesQuery,
   instanceQuery,
   keysQuery,
 } from "../queries.ts";
-import { FormError, LoadFailed, rowsOf, useAction, useRole, useTitle } from "../ui.tsx";
+import {
+  FormError,
+  LoadFailed,
+  openLater,
+  rowsOf,
+  useAction,
+  useOpener,
+  useRole,
+  useSettled,
+  useTitle,
+} from "../ui.tsx";
+import { agentsPath } from "./agents-model.ts";
+
+const CREATE = "create-inbox";
 
 function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
   const [open, setOpen] = useState(false);
+  useOpener(CREATE, () => setOpen(true));
   const [local, setLocal] = useState("");
   const [chosen, setDomain] = useState("");
   const [name, setName] = useState("");
@@ -69,12 +85,7 @@ function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
         Create inbox
       </Dialog.Trigger>
       <Dialog.Popup initialFocus={first}>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            create.mutate();
-          }}
-        >
+        <Form onSubmit={() => create.mutate()}>
           <Dialog.Header>
             <Dialog.Title>Create inbox</Dialog.Title>
           </Dialog.Header>
@@ -84,7 +95,12 @@ function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
               error={create.error}
               fields={["address", "name"]}
             />
-            <Field label="Address" error={fieldError(create.error, "address")}>
+            <Field
+              label="Address"
+              optional
+              help="Leave it empty for a random address."
+              error={fieldError(create.error, "address")}
+            >
               <div
                 className={
                   domains.length > 1
@@ -98,9 +114,8 @@ function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
                   autoComplete="off"
                   autoCapitalize="none"
                   spellCheck={false}
-                  placeholder="random"
                   pattern="[A-Za-z0-9](?:[A-Za-z0-9._\-]*[A-Za-z0-9])?"
-                  title="Letters, digits, dots, hyphens and underscores"
+                  format="Letters, digits, dots, hyphens and underscores"
                   suffix={domains.length > 1 ? "@" : `@${domain}`}
                   value={local}
                   onChange={(e) => setLocal(e.currentTarget.value)}
@@ -119,7 +134,7 @@ function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
                 ) : null}
               </div>
             </Field>
-            <Field label="Sender name" error={fieldError(create.error, "name")}>
+            <Field label="Sender name" optional error={fieldError(create.error, "name")}>
               <Input
                 autoComplete="off"
                 maxLength={100}
@@ -134,57 +149,90 @@ function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
               Create inbox
             </Button>
           </Dialog.Footer>
-        </form>
+        </Form>
       </Dialog.Popup>
     </Dialog.Root>
   );
 }
 
 const HIDDEN = "inbox.first-steps-hidden";
-const SERVER_GUIDE = "https://github.com/afluem/inbox/blob/main/docs/install.md";
 
-/** What a new instance still lacks; gone once all is done or a person hides it. */
+/** What the first steps of a new instance are told from, once all of it is known. */
+function useFirstSteps(on: boolean) {
+  const [hidden, setHidden] = useState(() => localStorage.getItem(HIDDEN) !== null);
+  const asks = on && !hidden;
+  const asked = [
+    useQuery({ ...instanceQuery(), enabled: asks }),
+    useQuery({ ...agentsQuery(), enabled: asks }),
+    useQuery({ ...keysQuery(), enabled: asks }),
+    useQuery({ ...domainsQuery(), enabled: asks }),
+    useQuery({ ...approvedQuery(), enabled: asks }),
+  ] as const;
+  const [instance, agents, keys, domains, approved] = [
+    asked[0].data,
+    asked[1].data?.data,
+    asked[2].data?.data,
+    asked[3].data?.data,
+    asked[4].isError ? false : asked[4].data,
+  ];
+  const settled = useSettled(...asked);
+  const hide = () => {
+    localStorage.setItem(HIDDEN, "1");
+    setHidden(true);
+  };
+  if (!asks) return { ready: true, hide };
+  if (!settled) return { ready: false, hide };
+  if (!instance || !agents || !keys || !domains || approved === undefined)
+    return { ready: true, hide };
+  return { ready: true, hide, known: { instance, agents, keys, domains, approved } };
+}
+
+/** What a new instance still lacks, in the order that leads to the first approval; gone once all is done or a person hides it. */
 function FirstSteps({
   inboxes,
+  known: { instance, agents, keys, domains, approved },
+  onHide,
   onNavigate,
   otherwise,
 }: {
   inboxes: number;
+  known: NonNullable<ReturnType<typeof useFirstSteps>["known"]>;
+  onHide: () => void;
   onNavigate: (href: string) => void;
   /** What stands there when there are no steps to show. */
   otherwise: ReactNode;
 }) {
-  const [hidden, setHidden] = useState(() => localStorage.getItem(HIDDEN) !== null);
-  const instance = useQuery(instanceQuery()).data;
-  const agents = useQuery(agentsQuery()).data?.data;
-  const keys = useQuery(keysQuery()).data?.data;
-  const domains = useQuery(domainsQuery()).data?.data;
-  if (!instance || !agents || !keys || !domains) return null;
-  if (hidden) return otherwise;
-  const go = (label: string, href: string) => (
-    <Button size="sm" onClick={() => onNavigate(href)}>
+  const go = (label: string, href: string, open?: string) => (
+    <Button
+      size="sm"
+      onClick={() => {
+        if (open) openLater(open);
+        onNavigate(href);
+      }}
+    >
       {label}
     </Button>
   );
   const steps = [
-    { id: "inbox", title: "Create an inbox", done: inboxes > 0 },
     {
-      id: "agent",
-      title: "Connect an agent, or create an API key",
-      done: agents.length + keys.length > 0,
-      end: go("Connect agent", AGENTS),
+      id: "inbox",
+      title: "Create an inbox",
+      done: inboxes > 0,
+      end: (
+        <Button size="sm" onClick={() => openLater(CREATE)}>
+          Create inbox
+        </Button>
+      ),
     },
     {
-      id: "receive",
-      title: "Receive mail from the internet",
-      detail: instance.local ? "This instance runs on localhost, which only you reach." : undefined,
-      done: !instance.local && domains.some((d) => d.status === "ok" || d.status === "warn"),
-      end: instance.local ? (
-        <Button size="sm" render={<a href={SERVER_GUIDE} target="_blank" rel="noreferrer" />}>
-          Run it on a server
-        </Button>
-      ) : (
-        go("Check DNS", DOMAINS)
+      id: "agent",
+      title: "Connect an agent or a program",
+      done: agents.length + keys.length > 0,
+      end: (
+        <span className="flex flex-wrap gap-2">
+          {go("Connect agent", agentsPath("claude-code"))}
+          {go("Create key", KEYS, "create-key")}
+        </span>
       ),
     },
     {
@@ -193,20 +241,29 @@ function FirstSteps({
       done: instance.sending !== "off",
       end: go("Set up sending", SENDING),
     },
+    ...(instance.local
+      ? []
+      : [
+          {
+            id: "receive",
+            title: "Receive mail from the internet",
+            done: domains.some((d) => d.status === "ok" || d.status === "warn"),
+            end: go("Check DNS", DOMAINS),
+          },
+        ]),
+    {
+      id: "approve",
+      title: "Approve the first message",
+      done: approved,
+      end: go("Open Review", REVIEW),
+    },
   ];
   if (steps.every((s) => s.done)) return otherwise;
   return (
     <Section
       title="First steps"
       aside={
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            localStorage.setItem(HIDDEN, "1");
-            setHidden(true);
-          }}
-        >
+        <Button size="sm" variant="ghost" onClick={onHide}>
           Hide
         </Button>
       }
@@ -249,7 +306,7 @@ const COLUMNS: Column<Inbox>[] = [
     cell: (inbox) => inbox.address,
     brief: (inbox) => (waits(inbox) ? <Waits inbox={inbox} /> : nameOf(inbox)),
   },
-  { id: "name", header: "Name", width: 200, wide: true, cell: nameOf },
+  { id: "name", header: "Sender name", width: 200, wide: true, cell: nameOf },
   {
     id: "waits",
     header: "Waits",
@@ -282,8 +339,10 @@ export function InboxesPage({
 }) {
   const list = useInfiniteQuery(inboxPagesQuery(q));
   const { rows, more } = rowsOf(list);
-  const some = q !== "" || rows.length > 0 || list.isPending;
   const admin = useRole("admin");
+  const steps = useFirstSteps(admin && !q);
+  const ready = Boolean(list.data) && steps.ready;
+  const some = q !== "" || rows.length > 0 || !ready;
   const none = rows.length === 0 ? <EmptyState title="No inboxes yet." /> : null;
   useTitle("Inboxes");
   return (
@@ -292,10 +351,16 @@ export function InboxesPage({
         title="Inboxes"
         actions={admin ? <CreateInbox onNavigate={onNavigate} /> : undefined}
       />
-      {list.data && !q && admin ? (
-        <FirstSteps inboxes={rows.length} onNavigate={onNavigate} otherwise={none} />
+      {ready && !q && steps.known ? (
+        <FirstSteps
+          inboxes={rows.length}
+          known={steps.known}
+          onHide={steps.hide}
+          onNavigate={onNavigate}
+          otherwise={none}
+        />
       ) : null}
-      {list.data && !q && !admin ? none : null}
+      {ready && !q && !steps.known ? none : null}
       {list.isError && !list.data ? <LoadFailed what="The inboxes" error={list.error} /> : null}
       {some && !(list.isError && !list.data) ? (
         <div className="flex flex-col gap-3">
@@ -306,12 +371,12 @@ export function InboxesPage({
             label="Inboxes"
             navigation
             columns={COLUMNS}
-            rows={rows}
+            rows={ready ? rows : []}
             rowKey={(inbox) => inbox.id}
             rowHref={(inbox) => inboxPath(inbox.address)}
-            loading={list.isPending}
+            loading={!ready}
             empty={<EmptyState title={`No inbox matches "${q}".`} />}
-            footer={more ? <LoadMore {...more} /> : undefined}
+            footer={more && ready ? <LoadMore {...more} /> : undefined}
           />
         </div>
       ) : null}

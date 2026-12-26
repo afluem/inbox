@@ -131,6 +131,10 @@
     outline-offset: 2px;
   }
 
+  h1[tabindex="-1"] {
+    outline: none;
+  }
+
   ::placeholder {
     color: var(--color-faint);
     opacity: 1;

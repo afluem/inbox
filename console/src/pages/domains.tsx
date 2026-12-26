@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { ArrowUpRight, Plus } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ask, client, type DnsCheck, type Domain, type DomainSigning, fieldError } from "../api.ts";
 import { stamp } from "../format.ts";
@@ -12,7 +12,9 @@ import {
   Dialog,
   EmptyState,
   Field,
+  Form,
   Input,
+  LINK,
   LinkList,
   Menu,
   PageHeader,
@@ -20,8 +22,18 @@ import {
   Status,
 } from "../kit/index.ts";
 import { DOMAINS, domainPath } from "../paths.ts";
-import { domainsQuery, instanceQuery } from "../queries.ts";
-import { Confirm, FormError, LoadFailed, Proof, RowMenu, useAction, useTitle } from "../ui.tsx";
+import { domainsQuery, instanceQuery, sendingQuery } from "../queries.ts";
+import {
+  Confirm,
+  FormError,
+  LoadFailed,
+  Proved,
+  RowMenu,
+  useAction,
+  useOpener,
+  useTitle,
+} from "../ui.tsx";
+import { presetOf } from "./sending-model.ts";
 
 const WORD: Record<Exclude<Domain["status"], "ok">, string> = {
   warn: "Incomplete",
@@ -54,6 +66,7 @@ function DnsRecord({
   host: at,
   value,
   given,
+  where,
   status,
   children,
   menu,
@@ -62,8 +75,10 @@ function DnsRecord({
   /** Its type and its host, such as "MX example.com". */
   host: string;
   value?: string;
-  /** Whether somebody else chooses the host and the value, so that there is nothing to copy. */
+  /** Whether the instance does not know the value, so that there is nothing to copy. */
   given?: boolean;
+  /** The page of who does know the value. */
+  where?: string;
   status: ReactNode;
   /** What a person has to know about it now. */
   children?: ReactNode;
@@ -71,14 +86,26 @@ function DnsRecord({
 }) {
   const type = at.slice(0, at.indexOf(" "));
   const host = at.slice(type.length + 1);
-  const shown = (text: string) =>
-    given ? (
-      <span className="text-muted">{text}</span>
-    ) : (
-      <CopyValue mono clamp>
+  const copied = (text: string) => (
+    <CopyValue mono clamp>
+      {text}
+    </CopyValue>
+  );
+  const described = (text: string) =>
+    where ? (
+      <a
+        className={cx(LINK, "inline-flex items-center gap-1")}
+        href={where}
+        target="_blank"
+        rel="noreferrer"
+      >
         {text}
-      </CopyValue>
+        <ArrowUpRight size={14} aria-hidden />
+      </a>
+    ) : (
+      <span className="text-muted">{text}</span>
     );
+  const shown = given ? described : copied;
   return (
     <div
       className={cx(
@@ -94,7 +121,9 @@ function DnsRecord({
       <Part label="Type">
         <span className="font-mono text-sm">{type}</span>
       </Part>
-      <Part label="Host">{shown(host)}</Part>
+      <Part label="Host">
+        {given && name === "DKIM" ? <span className="text-muted">{host}</span> : copied(host)}
+      </Part>
       <Part label="Value">{value ? shown(value) : null}</Part>
       {children ? (
         <div className="order-2 col-span-full text-muted text-sm [overflow-wrap:anywhere] @min-[680px]:col-start-3">
@@ -143,20 +172,21 @@ function NewKey({ name }: { name: string }) {
         }}
       >
         <Dialog.Popup>
-          <Dialog.Header>
-            <Dialog.Title>Make a new DKIM key?</Dialog.Title>
-            <Dialog.Description>
-              The present one signs until DNS answers the record of the new one.
-            </Dialog.Description>
-            <FormError title="The key was not made." error={make.error} />
-          </Dialog.Header>
-          <Dialog.Footer>
-            <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
-            <Button variant="primary" loading={make.isPending} onClick={() => make.mutate()}>
-              Make key
-            </Button>
-          </Dialog.Footer>
-          <Proof before={make} />
+          <Proved before={make}>
+            <Dialog.Header>
+              <Dialog.Title>Make a new DKIM key?</Dialog.Title>
+              <Dialog.Description>
+                The present one signs until DNS answers the record of the new one.
+              </Dialog.Description>
+              <FormError title="The key was not made." error={make.error} />
+            </Dialog.Header>
+            <Dialog.Footer>
+              <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+              <Button variant="primary" loading={make.isPending} onClick={() => make.mutate()}>
+                Make key
+              </Button>
+            </Dialog.Footer>
+          </Proved>
         </Dialog.Popup>
       </Dialog.Root>
     </>
@@ -170,8 +200,8 @@ function PendingKey({ name, next }: { name: string; next: DomainSigning["next"] 
   if (next && next !== shown) setShown(next);
   const forget = useAction({
     run: () => ask(client.DELETE("/v1/domains/{name}/key", { params: { path: { name } } })),
-    done: () => "Forgot the new key",
-    failed: "The new key is still there.",
+    done: () => "Deleted the new key",
+    failed: "The new key was not deleted.",
   });
   return (
     <Reveal open={Boolean(next)}>
@@ -184,7 +214,7 @@ function PendingKey({ name, next }: { name: string; next: DomainSigning["next"] 
           menu={
             <RowMenu of="the new DKIM key" loading={forget.isPending}>
               <Menu.Item variant="danger" onClick={() => setAsking(true)}>
-                Forget
+                Delete
               </Menu.Item>
             </RowMenu>
           }
@@ -195,8 +225,8 @@ function PendingKey({ name, next }: { name: string; next: DomainSigning["next"] 
       <Confirm
         open={asking}
         onOpenChange={setAsking}
-        title="Forget the new key?"
-        action="Forget key"
+        title="Delete the new key?"
+        action="Delete key"
         onConfirm={() => forget.mutate()}
       >
         Its record in DNS does nothing then.
@@ -221,9 +251,13 @@ function OldKey({ old }: { old: NonNullable<DomainSigning["old"]>[number] }) {
   );
 }
 
-/** The records of a domain, in one list. */
+/** What a record says in place of a value the instance does not know: the address of the server in its own words, and the rest as the instance says it. */
+const SERVER = "The IP address of this server";
+
+/** The records of a domain, in one list. What a sending service gives leads to the page of that service. */
 function Records({ domain }: { domain: Domain }) {
   const { name, signing } = domain;
+  const service = presetOf(useQuery(sendingQuery()).data?.service);
   return (
     <Card flush className="@container">
       <div
@@ -247,8 +281,13 @@ function Records({ domain }: { domain: Domain }) {
               <DnsRecord
                 name={record.name}
                 host={record.host}
-                value={record.expected}
+                value={record.hint && record.host.startsWith("A ") ? SERVER : record.expected}
                 given={record.hint}
+                where={
+                  record.hint && (record.name === "SPF" || record.name === "DKIM")
+                    ? service?.dns
+                    : undefined
+                }
                 status={<Status status={record.status}>{wordOf(record)}</Status>}
                 menu={signs && !signs.next ? <NewKey name={name} /> : undefined}
               >
@@ -275,7 +314,7 @@ function DomainStatus({ domain, local }: { domain: Domain; local: boolean }) {
 
 /** Why an instance without a hostname has no DNS to set up. */
 const LocalOnly = () => (
-  <Alert title="Only this computer can write to localhost.">
+  <Alert title="Only this computer reaches localhost.">
     Set INBOX_HOSTNAME to receive mail from the internet and to add domains.
   </Alert>
 );
@@ -284,6 +323,7 @@ function AddDomain({ onNavigate }: { onNavigate: (href: string) => void }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const first = useRef<HTMLInputElement>(null);
+  useOpener("add-domain", () => setOpen(true));
   const add = useAction({
     run: () => ask(client.POST("/v1/domains", { body: { name: name.trim() } })),
     onDone: (domain) => {
@@ -304,12 +344,7 @@ function AddDomain({ onNavigate }: { onNavigate: (href: string) => void }) {
         Add domain
       </Dialog.Trigger>
       <Dialog.Popup initialFocus={first}>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            add.mutate();
-          }}
-        >
+        <Form onSubmit={() => add.mutate()}>
           <Dialog.Header>
             <Dialog.Title>Add domain</Dialog.Title>
           </Dialog.Header>
@@ -339,7 +374,7 @@ function AddDomain({ onNavigate }: { onNavigate: (href: string) => void }) {
               Add domain
             </Button>
           </Dialog.Footer>
-        </form>
+        </Form>
       </Dialog.Popup>
     </Dialog.Root>
   );
@@ -383,7 +418,7 @@ export function DomainPage({
   const list = useQuery(domainsQuery());
   const local = useQuery(instanceQuery()).data?.local === true;
   const domain = list.data?.data.find((d) => d.name === name);
-  const _signing = domain?.signing;
+  const [asking, setAsking] = useState(false);
   const params = { path: { name } };
   const { mutate: check, ...checking } = useAction({
     run: () => ask(client.POST("/v1/domains/{name}/check", { params })),
@@ -410,21 +445,27 @@ export function DomainPage({
         actions={
           domain ? (
             <>
-              {domain.main ? null : (
-                <Confirm
-                  trigger={{ size: "md", loading: remove.isPending, children: "Delete" }}
-                  title={`Delete ${name}?`}
-                  action="Delete domain"
-                  onConfirm={() => remove.mutate()}
-                >
-                  The instance refuses mail to it from now on.
-                </Confirm>
-              )}
               {reachable ? (
                 <Button loading={checking.isPending} onClick={() => check()}>
                   Check DNS
                 </Button>
               ) : null}
+              {domain.main ? null : (
+                <RowMenu label="More actions" size="md" loading={remove.isPending}>
+                  <Menu.Item variant="danger" onClick={() => setAsking(true)}>
+                    Delete
+                  </Menu.Item>
+                </RowMenu>
+              )}
+              <Confirm
+                open={asking}
+                onOpenChange={setAsking}
+                title={`Delete ${name}?`}
+                action="Delete domain"
+                onConfirm={() => remove.mutate()}
+              >
+                The instance refuses mail to it from now on.
+              </Confirm>
             </>
           ) : undefined
         }

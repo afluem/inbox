@@ -1,9 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { Fingerprint } from "lucide-react";
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, ask, client, errorText, fieldError, type PasskeyProof } from "../api.ts";
 import { ROLE } from "../format.ts";
-import { A, Alert, Button, CopyValue, Field, FORM, Input, KeyValue, Logo } from "../kit/index.ts";
+import {
+  A,
+  Alert,
+  Button,
+  CopyValue,
+  Field,
+  FORM,
+  Form,
+  Input,
+  KeyValue,
+  Logo,
+} from "../kit/index.ts";
 import { askPasskey, hasPasskeys, thisBrowser } from "../passkey.ts";
 import { LOGIN } from "../paths.ts";
 import { accountQuery, passkeyLoginQuery } from "../queries.ts";
@@ -36,13 +47,9 @@ export function SetupPage({ code: known, onDone }: { code: string; onDone: () =>
   });
   if (!asks && setup.error instanceof ApiError && setup.error.code === "wrong_code") setAsks(true);
   useTitle("Create your account");
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    setup.mutate();
-  };
   return (
     <Frame title="Create your account">
-      <form className={FORM} onSubmit={submit}>
+      <Form className={FORM} onSubmit={() => setup.mutate()}>
         <FormError title="The account was not created." error={setup.error} />
         {asks ? (
           <Field label="Setup code" help="In the log of the instance, after it starts.">
@@ -58,6 +65,7 @@ export function SetupPage({ code: known, onDone }: { code: string; onDone: () =>
         <Field label="Email">
           <Input
             required
+            autoFocus
             type="email"
             autoComplete="username"
             value={email}
@@ -78,7 +86,7 @@ export function SetupPage({ code: known, onDone }: { code: string; onDone: () =>
         <Button variant="primary" type="submit" loading={setup.isPending}>
           Create account
         </Button>
-      </form>
+      </Form>
     </Frame>
   );
 }
@@ -132,16 +140,10 @@ export function LinkPage({
         />
       ) : (
         <p className="text-muted">
-          You are logged out in every other browser, and your passkeys are removed.
+          You are logged out in every other browser, and your passkeys are deleted.
         </p>
       )}
-      <form
-        className={FORM}
-        onSubmit={(event) => {
-          event.preventDefault();
-          use.mutate();
-        }}
-      >
+      <Form className={FORM} onSubmit={() => use.mutate()}>
         <FormError title="The password was not saved." error={use.error} />
         <Field label="Email">
           <Input readOnly type="email" autoComplete="username" value={email} />
@@ -161,7 +163,7 @@ export function LinkPage({
         <Button variant="primary" type="submit" loading={use.isPending}>
           {joins ? "Join" : "Save password"}
         </Button>
-      </form>
+      </Form>
     </Frame>
   );
 }
@@ -186,13 +188,7 @@ export function PasskeyPage() {
       <p className="text-muted">
         Everyone needs one here. After this, your password alone does not log you in.
       </p>
-      <form
-        className={FORM}
-        onSubmit={(event) => {
-          event.preventDefault();
-          add.mutate();
-        }}
-      >
+      <Form className={FORM} onSubmit={() => add.mutate()}>
         <FormError title="The passkey was not added." error={add.error} fields={["password"]} />
         <Field label="Email">
           <Input readOnly type="email" autoComplete="username" value={account?.email ?? ""} />
@@ -227,7 +223,7 @@ export function PasskeyPage() {
         <Button variant="ghost" loading={leave.isPending} onClick={() => leave.mutate()}>
           Log out
         </Button>
-      </form>
+      </Form>
     </Frame>
   );
 }
@@ -295,18 +291,18 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
     return () => stop.abort();
   }, [challenge, mutate, reset]);
   useTitle("Log in");
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
+  const submit = () => {
     passkey.reset();
     login.mutate();
   };
   return (
     <Frame title="Log in">
-      <form className={FORM} onSubmit={submit}>
+      <Form className={FORM} onSubmit={submit}>
         <FormError title="You were not logged in." error={login.error ?? passkey.error} />
         <Field label="Email">
           <Input
             required
+            autoFocus
             type="email"
             autoComplete="username webauthn"
             value={email}
@@ -343,10 +339,10 @@ export function LoginPage({ onDone }: { onDone: () => void }) {
           </Alert>
         ) : (
           <Button variant="ghost" onClick={() => setLost(true)}>
-            {challenge?.available ? "Lost your password or passkey?" : "Forgot password?"}
+            {challenge?.available ? "Lost your password or passkey?" : "Lost your password?"}
           </Button>
         )}
-      </form>
+      </Form>
     </Frame>
   );
 }

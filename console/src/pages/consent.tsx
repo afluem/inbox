@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { ask, type ConsentAnswer, client, errorText, isSignedOut, needsPasskey } from "../api.ts";
 import { ACCESS } from "../format.ts";
-import { Alert, Button, FORM, KeyValue, RadioGroup } from "../kit/index.ts";
+import { Alert, Button, FORM, Form, KeyValue, RadioGroup } from "../kit/index.ts";
 import { LOGIN, rememberReturn } from "../paths.ts";
 import { inboxesQuery, instanceQuery } from "../queries.ts";
 import { FormError, InboxScope, Proof, useAction, useTitle } from "../ui.tsx";
@@ -138,17 +138,11 @@ export function ConsentPage({
     <Frame title={`Connect ${name}?`}>
       <KeyValue
         items={[
-          { label: "Signed in as", value: me.data?.email },
+          { label: "Logged in as", value: me.data?.email },
           { label: "Returns to", value: consent.data.host, mono: true },
         ]}
       />
-      <form
-        className={FORM}
-        onSubmit={(event) => {
-          event.preventDefault();
-          answer.mutate(true);
-        }}
-      >
+      <Form className={FORM} onSubmit={() => answer.mutate(true)}>
         <FormError title="The answer was not saved." error={answer.error} />
         <RadioGroup
           label="Access"
@@ -171,7 +165,7 @@ export function ConsentPage({
         >
           Refuse
         </Button>
-      </form>
+      </Form>
       <Proof before={answer} />
     </Frame>
   );

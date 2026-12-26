@@ -41,11 +41,7 @@ export function SecretDialog({
       <Dialog.Popup wide initialFocus={copy}>
         <Dialog.Header>
           <Dialog.Title>{title}</Dialog.Title>
-          <Dialog.Description>
-            {spare
-              ? `The ${noun} is not shown again.`
-              : `Copy the ${noun} now. It is not shown again.`}
-          </Dialog.Description>
+          <Dialog.Description>{`Copy the ${noun} now. It is not shown again.`}</Dialog.Description>
         </Dialog.Header>
         <Dialog.Body>
           <div className="flex items-center gap-2 rounded-lg border border-line-strong bg-sunken py-1 pr-1 pl-3.5">

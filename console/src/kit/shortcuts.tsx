@@ -108,7 +108,7 @@ export function ShortcutsProvider({ children }: { children: ReactNode }) {
     <Context.Provider value={value}>
       {children}
       <Dialog.Root open={help} onOpenChange={setHelp}>
-        <Dialog.Popup>
+        <Dialog.Popup focusSelf>
           <Dialog.Body>
             <Dialog.Title>Keyboard shortcuts</Dialog.Title>
             {[...groups].map(([group, shortcuts]) => (

@@ -9,6 +9,19 @@
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Inbox</title>
+    <style>
+      html {
+        color-scheme: light dark;
+        background: light-dark(#f5f4f1, #0b0b0c);
+      }
+      html[data-theme="light"] {
+        color-scheme: light;
+      }
+      html[data-theme="dark"] {
+        color-scheme: dark;
+      }
+    </style>
+    <script src="/theme.js"></script>
   </head>
   <body>
     <div id="root"></div>

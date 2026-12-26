@@ -6,6 +6,7 @@ import {
   Checkbox,
   Dialog,
   Field,
+  Form,
   Input,
   RadioGroup,
   type RadioOption,
@@ -97,7 +98,7 @@ function LimitInputs({
   const set = (next: Partial<LimitDraft>) => onValueChange({ ...value, ...next });
   return (
     <>
-      <Field label="Messages a day">
+      <Field label="Messages a day" help="Past a limit, messages wait for you.">
         <Input
           type="number"
           min={0}
@@ -151,7 +152,6 @@ export function LimitChoice({
         <div className="flex min-w-0 flex-col gap-3">
           <Checkbox
             label="Limit what it writes"
-            hint="Past a limit, messages wait for you."
             checked={limited}
             onChange={(e) => {
               setLimited(e.currentTarget.checked);
@@ -202,17 +202,9 @@ function LimitsForm({ name, writes, limits, save, onDone }: Limited & { onDone: 
     onDone,
   });
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        change.mutate();
-      }}
-    >
+    <Form onSubmit={() => change.mutate()}>
       <Dialog.Header>
         <Dialog.Title>{`Limits of ${name}`}</Dialog.Title>
-        {writes ? (
-          <Dialog.Description>Past a limit, messages wait for you.</Dialog.Description>
-        ) : null}
       </Dialog.Header>
       <Dialog.Body>
         <FormError title="The limits were not saved." error={change.error} />
@@ -230,7 +222,7 @@ function LimitsForm({ name, writes, limits, save, onDone }: Limited & { onDone: 
           Save limits
         </Button>
       </Dialog.Footer>
-    </form>
+    </Form>
   );
 }
 

@@ -14,6 +14,7 @@ import { Kbd } from "./kbd.tsx";
 import { A } from "./link.tsx";
 import { useShortcut } from "./shortcuts.tsx";
 import { Skeleton } from "./skeleton.tsx";
+import { Cut } from "./tooltip.tsx";
 
 /** Moves the focus to the next or the previous row, which carries `data-row`. */
 export function moveRow(list: HTMLElement | null, by: 1 | -1) {
@@ -192,8 +193,8 @@ export function ListSearch({
       className={cx(
         "flex w-full items-center gap-2.5",
         bare
-          ? "h-full px-(--gutter,1rem)"
-          : "h-8 rounded-md border border-line-strong bg-surface px-2.5 shadow-control transition-[border-color,box-shadow] duration-100 focus-within:border-focus focus-within:ring-3 focus-within:ring-focus-wash pointer-coarse:h-11",
+          ? "h-full px-(--gutter,1rem) has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-focus"
+          : "h-8 rounded-md border border-control bg-surface px-2.5 shadow-control transition-[border-color,box-shadow] duration-100 focus-within:border-focus focus-within:ring-3 focus-within:ring-focus-wash pointer-coarse:h-11",
       )}
     >
       <Search size={15} aria-hidden className="text-muted" />
@@ -283,7 +284,7 @@ function followRow(event: MouseEvent<HTMLTableRowElement>) {
 
 /**
  * Records in columns. A long text ends in an ellipsis and never makes a row
- * taller. A table narrower than 600 px, in a narrow window or a narrow panel,
+ * taller; pointing at it, or the Tab key, says the whole of it. A table narrower than 600 px, in a narrow window or a narrow panel,
  * keeps the columns a person acts on and says the rest in one quieter line.
  */
 export function DataTable<Row>({
@@ -389,7 +390,7 @@ export function DataTable<Row>({
                         {column.control ? (
                           content
                         ) : (
-                          <div className="truncate">
+                          <Cut>
                             {i === 0 && href ? (
                               <A data-row href={href} className="outline-none">
                                 {content}
@@ -397,7 +398,7 @@ export function DataTable<Row>({
                             ) : (
                               content
                             )}
-                          </div>
+                          </Cut>
                         )}
                         {detail ? (
                           <div
@@ -406,7 +407,7 @@ export function DataTable<Row>({
                             {detail}
                           </div>
                         ) : null}
-                        {brief ? <div className={cx(LINE, "truncate", BRIEF)}>{brief}</div> : null}
+                        {brief ? <Cut className={cx(LINE, BRIEF)}>{brief}</Cut> : null}
                       </td>
                     );
                   })}
