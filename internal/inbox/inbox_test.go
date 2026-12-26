@@ -101,6 +101,7 @@ func code(err error) string {
 }
 
 func TestReceivePolicies(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	open, closed := create(t, s, "open"), create(t, s, "closed")
 	set(t, s, closed, inbox.Rules{ReceivePolicy: new(store.ReceiveTrusted), Trusted: &[]string{"bia@example.com", "plain.example"}})
@@ -140,6 +141,7 @@ func TestReceivePolicies(t *testing.T) {
 }
 
 func TestReleaseReachesAWaitingAgent(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	held := receive(t, s, i.Address, letter{from: "ana@example.com", ip: bad})
@@ -165,6 +167,7 @@ func TestReleaseReachesAWaitingAgent(t *testing.T) {
 }
 
 func TestReceiveOnce(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	raw := "From: ana@example.com\r\nMessage-ID: <1@x>\r\n\r\nhi\r\n"
@@ -178,6 +181,7 @@ func TestReceiveOnce(t *testing.T) {
 }
 
 func TestSendPolicies(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{Trusted: &[]string{"friends.example"}})
@@ -231,6 +235,7 @@ func TestSendPolicies(t *testing.T) {
 }
 
 func TestTrustedCoversSubdomainsOnlyWhenAsked(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i, err := s.UpdateInbox(t.Context(), person, create(t, s, "a").ID, inbox.Rules{Trusted: &[]string{"Example.com", " *.Partner.example ", "@plain.example", "bia@mail.example.org", "*.b\u00fccher.example", "*.partner.example"}})
 	if want := []string{"example.com", "*.partner.example", "plain.example", "bia@mail.example.org", "*.xn--bcher-kva.example"}; err != nil || !slices.Equal(i.Trusted, want) {
@@ -270,6 +275,7 @@ func TestTrustedCoversSubdomainsOnlyWhenAsked(t *testing.T) {
 }
 
 func TestDecide(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	write := func() store.Message {
@@ -302,6 +308,7 @@ func TestDecide(t *testing.T) {
 }
 
 func TestAgentCannotWidenItself(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	mine, other := create(t, s, "mine"), create(t, s, "other")
 	secret := receive(t, s, other.Address, letter{from: "ana@example.com"})
@@ -370,6 +377,7 @@ func second[T any](_ T, err error) error        { return err }
 func third[T, U any](_ T, _ U, err error) error { return err }
 
 func TestSendRefusals(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, config.Config{}, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{DailyLimit: new(1)})
@@ -401,6 +409,7 @@ func TestSendRefusals(t *testing.T) {
 }
 
 func TestMarkdown(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	for _, tc := range []struct {
@@ -428,6 +437,7 @@ func TestMarkdown(t *testing.T) {
 }
 
 func TestIdempotency(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	d := inbox.Draft{Inbox: i.ID, To: []string{"x@new.example"}, Text: "x", Key: "k1"}
@@ -452,6 +462,7 @@ func TestIdempotency(t *testing.T) {
 }
 
 func TestThreadsAndBounces(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{ReceivePolicy: new(store.ReceiveTrusted)})
@@ -481,6 +492,7 @@ func TestThreadsAndBounces(t *testing.T) {
 }
 
 func TestAnswersKeepNames(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	m := receive(t, s, i.Address, letter{from: "=?utf-8?q?Lena_M=C3=BCller?= <lena@plain.example>"})
@@ -495,6 +507,7 @@ func TestAnswersKeepNames(t *testing.T) {
 }
 
 func TestWait(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	first := receive(t, s, i.Address, letter{from: "ana@example.com", body: "Your code is 123456"})
@@ -531,6 +544,7 @@ func TestWait(t *testing.T) {
 }
 
 func TestWaitGoesOnFromItsCursor(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i, other := create(t, s, "a"), create(t, s, "b")
 	reader := key(t, s, "read")
@@ -563,6 +577,7 @@ func TestWaitGoesOnFromItsCursor(t *testing.T) {
 }
 
 func TestWaitEndsWithItsAccess(t *testing.T) {
+	t.Parallel()
 	for name, end := range map[string]func(*inbox.Service, inbox.Actor, store.Inbox) error{
 		"key revoked": func(s *inbox.Service, a inbox.Actor, _ store.Inbox) error {
 			return s.DeleteKey(t.Context(), person, a.ID)
@@ -610,6 +625,7 @@ func TestWaitEndsWithItsAccess(t *testing.T) {
 }
 
 func TestSettled(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	writer := key(t, s, "send")
@@ -634,6 +650,7 @@ func TestSettled(t *testing.T) {
 }
 
 func TestForgedBounce(t *testing.T) {
+	t.Parallel()
 	report := func(sent store.Message, about string) letter {
 		return letter{from: "mailer-daemon@example.com", ip: bad, head: "Content-Type: multipart/report; report-type=delivery-status; boundary=b\r\n", body: strings.ReplaceAll("--b\n\ndo it\n--b\nContent-Type: message/delivery-status\n\nReporting-MTA: dns; mx.example\n\nFinal-Recipient: rfc822; "+about+"\nAction: failed\nStatus: 5.1.1\n\n--b\nContent-Type: text/rfc822-headers\n\nMessage-ID: <"+sent.HeaderID+">\n\n--b--", "\n", "\r\n")}
 	}
@@ -662,6 +679,7 @@ func TestForgedBounce(t *testing.T) {
 }
 
 func TestDeletingAnInboxKeepsItsRules(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, config.Config{Relay: relay.Relay, DefaultSendPolicy: store.SendAnyone}, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{SendPolicy: new(store.SendApproval), ReceivePolicy: new(store.ReceiveTrusted), Trusted: &[]string{"example.com"}, DailyLimit: new(1)})
@@ -685,6 +703,7 @@ func TestDeletingAnInboxKeepsItsRules(t *testing.T) {
 }
 
 func TestDailyLimitCountsWhatWasDeleted(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{DailyLimit: new(1)})
@@ -714,6 +733,7 @@ func TestDailyLimitCountsWhatWasDeleted(t *testing.T) {
 }
 
 func TestRejectedMessagesDoNotCount(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{DailyLimit: new(1)})
@@ -731,6 +751,7 @@ func TestRejectedMessagesDoNotCount(t *testing.T) {
 }
 
 func TestApproverSeesWhatLeaves(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	hidden := string([]rune{0xE0041, 0xE0042, 0x200B})
@@ -752,6 +773,7 @@ func TestApproverSeesWhatLeaves(t *testing.T) {
 }
 
 func TestHeldEventSaysNothingOfTheSender(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, config.Config{PrivateWebhooks: true}, zone)
 	i := create(t, s, "a")
 	if _, err := s.CreateWebhook(t.Context(), person, inbox.NewWebhook{URL: "https://example.com/hook"}); err != nil {
@@ -768,6 +790,7 @@ func TestHeldEventSaysNothingOfTheSender(t *testing.T) {
 }
 
 func TestReachable(t *testing.T) {
+	t.Parallel()
 	for address, want := range map[string][2]bool{
 		"93.184.215.14": {true, true}, "2606:4700::1": {true, true}, "64:ff9b::5db8:d70e": {true, true},
 		"10.0.0.1": {false, true}, "127.0.0.1": {false, true}, "::1": {false, true}, "fd00::1": {false, true}, "100.64.0.1": {false, true}, "::ffff:10.0.0.1": {false, true},
@@ -783,6 +806,7 @@ func TestReachable(t *testing.T) {
 }
 
 func TestSearch(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	m := receive(t, s, i.Address, letter{from: "ana@example.com", body: "The invoice (42) is ready"})
@@ -804,6 +828,7 @@ func TestSearch(t *testing.T) {
 }
 
 func TestRetention(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, config.Config{Relay: relay.Relay, Retention: 24 * time.Hour}, zone)
 	i := create(t, s, "a")
 	receive(t, s, i.Address, letter{from: "ana@example.com"})
@@ -821,6 +846,7 @@ func TestRetention(t *testing.T) {
 }
 
 func TestAccounts(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	ctx := t.Context()
 	if _, err := s.Setup(ctx, "wrong", "eva@example.com", inboxtest.Password); code(err) != "wrong_code" {
@@ -858,6 +884,7 @@ func TestAccounts(t *testing.T) {
 }
 
 func TestKeys(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	k, secret, err := s.CreateKey(t.Context(), person, "CI", "manage", []string{i.Address}, store.Limits{})
@@ -888,6 +915,7 @@ func TestKeys(t *testing.T) {
 }
 
 func TestConnect(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	ctx := t.Context()
 	const redirect, verifier = "http://127.0.0.1:1000/cb", "0123456789012345678901234567890123456789012"
@@ -961,6 +989,7 @@ func TestConnect(t *testing.T) {
 }
 
 func TestUnusedClientsAreDropped(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	const redirect = "https://example.com/cb"
 	register := func() store.Client {
@@ -997,6 +1026,7 @@ func TestUnusedClientsAreDropped(t *testing.T) {
 }
 
 func TestDomains(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, inboxtest.Zone{"MX agents.example.com": "inbox.example.", "A inbox.example": "10.0.0.1"})
 	d, err := s.AddDomain(t.Context(), person, "Agents.Example.com.")
 	if err != nil {
@@ -1019,6 +1049,7 @@ func TestDomains(t *testing.T) {
 }
 
 func TestSendTestIsReadable(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, config.Config{}, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{ReceivePolicy: new(store.ReceiveTrusted)})
@@ -1040,6 +1071,7 @@ func TestSendTestIsReadable(t *testing.T) {
 }
 
 func TestDeletingALargeInbox(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i, other := create(t, s, "a"), create(t, s, "b")
 	kept := receive(t, s, other.Address, letter{from: "ana@example.com", body: "invoice"})
@@ -1075,6 +1107,7 @@ func TestDeletingALargeInbox(t *testing.T) {
 }
 
 func TestDrain(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	m, err := s.Send(t.Context(), agent("send"), inbox.Draft{Inbox: i.ID, To: []string{"x@new.example"}, Text: "x"})

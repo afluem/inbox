@@ -34,6 +34,7 @@ func (r reply) read(t *testing.T, v any) bool {
 }
 
 func TestToolsRefuseArgumentsInWords(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	if _, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "agent", ""); err != nil {
 		t.Fatal(err)
@@ -73,6 +74,7 @@ func TestToolsRefuseArgumentsInWords(t *testing.T) {
 }
 
 func TestToolsSayMoreInTheirSchema(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	list, err := i.agent("read").ListTools(t.Context(), nil)
 	if err != nil {
@@ -111,6 +113,7 @@ func TestToolsSayMoreInTheirSchema(t *testing.T) {
 }
 
 func TestToolsTakeTheNamesOfTheAPI(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	if _, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "agent", ""); err != nil {
 		t.Fatal(err)
@@ -160,6 +163,7 @@ func TestToolsTakeTheNamesOfTheAPI(t *testing.T) {
 }
 
 func TestANewMessageWithoutASubjectSaysSo(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	box, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "agent", "")
 	if err != nil {
@@ -195,6 +199,7 @@ func TestANewMessageWithoutASubjectSaysSo(t *testing.T) {
 }
 
 func TestListsSayWhyAMessageWaits(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	box, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "agent", "")
 	if err != nil {
@@ -232,6 +237,7 @@ func TestListsSayWhyAMessageWaits(t *testing.T) {
 }
 
 func TestWhatWaitsForThePersonWhoAsks(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	box, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "agent", "")
 	if err != nil {
@@ -258,6 +264,7 @@ func TestWhatWaitsForThePersonWhoAsks(t *testing.T) {
 }
 
 func TestFirstStepsStayHidden(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	c := i.browser()
 	var a Account
@@ -276,6 +283,7 @@ func TestFirstStepsStayHidden(t *testing.T) {
 }
 
 func TestARefusedMessageIsInTheActivity(t *testing.T) {
+	t.Parallel()
 	i := startWith(t, config.Config{})
 	if _, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "agent", ""); err != nil {
 		t.Fatal(err)
@@ -291,6 +299,7 @@ func TestARefusedMessageIsInTheActivity(t *testing.T) {
 }
 
 func TestOneDomain(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	var d Domain
 	r := i.ask(http.DefaultClient, "GET", "/v1/domains/inbox.example", i.key("read"), "")
@@ -303,6 +312,7 @@ func TestOneDomain(t *testing.T) {
 }
 
 func TestRequestsThatGoWrongSayWhatToSend(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	if _, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "agent", ""); err != nil {
 		t.Fatal(err)
@@ -338,6 +348,7 @@ func TestRequestsThatGoWrongSayWhatToSend(t *testing.T) {
 }
 
 func TestTheInstanceSaysWhereItIs(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	var doc struct {
 		Info struct {

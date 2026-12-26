@@ -58,6 +58,7 @@ func by(m store.Message) string {
 }
 
 func TestTwoPeopleApprove(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	p := twoApprove(t)
 	m := p.write(agent("send"))
@@ -101,6 +102,7 @@ func TestTwoPeopleApprove(t *testing.T) {
 }
 
 func TestWhoWritesApprovesOnce(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	p := twoApprove(t)
 	m := p.write(p.marina)
@@ -130,6 +132,7 @@ func TestWhoWritesApprovesOnce(t *testing.T) {
 }
 
 func TestAPersonWaitsWhereAnAgentWould(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	p := twoApprove(t)
 	asked := receive(t, p.s, p.i.Address, letter{from: "ana@example.com"})
@@ -154,6 +157,7 @@ func TestAPersonWaitsWhereAnAgentWould(t *testing.T) {
 }
 
 func TestApprovalOfSomebodyWhoLeft(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	for name, leave := range map[string]func(p pair, bia inbox.Actor) error{
 		"removed": func(p pair, bia inbox.Actor) error { return p.s.RemovePerson(ctx, p.ana, bia.ID) },
@@ -200,6 +204,7 @@ func TestApprovalOfSomebodyWhoLeft(t *testing.T) {
 }
 
 func TestTheRuleFollowsTheInbox(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	p := twoApprove(t)
 	m := p.write(agent("send"))
@@ -243,6 +248,7 @@ func TestTheRuleFollowsTheInbox(t *testing.T) {
 }
 
 func TestTheRuleStartsWhileAPersonWrites(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	p := twoApprove(t)
 	set(t, p.s, p.i, inbox.Rules{SendPolicy: new(store.SendAnyone), Approvals: new(1)})
@@ -261,6 +267,7 @@ func TestTheRuleStartsWhileAPersonWrites(t *testing.T) {
 }
 
 func TestApprovalWithoutThePasskeyEveryoneNeeds(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	p := twoApprove(t)
 	p.s.Passkeys = passkey.New("https://inbox.example")
@@ -278,6 +285,7 @@ func TestApprovalWithoutThePasskeyEveryoneNeeds(t *testing.T) {
 }
 
 func TestWhoAsksForTwoPeople(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, relay, zone)
 	i, other := create(t, s, "a"), create(t, s, "other")

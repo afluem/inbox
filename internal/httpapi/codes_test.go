@@ -24,7 +24,17 @@ func said(v map[string]any, field string) string {
 	return inner
 }
 
+func TestMarkerNeverReadsAsANumber(t *testing.T) {
+	t.Parallel()
+	for range 5000 {
+		if m := marker(); len(m) != 8 || !strings.ContainsAny(m, "abcdef") {
+			t.Fatalf("marker %q", m)
+		}
+	}
+}
+
 func TestWaitForCodeOverRESTAndMCP(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	mine, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "agent", "")
 	if err != nil {
@@ -66,6 +76,7 @@ func TestWaitForCodeOverRESTAndMCP(t *testing.T) {
 }
 
 func TestQuotedTextStandsApart(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	mine, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "agent", "")
 	if err != nil {
@@ -89,6 +100,7 @@ func TestQuotedTextStandsApart(t *testing.T) {
 }
 
 func TestParts(t *testing.T) {
+	t.Parallel()
 	const text = "Thanks\n\nOn Mon, 1 Jun 2026 Ana <ana@x.example> wrote:\n> Hi there"
 	for _, tc := range []struct {
 		from, size  int

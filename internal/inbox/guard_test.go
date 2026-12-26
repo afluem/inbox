@@ -75,6 +75,7 @@ func TestSecretsOfAMessage(t *testing.T) {
 // TestSecretsOfALongText has texts that say a word for a secret again and
 // again. One that is four times as long takes about four times as long.
 func TestSecretsOfALongText(t *testing.T) {
+	t.Parallel()
 	const size, growth, most, tries = 1 << 15, 4, 8, 8
 	for name, text := range map[string]func(n int) string{
 		"one word":       func(n int) string { return strings.Repeat("password,", n/9) },

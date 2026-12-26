@@ -38,6 +38,7 @@ func addresses(list []store.Address) string {
 }
 
 func TestAnswerEveryone(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	local, domain, _ := strings.Cut(i.Address, "@")
@@ -104,6 +105,7 @@ func TestAnswerEveryone(t *testing.T) {
 }
 
 func TestAnswerSubjects(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	for head, want := range map[string]string{

@@ -13,6 +13,7 @@ import (
 )
 
 func TestOnlyManageAccessDownloadsAMessageAsItCame(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	if _, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "agent", ""); err != nil {
 		t.Fatal(err)
@@ -43,6 +44,7 @@ func TestOnlyManageAccessDownloadsAMessageAsItCame(t *testing.T) {
 }
 
 func TestWarningsReachTheAgent(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	mine, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "agent", "")
 	if err != nil {

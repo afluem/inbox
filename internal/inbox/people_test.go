@@ -16,6 +16,7 @@ import (
 )
 
 func TestRoles(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
@@ -121,6 +122,7 @@ func TestRoles(t *testing.T) {
 }
 
 func TestPersonOfSomeInboxes(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, relay, zone)
 	mine, other := create(t, s, "mine"), create(t, s, "other")
@@ -173,6 +175,7 @@ func TestPersonOfSomeInboxes(t *testing.T) {
 func errOf[T any](_ T, err error) error { return err }
 
 func TestInvitation(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, config.Config{}, zone)
 	now := time.Now().Truncate(time.Millisecond)
@@ -243,6 +246,7 @@ func TestInvitation(t *testing.T) {
 }
 
 func TestInvitationByMail(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	r := inboxtest.NewRelay(t)
 	s := inboxtest.New(t, config.Config{Relay: r.Config()}, zone)
@@ -265,6 +269,7 @@ func TestInvitationByMail(t *testing.T) {
 }
 
 func TestChangeAndRemovePeople(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, config.Config{}, zone)
 	i := create(t, s, "a")
@@ -318,6 +323,7 @@ func TestChangeAndRemovePeople(t *testing.T) {
 }
 
 func TestPasswordLink(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, config.Config{}, zone)
 	marina, session := inboxtest.Join(t, s, "marina@example.com", store.RoleReader)
@@ -353,6 +359,7 @@ func TestPasswordLink(t *testing.T) {
 // TestAccessEndsDuringARequest does as a request does that began before
 // its actor lost something and reached the write after.
 func TestAccessEndsDuringARequest(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, relay, zone)
 	i, other := create(t, s, "a"), create(t, s, "b")
@@ -424,6 +431,7 @@ func during(t *testing.T, s *inbox.Service, change func() error, write func(stor
 }
 
 func TestLoginWhileThePasswordChanges(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, config.Config{}, zone)
 	err := during(t, s, func() error { return second(s.Login(t.Context(), person.Name, inboxtest.Password)) },
 		func(q store.Q) error {
@@ -435,6 +443,7 @@ func TestLoginWhileThePasswordChanges(t *testing.T) {
 }
 
 func TestDeleteWhileSomebodyReleases(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, config.Config{}, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{ReceivePolicy: new(store.ReceiveTrusted)})
@@ -453,6 +462,7 @@ func TestDeleteWhileSomebodyReleases(t *testing.T) {
 }
 
 func TestInvitationsNeverReachAnAgent(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	r := inboxtest.NewRelay(t)
 	s := inboxtest.New(t, config.Config{Relay: r.Config()}, zone)
@@ -477,6 +487,7 @@ func TestInvitationsNeverReachAnAgent(t *testing.T) {
 }
 
 func TestInviteAgainAfterAnInboxWasDeleted(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, config.Config{}, zone)
 	gone := create(t, s, "a")

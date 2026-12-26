@@ -30,6 +30,7 @@ func signsWith(t *testing.T, s *inbox.Service, mx *carriertest.MX) string {
 }
 
 func TestNewKeyOfADomain(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dns := inboxtest.Zone{}
 	s, mx := delivering(t, dns)
@@ -102,6 +103,7 @@ func TestNewKeyOfADomain(t *testing.T) {
 }
 
 func TestPendingKeyIsLookedForSoon(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dns := inboxtest.Zone{}
 	s, mx := delivering(t, dns)
@@ -133,6 +135,7 @@ func TestPendingKeyIsLookedForSoon(t *testing.T) {
 }
 
 func TestWhoMakesAKey(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s, _ := delivering(t, inboxtest.Zone{})
 	if _, err := s.NewKey(ctx, agent("manage"), "inbox.example"); code(err) != "person_required" {

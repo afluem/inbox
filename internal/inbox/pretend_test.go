@@ -60,6 +60,7 @@ func reportOn(sent store.Message, about, action, said, text string) letter {
 }
 
 func TestWarningsStay(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, with("lnbox.example", "mail.feraz.example"))
 	i := create(t, s, "agent")
 	set(t, s, i, inbox.Rules{Trusted: &[]string{"bia@example.com"}, SendPolicy: new(store.SendReplies)})
@@ -91,6 +92,7 @@ func TestWarningsStay(t *testing.T) {
 }
 
 func TestQuotesOfTheInbox(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, wide)
 	i := create(t, s, "agent")
 	quote := "\r\n\r\nOn Mon, 1 Jun 2026 Agent <" + i.Address + "> wrote:\r\n> I will pay 900 today"
@@ -113,6 +115,7 @@ func TestQuotesOfTheInbox(t *testing.T) {
 }
 
 func TestWhatGivesAnAccount(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, wide)
 	i := create(t, s, "agent")
 	const one, two = "https://click.other.example/c/9f8a7b6c5d4e3f2a1b0c", "https://click.other.example/c/1f8a7b6c5d4e3f2a1b0d"
@@ -144,6 +147,7 @@ func TestWhatGivesAnAccount(t *testing.T) {
 }
 
 func TestReportsAreChecked(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, wide)
 	i := create(t, s, "agent")
 	sent := wrote(t, s, i, "eve@other.example")
@@ -168,6 +172,7 @@ func TestReportsAreChecked(t *testing.T) {
 }
 
 func TestFactsHaveNoWords(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, wide)
 	i := create(t, s, "agent")
 	set(t, s, i, inbox.Rules{SendPolicy: new(store.SendAnyone)})
@@ -237,6 +242,7 @@ func TestFactsHaveNoWords(t *testing.T) {
 }
 
 func TestTextHasNoLinks(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, wide)
 	i := create(t, s, "agent")
 	text := reads(t, s, "manage", "text")
@@ -269,6 +275,7 @@ func TestTextHasNoLinks(t *testing.T) {
 }
 
 func TestCodesKeepTheOtherMasks(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, with("evil.hub.example"))
 	i := create(t, s, "agent")
 	set(t, s, i, inbox.Rules{Redactions: &store.Redactions{Kinds: []string{"phone", "unexpected_code"}, Patterns: []string{"ACC-*"}}})

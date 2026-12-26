@@ -38,6 +38,7 @@ func kindsOf(t *testing.T, s *inbox.Service, id string) []string {
 }
 
 func TestLimitsOfAKey(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	now := time.Now()
 	s.Now = func() time.Time { return now }
@@ -98,6 +99,7 @@ func TestLimitsOfAKey(t *testing.T) {
 }
 
 func TestLimitsAreForAPersonToSet(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{SendPolicy: new(store.SendAnyone)})
@@ -138,6 +140,7 @@ func TestLimitsAreForAPersonToSet(t *testing.T) {
 }
 
 func TestRejectedMessagesDoNotCountForTheirWriter(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	_, a := limited(t, s, store.Limits{DailyMessages: new(1)})
@@ -155,6 +158,7 @@ func TestRejectedMessagesDoNotCountForTheirWriter(t *testing.T) {
 }
 
 func TestPractice(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	if _, err := s.UpdateInbox(t.Context(), agent("manage"), i.ID, inbox.Rules{Practice: new(false)}); code(err) != "person_required" {
@@ -220,6 +224,7 @@ func TestPractice(t *testing.T) {
 const secrets = "Charge 4111 1111 1111 1111 for Project Heron.\r\nYour code is 482913."
 
 func TestRedaction(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	masks := inbox.Rules{Redactions: &store.Redactions{Kinds: []string{"code", "card"}, Patterns: []string{" project   heron ", "", "Project Heron"}}}
@@ -296,6 +301,7 @@ func TestRedaction(t *testing.T) {
 }
 
 func TestRedactionOfALongMessage(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{Redactions: &store.Redactions{Kinds: []string{"card", "iban", "phone", "code"}, Patterns: []string{"aaa*aab", "*aaa*"}}})
@@ -312,6 +318,7 @@ func TestRedactionOfALongMessage(t *testing.T) {
 }
 
 func TestNotices(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	now := time.Now()
 	s.Now = func() time.Time { return now }
@@ -413,6 +420,7 @@ func TestNotices(t *testing.T) {
 }
 
 func TestControlsWithTheOutboundCheck(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{SendPolicy: new(store.SendAnyone), Redactions: &store.Redactions{Kinds: []string{"code", "card"}}})

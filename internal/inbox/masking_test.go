@@ -55,6 +55,7 @@ func found(t *testing.T, s *inbox.Service, a inbox.Actor, inboxID, q string) []s
 }
 
 func TestMaskedSearch(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	covered, plain := create(t, s, "covered"), create(t, s, "plain")
 	set(t, s, covered, masks([]string{"card", "code"}, "Project Heron"))
@@ -129,6 +130,7 @@ func TestMaskedSearch(t *testing.T) {
 }
 
 func TestMaskedSearchWhileIndexing(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	const all = 450
@@ -187,6 +189,7 @@ func TestMaskedSearchWhileIndexing(t *testing.T) {
 }
 
 func TestMaskedReaderLearnsNothing(t *testing.T) {
+	t.Parallel()
 	const (
 		card     = "4111 1111 1111 1111"
 		heron    = "Project Heron"
@@ -296,6 +299,7 @@ func TestMaskedReaderLearnsNothing(t *testing.T) {
 }
 
 func TestMaskedWaitForASubject(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, masks([]string{"card"}, "Project Heron"))
@@ -329,6 +333,7 @@ func TestMaskedWaitForASubject(t *testing.T) {
 }
 
 func TestMaskedAnswerKeepsItsSubjectForItsPeople(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, masks(nil, "Project Heron"))
@@ -343,6 +348,7 @@ func TestMaskedAnswerKeepsItsSubjectForItsPeople(t *testing.T) {
 }
 
 func TestMaskedFiles(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, masks([]string{"card"}, "heron"))
@@ -435,6 +441,7 @@ func TestMaskedFiles(t *testing.T) {
 }
 
 func TestLinkThatNamesAnotherSite(t *testing.T) {
+	t.Parallel()
 	const target, page = "https://evil.example/x?t=1", "<p>Confirm at <a href=\"https://evil.example/x?t=1\">https://harborbooks.example/account</a></p><p><a href=\"https://evil.example/other\">Help</a></p>"
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
@@ -491,6 +498,7 @@ func TestLinkThatNamesAnotherSite(t *testing.T) {
 }
 
 func TestHoldMailWithAWarning(t *testing.T) {
+	t.Parallel()
 	html := func(body string) string {
 		return "MIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n" + body
 	}
@@ -582,6 +590,7 @@ func TestHoldMailWithAWarning(t *testing.T) {
 }
 
 func TestWebhookPayloads(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i, plain := create(t, s, "a"), create(t, s, "plain")
 	set(t, s, i, masks([]string{"card", "code"}, "Project Heron"))
@@ -694,6 +703,7 @@ func TestWebhookPayloads(t *testing.T) {
 }
 
 func TestQuotedCodes(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, masks([]string{"code"}))

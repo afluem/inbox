@@ -13,6 +13,7 @@ import (
 )
 
 func TestKeysOfADomain(t *testing.T) {
+	t.Parallel()
 	const at = "/v1/domains/inbox.example/key"
 	i := startWith(t, config.Config{Relay: &config.Relay{Direct: true}})
 	i.s.Direct = transport.Direct{Resolver: carriertest.Resolver{}}

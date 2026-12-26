@@ -158,6 +158,7 @@ func (i instance) receive(to, from, rest string) string {
 }
 
 func TestDocumentIsCurrent(t *testing.T) {
+	t.Parallel()
 	got, err := Document("v1")
 	if err != nil {
 		t.Fatal(err)
@@ -176,6 +177,7 @@ func TestDocumentIsCurrent(t *testing.T) {
 }
 
 func TestEveryOperationNeedsItsAccess(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	doc := (&server{Service: i.s}).api(http.NewServeMux()).OpenAPI()
 	keys := map[string]string{"read": i.key("read"), "send": i.key("send"), "manage": i.key("manage"), "ingest": i.key("ingest"), "returns": i.key("returns"), "": "", "wrong": "ibx_wrong"}
@@ -222,6 +224,7 @@ func TestEveryOperationNeedsItsAccess(t *testing.T) {
 }
 
 func TestWithoutAPasskeyThereIsOnlyTheAccount(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	i.s.Passkeys = passkey.New("https://inbox.example")
 	bare := i.join("admin@example.com", store.RoleAdmin)
@@ -258,6 +261,7 @@ func TestWithoutAPasskeyThereIsOnlyTheAccount(t *testing.T) {
 }
 
 func TestSessionRequests(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	c := i.browser()
 	if r := i.ask(c, "GET", "/v1/instance", "", ""); r.status != 200 || !strings.Contains(r.body, inboxtest.Person.Name) {
@@ -278,6 +282,7 @@ func TestSessionRequests(t *testing.T) {
 }
 
 func TestSending(t *testing.T) {
+	t.Parallel()
 	const ingest = "0123456789abcdef0123456789abcdef"
 	i := startWith(t, config.Config{IngestKey: ingest})
 	relay, c := inboxtest.NewRelay(t), i.browser()
@@ -319,6 +324,7 @@ func TestSending(t *testing.T) {
 }
 
 func TestWaitsEndBeforeCloudflareCutsThem(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	if got := seconds(marked(ctx, http.Header{}), 300); got != 300*time.Second {
 		t.Errorf("a direct request waits %s", got)
@@ -329,6 +335,7 @@ func TestWaitsEndBeforeCloudflareCutsThem(t *testing.T) {
 }
 
 func TestLoginIsLimited(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	var last reply
 	for range 8 {
@@ -340,6 +347,7 @@ func TestLoginIsLimited(t *testing.T) {
 }
 
 func TestClientAddress(t *testing.T) {
+	t.Parallel()
 	s := &server{Service: &inbox.Service{Config: config.Config{TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}}}}
 	for _, tc := range []struct{ remote, forwarded, want string }{
 		{"192.0.2.1:1", "198.51.100.1", "192.0.2.1"},
@@ -358,6 +366,7 @@ func TestClientAddress(t *testing.T) {
 }
 
 func TestRESTFlow(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	key := i.key("manage")
 	c := http.DefaultClient
@@ -524,6 +533,7 @@ func (i instance) connect(c *http.Client, access string, inboxes ...string) map[
 }
 
 func TestRenewWithoutMetadata(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	refresh, _ := i.connect(i.browser(), "read")["refresh_token"].(string)
 	agents, err := i.s.Agents(t.Context(), inboxtest.Person)
@@ -563,6 +573,7 @@ func call(t *testing.T, c *mcp.ClientSession, name string, args any) (map[string
 }
 
 func TestMCP(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	r := i.ask(http.DefaultClient, "POST", "/mcp", i.key("manage"), "{}")
 	if r.status != http.StatusUnauthorized || !strings.Contains(r.header.Get("WWW-Authenticate"), i.url+"/.well-known/oauth-protected-resource/mcp") {
@@ -663,6 +674,7 @@ func TestMCP(t *testing.T) {
 }
 
 func TestAnswerEveryone(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	mine, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "agent", "")
 	if err != nil {
@@ -705,6 +717,7 @@ func TestAnswerEveryone(t *testing.T) {
 }
 
 func TestOAuthRefusals(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	c := i.browser()
 	for body, want := range map[string]string{
@@ -738,6 +751,7 @@ func TestOAuthRefusals(t *testing.T) {
 }
 
 func TestIngestKeysKeepToTheirInboxes(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	mine, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "mine", "")
 	if err != nil {
@@ -769,6 +783,7 @@ func TestIngestKeysKeepToTheirInboxes(t *testing.T) {
 }
 
 func TestPages(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	c, key := http.DefaultClient, i.key("manage")
 	for _, a := range []string{"a", "b", "c"} {
@@ -813,6 +828,7 @@ func TestPages(t *testing.T) {
 }
 
 func TestMeAndWebhooks(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	c, key := http.DefaultClient, i.key("manage")
 	var me Me
@@ -863,6 +879,7 @@ func TestMeAndWebhooks(t *testing.T) {
 }
 
 func TestDocumentNamesEveryCode(t *testing.T) {
+	t.Parallel()
 	inMCP := []string{"unreadable_file"}
 	named := regexp.MustCompile(`(?:refuse|problem)\([A-Za-z.]+, "([a-z_]+)"|\bCode: +"([a-z_]+)"`)
 	source := map[string]bool{"bad_request": true, "not_acceptable": true, "request_timeout": true, "too_large": true, "unsupported_media_type": true}
@@ -896,6 +913,7 @@ func TestDocumentNamesEveryCode(t *testing.T) {
 }
 
 func TestDocumentListsWebhooks(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	doc := (&server{Service: i.s}).api(http.NewServeMux()).OpenAPI()
 	for _, event := range inbox.Events {
@@ -909,6 +927,7 @@ func TestDocumentListsWebhooks(t *testing.T) {
 }
 
 func TestConsoleFiles(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	r := i.ask(http.DefaultClient, "GET", "/anything", "", "")
 	if !strings.Contains(r.header.Get("Content-Security-Policy"), "frame-ancestors 'none'") || r.header.Get("X-Content-Type-Options") != "nosniff" {
@@ -917,6 +936,7 @@ func TestConsoleFiles(t *testing.T) {
 }
 
 func TestLargeBodiesTakeTurns(t *testing.T) {
+	t.Parallel()
 	s := &server{large: make(chan struct{}, 1)}
 	request := func(ctx context.Context, size int) *http.Request {
 		return httptest.NewRequestWithContext(ctx, "POST", "/", strings.NewReader(strings.Repeat("x", size)))
@@ -950,6 +970,7 @@ func TestLargeBodiesTakeTurns(t *testing.T) {
 }
 
 func TestLargeMessage(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	if _, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "agent", ""); err != nil {
 		t.Fatal(err)

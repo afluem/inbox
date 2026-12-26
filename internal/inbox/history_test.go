@@ -38,6 +38,7 @@ func clock(s *inbox.Service) func(time.Duration) time.Time {
 }
 
 func TestHistoryOfAReleasedMessage(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	pass := clock(s)
 	i, other := create(t, s, "a"), create(t, s, "b")
@@ -120,6 +121,7 @@ func TestHistoryOfAReleasedMessage(t *testing.T) {
 }
 
 func TestHistoryOfAWrittenMessage(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	pass := clock(s)
 	i := create(t, s, "a")
@@ -201,6 +203,7 @@ func TestHistoryOfAWrittenMessage(t *testing.T) {
 }
 
 func TestHistoryAndStateChangeTogether(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	run := func(query string) {

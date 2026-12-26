@@ -139,11 +139,15 @@ func parts(text string, from, size int) (own, quoted string, next int) {
 }
 
 // marker answers a word that nobody could write into a message before it
-// was read.
+// was read. It has a letter, so it never reads as a number of the message.
 func marker() string {
-	var b [4]byte
-	_, _ = rand.Read(b[:])
-	return hex.EncodeToString(b[:])
+	for {
+		var b [4]byte
+		_, _ = rand.Read(b[:])
+		if word := hex.EncodeToString(b[:]); strings.ContainsAny(word, "abcdef") {
+			return word
+		}
+	}
 }
 
 // between puts text of a sender between the marks that instructions names.

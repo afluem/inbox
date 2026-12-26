@@ -27,6 +27,7 @@ import (
 const declared = "v=DMARC1; p=quarantine"
 
 func TestServerRecordNamesItsAddresses(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		zone       inboxtest.Zone
 		machine    []string
@@ -76,6 +77,7 @@ func named(d store.Domain, name string) store.Check {
 }
 
 func TestMailOfADomainWithoutDMARCWaits(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dns := maps.Clone(zone)
 	s := inboxtest.New(t, relay, dns)
@@ -123,6 +125,7 @@ func TestMailOfADomainWithoutDMARCWaits(t *testing.T) {
 }
 
 func TestDMARCOfADomain(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, at, record, status, detail string
 	}{
@@ -144,6 +147,7 @@ func TestDMARCOfADomain(t *testing.T) {
 }
 
 func TestChecksWithoutAnAnswer(t *testing.T) {
+	t.Parallel()
 	dns := inboxtest.Zone{"MX inbox.example": "inbox.example.", "A inbox.example": "192.0.2.7", "inbox.example": "v=spf1 ip4:192.0.2.1 -all", "_dmarc.inbox.example": declared}
 	s := inboxtest.New(t, relay, dns)
 	checked(t, s, "SPF")
@@ -166,6 +170,7 @@ func TestChecksWithoutAnAnswer(t *testing.T) {
 }
 
 func TestDomainsAreCheckedEveryDay(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	dns := inboxtest.Zone{"_dmarc.inbox.example": declared}
 	s := inboxtest.New(t, relay, dns)
@@ -206,6 +211,7 @@ func TestDomainsAreCheckedEveryDay(t *testing.T) {
 }
 
 func TestReverseDNS(t *testing.T) {
+	t.Parallel()
 	dns := inboxtest.Zone{"A inbox.example": "192.0.2.7", "PTR 192.0.2.7": "host7.provider.example."}
 	s, _ := delivering(t, dns)
 	if c := checked(t, s, "Reverse DNS"); c.Status != "warn" || c.Host != "PTR 192.0.2.7" || c.Found != "host7.provider.example" {
@@ -227,6 +233,7 @@ func publicKey(t *testing.T, key *rsa.PrivateKey) string {
 }
 
 func TestSignatureOfTheRelay(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
