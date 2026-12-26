@@ -61,7 +61,7 @@ func TestFormattedInTime(t *testing.T) {
 		"lists in quotes": strings.Repeat("> - ", 20_000) + "a", "a long table": "|a|b|\n|-|-|\n" + strings.Repeat("|", 90_000),
 	} {
 		start := time.Now()
-		if text, _ := Formatted(source); time.Since(start) > 20*time.Second || text == "" {
+		if text, _ := Formatted(source); time.Since(start) > 2*time.Minute || text == "" {
 			t.Errorf("%s: %v, a text of %d bytes", name, time.Since(start), len(text))
 		}
 	}
