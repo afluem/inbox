@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -53,6 +55,10 @@ type Service struct {
 	// answers what it said.
 	Lists *blocklist.Lists
 	Ask   func(ctx context.Context, url, secret, id string, body []byte) ([]byte, error)
+
+	// Addresses answers the addresses of this machine, which the record of
+	// the server names when DNS has none yet; nil is none.
+	Addresses func() []net.IP
 
 	// Counts are what the metrics count.
 	Counts Counts
@@ -114,11 +120,33 @@ func found[T any](v T, err error, what string) (T, error) {
 	return v, err
 }
 
-func (a Actor) message(m store.Message, err error) (store.Message, error) {
-	if err == nil && !a.sees(m.InboxID) {
-		return store.Message{}, missing("message")
+// lists are where a caller finds what it may name: the tool of an agent,
+// and the route of anybody else.
+var lists = map[string][2]string{
+	"inbox":   {"list_inboxes has the addresses", "GET /v1/inboxes lists them"},
+	"message": {"list_messages has the ids", "GET /v1/messages lists them"},
+	"thread":  {"list_messages has the thread_id of each message", "GET /v1/threads lists them"},
+}
+
+// unknown answers that the actor sees no such inbox, message or thread,
+// with what it asked for and where the ones it may ask for are.
+func (a Actor) unknown(what, ref string) error {
+	if len(ref) > 100 {
+		ref = ref[:100]
 	}
-	return found(m, err, "message")
+	where := lists[what][1]
+	if a.Kind == Agent {
+		where = lists[what][0]
+	}
+	return refuse(http.StatusNotFound, "not_found", "%s %q not found; %s", what, strings.ToValidUTF8(ref, ""), where)
+}
+
+func (a Actor) message(ctx context.Context, q store.Q, ref string) (store.Message, error) {
+	m, err := store.GetMessage(ctx, q, ref)
+	if errors.Is(err, store.ErrNotFound) || err == nil && !a.sees(m.InboxID) {
+		return store.Message{}, a.unknown("message", ref)
+	}
+	return m, err
 }
 
 func foundInbox(i store.Inbox, err error) (store.Inbox, error) { return found(i, err, "inbox") }
@@ -203,7 +231,11 @@ func (a Actor) Require(access string) error {
 	}
 	needs := slices.Index(levels, access)
 	if needs < 0 || slices.Index(levels, a.Access) < needs {
-		return refuse(http.StatusForbidden, "forbidden", "this needs %s access and %s has %s access", access, a.Name, a.Access)
+		page := "API keys"
+		if a.Kind == Agent {
+			page = "Agents"
+		}
+		return refuse(http.StatusForbidden, "forbidden", "this needs %s access and %s has %s access; a person changes that on the %s page of the console", access, a.Name, a.Access, page)
 	}
 	return nil
 }

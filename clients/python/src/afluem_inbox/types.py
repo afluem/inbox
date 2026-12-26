@@ -570,6 +570,9 @@ Message = TypedDict(
         "text_differs": NotRequired[bool],
         # The conversation it belongs to
         "thread_id": str,
+        # Only on GET /v1/messages/{id} with wait: the wait ended, and the message is still waiting_approval,
+        # queued or sending. Ask again to keep waiting
+        "timed_out": NotRequired[bool],
         # The To addresses
         "to": list[Address],
         # text holds only the start of the message; the raw message has all of it
@@ -740,6 +743,9 @@ Summary = TypedDict(
         "not_shown": NotRequired[list[Literal["text", "links", "files"]]],
         # The first characters of the text
         "preview": str,
+        # Why it is held or waits for approval, in the words a person reads above the message. Absent on any
+        # other status
+        "reason": NotRequired[str],
         # The kinds of content masked in the subject and the preview for the caller
         "redacted": NotRequired[list[Literal["card", "iban", "phone", "code", "custom"]]],
         # What the sender of a received message is to the inbox, as a message says it

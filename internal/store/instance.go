@@ -36,14 +36,18 @@ type Account struct {
 	// Notices says that the person asked for a mail when mail waits.
 	Notices bool
 
+	// FirstStepsHidden says that the person hid the first steps of the
+	// console.
+	FirstStepsHidden bool
+
 	// Passkeys is how many the person has, in the list of people only.
 	Passkeys int
 }
 
-const accountColumns = "a.id, a.email, a.password_hash, a.role, a.inboxes, a.created_at, a.last_seen_at, a.notices"
+const accountColumns = "a.id, a.email, a.password_hash, a.role, a.inboxes, a.created_at, a.last_seen_at, a.notices, a.first_steps_hidden"
 
 func (a *Account) fields() []any {
-	return []any{&a.ID, &a.Email, &a.PasswordHash, &a.Role, asJSON[[]string]{&a.Inboxes}, millis{&a.CreatedAt}, millis{&a.LastSeenAt}, &a.Notices}
+	return []any{&a.ID, &a.Email, &a.PasswordHash, &a.Role, asJSON[[]string]{&a.Inboxes}, millis{&a.CreatedAt}, millis{&a.LastSeenAt}, &a.Notices, &a.FirstStepsHidden}
 }
 
 func scanAccount(s scanner) (a Account, err error) {
@@ -200,6 +204,12 @@ func FindInboxes(ctx context.Context, q Q, addresses []string) (map[string]strin
 // GetInbox answers the inbox with an id or an address.
 func GetInbox(ctx context.Context, q Q, ref string) (Inbox, error) {
 	return one(ctx, q, scanInbox, inboxSelect+"WHERE i.id = ? OR i.address = lower(?)", ref, ref)
+}
+
+// WasInbox reports whether an address was an inbox that is deleted now.
+func WasInbox(ctx context.Context, q Q, address string) (bool, error) {
+	n, err := one(ctx, q, value[int], "SELECT count(*) FROM past_rules p WHERE p.address = ? AND NOT EXISTS (SELECT 1 FROM inboxes i WHERE i.address = p.address)", address)
+	return n > 0, err
 }
 
 // InsertInbox adds an inbox.

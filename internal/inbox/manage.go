@@ -47,11 +47,29 @@ func (s *Service) Inbox(ctx context.Context, a Actor, ref string) (store.Inbox, 
 	if err := a.Require(store.AccessRead); err != nil {
 		return store.Inbox{}, err
 	}
-	i, err := store.GetInbox(ctx, s.DB.Read(), ref)
-	if err == nil && !a.sees(i.ID) {
-		return store.Inbox{}, missing("inbox")
+	i, err := store.GetInbox(ctx, s.DB.Read(), s.whole(ref))
+	if errors.Is(err, store.ErrNotFound) || err == nil && !a.sees(i.ID) {
+		return store.Inbox{}, a.unknown("inbox", ref)
 	}
-	return found(a.told(i), err, "inbox")
+	return a.told(i), err
+}
+
+// whole answers the address that names an inbox by the part before the @
+// alone, as CreateInbox takes it, and any other reference as it is.
+func (s *Service) whole(ref string) string {
+	if ref = strings.TrimSpace(ref); ref == "" || strings.Contains(ref, "@") || strings.HasPrefix(ref, "inb_") {
+		return ref
+	}
+	return ref + "@" + s.Config.Hostname
+}
+
+// Deleted reports whether an address was an inbox that somebody deleted,
+// to an actor that sees every inbox and may delete them.
+func (s *Service) Deleted(ctx context.Context, a Actor, ref string) (bool, error) {
+	if a.Require(store.AccessManage) != nil || a.Inboxes != nil {
+		return false, nil
+	}
+	return store.WasInbox(ctx, s.DB.Read(), strings.ToLower(s.whole(ref)))
 }
 
 // CreateInbox adds an inbox. The address may leave out the domain, for
@@ -470,7 +488,7 @@ func (s *Service) get(ctx context.Context, q store.Q, a Actor, ref string) (stor
 	if err := a.Require(store.AccessRead); err != nil {
 		return store.Message{}, err
 	}
-	m, err := a.message(store.GetMessage(ctx, q, ref))
+	m, err := a.message(ctx, q, ref)
 	if err != nil {
 		return m, err
 	}
@@ -488,7 +506,7 @@ func (s *Service) Thread(ctx context.Context, a Actor, ref string, before int64,
 		return nil, err
 	}
 	if len(list) == 0 {
-		return nil, missing("thread")
+		return nil, a.unknown("thread", ref)
 	}
 	return list, nil
 }
@@ -535,6 +553,29 @@ func (s *Service) Pending(ctx context.Context, a Actor) (waiting, held int, err 
 		return 0, 0, err
 	}
 	return store.Pending(ctx, s.DB.Read(), a.Inboxes, a.ID)
+}
+
+// Undecided answers how many messages wait for the approval of the person
+// who asks: those of the inboxes they see, without the ones they approved.
+func (s *Service) Undecided(ctx context.Context, a Actor) (int, error) {
+	if err := a.RequireRole(store.RoleReader); err != nil {
+		return 0, err
+	}
+	return store.Undecided(ctx, s.DB.Read(), a.Inboxes, a.ID)
+}
+
+// Domain answers one of the domains that Domains answers.
+func (s *Service) Domain(ctx context.Context, a Actor, name string) (store.Domain, error) {
+	list, err := s.Domains(ctx, a)
+	if err != nil {
+		return store.Domain{}, err
+	}
+	name = strings.ToLower(strings.TrimSpace(name))
+	at := slices.IndexFunc(list, func(d store.Domain) bool { return d.Name == name })
+	if at < 0 {
+		return store.Domain{}, missing("domain")
+	}
+	return list[at], nil
 }
 
 // Domains answers the domains of the instance, or those of its inboxes for
@@ -669,7 +710,41 @@ func (s *Service) checkServer(ctx context.Context, _ string) (store.Check, error
 			c.Status, c.Detail = "fail", "This address is not reachable from the internet"
 		}
 	}
+	seen := make([]net.IP, 0, len(ips))
+	for _, ip := range ips {
+		seen = append(seen, ip.IP)
+	}
+	if c.IPv4, c.IPv6 = public(seen); c.IPv4 == "" && c.IPv6 == "" && s.Addresses != nil {
+		c.IPv4, c.IPv6 = public(s.Addresses())
+	}
 	return c, unanswered(err)
+}
+
+// public answers the first IPv4 and the first IPv6 address of a list that
+// the internet reaches, "" without one.
+func public(ips []net.IP) (v4, v6 string) {
+	for _, ip := range ips {
+		switch four := ip.To4(); {
+		case ip == nil || private(ip) || !ip.IsGlobalUnicast():
+		case four != nil && v4 == "":
+			v4 = four.String()
+		case four == nil && v6 == "":
+			v6 = ip.String()
+		}
+	}
+	return v4, v6
+}
+
+// Machine answers the addresses of the network interfaces of this machine.
+func Machine() []net.IP {
+	list, _ := net.InterfaceAddrs()
+	var ips []net.IP
+	for _, a := range list {
+		if n, ok := a.(*net.IPNet); ok {
+			ips = append(ips, n.IP)
+		}
+	}
+	return ips
 }
 
 func (s *Service) text(ctx context.Context, name, prefix string) (string, error) {

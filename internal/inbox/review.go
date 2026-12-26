@@ -39,7 +39,12 @@ const (
 	CheckReading  = "unverified_reading"
 	CheckSecret   = "secret"
 	CheckDMARC    = "no_dmarc"
+	CheckSubject  = store.NoSubject
 )
+
+// noSubject is what a person reads about a new message that waits and has
+// no subject. It makes no message wait.
+const noSubject = "This message has no subject"
 
 const (
 	maxSentLinks = 200

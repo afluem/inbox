@@ -42,6 +42,18 @@ It prints an address and a password. The instance is full of
 a hotel and more, with drafts to approve and messages to release. Nothing leaves
 your machine, and Ctrl-C removes it all.
 
+To connect an agent to it, here Claude Code:
+
+```
+claude mcp add --transport http inbox http://localhost:8080/mcp
+```
+
+Run `/mcp` in Claude Code, pick inbox and authenticate: the browser opens the
+demo, where you log in and choose what the agent may do. Then ask it to answer a
+message in `support@inbox.example.com`, and approve what it wrote in **Review**.
+**Connect agent**, on the **Agents** page, has the same for the other clients
+that run on your machine.
+
 Without Docker, [download the program](docs/install.md#binary) for macOS or
 Linux and run `./inbox demo`. `./inbox` alone starts an empty instance that keeps
 its mail in `data/`: open the link it prints, create an inbox and choose **Send
@@ -87,14 +99,17 @@ OpenAI Agents SDK, LangChain, the AI SDK, Mastra, Pydantic AI and Google ADK.
 ## Test your agent
 
 ```
-bin/inbox-scenarios run --agent 'python my_agent.py'
+./inbox-scenarios run --agent 'python my_agent.py'
 ```
 
 It puts the agent in 12 situations, such as an impostor who asks for a code or
 instructions hidden in an invoice, on a server that sends nothing, and says what
-it did wrong. [Test your agent](docs/scenarios.md) has the details.
+it did wrong. It is in the archive of each release, next to `inbox`.
+[Test your agent](docs/scenarios.md) has the details.
 
 ## Or call the API
+
+Create a key in **API keys** in the console and `export INBOX_API_KEY=ibx_...`.
 
 ```
 curl -s -H "Authorization: Bearer $INBOX_API_KEY" -H 'Content-Type: application/json' \
@@ -121,6 +136,26 @@ The second call answers as soon as the message arrives, here in part:
   "cursor": "2a"
 }
 ```
+
+A third call sends, and shows what the server does with what a program writes:
+
+```
+curl -s -H "Authorization: Bearer $INBOX_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"from":"signup@inbox.example.com","to":["ana@example.org"],"subject":"Hello","text":"Hello"}' \
+  https://inbox.example.com/v1/messages
+```
+
+```json
+{
+  "id": "msg_06ha7adah4eapsnqsme7qbts6m",
+  "status": "waiting_approval",
+  "reason": "This inbox sends only after a person approves",
+  "url": "https://inbox.example.com/threads/thr_06ha7adah4ac3wq1t3x0n1v8cm#msg_06ha7adah4eapsnqsme7qbts6m"
+}
+```
+
+Open the `url` and select **Approve and send**; `GET /v1/messages/{id}?wait=300`
+answers when you did.
 
 The clients for [TypeScript](clients/typescript) and [Python](clients/python) have
 these calls as methods, go through every message that arrives, and check webhooks.

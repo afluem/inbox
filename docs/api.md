@@ -14,12 +14,14 @@ may pass, and check the signature of a webhook.
 curl -s -H "Authorization: Bearer $INBOX_API_KEY" https://inbox.example.com/v1/inboxes
 ```
 
-## Keys
+## Conventions
+
+### Keys
 
 A person creates keys in **API keys**, with the access of an
 [agent](agents.md#access), **Hand in mail** or **Report returned mail**, for every
-inbox or some. The last two do that one thing and read nothing. The key is shown
-once. Approving, releasing, rules, keys, domains, agents, people and
+inbox or some. The last two do that one thing and read nothing. The answer of
+`POST /v1/keys` has the key once, in `secret`, and the console shows it once. Approving, releasing, rules, keys, domains, agents, people and
 activity need a person: a key gets `403 person_required`, and a person whose
 [role](people.md) does not reach gets `403 role_required`. A person who
 lets somebody in a while after they logged in gets `403 proof_required` until
@@ -28,43 +30,43 @@ passkey](people.md#ask-everyone-for-a-passkey) gets `403 add_passkey`. `GET /v1/
 key may do, with its `limits`, its `usage` in the last 24 hours and what is
 `left`.
 
-### Limits of a key or an agent
+### Errors
 
-A person may give a key (`limits` in `POST /v1/keys`, `PATCH /v1/keys/{id}`)
-or a connected agent (the consent page, `PATCH /v1/agents/{id}`) limits of
-its own, beside the rules of the inboxes. `PATCH` replaces them all: one
-that is absent is lifted.
+Every error is JSON (RFC 9457) with a `code` for the program and a
+`detail` that says what to do:
 
-| Limit | Means |
-| --- | --- |
-| `daily_messages` | the most messages it writes in 24 hours, 0 to 100000 |
-| `daily_new_recipients` | the most addresses it writes to in 24 hours that never wrote to the inbox, counted once each |
-| `recipient_domains` | the only domains it writes to, up to 100, as `example.com` or `*.example.com` for the subdomains of one |
-| `reads` | how much it reads of a received message: `everything`, also when absent; `text`, without the links and the files; or `facts` |
+```json
+{ "title": "Not Found", "status": 404, "code": "not_found", "detail": "inbox \"audit\" not found; GET /v1/inboxes lists them" }
+```
 
-With `facts` it gets the sender, the checks, the `relation`, the `warnings`, the
-time and the size, and no word of a sender: no subject, name, text, code, link or
-file name, and of what another server said only the codes, such as `550 5.7.1`.
-A search answers `403 reads_facts` and a download `403 reads_less`.
+The document lists every `code`. A request that the document does not allow
+answers `422 invalid`, or `415` without `Content-Type: application/json`, and
+`errors` names each field. A `429` has `Retry-After` in seconds, also
+for the daily limit of an inbox. The API sets no other rate limit on a key.
 
-With `text` it gets `[link withheld]` in place of each address in the text, and a
-search finds whole words and whole numbers only. A word that mixes letters and
-digits, as the secret of a link does, answers `403 reads_less`.
+### Lists
 
-Either way a key that reads less than everything cannot add, change or test a
-webhook, which would get the rest: that answers `403 reads_less`. The codes it [waits for](#wait-for-a-code) still come. `not_shown` in a message
-says what is missing.
+Lists answer `data` and, when there are more, `next_cursor`: pass it as
+`cursor`. Messages, threads and activity come newest first, 25 at a time or
+up to 100 with `limit`; inboxes come by address, 100 at a time or up to 500.
+`GET /v1/threads/{id}` answers the last 50 messages of a thread, oldest
+first, and its `next_cursor` leads to the ones before. A thread in a list has
+`waiting` while a message in it waits for a person, also when later ones came.
+A message in a list that waits or is held has `reason`, the same words as in
+the message itself.
 
-A message past a limit is not refused and not dropped: it gets
-`waiting_approval`, a `reason` that names the limit, and `limit` with its
-name, and a person approves or rejects it. When the rule of the inbox or
-what the message holds makes it wait as well, the `reason` has each as a
-sentence. Such a message does not count
-against the limit, and neither does one a person rejected. A message the
-person writes in the console has no limit. Without limits, absent, a key
-writes what the rules of each inbox allow, up to [how fast mail
-leaves](mail.md#how-fast-mail-leaves) for everybody. An agent or a key has at most
-50 messages that wait; the next one gets `429 too_many_waiting`.
+`q` searches the subject, the names, the addresses and the text by the start of words:
+`q=inv 118` finds "Invoice 2026-118". Every word has to match. For inboxes it
+is a part of the address or the name.
+
+### Idempotency
+
+`POST /v1/messages` takes an `Idempotency-Key` header, a value of yours of up to
+255 characters, to repeat the request safely: for 24 hours the same key with the
+same body answers the first message, with the header `Idempotent-Replayed: true`,
+and sends nothing more. With another body it gets `422 idempotency_key_reused`.
+If the first message was deleted since, the answer is `409 message_deleted` and
+nothing is sent. No other route reads the header.
 
 ## Wait for a message
 
@@ -210,12 +212,10 @@ webhook event says that a message was written in practice.
 Received messages are `received`, or `held`, which only a person sees.
 
 `GET /v1/messages/{id}?wait=300` answers when a message no longer waits for
-a person or the relay, or after that many seconds with its status then.
+a person or the relay, or after that many seconds with its status then and
+`timed_out: true`.
 
-Send an `Idempotency-Key` to repeat a request safely: for 24 hours the same
-key with the same body answers the first message, and with another body gets
-`422 idempotency_key_reused`. If the first message was deleted since, the
-answer is `409 message_deleted` and nothing is sent.
+Send an `Idempotency-Key` to [repeat the request safely](#idempotency).
 
 A message has at most 50 recipients, 500 KB of text, 1 MB of HTML and 10 MB
 of attachments.
@@ -389,6 +389,93 @@ each received message that has something in [`warnings`](mail.md#who-a-sender-is
 whoever sent it. `reason` says what it was. It is off until a person turns it on,
 since newsletters often have one.
 
+## Webhooks
+
+`POST /v1/webhooks` with a `url`, and `events` and `inboxes` when you do not
+want all of them. The answer has the `secret`, which is shown once. `PATCH
+/v1/webhooks/{id}` changes them, and turns the webhook on or off with
+`enabled`. A key needs manage access to every inbox.
+
+| Event | When |
+| --- | --- |
+| `message.received` | a message arrived, or a person released one |
+| `message.held` | a message is held for a person |
+| `message.waiting_approval` | a message that somebody wrote needs approval |
+| `message.rejected` | a person rejected it |
+| `message.sent` | the server that sends took it, or an inbox of the instance did |
+| `message.failed` | it could not be sent |
+| `message.bounced` | it came back |
+
+```json
+{ "type": "message.received", "timestamp": "2026-12-23T16:08:55.177Z", "data": { "id": "msg_06ha7adah4eapsnqsme7qbts6m", "status": "received" } }
+```
+
+`data` is the message as `GET /v1/messages/{id}` answers it to an agent:
+what its inbox [masks](#masked-mail) is left out, and `redacted` has the
+kinds. A webhook with `"originals": true` gets the message as it came. Only a
+person signed in to the console sets `originals`, and changes the `url` and the
+`inboxes` of a webhook that has it; an event that still waits follows the
+switch as it is when the event leaves. For `message.held`, `data` says only
+which message, and nothing its sender wrote: `id`, `thread_id`, `inbox_id`,
+`inbox`, `status`, `url` and `created_at`.
+
+Verify the
+signature with `verifyWebhook` or `verify_webhook` of the [clients](#api), or with any [Standard Webhooks](https://www.standardwebhooks.com/)
+library, from the headers `webhook-id`, `webhook-timestamp` and
+`webhook-signature`. An event can come more than once, and events can come
+out of order: use `webhook-id` to ignore one you already have.
+
+Answer 2xx within 15 seconds. Otherwise the event comes again after 30
+seconds, 5 and 30 minutes, and 2, 8 and 24 hours; then, or at once after a
+`410`, the instance turns the webhook off. Its `status` is then `stopped`,
+with `disabled_reason`, `last_error` and `disabled_at`, and **Activity** has
+an entry. An endpoint gets at most 4 events at once.
+
+A webhook that is off, `stopped` by the instance or `off` by a person, gets
+no event for what happens meanwhile. The events from before it went off
+wait for it, `waiting_events` of them, until 7 days after each happened,
+and are dropped then. Turning it on with `enabled` sends them again, from
+the first try. So does `POST /v1/webhooks/{id}/test`, which also sends a
+test event, `webhook.test`.
+
+## Limits of a key or an agent
+
+A person may give a key (`limits` in `POST /v1/keys`, `PATCH /v1/keys/{id}`)
+or a connected agent (the consent page, `PATCH /v1/agents/{id}`) limits of
+its own, beside the rules of the inboxes. `PATCH` replaces them all: one
+that is absent is lifted.
+
+| Limit | Means |
+| --- | --- |
+| `daily_messages` | the most messages it writes in 24 hours, 0 to 100000 |
+| `daily_new_recipients` | the most addresses it writes to in 24 hours that never wrote to the inbox, counted once each |
+| `recipient_domains` | the only domains it writes to, up to 100, as `example.com` or `*.example.com` for the subdomains of one |
+| `reads` | how much it reads of a received message: `everything`, also when absent; `text`, without the links and the files; or `facts` |
+
+With `facts` it gets the sender, the checks, the `relation`, the `warnings`, the
+time and the size, and no word of a sender: no subject, name, text, code, link or
+file name, and of what another server said only the codes, such as `550 5.7.1`.
+A search answers `403 reads_facts` and a download `403 reads_less`.
+
+With `text` it gets `[link withheld]` in place of each address in the text, and a
+search finds whole words and whole numbers only. A word that mixes letters and
+digits, as the secret of a link does, answers `403 reads_less`.
+
+Either way a key that reads less than everything cannot add, change or test a
+webhook, which would get the rest: that answers `403 reads_less`. The codes it [waits for](#wait-for-a-code) still come. `not_shown` in a message
+says what is missing.
+
+A message past a limit is not refused and not dropped: it gets
+`waiting_approval`, a `reason` that names the limit, and `limit` with its
+name, and a person approves or rejects it. When the rule of the inbox or
+what the message holds makes it wait as well, the `reason` has each as a
+sentence. Such a message does not count
+against the limit, and neither does one a person rejected. A message the
+person writes in the console has no limit. Without limits, absent, a key
+writes what the rules of each inbox allow, up to [how fast mail
+leaves](mail.md#how-fast-mail-leaves) for everybody. An agent or a key has at most
+50 messages that wait; the next one gets `429 too_many_waiting`.
+
 ## Notices
 
 `PATCH /v1/instance` with `notice_address`, by a person, names where the
@@ -535,76 +622,18 @@ The program answers with a status 2xx and one JSON object of at most 16 KB:
 
 The program gets the mail of your inboxes: run it where you would keep that mail.
 
-## Lists
+## When it does not work
 
-Lists answer `data` and, when there are more, `next_cursor`: pass it as
-`cursor`. Messages, threads and activity come newest first, 25 at a time or
-up to 100 with `limit`; inboxes come by address, 100 at a time or up to 500.
-`GET /v1/threads/{id}` answers the last 50 messages of a thread, oldest
-first, and its `next_cursor` leads to the ones before. A thread in a list has
-`waiting` while a message in it waits for a person, also when later ones came.
-
-`q` searches the subject, the names, the addresses and the text by the start of words:
-`q=inv 118` finds "Invoice 2026-118". Every word has to match. For inboxes it
-is a part of the address or the name.
-
-## Errors
-
-Every error is JSON (RFC 9457) with a `code` for the program and a
-`detail` that says what to do:
-
-```json
-{ "title": "Not Found", "status": 404, "code": "not_found", "detail": "inbox not found" }
-```
-
-The document lists every `code`. A `429` has `Retry-After` in seconds, also
-for the daily limit of an inbox. The API sets no other rate limit on a key.
-
-## Webhooks
-
-`POST /v1/webhooks` with a `url`, and `events` and `inboxes` when you do not
-want all of them. The answer has the `secret`, which is shown once. `PATCH
-/v1/webhooks/{id}` changes them, and turns the webhook on or off with
-`enabled`. A key needs manage access to every inbox.
-
-| Event | When |
-| --- | --- |
-| `message.received` | a message arrived, or a person released one |
-| `message.held` | a message is held for a person |
-| `message.waiting_approval` | a message that somebody wrote needs approval |
-| `message.rejected` | a person rejected it |
-| `message.sent` | the server that sends took it, or an inbox of the instance did |
-| `message.failed` | it could not be sent |
-| `message.bounced` | it came back |
-
-```json
-{ "type": "message.received", "timestamp": "2026-12-23T16:08:55.177Z", "data": { "id": "msg_06ha7adah4eapsnqsme7qbts6m", "status": "received" } }
-```
-
-`data` is the message as `GET /v1/messages/{id}` answers it to an agent:
-what its inbox [masks](#masked-mail) is left out, and `redacted` has the
-kinds. A webhook with `"originals": true` gets the message as it came. Only a
-person signed in to the console sets `originals`, and changes the `url` and the
-`inboxes` of a webhook that has it; an event that still waits follows the
-switch as it is when the event leaves. For `message.held`, `data` says only
-which message, and nothing its sender wrote: `id`, `thread_id`, `inbox_id`,
-`inbox`, `status`, `url` and `created_at`.
-
-Verify the
-signature with `verifyWebhook` or `verify_webhook` of the [clients](#api), or with any [Standard Webhooks](https://www.standardwebhooks.com/)
-library, from the headers `webhook-id`, `webhook-timestamp` and
-`webhook-signature`. An event can come more than once, and events can come
-out of order: use `webhook-id` to ignore one you already have.
-
-Answer 2xx within 15 seconds. Otherwise the event comes again after 30
-seconds, 5 and 30 minutes, and 2, 8 and 24 hours; then, or at once after a
-`410`, the instance turns the webhook off. Its `status` is then `stopped`,
-with `disabled_reason`, `last_error` and `disabled_at`, and **Activity** has
-an entry. An endpoint gets at most 4 events at once.
-
-A webhook that is off, `stopped` by the instance or `off` by a person, gets
-no event for what happens meanwhile. The events from before it went off
-wait for it, `waiting_events` of them, until 7 days after each happened,
-and are dropped then. Turning it on with `enabled` sends them again, from
-the first try. So does `POST /v1/webhooks/{id}/test`, which also sends a
-test event, `webhook.test`.
+| What happens | Why | What to do |
+| --- | --- | --- |
+| `401 unauthorized`: `send a valid API key as Authorization: Bearer, or log in` | No key, a revoked one, or one of another instance | Create a key in **API keys** and send it as `Authorization: Bearer ibx_...` |
+| `401 unauthorized`: `this is the token of a connected agent, which works at /mcp` | The token of an [agent](agents.md) is for `/mcp` | Create a key in **API keys** |
+| `401` from `/mcp`: `connect over OAuth; an API key is for the REST API` | A key does not connect an agent | Let the client [sign in](agents.md#connect) |
+| `403 person_required` | Approving, releasing, rules, keys and people are for a person | Do it in the console |
+| `403 forbidden`: `this needs send access` | The key has less access than the route needs | Create a key with more in **API keys** |
+| `404 not_found` for an inbox | The key does not see it, or it has another address | `GET /v1/inboxes` lists the ones it sees; the part before the @ is enough for the domain of the instance |
+| `409 no_relay` | The instance sends only to its own inboxes | Choose how mail leaves on the **Sending** page |
+| `415`: `unknown content type` | `curl -d` sends a form | Add `-H 'Content-Type: application/json'` |
+| `422 invalid`: `to: use a list` | One address as a string | Send `"to": ["ana@example.com"]` |
+| A message stays `waiting_approval` | A person has not decided | Open its `url`, or **Review** in the console |
+| The instance does not start: `is in use by another program` | Another program, or a second instance, listens on the port | Set `INBOX_HTTP_ADDR` or `INBOX_SMTP_ADDR` to [another address](configuration.md) |

@@ -654,6 +654,11 @@ export interface Message {
   text_differs?: boolean;
   /** The conversation it belongs to */
   thread_id: string;
+  /**
+   * Only on GET /v1/messages/{id} with wait: the wait ended, and the message is still waiting_approval,
+   * queued or sending. Ask again to keep waiting
+   */
+  timed_out?: boolean;
   /** The To addresses */
   to: Address[];
   /** text holds only the start of the message; the raw message has all of it */
@@ -832,6 +837,11 @@ export interface Summary {
   not_shown?: ("text" | "links" | "files")[];
   /** The first characters of the text */
   preview: string;
+  /**
+   * Why it is held or waits for approval, in the words a person reads above the message. Absent on any
+   * other status
+   */
+  reason?: string;
   /** The kinds of content masked in the subject and the preview for the caller */
   redacted?: ("card" | "iban" | "phone" | "code" | "custom")[];
   /** What the sender of a received message is to the inbox, as a message says it */

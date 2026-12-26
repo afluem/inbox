@@ -133,10 +133,12 @@ type Instance struct {
 	Version           string `json:"version" doc:"The version that runs"`
 	Hostname          string `json:"hostname" doc:"The domain of new inboxes"`
 	PublicURL         string `json:"public_url" doc:"Where the instance is reached"`
+	DocsURL           string `json:"docs_url" required:"false" example:"https://github.com/afluem/inbox/blob/v0.11.0/docs" doc:"Where the documentation of the version that runs is; a page is this, a slash and its name, such as agents.md"`
 	Local             bool   `json:"local" doc:"The instance has no hostname, so the internet cannot send to it"`
 	Sending           string `json:"sending" enum:"off,relay,direct" doc:"How mail leaves the instance"`
 	Relay             string `json:"relay,omitempty" doc:"The SMTP server that sends its mail, for administrators"`
 	WaitingApproval   int    `json:"waiting_approval" doc:"How many messages wait for approval in the inboxes the person sees"`
+	WaitingForYou     int    `json:"waiting_for_you" required:"false" doc:"How many of the messages that wait for approval in those inboxes the person has not approved yet. A message they approved, which waits for a second person, counts in waiting_approval and not here"`
 	Held              int    `json:"held" doc:"How many messages are held in those inboxes"`
 	DefaultSendPolicy string `json:"default_send_policy" enum:"approval,replies,anyone" doc:"The send policy of new inboxes"`
 	NoticeAddress     string `json:"notice_address,omitempty" doc:"For an administrator: where the instance writes when a message starts to wait for approval or is held, at most once per inbox every 10 minutes. A notice that fails for a reason that may pass is tried again for up to 24 hours"`
@@ -254,7 +256,7 @@ type NewKey struct {
 // CreatedKey is a new API key with its secret.
 type CreatedKey struct {
 	Key
-	Secret string `json:"secret" doc:"The key, shown once"`
+	Secret string `json:"secret" doc:"The API key itself, which a program sends as Authorization: Bearer. It comes here once, and nothing shows it again"`
 }
 
 // ConnectedAgent is an MCP client a person connected.
@@ -414,8 +416,14 @@ func (s *server) instance(ctx context.Context, a inbox.Actor) (Instance, error) 
 	if err != nil {
 		return Instance{}, err
 	}
+	mine, err := s.Undecided(ctx, a)
+	if err != nil {
+		return Instance{}, err
+	}
 	v := Instance{
-		Email: a.Name, Role: a.Role, Version: s.version, Hostname: s.Config.Hostname, PublicURL: s.Config.PublicURL, Local: s.Config.Hostname == "localhost",
+		WaitingForYou: mine,
+		DocsURL:       Docs(s.version),
+		Email:         a.Name, Role: a.Role, Version: s.version, Hostname: s.Config.Hostname, PublicURL: s.Config.PublicURL, Local: s.Config.Hostname == "localhost",
 		WaitingApproval: waiting, Held: held, DefaultSendPolicy: s.Config.DefaultSendPolicy, Sending: sendsNothing,
 	}
 	if r := s.Relay(); r != nil {
@@ -480,6 +488,10 @@ func (s *server) domains(api huma.API) {
 	add(s, api, route{"GET", "/v1/domains", "listDomains", store.AccessRead, tagInboxes, "List domains", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, _ *nothing) (*out[DomainList], error) {
 		list, err := s.Domains(ctx, a)
 		return answer(DomainList{views(list, s.domainView)}, err)
+	})
+	add(s, api, route{"GET", "/v1/domains/{name}", "getDomain", store.AccessRead, tagInboxes, "Get a domain and its DNS records", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *NamePath) (*out[Domain], error) {
+		d, err := s.Domain(ctx, a, r.Name)
+		return answer(s.domainView(d), err)
 	})
 	add(s, api, route{"POST", "/v1/domains", "addDomain", admin, tagConsole, "Add a domain", 201, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *in[NewDomain]) (*out[Domain], error) {
 		d, err := s.AddDomain(ctx, a, r.Body.Name)

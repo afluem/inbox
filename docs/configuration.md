@@ -33,12 +33,13 @@ shows.
 
 | Command | Does |
 | --- | --- |
-| `inbox` or `inbox serve` | runs the instance |
-| `inbox demo [USE CASE ...]` | runs an instance full of [sample mail](../samples/README.md) and removes it at the end. It reads `INBOX_HTTP_ADDR` and `INBOX_PUBLIC_URL` and no other setting. Without the first only this machine reaches it; where others do, its password is random |
+| `inbox` or `inbox serve` | runs the instance. What it says at the start, the address and the link that creates the first account, goes to standard error with the [log](operations.md#logs-and-health) |
+| `inbox demo [USE CASE ...]` | runs an instance full of [sample mail](../samples/README.md) and removes it at the end. `inbox help` lists the use cases. It reads `INBOX_HTTP_ADDR` and `INBOX_PUBLIC_URL` and no other setting. Without the first only this machine reaches it; where others do, its password is random |
 | `inbox reset-password EMAIL` | sets a new password, read from standard input, removes the passkeys and logs the person out everywhere |
 | `inbox backup FILE` | writes a [backup](operations.md#backup) while the instance runs |
 | `inbox healthcheck` | asks the running instance whether it answers; exit code 0 or 1 |
 | `inbox openapi` | prints the OpenAPI document |
-| `inbox version` | prints the version |
+| `inbox version` | prints the version, as `--version` and `-v` do |
+| `inbox help` | lists the commands, the use cases of the demo and the settings, as `--help` and `-h` do after any command |
 
 In a container: `docker compose exec inbox inbox reset-password ana@example.com`.

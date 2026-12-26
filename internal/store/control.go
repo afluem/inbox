@@ -217,6 +217,11 @@ func SetNotices(ctx context.Context, q Q, account string, on bool) error {
 	return must(ctx, q, "UPDATE accounts SET notices = ? WHERE id = ?", on, account)
 }
 
+// HideFirstSteps keeps whether a person hid the first steps of the console.
+func HideFirstSteps(ctx context.Context, q Q, account string, hidden bool) error {
+	return must(ctx, q, "UPDATE accounts SET first_steps_hidden = ? WHERE id = ?", hidden, account)
+}
+
 // ListNoticed answers the people who asked for notices and decide about
 // mail.
 func ListNoticed(ctx context.Context, q Q) ([]Account, error) {

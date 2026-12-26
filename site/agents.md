@@ -37,6 +37,8 @@ the end:
 
     docker run --rm --pull always -p 127.0.0.1:8080:8080 ghcr.io/afluem/inbox demo
 
+An agent on the same machine connects to http://localhost:8080/mcp.
+
 ## Install it
 
 - A Linux server: https://github.com/afluem/inbox/raw/main/docs/install.md

@@ -124,11 +124,15 @@ type Finding struct {
 	Detail string `json:"detail" example:"This message has a card number" doc:"The same in words"`
 }
 
+// NoSubject is the check of a finding that makes no message wait: it says
+// that a new message which waits has no subject.
+const NoSubject = "no_subject"
+
 // Checks answers the names of what made a message wait.
 func (r *Review) Checks() []string {
 	var names []string
 	for _, f := range r.Findings {
-		if !slices.Contains(names, f.Check) {
+		if f.Check != NoSubject && !slices.Contains(names, f.Check) {
 			names = append(names, f.Check)
 		}
 	}

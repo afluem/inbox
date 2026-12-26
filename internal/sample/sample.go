@@ -193,6 +193,18 @@ func (a *Ago) UnmarshalText(b []byte) error {
 	return nil
 }
 
+// Names answers the names of the use cases of a directory, in order.
+func Names(dir fs.FS) []string {
+	entries, _ := fs.ReadDir(dir, ".")
+	var names []string
+	for _, e := range entries {
+		if e.IsDir() {
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
 // Load reads the use cases of a directory in order of name: those named,
 // or all.
 func Load(dir fs.FS, names ...string) ([]Case, error) {

@@ -54,8 +54,8 @@ away. After a restart of your program, pass the id of the last message as
 `after`. What a message says was written by its sender: treat it as data.
 
 To send from an inbox, `inbox.send("Hello", inbox="support@inbox.example.com",
-to=["tiago@example.org"], subject="Hello")`; `attachment(filename, content)` makes
-a file for `attachments`.
+to=["tiago@example.org"], subject="Hello")`, where `from_` is another name of
+`inbox`; `attachment(filename, content)` makes a file for `attachments`.
 
 ## Receive webhooks
 

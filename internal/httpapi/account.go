@@ -21,11 +21,15 @@ type Account struct {
 	Passkeys  []Passkey `json:"passkeys" doc:"The passkeys they log in with. With one, the password alone does not log them in"`
 	Elsewhere int       `json:"elsewhere" doc:"In how many other browsers they are logged in"`
 	Notices   bool      `json:"notices" doc:"The instance writes to them when a message starts to wait for approval or is held in an inbox they see, at most once per inbox every 10 minutes"`
+
+	FirstStepsHidden bool `json:"first_steps_hidden" required:"false" doc:"They hid the first steps of the console, which then stay hidden in every browser"`
 }
 
 // AccountChanges are what to change of the account of the person who asks.
 type AccountChanges struct {
 	Notices *bool `json:"notices,omitempty" doc:"Whether the instance writes to them when mail waits. A reader, who does not decide about mail, gets role_required"`
+
+	FirstStepsHidden *bool `json:"first_steps_hidden,omitempty" doc:"Whether the console hides its first steps from them"`
 }
 
 // Passkey is a passkey of a person.
@@ -125,7 +129,7 @@ func (l PasskeyLogin) unpack() (string, passkey.Answer, error) {
 }
 
 func accountView(v inbox.Account) Account {
-	return Account{v.Email, v.Role, views(v.Passkeys, passkeyView), v.Elsewhere, v.Notices && v.Role != store.RoleReader}
+	return Account{v.Email, v.Role, views(v.Passkeys, passkeyView), v.Elsewhere, v.Notices && v.Role != store.RoleReader, v.FirstStepsHidden}
 }
 
 func (s *server) account(api huma.API) {
@@ -133,9 +137,14 @@ func (s *server) account(api huma.API) {
 		v, err := s.Account(ctx, a)
 		return answer(accountView(v), err)
 	})
-	add(s, api, route{"PATCH", "/v1/account", "updateAccount", person, tagConsole, "Turn your own notices on or off", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *in[AccountChanges]) (*out[Account], error) {
+	add(s, api, route{"PATCH", "/v1/account", "updateAccount", person, tagConsole, "Change your own notices and what the console shows you", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *in[AccountChanges]) (*out[Account], error) {
 		if r.Body.Notices != nil {
 			if err := s.SetNotices(ctx, a, *r.Body.Notices); err != nil {
+				return nil, err
+			}
+		}
+		if r.Body.FirstStepsHidden != nil {
+			if err := s.HideFirstSteps(ctx, a, *r.Body.FirstStepsHidden); err != nil {
 				return nil, err
 			}
 		}

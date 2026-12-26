@@ -87,6 +87,18 @@ func (s *Service) SetNotices(ctx context.Context, a Actor, on bool) error {
 	})
 }
 
+// HideFirstSteps keeps for the person who asks whether the console shows
+// them its first steps, in every browser.
+func (s *Service) HideFirstSteps(ctx context.Context, a Actor, hidden bool) error {
+	if err := a.RequirePerson(); err != nil {
+		return err
+	}
+	return s.write(ctx, a, func(q store.Q) error {
+		_, err := found(0, store.HideFirstSteps(ctx, q, a.ID, hidden), "person")
+		return err
+	})
+}
+
 // notice asks, in the write that makes a message of an inbox wait for a
 // person, for a notice about it to the notice address and to each person
 // who wants one and sees the inbox, unless one was asked for within

@@ -110,7 +110,7 @@ class AnInstance(unittest.TestCase):
 
         def write() -> None:
             for text in texts:
-                sent = inbox.send(text, inbox=OPEN, to=[address], subject=text)
+                sent = inbox.send(text, from_=OPEN, to=[address], subject=text)
                 inbox.message(sent["id"], wait=30)
 
         writer = threading.Thread(target=write)

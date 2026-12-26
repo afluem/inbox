@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"maps"
+	"net"
 	"net/netip"
 	"slices"
 	"strings"
@@ -24,6 +25,39 @@ import (
 )
 
 const declared = "v=DMARC1; p=quarantine"
+
+func TestServerRecordNamesItsAddresses(t *testing.T) {
+	for name, test := range map[string]struct {
+		zone       inboxtest.Zone
+		machine    []string
+		ipv4, ipv6 string
+	}{
+		"DNS has the address":        {inboxtest.Zone{"A inbox.example": "203.0.113.7"}, []string{"198.51.100.9"}, "203.0.113.7", ""},
+		"DNS has an IPv6 address":    {inboxtest.Zone{"A inbox.example": "2001:db8::7"}, nil, "", "2001:db8::7"},
+		"only the machine knows":     {inboxtest.Zone{}, []string{"10.0.0.4", "fe80::1", "198.51.100.9", "2001:db8::9"}, "198.51.100.9", "2001:db8::9"},
+		"DNS has a private address":  {inboxtest.Zone{"A inbox.example": "10.0.0.1"}, []string{"198.51.100.9"}, "198.51.100.9", ""},
+		"nobody knows":               {inboxtest.Zone{}, []string{"10.0.0.4", "127.0.0.1"}, "", ""},
+		"nobody says of the machine": {inboxtest.Zone{}, nil, "", ""},
+	} {
+		s := inboxtest.New(t, relay, test.zone)
+		if test.machine != nil {
+			s.Addresses = func() []net.IP {
+				var ips []net.IP
+				for _, ip := range test.machine {
+					ips = append(ips, net.ParseIP(ip))
+				}
+				return ips
+			}
+		}
+		if c := checked(t, s, "Server"); c.IPv4 != test.ipv4 || c.IPv6 != test.ipv6 {
+			t.Errorf("%s: the record has %q and %q, want %q and %q", name, c.IPv4, c.IPv6, test.ipv4, test.ipv6)
+		}
+		d, err := s.Domain(t.Context(), person, "INBOX.example")
+		if err != nil || d.Name != "inbox.example" {
+			t.Errorf("%s: the domain is %v, %v", name, d.Name, err)
+		}
+	}
+}
 
 func checked(t *testing.T, s *inbox.Service, name string) store.Check {
 	t.Helper()

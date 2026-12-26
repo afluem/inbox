@@ -792,3 +792,21 @@ Amanhã há duas saídas e quatro entradas.
 
 Enviado pelo sistema de quartos.
 """
+
+[[send]]
+id = "taxi-request"
+ago = "3h12m"
+inbox = "reservations"
+by = "Front desk agent"
+to = ["Táxis da Ribeira <reservas@taxis-ribeira.example>"]
+status = "waiting_approval"
+text = """
+Boa tarde,
+
+Precisamos de um táxi para dois hóspedes amanhã de manhã, do hotel para o aeroporto, com espaço para quatro malas.
+
+Podem confirmar a hora de recolha e o preço?
+
+Obrigado,
+Receção, Hotel Varanda das Nêsperas
+"""

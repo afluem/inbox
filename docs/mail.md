@@ -725,7 +725,8 @@ person writes too.
 | `secret` | a code, a secret or a credential, as [above](#what-a-message-holds) |
 
 `send_policy` and `limit` complete the list. `review.findings` names them, for a
-person and a key with manage access, and `reason` says the same in words for
+person and a key with manage access, with `no_subject` for a new message that
+has no subject, which makes nothing wait by itself, and `reason` says the same in words for
 everybody. A link that a message of the conversation had, to a site of the
 instance or to a site on the list of the inbox is fine as it is. So is a file
 that the agent made itself, to a trusted address.

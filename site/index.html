@@ -346,21 +346,27 @@ tofu apply -var region=eu-west-1 -var hostname=inbox.example.com -var ses=true</
               </div>
               <div role="tabpanel" id="on-claude" aria-labelledby="tab-claude">
                 <div class="command"><code id="c-claude">claude mcp add --transport http inbox https://inbox.example.com/mcp</code><button type="button" class="copy" data-copy="c-claude"><span>Copy</span></button></div>
-                <p>The browser opens, and you choose what the agent may do and which inboxes it sees. ChatGPT, Codex, Cursor, Gemini CLI and VS Code connect the same way. <a href="https://github.com/afluem/inbox/blob/main/docs/agents.md">Agents</a></p>
+                <p>The browser opens, and you choose what the agent may do and which inboxes it sees. With the demo: <code>http://localhost:8080/mcp</code>. ChatGPT, Codex, Cursor, Gemini CLI and VS Code connect the same way. <a href="https://github.com/afluem/inbox/blob/main/docs/agents.md">Agents</a></p>
               </div>
               <div role="tabpanel" id="on-ts" aria-labelledby="tab-ts">
-                <div class="command"><code id="c-ts">const { address } = await inbox.createInbox();
+                <div class="command"><code id="c-ts">import { Client } from "@afluem/inbox";
+
+const inbox = new Client(); // reads INBOX_URL and INBOX_API_KEY
+const { address } = await inbox.createInbox();
 // Sign up somewhere with the address, and then:
 const { message } = await inbox.wait(address, { from: "example.org" });
 console.log(message?.codes?.[0]);</code><button type="button" class="copy" data-copy="c-ts"><span>Copy</span></button></div>
-                <p>Returns as soon as the message arrives. <a href="https://github.com/afluem/inbox/tree/main/clients/typescript">Client for TypeScript</a></p>
+                <p>Returns as soon as the message arrives. <a href="https://github.com/afluem/inbox/tree/main/clients/typescript#install">Install from the release</a></p>
               </div>
               <div role="tabpanel" id="on-py" aria-labelledby="tab-py">
-                <div class="command"><code id="c-py">address = inbox.create_inbox()["address"]
+                <div class="command"><code id="c-py">from afluem_inbox import Client
+
+inbox = Client()  # reads INBOX_URL and INBOX_API_KEY
+address = inbox.create_inbox()["address"]
 # Sign up somewhere with the address, and then:
 answer = inbox.wait(address, from_="example.org", timeout=120)
 print(answer["message"]["codes"])</code><button type="button" class="copy" data-copy="c-py"><span>Copy</span></button></div>
-                <p>Returns as soon as the message arrives. <a href="https://github.com/afluem/inbox/tree/main/clients/python">Client for Python</a></p>
+                <p>Returns as soon as the message arrives. <a href="https://github.com/afluem/inbox/tree/main/clients/python#install">Install from the release</a></p>
               </div>
               <p class="note sizes">
                 The program is 20 MB, takes 48 MB of memory with nothing to do, and receives and

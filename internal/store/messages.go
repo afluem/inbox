@@ -689,6 +689,18 @@ func Pending(ctx context.Context, q Q, inboxes []string, account string) (waitin
 	return waiting, held, err
 }
 
+// Undecided counts the messages that wait for approval in some inboxes,
+// nil is every one, without those a person approved already.
+func Undecided(ctx context.Context, q Q, inboxes []string, account string) (int, error) {
+	var args []any
+	of := ""
+	if inboxes != nil {
+		of = " AND " + in("inbox_id", inboxes, &args)
+	}
+	return one(ctx, q, value[int], `SELECT count(*) FROM messages m WHERE status = 'waiting_approval'`+of+`
+		AND NOT EXISTS (SELECT 1 FROM json_each(m.detail, '$.approvals') WHERE value ->> 'id' = ?)`, append(args, account)...)
+}
+
 // Withdraw takes back what a person approved from the messages that still
 // wait.
 func Withdraw(ctx context.Context, q Q, account string) error {

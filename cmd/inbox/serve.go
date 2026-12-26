@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/emersion/go-smtp"
@@ -74,6 +75,7 @@ func open(ctx context.Context, cfg config.Config, log *slog.Logger) (*inbox.Serv
 		Resolver: dns, Dialer: carrier.Dialer{HELO: cfg.Hostname},
 		Policies: &transport.Policies{DB: db, Resolver: dns, Log: log, Now: service.Now},
 	}
+	service.Addresses = inbox.Machine
 	service.Lists = blocklist.New(dns, cfg.BlockLists, log)
 	service.Ask = webhook.Ask(webhook.Client(cfg.PrivateWebhooks), service.Now)
 	return service, db.Close, nil
@@ -126,8 +128,9 @@ func serve(ctx context.Context, cfg config.Config) error {
 	return errors.Join(err, closeDB())
 }
 
-// bind listens on every address, or on none.
-func bind(ctx context.Context, addrs ...string) ([]net.Listener, error) {
+// bind listens on every address, or on none. Settings names, for an
+// address, the setting that moves it.
+func bind(ctx context.Context, settings map[string]string, addrs ...string) ([]net.Listener, error) {
 	var (
 		config  net.ListenConfig
 		open    []net.Listener
@@ -135,8 +138,15 @@ func bind(ctx context.Context, addrs ...string) ([]net.Listener, error) {
 	)
 	for _, addr := range addrs {
 		l, err := config.Listen(ctx, "tcp", addr)
-		if err != nil {
-			problem = errors.Join(problem, fmt.Errorf("%w; see docs/configuration.md for the ports", err))
+		switch {
+		case errors.Is(err, syscall.EADDRINUSE) && settings[addr] != "":
+			problem = errors.Join(problem, fmt.Errorf("%s is in use by another program; set %s to another address", addr, settings[addr]))
+			continue
+		case errors.Is(err, syscall.EADDRINUSE):
+			problem = errors.Join(problem, fmt.Errorf("%s is in use by another program; stop it, or set INBOX_TLS=off and INBOX_HTTP_ADDR when a proxy has the port", addr))
+			continue
+		case err != nil:
+			problem = errors.Join(problem, fmt.Errorf("%w; %s/configuration.md has the ports", err, httpapi.Docs(version)))
 			continue
 		}
 		open = append(open, l)
@@ -162,7 +172,7 @@ func listen(ctx context.Context, cfg config.Config, service *inbox.Service, hand
 	if cfg.TLS {
 		addrs = []string{cfg.SMTPAddr, ":443", ":80"}
 	}
-	open, err := bind(ctx, addrs...)
+	open, err := bind(ctx, map[string]string{cfg.SMTPAddr: "INBOX_SMTP_ADDR", cfg.HTTPAddr: "INBOX_HTTP_ADDR"}, addrs...)
 	if err != nil {
 		return err
 	}
@@ -267,7 +277,7 @@ func welcome(cfg config.Config, relay *config.Relay, setupCode string) {
 	default:
 		sends = "through " + relay.Addr
 	}
-	fmt.Fprintf(os.Stderr, "\n  Console   %s\n  Agents    %s/mcp\n  Receives  mail for @%s on %s\n  Sends     %s\n", cfg.PublicURL, cfg.PublicURL, cfg.Hostname, cfg.SMTPAddr, sends)
+	fmt.Fprintf(os.Stderr, "\n  Console   %s\n  Agents    %s/mcp   (Connect agent, on the Agents page, has the command for your client)\n  Receives  mail for @%s on %s\n  Sends     %s\n", cfg.PublicURL, cfg.PublicURL, cfg.Hostname, cfg.SMTPAddr, sends)
 	if setupCode != "" {
 		fmt.Fprintf(os.Stderr, "\n  Create your account: %s/setup#%s\n", cfg.PublicURL, setupCode)
 	}
@@ -327,7 +337,7 @@ func healthcheck(ctx context.Context, cfg config.Config) error {
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("nothing answers at localhost:%s; is the instance running with the same INBOX_HTTP_ADDR?", port)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
