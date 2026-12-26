@@ -788,6 +788,11 @@
             },
             "type": "array"
           },
+          "failed_tries": {
+            "description": "How many times the instance tried the event it stopped on, each of which failed",
+            "format": "int64",
+            "type": "integer"
+          },
           "id": {
             "description": "The id of the webhook",
             "type": "string"
@@ -4943,6 +4948,11 @@
             },
             "type": "array"
           },
+          "failed_tries": {
+            "description": "How many times the instance tried the event it stopped on, each of which failed",
+            "format": "int64",
+            "type": "integer"
+          },
           "id": {
             "description": "The id of the webhook",
             "type": "string"
@@ -5952,6 +5962,17 @@
         "description": "For an administrator logged in to the console; an API key gets 403 person_required.",
         "operationId": "listActivity",
         "parameters": [
+          {
+            "description": "Words to look for in who did it, the action, what it was done to and the detail. An entry has every word. A word can be alternatives with | between them, such as refused|rejected",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words to look for in who did it, the action, what it was done to and the detail. An entry has every word. A word can be alternatives with | between them, such as refused|rejected",
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
           {
             "description": "next_cursor of the previous page",
             "explode": false,

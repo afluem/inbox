@@ -1,0 +1,1 @@
+ALTER TABLE webhooks ADD COLUMN disabled_tries INTEGER NOT NULL DEFAULT 0;

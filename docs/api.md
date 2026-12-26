@@ -428,8 +428,8 @@ out of order: use `webhook-id` to ignore one you already have.
 Answer 2xx within 15 seconds. Otherwise the event comes again after 30
 seconds, 5 and 30 minutes, and 2, 8 and 24 hours; then, or at once after a
 `410`, the instance turns the webhook off. Its `status` is then `stopped`,
-with `disabled_reason`, `last_error` and `disabled_at`, and **Activity** has
-an entry. An endpoint gets at most 4 events at once.
+with `disabled_reason`, `last_error`, `disabled_at` and `failed_tries`, how
+many times it tried the event it stopped on, and **Activity** has an entry. An endpoint gets at most 4 events at once.
 
 A webhook that is off, `stopped` by the instance or `off` by a person, gets
 no event for what happens meanwhile. The events from before it went off

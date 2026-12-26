@@ -114,7 +114,7 @@ func TestHistoryOfAReleasedMessage(t *testing.T) {
 	if left, err := store.ListEvents(t.Context(), s.DB.Read(), held.ID); err != nil || len(left) != 0 {
 		t.Errorf("%d events are left, %v", len(left), err)
 	}
-	log, err := s.Activity(t.Context(), person, 0, 1)
+	log, err := s.Activity(t.Context(), person, "", 0, 1)
 	if err != nil || len(log) != 1 || log[0].Action != "message.deleted" || log[0].Subject != held.ID {
 		t.Errorf("activity ends with %+v, %v", log, err)
 	}

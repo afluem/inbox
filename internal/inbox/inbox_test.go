@@ -338,7 +338,7 @@ func TestAgentCannotWidenItself(t *testing.T) {
 		"webhook": second(s.CreateWebhook(t.Context(), a, inbox.NewWebhook{URL: "https://example.com"})),
 		"key":     third(s.CreateKey(t.Context(), a, "x", "manage", nil, store.Limits{})),
 		"domain":  second(s.AddDomain(t.Context(), a, "evil.example")),
-		"log":     second(s.Activity(t.Context(), a, 0, 1)),
+		"log":     second(s.Activity(t.Context(), a, "", 0, 1)),
 	} {
 		if c := code(err); c != "person_required" && c != "forbidden" {
 			t.Errorf("%s: %v", name, err)

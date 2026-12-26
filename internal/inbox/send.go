@@ -110,7 +110,8 @@ func (s *Service) ready(ctx context.Context, a Actor, inbox store.Inbox, d Draft
 
 // Precheck answers what a person should look at in a message before they
 // send it: what cannot be taken back, and makes a message of an agent wait
-// under every rule. It stores nothing.
+// under every rule. It stores nothing but a refusal while sending is off,
+// which the activity gets as from Send, since the person stops there.
 func (s *Service) Precheck(ctx context.Context, a Actor, d Draft) ([]store.Finding, error) {
 	if err := a.RequirePerson(); err != nil {
 		return nil, err
@@ -123,6 +124,9 @@ func (s *Service) Precheck(ctx context.Context, a Actor, d Draft) ([]store.Findi
 		return nil, err
 	}
 	v, err := s.ready(ctx, a, inbox, d)
+	if errors.Is(err, errNoRelay) {
+		err = errors.Join(err, s.refusedOff(ctx, a, inbox, v))
+	}
 	list := []store.Finding{}
 	for _, f := range v.counted(v.inbox) {
 		if f.grave {
@@ -130,6 +134,12 @@ func (s *Service) Precheck(ctx context.Context, a Actor, d Draft) ([]store.Findi
 		}
 	}
 	return list, err
+}
+
+func (s *Service) refusedOff(ctx context.Context, a Actor, inbox store.Inbox, v readied) error {
+	return s.write(ctx, a, func(q store.Q) error {
+		return s.log(ctx, q, a, "message.refused", "", "to "+strings.Join(slices.Concat(v.To, v.Cc, v.Bcc), ", ")+" from "+inbox.Address+", sending is off")
+	})
 }
 
 // Send writes a message from an inbox. The rules of the inbox decide
@@ -165,9 +175,7 @@ func (s *Service) SendOnce(ctx context.Context, a Actor, d Draft) (m store.Messa
 	}
 	ready, err := s.ready(ctx, a, inbox, d)
 	if errors.Is(err, errNoRelay) {
-		return m, false, errors.Join(err, s.write(ctx, a, func(q store.Q) error {
-			return s.log(ctx, q, a, "message.refused", "", "to "+strings.Join(slices.Concat(ready.To, ready.Cc, ready.Bcc), ", ")+" from "+inbox.Address+", sending is off")
-		}))
+		return m, false, errors.Join(err, s.refusedOff(ctx, a, inbox, ready))
 	}
 	if err != nil {
 		return m, false, err

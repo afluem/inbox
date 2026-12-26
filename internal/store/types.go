@@ -311,7 +311,8 @@ type Key struct {
 // Webhook is an endpoint that receives events. Originals says that it
 // gets messages as they came, also of an inbox that masks parts of its
 // mail for agents. DisabledError is set when
-// the instance turned it off for failing, and Waiting counts the events
+// the instance turned it off for failing, with in DisabledTries how many
+// times the event it stopped on was tried, and Waiting counts the events
 // that an endpoint that is off has not received.
 type Webhook struct {
 	ID             string
@@ -321,6 +322,7 @@ type Webhook struct {
 	Originals      bool
 	DisabledReason string
 	DisabledError  string
+	DisabledTries  int
 	DisabledAt     time.Time
 	CreatedAt      time.Time
 	Last           *WebhookDelivery

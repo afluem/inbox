@@ -430,7 +430,7 @@ func TestMaskedFiles(t *testing.T) {
 	if shown, err := s.Get(t.Context(), agent("read"), m.ID); err != nil || slices.ContainsFunc(shown.Attachments, func(f store.Attachment) bool { return f.Withheld }) {
 		t.Errorf("with the switch the files are %+v, %v", shown.Attachments, err)
 	}
-	log, err := s.Activity(t.Context(), person, 0, 1)
+	log, err := s.Activity(t.Context(), person, "", 0, 1)
 	if err != nil || log[0].Detail != "files that cannot be masked go to agents: on" {
 		t.Errorf("activity: %+v, %v", log, err)
 	}
@@ -535,7 +535,7 @@ func TestHoldMailWithAWarning(t *testing.T) {
 		}
 	}
 	set(t, s, i, inbox.Rules{HoldWarnings: new(true)})
-	log, err := s.Activity(t.Context(), person, 0, 1)
+	log, err := s.Activity(t.Context(), person, "", 0, 1)
 	if err != nil || log[0].Detail != "holds mail with a warning: on" {
 		t.Errorf("activity: %+v, %v", log, err)
 	}
@@ -694,7 +694,7 @@ func TestWebhookPayloads(t *testing.T) {
 	if d := got[whole.ID]; len(d) != 1 || !strings.Contains(d[0].Original, "Card 4111 1111 1111 1111") {
 		t.Errorf("of a sent message the one with originals gets %+v", d)
 	}
-	log, err := s.Activity(t.Context(), person, 0, 20)
+	log, err := s.Activity(t.Context(), person, "", 0, 20)
 	if err != nil || !slices.ContainsFunc(log, func(e store.Activity) bool {
 		return e.Action == "webhook.created" && strings.HasSuffix(e.Detail, "; gets originals")
 	}) {

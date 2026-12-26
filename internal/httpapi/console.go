@@ -23,6 +23,7 @@ type Webhook struct {
 	DisabledReason string           `json:"disabled_reason,omitempty" doc:"Why it receives nothing now. Enabling it or a test event starts it again"`
 	DisabledAt     *time.Time       `json:"disabled_at,omitempty" doc:"When it was turned off"`
 	LastError      string           `json:"last_error,omitempty" doc:"What the last try met before the instance turned it off"`
+	FailedTries    int              `json:"failed_tries,omitempty" doc:"How many times the instance tried the event it stopped on, each of which failed"`
 	WaitingEvents  int              `json:"waiting_events,omitempty" doc:"How many events from before it was turned off wait for it. They go out when it is turned on, and are dropped 7 days after they happened"`
 	LastDelivery   *WebhookDelivery `json:"last_delivery,omitempty" doc:"The last event sent to it"`
 	CreatedAt      time.Time        `json:"created_at" doc:"When it was created"`
@@ -39,7 +40,7 @@ type WebhookDelivery struct {
 }
 
 func webhookView(w store.Webhook) Webhook {
-	v := Webhook{ID: w.ID, URL: w.URL, Events: w.Events, Inboxes: w.Inboxes, Originals: w.Originals, Status: "on", DisabledReason: w.DisabledReason, DisabledAt: used(w.DisabledAt), LastError: w.DisabledError, WaitingEvents: w.Waiting, CreatedAt: w.CreatedAt}
+	v := Webhook{ID: w.ID, URL: w.URL, Events: w.Events, Inboxes: w.Inboxes, Originals: w.Originals, Status: "on", DisabledReason: w.DisabledReason, DisabledAt: used(w.DisabledAt), LastError: w.DisabledError, FailedTries: w.DisabledTries, WaitingEvents: w.Waiting, CreatedAt: w.CreatedAt}
 	if w.DisabledReason != "" {
 		v.Status = map[bool]string{false: "off", true: "stopped"}[w.DisabledError != ""]
 	}
@@ -398,12 +399,15 @@ func (s *server) console(api huma.API) {
 	s.access(api)
 	s.people(api)
 	s.account(api)
-	add(s, api, route{"GET", "/v1/activity", "listActivity", admin, tagConsole, "List what people, keys and agents did", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *Paging) (*out[ActivityList], error) {
+	add(s, api, route{"GET", "/v1/activity", "listActivity", admin, tagConsole, "List what people, keys and agents did", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *struct {
+		Q string `query:"q" maxLength:"2000" doc:"Words to look for in who did it, the action, what it was done to and the detail. An entry has every word. A word can be alternatives with | between them, such as refused|rejected"`
+		Paging
+	}) (*out[ActivityList], error) {
 		b, err := before(r.Cursor)
 		if err != nil {
 			return nil, err
 		}
-		list, err := s.Activity(ctx, a, b, r.Limit+1)
+		list, err := s.Activity(ctx, a, r.Q, b, r.Limit+1)
 		list, next := cut(list, r.Limit, func(e store.Activity) int64 { return e.Seq })
 		return answer(ActivityList{views(list, func(e store.Activity) ActivityEntry {
 			return ActivityEntry{e.At, e.ActorKind, e.ActorName, e.Action, e.Subject, e.Detail}

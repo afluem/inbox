@@ -76,7 +76,10 @@ var returnsAccess string
 //go:embed first_steps.sql
 var firstSteps string
 
-var migrations = []string{schema, relayIDs, webhookStops, history, control, masks, people, passkeys, personNotices, approvals, secrets, transport, outgoing, incoming, returnsAccess, firstSteps}
+//go:embed webhook_tries.sql
+var webhookTries string
+
+var migrations = []string{schema, relayIDs, webhookStops, history, control, masks, people, passkeys, personNotices, approvals, secrets, transport, outgoing, incoming, returnsAccess, firstSteps, webhookTries}
 
 // ErrNotFound means no row matches.
 var ErrNotFound = errors.New("store: not found")

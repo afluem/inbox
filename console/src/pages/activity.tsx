@@ -87,14 +87,24 @@ const about = (e: ActivityEntry) =>
 
 const actionOf = (entry: ActivityEntry) => ACTION[entry.action] ?? entry.action;
 
-/** Whether an entry has every word of what a person looks for, in what was done, to what, or by whom. */
-const matches = (entry: ActivityEntry, q: string) => {
-  const text =
-    `${actionOf(entry)} ${about(entry)} ${entry.subject} ${entry.actor} ${KIND[entry.actor_kind].word}`.toLowerCase();
-  return q
-    .toLowerCase()
-    .split(/\s+/)
-    .every((word) => text.includes(word));
+/** What the instance calls each action and each kind of actor, beside the words this page shows for it. */
+const NAMED = [
+  ...Object.entries(ACTION).map(([name, shown]) => ({ name, shown })),
+  ...Object.entries(KIND).map(([name, { word }]) => ({ name, shown: word })),
+].map(({ name, shown }) => ({ name, shown: shown.toLowerCase() }));
+
+/** The longest search the instance takes. */
+const LONGEST = 2000;
+
+/** What the instance is asked for what a person looks for: each word, or the name the instance has for an action or a kind of actor that this page shows with that word. */
+const asked = (q: string) => {
+  const words = [...new Set(q.toLowerCase().split(/\s+/).filter(Boolean))];
+  const named = words
+    .map((word) =>
+      [word, ...NAMED.filter((n) => n.shown.includes(word)).map((n) => n.name)].join("|"),
+    )
+    .join(" ");
+  return named.length <= LONGEST ? named : words.join(" ").slice(0, LONGEST);
 };
 
 /** An entry in one line: what was done in ink, and to what beside it. What does not fit shows whole in a tooltip. */
@@ -140,9 +150,9 @@ const COLUMNS: Column<Row>[] = [
 ];
 
 export function ActivityPage() {
-  const list = useInfiniteQuery(activityQuery());
-  const { rows, more } = rowsOf(list);
   const [q, setQ] = useState("");
+  const list = useInfiniteQuery(activityQuery(asked(q)));
+  const { rows, more } = rowsOf(list);
   const keyed = rows.map((entry, i) => ({ ...entry, key: `${rows.length - i}` }));
   useTitle("Activity");
   return (
@@ -158,7 +168,7 @@ export function ActivityPage() {
           <DataTable
             label="Activity"
             columns={COLUMNS}
-            rows={q ? keyed.filter((entry) => matches(entry, q)) : keyed}
+            rows={keyed}
             rowKey={(e) => e.key}
             loading={list.isPending}
             empty={<EmptyState title={q ? `No activity matches "${q}".` : "No activity yet."} />}

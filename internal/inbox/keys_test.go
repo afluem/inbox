@@ -128,7 +128,7 @@ func TestPendingKeyIsLookedForSoon(t *testing.T) {
 			t.Errorf("signs with %s, want %s", got, step.want)
 		}
 	}
-	log, err := s.Activity(ctx, person, 0, 10)
+	log, err := s.Activity(ctx, person, "", 0, 10)
 	if err != nil || log[0].Action != "domain.key_used" || log[0].ActorKind != inbox.System {
 		t.Errorf("the activity has %+v, %v", log[0], err)
 	}

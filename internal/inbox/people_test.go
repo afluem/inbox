@@ -87,7 +87,7 @@ func TestRoles(t *testing.T) {
 			_, err := s.CreateWebhook(ctx, a, inbox.NewWebhook{URL: "https://example.com/hook"})
 			return err
 		}},
-		{"read the activity", store.RoleAdmin, func(a inbox.Actor) error { _, err := s.Activity(ctx, a, 0, 1); return err }},
+		{"read the activity", store.RoleAdmin, func(a inbox.Actor) error { _, err := s.Activity(ctx, a, "", 0, 1); return err }},
 		{"set the notice address", store.RoleAdmin, func(a inbox.Actor) error {
 			_, err := s.SetNoticeAddress(ctx, a, "bia@example.com")
 			return err

@@ -76,6 +76,8 @@ class CreatedWebhook(TypedDict):
     disabled_reason: NotRequired[str]
     # The events it receives
     events: list[str]
+    # How many times the instance tried the event it stopped on, each of which failed
+    failed_tries: NotRequired[int]
     # The id of the webhook
     id: str
     # The ids of its inboxes; empty is every inbox
@@ -916,6 +918,8 @@ class Webhook(TypedDict):
     disabled_reason: NotRequired[str]
     # The events it receives
     events: list[str]
+    # How many times the instance tried the event it stopped on, each of which failed
+    failed_tries: NotRequired[int]
     # The id of the webhook
     id: str
     # The ids of its inboxes; empty is every inbox

@@ -55,7 +55,7 @@ func (n *noticed) after(d time.Duration) (sent int, outcomes []string) {
 	if err := n.s.SendNotices(n.t.Context()); err != nil {
 		n.t.Fatal(err)
 	}
-	log, err := n.s.Activity(n.t.Context(), person, 0, 50)
+	log, err := n.s.Activity(n.t.Context(), person, "", 0, 50)
 	if err != nil {
 		n.t.Fatal(err)
 	}

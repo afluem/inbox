@@ -241,7 +241,7 @@ func TestTheRuleFollowsTheInbox(t *testing.T) {
 	if err != nil || again.Approvals != 2 || again.SendPolicy != store.SendApproval {
 		t.Errorf("a person made the inbox again with %d approvals, which sends %s, %v", again.Approvals, again.SendPolicy, err)
 	}
-	log, err := p.s.Activity(ctx, p.ana, 0, 1)
+	log, err := p.s.Activity(ctx, p.ana, "", 0, 1)
 	if err != nil || log[0].Action != "inbox.created" || !strings.Contains(log[0].Detail, "two people") {
 		t.Errorf("the log says %+v, %v", log, err)
 	}

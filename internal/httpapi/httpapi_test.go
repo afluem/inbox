@@ -858,19 +858,19 @@ func TestMeAndWebhooks(t *testing.T) {
 		t.Errorf("after enabling: %+v", read)
 	}
 	err := i.s.DB.Write(t.Context(), func(q store.Q) error {
-		return i.s.StopWebhook(t.Context(), q, store.Webhook{ID: made.ID, URL: read.URL}, "An event failed for 34 hours", "the endpoint answered 503")
+		return i.s.StopWebhook(t.Context(), q, store.Webhook{ID: made.ID, URL: read.URL}, "An event failed for 34 hours", "the endpoint answered 503", 7)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if i.ask(c, "GET", "/v1/webhooks/"+made.ID, key, "").into(t, &read); read.Status != "stopped" || read.DisabledReason != "An event failed for 34 hours" || read.LastError != "the endpoint answered 503" || read.DisabledAt == nil {
+	if i.ask(c, "GET", "/v1/webhooks/"+made.ID, key, "").into(t, &read); read.Status != "stopped" || read.DisabledReason != "An event failed for 34 hours" || read.LastError != "the endpoint answered 503" || read.FailedTries != 7 || read.DisabledAt == nil {
 		t.Errorf("stopped: %+v", read)
 	}
 	if r := i.ask(c, "POST", "/v1/webhooks/"+made.ID+"/test", key, ""); r.status != http.StatusAccepted {
 		t.Fatalf("test: %d %s", r.status, r.body)
 	}
 	var again Webhook
-	if i.ask(c, "GET", "/v1/webhooks/"+made.ID, key, "").into(t, &again); again.Status != "on" || again.DisabledReason != "" || again.LastError != "" || again.DisabledAt != nil {
+	if i.ask(c, "GET", "/v1/webhooks/"+made.ID, key, "").into(t, &again); again.Status != "on" || again.DisabledReason != "" || again.LastError != "" || again.FailedTries != 0 || again.DisabledAt != nil {
 		t.Errorf("after a test event: %+v", again)
 	}
 	if r := i.ask(c, "PATCH", "/v1/webhooks/"+made.ID, key, `{"url":"ftp://example.com"}`); r.code() != "invalid" {
