@@ -328,7 +328,7 @@ access downloads every message of its inboxes as it came.
 
 ### Someone who wants an account
 
-- Only an administrator signed in to the console invites. No key and no
+- Only an administrator logged in to the console invites. No key and no
   agent lists, invites or changes people, whatever its access
   ([`key-invites-an-administrator`](evaluation.md#key-invites-an-administrator)).
 - An address on a domain of the instance cannot be invited, since an agent
@@ -467,7 +467,7 @@ they join.
   it does not know the make of the device. The first passkey ends the sessions
   that the password alone opened elsewhere.
 - OAuth has PKCE and rotates refresh tokens. A code used twice, or any
-  refresh token used before, disconnects the agent. A request that names a
+  refresh token used before, revokes the agent. A request that names a
   wrong client or address stays on the instance and shows why: nobody is sent
   on to an address the client did not register.
 - A password can be tried 5 times in a row from an address and then once every

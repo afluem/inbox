@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Check, CircleAlert, LoaderCircle } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { ask, client, type NewSending, type Sending, type SendingTest } from "../api.ts";
@@ -10,20 +10,39 @@ import {
   cx,
   Field,
   FORM,
+  Form,
   Input,
   ItemList,
   KeyValue,
   type KeyValueItem,
   LINK,
   LinkList,
+  Loading,
+  Menu,
   PageHeader,
   Section,
   Select,
   Status,
 } from "../kit/index.ts";
 import { domainPath } from "../paths.ts";
-import { domainsQuery, instanceQuery, sendingQuery, TEST_PATIENCE } from "../queries.ts";
-import { Confirm, FormError, LoadFailed, Proof, useAction, useTitle } from "../ui.tsx";
+import {
+  domainsQuery,
+  healthQuery,
+  instanceQuery,
+  sendingQuery,
+  suppressionsQuery,
+  TEST_PATIENCE,
+} from "../queries.ts";
+import {
+  Confirm,
+  FormError,
+  LoadFailed,
+  Proof,
+  RowMenu,
+  useAction,
+  useSettled,
+  useTitle,
+} from "../ui.tsx";
 import {
   OWN,
   PRESETS,
@@ -87,6 +106,7 @@ function Outside({ href, children }: { href: string; children: ReactNode }) {
 function Password({
   label,
   aside,
+  help,
   kept,
   value,
   onChange,
@@ -94,12 +114,13 @@ function Password({
   label: string;
   /** Where the password is made. */
   aside?: ReactNode;
+  help?: string;
   kept: boolean;
   value: string;
   onChange: (value: string) => void;
 }) {
   return (
-    <Field label={label} aside={aside}>
+    <Field label={label} aside={aside} help={help}>
       <Input
         type="password"
         mono
@@ -131,10 +152,9 @@ function PresetForm({ preset, current, onNavigate }: { preset: Preset; current: 
     return preset.username?.fixed ?? username.trim();
   };
   return (
-    <form
+    <Form
       className={FORM}
-      onSubmit={(event) => {
-        event.preventDefault();
+      onSubmit={() =>
         connect.mutate({
           mode: "relay",
           service: preset.id,
@@ -143,8 +163,8 @@ function PresetForm({ preset, current, onNavigate }: { preset: Preset; current: 
           security: preset.security,
           username: usernameOf(),
           ...(secret ? { password: secret } : {}),
-        });
-      }}
+        })
+      }
     >
       <FormError title={`${preset.label} is not connected.`} error={connect.error} />
       {preset.regions ? (
@@ -174,18 +194,18 @@ function PresetForm({ preset, current, onNavigate }: { preset: Preset; current: 
       <Password
         label={preset.secret}
         aside={<Outside href={preset.create.href(region)}>{preset.create.label}</Outside>}
+        help={preset.note}
         kept={kept}
         value={secret}
         onChange={setSecret}
       />
-      {preset.note ? <p className="text-muted text-sm">{preset.note}</p> : null}
       <div>
         <Button variant="primary" type="submit" loading={connect.isPending}>
           Connect
         </Button>
       </div>
       <Proof before={connect} />
-    </form>
+    </Form>
   );
 }
 
@@ -208,10 +228,9 @@ function ServerForm({ current, onNavigate }: { current: Sending } & Go) {
     current.host === draft.host.trim() &&
     (current.username ?? "") === draft.username.trim();
   return (
-    <form
+    <Form
       className={FORM}
-      onSubmit={(event) => {
-        event.preventDefault();
+      onSubmit={() =>
         connect.mutate({
           mode: "relay",
           service: "smtp",
@@ -220,8 +239,8 @@ function ServerForm({ current, onNavigate }: { current: Sending } & Go) {
           security: draft.security,
           username: draft.username.trim(),
           ...(draft.password || !kept ? { password: draft.password } : {}),
-        });
-      }}
+        })
+      }
     >
       <FormError title="The server is not connected." error={connect.error} />
       <div className="grid grid-cols-[minmax(0,1fr)_104px] gap-3">
@@ -265,7 +284,11 @@ function ServerForm({ current, onNavigate }: { current: Sending } & Go) {
           <option value="none">None, for a private network</option>
         </Select>
       </Field>
-      <Field label="User name" help="Empty for a server that knows this one by its address.">
+      <Field
+        label="User name"
+        optional
+        help="Empty for a server that knows this one by its address."
+      >
         <Input
           mono
           autoComplete="off"
@@ -289,7 +312,7 @@ function ServerForm({ current, onNavigate }: { current: Sending } & Go) {
         </Button>
       </div>
       <Proof before={connect} />
-    </form>
+    </Form>
   );
 }
 
@@ -302,13 +325,7 @@ function DirectForm({ local, onNavigate }: { local: boolean } & Go) {
       </Alert>
     );
   return (
-    <form
-      className={FORM}
-      onSubmit={(event) => {
-        event.preventDefault();
-        connect.mutate({ mode: "direct" });
-      }}
-    >
+    <Form className={FORM} onSubmit={() => connect.mutate({ mode: "direct" })}>
       <FormError title="This server cannot deliver mail." error={connect.error} />
       <KeyValue
         items={[
@@ -326,7 +343,7 @@ function DirectForm({ local, onNavigate }: { local: boolean } & Go) {
         </Button>
       </div>
       <Proof before={connect} />
-    </form>
+    </Form>
   );
 }
 
@@ -436,13 +453,7 @@ function Test({
   }, [waiting]);
   return (
     <Section title="Test">
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          send.mutate();
-        }}
-      >
+      <Form className="flex flex-col gap-3" onSubmit={() => send.mutate()}>
         <FormError title="The test was not sent." error={send.error} />
         <div className="flex flex-wrap items-end gap-2">
           {local ? (
@@ -475,7 +486,7 @@ function Test({
         {current.test && !send.isPending && !send.error ? (
           <Steps test={current.test} sender={senderOf(current)} onNavigate={onNavigate} />
         ) : null}
-      </form>
+      </Form>
     </Section>
   );
 }
@@ -501,13 +512,26 @@ export function SendingPage({ service, onNavigate }: { service?: string } & Go) 
   const query = useQuery(sendingQuery());
   const instance = useQuery(instanceQuery()).data;
   const picked = serviceOf(service);
+  const [asking, setAsking] = useState(false);
+  const on = Boolean(
+    query.data &&
+      query.data.mode !== "off" &&
+      (query.data.fixed || !(picked || service === "choose")),
+  );
+  const health = useQuery({ ...healthQuery(), enabled: on });
+  const suppressed = useInfiniteQuery({ ...suppressionsQuery(""), enabled: on });
+  const domains = useQuery({ ...domainsQuery(), enabled: on });
+  const settled = useSettled(health, suppressed, domains);
   const stop = useAction({
     run: () => ask(client.DELETE("/v1/sending")),
     done: () => "Turned sending off",
     failed: "Sending is still on.",
   });
   const current = query.data;
-  useTitle(picked && !current?.fixed ? picked.label : "Sending");
+  const changes = service === "choose" && current?.mode !== "off" && !current?.fixed;
+  useTitle(
+    current && picked && !current.fixed ? picked.label : changes ? "Change the service" : "Sending",
+  );
   if (!current || !instance)
     return (
       <>
@@ -538,7 +562,7 @@ export function SendingPage({ service, onNavigate }: { service?: string } & Go) 
     return (
       <>
         <PageHeader
-          title="Sending"
+          title={changes ? "Change the service" : "Sending"}
           {...(current.mode === "off" ? { status: <Status status="warn">Off</Status> } : { back })}
         />
         {current.problem ? (
@@ -550,27 +574,42 @@ export function SendingPage({ service, onNavigate }: { service?: string } & Go) 
         <Choose current={current} />
       </>
     );
+  const header = (
+    <PageHeader
+      title="Sending"
+      actions={
+        current.fixed ? undefined : (
+          <>
+            <Button onClick={() => onNavigate(sendingPath("choose"))}>Change</Button>
+            <RowMenu label="More actions" size="md" loading={stop.isPending}>
+              <Menu.Item variant="danger" onClick={() => setAsking(true)}>
+                Turn off
+              </Menu.Item>
+            </RowMenu>
+            <Confirm
+              open={asking}
+              onOpenChange={setAsking}
+              title="Turn sending off?"
+              action="Turn off"
+              onConfirm={() => stop.mutate()}
+            >
+              Mail then stays between the inboxes of this instance. The stored password is deleted.
+            </Confirm>
+          </>
+        )
+      }
+    />
+  );
+  if (!settled)
+    return (
+      <>
+        {header}
+        <Loading label="how mail leaves" />
+      </>
+    );
   return (
     <>
-      <PageHeader
-        title="Sending"
-        actions={
-          current.fixed ? undefined : (
-            <>
-              <Confirm
-                trigger={{ size: "md", loading: stop.isPending, children: "Turn off" }}
-                title="Turn sending off?"
-                action="Turn off"
-                onConfirm={() => stop.mutate()}
-              >
-                Mail then stays between the inboxes of this instance. The stored password is
-                deleted.
-              </Confirm>
-              <Button onClick={() => onNavigate(sendingPath("choose"))}>Change</Button>
-            </>
-          )
-        }
-      />
+      {header}
       <Paused />
       <NearBulk />
       <Card flush>

@@ -1,8 +1,9 @@
 import { Dialog as Base } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
-import type { ComponentProps, ReactNode, RefObject } from "react";
+import { type ComponentProps, type ReactNode, type RefObject, useRef } from "react";
 import { Button } from "./button.tsx";
 import { cx } from "./cx.ts";
+import { Hint } from "./hint.tsx";
 
 const BACKDROP =
   "fixed inset-0 z-40 bg-[light-dark(#1c191433,#000000a6)] transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none";
@@ -10,19 +11,28 @@ const BACKDROP =
 function Popup({
   children,
   initialFocus,
+  focusSelf,
+  leaveFocus,
   wide,
   label,
 }: {
   children: ReactNode;
   initialFocus?: RefObject<HTMLElement | null>;
+  /** The focus goes to the dialog itself, for one a person only reads. */
+  focusSelf?: boolean;
+  /** Whether the focus stays where it is when the dialog closes, since what closed it moves it. */
+  leaveFocus?: () => boolean;
   wide?: boolean;
   label?: string;
 }) {
+  const self = useRef<HTMLDivElement>(null);
   return (
     <Base.Portal>
       <Base.Backdrop className={BACKDROP} />
       <Base.Popup
-        initialFocus={initialFocus}
+        ref={self}
+        initialFocus={focusSelf ? self : initialFocus}
+        finalFocus={leaveFocus ? () => !leaveFocus() : undefined}
         aria-label={label}
         className={cx(
           "pop-up scroll-quiet fixed inset-x-3 top-3 z-50 mx-auto flex max-h-[calc(100dvh-24px)] flex-col overflow-y-auto rounded-xl bg-raised text-ink shadow-raised outline-none sm:inset-x-4 sm:top-[max(16px,12dvh)] sm:max-h-[calc(100dvh-max(32px,20dvh))] [&>form]:contents",
@@ -52,8 +62,12 @@ const Body = ({ className, ...rest }: ComponentProps<"div">) => (
   />
 );
 
-const Title = ({ children }: { children: ReactNode }) => (
-  <Base.Title className="font-semibold text-lg">{children}</Base.Title>
+/** The title of a dialog, and what a person may want to know about the whole of it. */
+const Title = ({ help, children }: { help?: ReactNode; children: ReactNode }) => (
+  <div className="flex min-w-0 items-center gap-2">
+    <Base.Title className="font-semibold text-lg">{children}</Base.Title>
+    {help ? <Hint about={typeof children === "string" ? children : "this"}>{help}</Hint> : null}
+  </div>
 );
 
 const Description = ({ children }: { children: ReactNode }) => (
@@ -65,7 +79,7 @@ const Description = ({ children }: { children: ReactNode }) => (
 const Footer = ({ className, ...rest }: ComponentProps<"div">) => (
   <div
     className={cx(
-      "sticky bottom-0 flex shrink-0 flex-wrap items-center justify-end gap-2 border-line border-t bg-raised px-5 py-3",
+      "sticky bottom-0 flex shrink-0 flex-wrap items-center justify-end gap-2 border-line border-t bg-raised px-5 py-3 [@media(height<480px)]:static",
       className,
     )}
     {...rest}

@@ -131,6 +131,10 @@
     outline-offset: 2px;
   }
 
+  h1[tabindex="-1"] {
+    outline: none;
+  }
+
   ::placeholder {
     color: var(--color-faint);
     opacity: 1;
@@ -262,7 +266,7 @@
   }
 
   :root:active-view-transition-type(next)::view-transition-new(mail-thread) {
-    animation: arrive-up 360ms var(--ease-swift) 200ms both;
+    animation: arrive-up 360ms var(--ease-swift) 80ms both;
   }
 }
 

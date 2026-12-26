@@ -47,13 +47,13 @@ export const plural = (n: number, one: string, many = `${one}s`) =>
 export const STATUS: Record<MessageStatus, { kind: StatusKind; word: string }> = {
   received: { kind: "ok", word: "Received" },
   held: { kind: "warn", word: "Held" },
-  waiting_approval: { kind: "warn", word: "Waits for approval" },
+  waiting_approval: { kind: "warn", word: "To approve" },
   queued: { kind: "info", word: "Sending" },
   sending: { kind: "info", word: "Sending" },
   sent: { kind: "ok", word: "Sent" },
   failed: { kind: "fail", word: "Failed" },
   bounced: { kind: "fail", word: "Bounced" },
-  rejected: { kind: "unknown", word: "Rejected" },
+  rejected: { kind: "declined", word: "Rejected" },
   practice: { kind: "unknown", word: "Practice" },
 };
 
@@ -86,8 +86,25 @@ export type Decision = "approve" | "release" | "reject";
 export const DECIDED: Record<Decision, { kind: StatusKind; word: string }> = {
   approve: { kind: "ok", word: "Approved" },
   release: { kind: "ok", word: "Released" },
-  reject: { kind: "unknown", word: "Rejected" },
+  reject: { kind: "declined", word: "Rejected" },
 };
+
+/** What a message that waited turned into when somebody else decided about it, read from how it is now. */
+export const decisionOf = (
+  before: Pick<Message, "status">,
+  now: Pick<Message, "status">,
+): Decision =>
+  now.status === "rejected" ? "reject" : before.status === "held" ? "release" : "approve";
+
+const DID: Record<Decision, string> = {
+  approve: "approved",
+  release: "released",
+  reject: "rejected",
+};
+
+/** Who decided about a message that somebody else decided, and what. */
+export const decidedOf = (m: Pick<Message, "decided_by">, decision: Decision): string =>
+  `${m.decided_by ?? "Somebody else"} ${DID[decision]} it`;
 
 /** What happens to a message now that a person decided about it. */
 export function followsOf(
@@ -128,10 +145,10 @@ export const EVENT: Record<HistoryEvent["kind"], { kind: StatusKind; word: strin
   held: { kind: "warn", word: "Held" },
   released: { kind: "ok", word: "Released" },
   written: { kind: "ok", word: "Written" },
-  waiting_approval: { kind: "warn", word: "Waits for approval" },
+  waiting_approval: { kind: "warn", word: "To approve" },
   approved: { kind: "ok", word: "Approved" },
-  rejected: { kind: "unknown", word: "Rejected" },
-  handed: { kind: "ok", word: "Handed over" },
+  rejected: { kind: "declined", word: "Rejected" },
+  handed: { kind: "ok", word: "Sent" },
   delivered: { kind: "ok", word: "Delivered" },
   deferred: { kind: "info", word: "Tries again" },
   failed: { kind: "fail", word: "Failed" },
@@ -316,12 +333,23 @@ const ORIGIN: Record<SentLink["origin"], Mark> = {
 /** A doubt about a link, which follows "a link", as words of their own. */
 const plainly = (doubt: string) =>
   doubt
+    .replace(/^with values after its \?$/, "carries data in its address")
     .replace(/^that /, "")
     .replace(/^with /, "has ")
     .replace(/^whose /, "its ");
 
-/** The checks whose findings show as a warning beside a link or a file. */
-const MARKED = new Set(["calendar", "forwarded_file", "link", "remote_content", "risky_file"]);
+/** The check that says a new message which waits has no subject. */
+export const NO_SUBJECT = "no_subject";
+
+/** The checks whose findings show as a warning beside a link, a file or the subject. */
+const MARKED = new Set([
+  "calendar",
+  "forwarded_file",
+  "link",
+  NO_SUBJECT,
+  "remote_content",
+  "risky_file",
+]);
 
 /** Why a message to approve waits, apart from what the marks of its links and files say. */
 export function whyOf(m: Pick<Message, "reason" | "review">): string {
@@ -373,7 +401,27 @@ const FOUND: Record<string, string> = {
   answers_elsewhere: "Asks for answers elsewhere",
 };
 
+/** What a check found in received mail, in the few words a list has room for. */
+const WARNED: Record<string, string> = {
+  ...FOUND,
+  hidden_text: "Hides text from people",
+  hidden_text_possible: "May hide text from people",
+  misleading_link: "A link names another site",
+  lookalike: "Looks like another sender",
+  block_list: "On a block list",
+  virus: "Has a virus",
+};
+
+/** The words of a check for a row of a list. */
+export const warningWord = (check: string) => WARNED[check] ?? capital(check.replaceAll("_", " "));
+
 const VIA = { smtp: "", ingest: "Handed in", local: "", test: "Test message" };
+
+/** Whether two lines say the same, whatever their capitals and the full stop at their end. */
+export const sameLine = (a: string, b: string) => {
+  const plain = (text: string) => text.trim().replace(/\.$/, "").toLowerCase();
+  return plain(a) === plain(b);
+};
 
 /** Why an event of a history happened, or what was known then, in one line. */
 export function evidenceOf({ kind, evidence: e }: HistoryEvent): string {

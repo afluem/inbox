@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { ask, type ConnectedAgent, client } from "../api.ts";
 import { ACCESS, when } from "../format.ts";
 import {
@@ -8,6 +8,7 @@ import {
   CodeBlock,
   type Column,
   CopyValue,
+  cx,
   DataTable,
   Menu,
   PageHeader,
@@ -21,21 +22,21 @@ import { type AgentClientId, agentsPath, guides, prompts } from "./agents-model.
 import { EditLimits, limitsText } from "./limits.tsx";
 
 function Actions({ agent }: { agent: ConnectedAgent }) {
-  const [asked, setAsked] = useState<"limits" | "disconnect">();
+  const [asked, setAsked] = useState<"limits" | "revoke">();
   const params = { path: { id: agent.id } };
-  const disconnect = useAction({
+  const revoke = useAction({
     run: () => ask(client.DELETE("/v1/agents/{id}", { params })),
-    done: () => `Disconnected ${agent.name}`,
-    failed: "The agent was not disconnected.",
+    done: () => `Revoked ${agent.name}`,
+    failed: "The agent was not revoked.",
   });
   const toggle = (what: typeof asked) => (open: boolean) => setAsked(open ? what : undefined);
   return (
     <>
-      <RowMenu of={agent.name} loading={disconnect.isPending}>
+      <RowMenu of={agent.name} loading={revoke.isPending}>
         <Menu.Item onClick={() => setAsked("limits")}>Limits</Menu.Item>
         <Menu.Separator />
-        <Menu.Item variant="danger" onClick={() => setAsked("disconnect")}>
-          Disconnect
+        <Menu.Item variant="danger" onClick={() => setAsked("revoke")}>
+          Revoke
         </Menu.Item>
       </RowMenu>
       <EditLimits
@@ -47,11 +48,11 @@ function Actions({ agent }: { agent: ConnectedAgent }) {
         save={(limits) => ask(client.PATCH("/v1/agents/{id}", { params, body: { limits } }))}
       />
       <Confirm
-        open={asked === "disconnect"}
-        onOpenChange={toggle("disconnect")}
-        title={`Disconnect ${agent.name}?`}
-        action="Disconnect agent"
-        onConfirm={() => disconnect.mutate()}
+        open={asked === "revoke"}
+        onOpenChange={toggle("revoke")}
+        title={`Revoke ${agent.name}?`}
+        action="Revoke agent"
+        onConfirm={() => revoke.mutate()}
       >
         It loses access at once. Its inboxes and their mail stay.
       </Confirm>
@@ -59,9 +60,25 @@ function Actions({ agent }: { agent: ConnectedAgent }) {
   );
 }
 
-function Step({ n, title, children }: { n: number; title: string; children?: ReactNode }) {
+function Step({
+  n,
+  title,
+  later,
+  children,
+}: {
+  n: number;
+  title: string;
+  /** Not its turn yet, so it stands back. */
+  later?: boolean;
+  children?: ReactNode;
+}) {
   return (
-    <li className="flex min-w-0 gap-3.5">
+    <li
+      className={cx(
+        "flex min-w-0 gap-3.5 transition-colors duration-200 motion-reduce:transition-none",
+        later && "text-muted",
+      )}
+    >
       <span
         aria-hidden
         className="grid size-6 shrink-0 place-items-center rounded-full bg-selected font-medium text-sm tabular-nums"
@@ -82,23 +99,14 @@ function Connect({ current, fresh }: { current: AgentClientId; fresh?: Connected
   const inboxes = useQuery(inboxesQuery()).data?.data;
   const all = guides(`${instance?.public_url ?? window.location.origin}/mcp`);
   const guide = all.find((g) => g.id === current);
-  const tabs = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const tab = tabs.current?.querySelector(`[href="${agentsPath(current)}"]`);
-    const list = tab?.parentElement;
-    if (tab instanceof HTMLElement && list)
-      list.scrollLeft = tab.offsetLeft - (list.clientWidth - tab.offsetWidth) / 2;
-  }, [current]);
   const steps = guide?.steps ?? [];
   return (
     <div className="flex flex-col gap-6">
-      <div ref={tabs} className="min-w-0">
-        <Tabs
-          label="Agent"
-          current={current}
-          tabs={all.map((g) => ({ id: g.id, label: g.label, href: agentsPath(g.id) }))}
-        />
-      </div>
+      <Tabs
+        label="Agent"
+        current={current}
+        tabs={all.map((g) => ({ id: g.id, label: g.label, href: agentsPath(g.id) }))}
+      />
       <ol className="flex flex-col gap-6" aria-label={`Connect ${guide?.label}`}>
         {steps.map(({ title, detail, code }, i) => (
           <Step key={title} n={i + 1} title={title}>
@@ -109,15 +117,15 @@ function Connect({ current, fresh }: { current: AgentClientId; fresh?: Connected
                 {fresh ? (
                   <Status status="ok">{`${fresh.name} is connected`}</Status>
                 ) : (
-                  <Status status="unknown">Waits for the agent to sign in</Status>
+                  <Status status="unknown">Waits for the agent to log in</Status>
                 )}
               </div>
             ) : null}
           </Step>
         ))}
-        <Step n={steps.length + 1} title="Ask it">
+        <Step n={steps.length + 1} title="Ask it" later={!fresh}>
           <ul className="flex flex-col gap-2">
-            {prompts(inboxes?.[0]?.address).map((prompt) => (
+            {prompts(inboxes?.[0]?.address, instance?.email).map((prompt) => (
               <li key={prompt}>
                 <CopyValue>{prompt}</CopyValue>
               </li>

@@ -267,7 +267,7 @@ The last five are there only when an operator turned on the
 
 `GET /v1/messages/{id}/raw` and `/html` answer the message as it came and
 its HTML version, with the hidden text and all that `text` leaves out. They
-are for a person signed in to the console and for a key with manage
+are for a person logged in to the console and for a key with manage
 access: a key with read or send access gets `403 forbidden`.
 
 `GET /v1/messages/{id}/attachments/{index}` answers a file. A key with read or
@@ -413,7 +413,7 @@ want all of them. The answer has the `secret`, which is shown once. `PATCH
 `data` is the message as `GET /v1/messages/{id}` answers it to an agent:
 what its inbox [masks](#masked-mail) is left out, and `redacted` has the
 kinds. A webhook with `"originals": true` gets the message as it came. Only a
-person signed in to the console sets `originals`, and changes the `url` and the
+person logged in to the console sets `originals`, and changes the `url` and the
 `inboxes` of a webhook that has it; an event that still waits follows the
 switch as it is when the event leaves. For `message.held`, `data` says only
 which message, and nothing its sender wrote: `id`, `thread_id`, `inbox_id`,
@@ -495,7 +495,7 @@ A person who decides about mail gets their own notices with
 and is tried again apart from the others, with the same limits. Somebody whose
 address is also the notice address gets one, not two.
 
-Approving and releasing stay in the console, signed in: a notice has no link
+Approving and releasing stay in the console, logged in: a notice has no link
 that decides.
 
 ## Returned mail
@@ -564,7 +564,7 @@ that matters.
 
 ## Screening program
 
-An administrator signed in to the console can have a program of their own asked about
+An administrator logged in to the console can have a program of their own asked about
 received mail before an agent can read it. No key and no agent reads or changes this.
 
 ```json
@@ -628,7 +628,7 @@ The program gets the mail of your inboxes: run it where you would keep that mail
 | --- | --- | --- |
 | `401 unauthorized`: `send a valid API key as Authorization: Bearer, or log in` | No key, a revoked one, or one of another instance | Create a key in **API keys** and send it as `Authorization: Bearer ibx_...` |
 | `401 unauthorized`: `this is the token of a connected agent, which works at /mcp` | The token of an [agent](agents.md) is for `/mcp` | Create a key in **API keys** |
-| `401` from `/mcp`: `connect over OAuth; an API key is for the REST API` | A key does not connect an agent | Let the client [sign in](agents.md#connect) |
+| `401` from `/mcp`: `connect over OAuth; an API key is for the REST API` | A key does not connect an agent | Let the client [log in](agents.md#connect) |
 | `403 person_required` | Approving, releasing, rules, keys and people are for a person | Do it in the console |
 | `403 forbidden`: `this needs send access` | The key has less access than the route needs | Create a key with more in **API keys** |
 | `404 not_found` for an inbox | The key does not see it, or it has another address | `GET /v1/inboxes` lists the ones it sees; the part before the @ is enough for the domain of the instance |

@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { ask, client, type Inbox, type InboxChanges } from "../api.ts";
-import { plural } from "../format.ts";
+import { useBlocker } from "@tanstack/react-router";
+import { useRef, useState } from "react";
+import { ask, client, fieldError, type Inbox, type InboxChanges } from "../api.ts";
 import {
   Alert,
   Button,
@@ -8,6 +8,7 @@ import {
   Choices,
   Field,
   FORM,
+  Form,
   Input,
   KeyValue,
   RadioGroup,
@@ -15,13 +16,13 @@ import {
   Section,
   Textarea,
 } from "../kit/index.ts";
-import { FormError, Proof, useAction } from "../ui.tsx";
+import { Confirm, FormError, Proof, useAction } from "../ui.tsx";
 
 const SEND: { value: Inbox["send_policy"]; label: string; hint: string }[] = [
   { value: "approval", label: "After approval", hint: "A person approves every message." },
   {
     value: "replies",
-    label: "Answers and trusted recipients",
+    label: "Answers and trusted recipients go out, the rest waits",
     hint: "Answers to verified senders, and mail to trusted recipients only, go out at once. A person approves the rest.",
   },
   {
@@ -147,14 +148,17 @@ export function RulesInForce({ inbox }: { inbox: Inbox }) {
         ...(inbox.send_policy === "approval"
           ? []
           : [
-              { label: "Also waits", value: waits.join(", ") || "Nothing more" },
+              { label: "Also needs approval", value: waits.join(", ") || "Nothing more" },
               { label: "Links may go to", value: outgoing.links.join(", ") || "No listed site" },
             ]),
-        { label: "Says an AI wrote it", value: labelOf(LABEL, outgoing.label?.when ?? "off") },
+        {
+          label: "Says that an AI agent wrote it",
+          value: labelOf(LABEL, outgoing.label?.when ?? "off"),
+        },
         { label: "Receives", value: labelOf(RECEIVE, inbox.receive_policy) },
-        { label: "Always held", value: held.join(", ") || "Nothing more" },
-        { label: "Trusted", value: inbox.trusted.join(", ") || "Nobody" },
-        { label: "Daily limit", value: plural(inbox.daily_limit, "message") },
+        { label: "Always hold", value: held.join(", ") || "Nothing more" },
+        { label: "Trusted addresses and domains", value: inbox.trusted.join(", ") || "Nobody" },
+        { label: "Messages a day", value: inbox.daily_limit.toLocaleString("en-US") },
         { label: "Practice", value: inbox.practice ? "On" : "Off" },
         { label: "Masked for agents", value: masks.join(", ") || "Nothing" },
       ]}
@@ -162,28 +166,41 @@ export function RulesInForce({ inbox }: { inbox: Inbox }) {
   );
 }
 
-/** What an inbox may send and receive without a person. */
+/** The rules of an inbox as its form holds them. */
+const draftOf = (inbox: Inbox) => ({
+  name: inbox.name,
+  send_policy: inbox.send_policy,
+  approvals: undefined as InboxChanges["approvals"],
+  receive_policy: inbox.receive_policy,
+  hold_warnings: inbox.hold_warnings,
+  hold_account_mail: inbox.incoming.hold_account_mail,
+  hold_senders: inbox.incoming.hold_senders.join("\n"),
+  trusted: inbox.trusted.join("\n"),
+  daily_limit: String(inbox.daily_limit),
+  practice: inbox.practice,
+  masks: inbox.redactions.kinds,
+  words: inbox.redactions.patterns.join("\n"),
+  unmasked_files: inbox.redactions.unmasked_files ?? false,
+  data: inbox.outgoing.kinds,
+  waiting_words: inbox.outgoing.words.join("\n"),
+  links: inbox.outgoing.links.join("\n"),
+  answers_carry: inbox.outgoing.answers_carry,
+  after_reading: inbox.outgoing.after_reading,
+  label: { when: inbox.outgoing.label?.when ?? "off", text: inbox.outgoing.label?.text ?? "" },
+});
+
+/** What an inbox may send and receive without a person. Leaving with a change that was not saved asks first. */
 export function Rules({ inbox }: { inbox: Inbox }) {
-  const [draft, setDraft] = useState({
-    name: inbox.name,
-    send_policy: inbox.send_policy,
-    approvals: undefined as InboxChanges["approvals"],
-    receive_policy: inbox.receive_policy,
-    hold_warnings: inbox.hold_warnings,
-    hold_account_mail: inbox.incoming.hold_account_mail,
-    hold_senders: inbox.incoming.hold_senders.join("\n"),
-    trusted: inbox.trusted.join("\n"),
-    daily_limit: String(inbox.daily_limit),
-    practice: inbox.practice,
-    masks: inbox.redactions.kinds,
-    words: inbox.redactions.patterns.join("\n"),
-    unmasked_files: inbox.redactions.unmasked_files ?? false,
-    data: inbox.outgoing.kinds,
-    waiting_words: inbox.outgoing.words.join("\n"),
-    links: inbox.outgoing.links.join("\n"),
-    answers_carry: inbox.outgoing.answers_carry,
-    after_reading: inbox.outgoing.after_reading,
-    label: { when: inbox.outgoing.label?.when ?? "off", text: inbox.outgoing.label?.text ?? "" },
+  const [base, setBase] = useState(() => draftOf(inbox));
+  const [draft, setDraft] = useState(base);
+  const leaving = useRef(false);
+  const dirty =
+    JSON.stringify({ ...draft, approvals: draft.approvals ?? inbox.approvals }) !==
+    JSON.stringify({ ...base, approvals: inbox.approvals });
+  const blocker = useBlocker({
+    shouldBlockFn: () => dirty,
+    withResolver: true,
+    enableBeforeUnload: dirty,
   });
   const set = (next: Partial<typeof draft>) => setDraft({ ...draft, ...next });
   const save = useAction({
@@ -221,29 +238,31 @@ export function Rules({ inbox }: { inbox: Inbox }) {
       );
     },
     done: () => "Saved the rules",
-    onDone: (saved) =>
-      set({
-        approvals: undefined,
-        trusted: saved.trusted.join("\n"),
-        words: saved.redactions.patterns.join("\n"),
-        waiting_words: saved.outgoing.words.join("\n"),
-        links: saved.outgoing.links.join("\n"),
-        hold_senders: saved.incoming.hold_senders.join("\n"),
-        label: { when: draft.label.when, text: saved.outgoing.label?.text ?? "" },
-      }),
+    onDone: (saved) => {
+      const kept = draftOf(saved);
+      setBase(kept);
+      setDraft(kept);
+    },
   });
+  const site = save.error instanceof Error && save.error.message.includes("is not a site");
+  const refused = {
+    name: fieldError(save.error, "name"),
+    trusted: fieldError(save.error, "trusted"),
+    hold_senders: fieldError(save.error, "hold_senders"),
+    links: site ? fieldError(save.error, "outgoing") : undefined,
+    waiting_words: site ? undefined : fieldError(save.error, "outgoing"),
+    words: fieldError(save.error, "redactions"),
+  };
   return (
     <>
-      <form
-        className="flex flex-col gap-10"
-        onSubmit={(event) => {
-          event.preventDefault();
-          save.mutate();
-        }}
-      >
+      <Form className="flex flex-col gap-10" onSubmit={() => save.mutate()}>
         <div className={FORM}>
-          <FormError title="The rules were not saved." error={save.error} />
-          <Field label="Sender name">
+          <FormError
+            title="The rules were not saved."
+            error={save.error}
+            fields={["name", "trusted", "hold_senders", "outgoing", "redactions"]}
+          />
+          <Field label="Sender name" error={refused.name}>
             <Input
               maxLength={100}
               value={draft.name}
@@ -251,8 +270,9 @@ export function Rules({ inbox }: { inbox: Inbox }) {
             />
           </Field>
           <Field
-            label="Trusted"
-            help="Addresses and domains, one per line. *.example.com covers subdomains."
+            label="Trusted addresses and domains"
+            help="One per line. *.example.com covers subdomains."
+            error={refused.trusted}
           >
             <Textarea
               mono
@@ -280,7 +300,7 @@ export function Rules({ inbox }: { inbox: Inbox }) {
             <Reveal open={draft.send_policy !== "approval"}>
               <div className={FORM}>
                 <Choices
-                  label="Also waits"
+                  label="Also needs approval"
                   help="On top of secrets, pictures that load from a site, links that can carry data, and files that arrived here when somebody who is not trusted gets them."
                   wide
                 >
@@ -309,7 +329,11 @@ export function Rules({ inbox }: { inbox: Inbox }) {
                   />
                 </Choices>
                 <div className="grid gap-5 sm:grid-cols-2">
-                  <Field label="Words that wait" help={`${PATTERNS}.`}>
+                  <Field
+                    label="Words that need approval"
+                    help={`${PATTERNS}.`}
+                    error={refused.waiting_words}
+                  >
                     <Textarea
                       mono
                       spellCheck={false}
@@ -321,6 +345,7 @@ export function Rules({ inbox }: { inbox: Inbox }) {
                   <Field
                     label="Sites that links may go to"
                     help="One per line. *.example.com covers the hosts under one. Links and pictures of these sites never make a message wait."
+                    error={refused.links}
                   >
                     <Textarea
                       mono
@@ -359,11 +384,12 @@ export function Rules({ inbox }: { inbox: Inbox }) {
                 />
               </Field>
             </Reveal>
-            <Field label="Daily limit">
+            <Field label="Messages a day">
               <Input
                 type="number"
                 required
                 min={0}
+                max={100000}
                 suffix="messages"
                 value={draft.daily_limit}
                 onChange={(e) => set({ daily_limit: e.currentTarget.value })}
@@ -393,7 +419,7 @@ export function Rules({ inbox }: { inbox: Inbox }) {
               onValueChange={(receive_policy) => set({ receive_policy })}
               options={RECEIVE}
             />
-            <Choices label="Always held" wide>
+            <Choices label="Always hold" wide>
               <Checkbox
                 label="Mail that can take over an account"
                 hint="A link or a code that resets a password, changes an address or approves a device. Codes to sign in or to open an account are not held."
@@ -408,8 +434,9 @@ export function Rules({ inbox }: { inbox: Inbox }) {
               />
             </Choices>
             <Field
-              label="Senders to hold"
+              label="Hold mail from"
               help="Addresses and domains, one per line, also trusted ones. *.example.com covers subdomains."
+              error={refused.hold_senders}
             >
               <Textarea
                 mono
@@ -443,6 +470,7 @@ export function Rules({ inbox }: { inbox: Inbox }) {
             <Field
               label="Words to mask"
               help={`${PATTERNS}. People and API keys with manage access read the original.`}
+              error={refused.words}
             >
               <Textarea
                 mono
@@ -463,12 +491,31 @@ export function Rules({ inbox }: { inbox: Inbox }) {
           </div>
         </Section>
         <div className="sticky bottom-0 -mx-4 border-line border-t bg-surface px-4 py-3">
-          <Button variant="primary" type="submit" loading={save.isPending}>
+          <Button variant="primary" type="submit" disabled={!dirty} loading={save.isPending}>
             Save rules
           </Button>
         </div>
-      </form>
+      </Form>
       <Proof before={save} />
+      <Confirm
+        open={blocker.status === "blocked"}
+        onOpenChange={(open) => {
+          if (open) return;
+          queueMicrotask(() => {
+            if (leaving.current) blocker.proceed?.();
+            else blocker.reset?.();
+            leaving.current = false;
+          });
+        }}
+        title="Leave without saving?"
+        action="Leave"
+        cancel="Stay"
+        onConfirm={() => {
+          leaving.current = true;
+        }}
+      >
+        What you changed in the rules is lost.
+      </Confirm>
     </>
   );
 }

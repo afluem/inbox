@@ -10,6 +10,7 @@ import {
   Checkbox,
   Dialog,
   Field,
+  Form,
   Hint,
   Input,
   KeyValue,
@@ -55,19 +56,14 @@ function PasswordForm({ account, onDone }: { account: Account; onDone: () => voi
     onDone,
   });
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        save.mutate();
-      }}
-    >
+    <Form onSubmit={() => save.mutate()}>
       <Dialog.Header>
         <Dialog.Title>Change password</Dialog.Title>
         <Dialog.Description>
           You are logged out in every other browser.
           {account.role === "admin" ? " Invitations and password links you made end." : null}
           {account.passkeys.length > 0
-            ? " Your passkeys stay: remove any you do not recognize."
+            ? " Your passkeys stay: delete any you do not recognize."
             : null}
         </Dialog.Description>
       </Dialog.Header>
@@ -105,7 +101,7 @@ function PasswordForm({ account, onDone }: { account: Account; onDone: () => voi
           Change password
         </Button>
       </Dialog.Footer>
-    </form>
+    </Form>
   );
 }
 
@@ -127,19 +123,21 @@ function PasskeyForm({
     onDone,
   });
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        add.mutate();
-      }}
-    >
+    <Form onSubmit={() => add.mutate()}>
       <Dialog.Header>
-        <Dialog.Title>Add a passkey</Dialog.Title>
+        <Dialog.Title
+          help={
+            first
+              ? "If you lose the passkey, you need a password link from an administrator, or access to the server."
+              : undefined
+          }
+        >
+          Add a passkey
+        </Dialog.Title>
         {first ? (
           <Dialog.Description>
             After this, your password alone does not log you in, and you are logged out in every
-            other browser. If you lose the passkey, you need a password link from an administrator,
-            or access to the server.
+            other browser.
           </Dialog.Description>
         ) : null}
       </Dialog.Header>
@@ -175,7 +173,7 @@ function PasskeyForm({
           Add passkey
         </Button>
       </Dialog.Footer>
-    </form>
+    </Form>
   );
 }
 
@@ -192,8 +190,8 @@ function PasskeyLine({
   const remove = useAction({
     run: () =>
       ask(client.DELETE("/v1/account/passkeys/{id}", { params: { path: { id: passkey.id } } })),
-    done: () => `Removed ${passkey.name}`,
-    failed: "The passkey was not removed.",
+    done: () => `Deleted ${passkey.name}`,
+    failed: "The passkey was not deleted.",
   });
   return (
     <li className="flex min-h-7 items-center gap-3">
@@ -212,13 +210,13 @@ function PasskeyLine({
             ? undefined
             : {
                 iconOnly: true,
-                "aria-label": `Remove ${passkey.name}`,
+                "aria-label": `Delete ${passkey.name}`,
                 loading: remove.isPending,
                 children: <X size={16} aria-hidden />,
               }
         }
-        title={`Remove ${passkey.name}?`}
-        action="Remove"
+        title={`Delete ${passkey.name}?`}
+        action="Delete"
         onConfirm={() => remove.mutate()}
       >
         {last
@@ -239,7 +237,7 @@ function Passkeys({ account, required }: { account: Account; required: boolean }
       </span>
     );
   return (
-    <div className="flex flex-col items-start gap-3">
+    <div className="flex min-h-[29px] flex-col items-start justify-center gap-3">
       {none ? null : (
         <ul className="flex w-full flex-col gap-2.5">
           {account.passkeys.map((passkey) => (

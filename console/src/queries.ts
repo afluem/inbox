@@ -33,9 +33,11 @@ export function createQueryClient() {
     mutationCache: new MutationCache({ onError: leave }),
     defaultOptions: {
       queries: {
+        networkMode: "always",
         retry: (failures, error) => failures < 1 && !(error instanceof ApiError),
         retryDelay: 500,
       },
+      mutations: { networkMode: "always" },
     },
   });
   return queryClient;
@@ -152,6 +154,16 @@ export const activityQuery = () =>
   pages(["activity"], (cursor) =>
     ask(client.GET("/v1/activity", { params: { query: { cursor, limit: PAGE_SIZE } } })),
   );
+
+/** Whether a person approved a message lately, among the most entries one answer holds: the last of the first steps. */
+export const approvedQuery = () =>
+  queryOptions({
+    queryKey: ["activity", "approved"],
+    queryFn: async () => {
+      const log = await ask(client.GET("/v1/activity", { params: { query: { limit: 500 } } }));
+      return log.data.some((entry) => entry.action === "message.approved");
+    },
+  });
 
 /** How long a test message may take to come back before the console says so. */
 export const TEST_PATIENCE = 180_000;

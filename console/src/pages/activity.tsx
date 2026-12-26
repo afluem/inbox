@@ -1,11 +1,13 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Bot, KeyRound, type LucideIcon, Server, User } from "lucide-react";
+import { useState } from "react";
 import type { ActivityEntry } from "../api.ts";
 import { when } from "../format.ts";
 import {
   type Column,
   DataTable,
   EmptyState,
+  ListSearch,
   LoadMore,
   PageHeader,
   Timestamp,
@@ -28,18 +30,18 @@ const ACTION: Record<string, string> = {
   "account.notices_on": "Turned their notices on",
   "account.password_changed": "Changed their password",
   "passkey.added": "Added a passkey",
-  "passkey.removed": "Removed a passkey",
+  "passkey.removed": "Deleted a passkey",
   "passkeys.optional": "Made passkeys optional at",
   "passkeys.required": "Asked everyone for a passkey at",
   "account.password_reset": "Set a new password",
-  "address.allowed": "Allowed mail again to",
-  "address.suppressed": "Stopped mail to",
+  "address.allowed": "Allowed again",
+  "address.suppressed": "Suppressed",
   "agent.changed": "Changed the limits of an agent",
   "agent.connected": "Connected an agent",
-  "agent.disconnected": "Disconnected an agent",
+  "agent.disconnected": "Revoked an agent",
   "domain.added": "Added a domain",
   "domain.deleted": "Deleted a domain",
-  "domain.key_canceled": "Forgot the new DKIM key of",
+  "domain.key_canceled": "Deleted the new DKIM key of",
   "domain.key_made": "Made a DKIM key for",
   "domain.key_used": "Signs with the new DKIM key of",
   "inbox.changed": "Changed the rules",
@@ -50,6 +52,7 @@ const ACTION: Record<string, string> = {
   "key.revoked": "Revoked a key",
   "message.approved": "Approved a message",
   "message.deleted": "Deleted a message",
+  "message.refused": "Refused a message",
   "message.rejected": "Rejected a message",
   "message.released": "Released a message",
   "message.written": "Wrote a message",
@@ -60,10 +63,10 @@ const ACTION: Record<string, string> = {
   "person.invited": "Invited",
   "person.password_link": "Made a password link for",
   "person.removed": "Removed",
-  "person.uninvited": "Withdrew the invitation of",
+  "person.uninvited": "Deleted the invitation of",
   "screening.changed": "Changed the screening program",
   "screening.secret": "Made a new secret for the screening program",
-  "screening.stopped": "Disconnected the screening program",
+  "screening.stopped": "Revoked the screening program",
   "sending.changed": "Changed sending",
   "sending.paused": "Asked for a person before mail of",
   "sending.resumed": "Let send again",
@@ -82,13 +85,25 @@ const about = (e: ActivityEntry) =>
     ? e.detail
     : [e.subject === e.actor ? "" : e.subject, e.detail].filter(Boolean).join(", ");
 
-/** An entry in one line: what was done in ink, and to what beside it. The whole of it shows on hover. */
+const actionOf = (entry: ActivityEntry) => ACTION[entry.action] ?? entry.action;
+
+/** Whether an entry has every word of what a person looks for, in what was done, to what, or by whom. */
+const matches = (entry: ActivityEntry, q: string) => {
+  const text =
+    `${actionOf(entry)} ${about(entry)} ${entry.subject} ${entry.actor} ${KIND[entry.actor_kind].word}`.toLowerCase();
+  return q
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => text.includes(word));
+};
+
+/** An entry in one line: what was done in ink, and to what beside it. What does not fit shows whole in a tooltip. */
 function What({ entry }: { entry: ActivityEntry }) {
-  const action = ACTION[entry.action] ?? entry.action;
+  const action = actionOf(entry);
   const rest = about(entry);
   const id = entry.subject.startsWith("msg_") ? ` (${entry.subject})` : "";
   return (
-    <span title={`${action} ${rest}${id}`}>
+    <span data-full={`${action} ${rest}${id}`}>
       {action}
       {rest ? <span className="font-normal text-muted">{` ${rest}`}</span> : null}
     </span>
@@ -100,9 +115,9 @@ function Who({ entry }: { entry: ActivityEntry }) {
   const { word, icon: Icon } = KIND[entry.actor_kind];
   const who = entry.actor_kind === "system" ? word : entry.actor;
   return (
-    <span className="flex min-w-0 items-center gap-2" title={`${word}: ${entry.actor}`}>
-      <Icon size={14} aria-label={word} className="text-faint" />
-      <span className="truncate">{who}</span>
+    <span data-full={`${word}: ${entry.actor}`}>
+      <Icon size={14} aria-label={word} className="mr-2 inline align-[-2px] text-faint" />
+      {who}
     </span>
   );
 }
@@ -127,6 +142,8 @@ const COLUMNS: Column<Row>[] = [
 export function ActivityPage() {
   const list = useInfiniteQuery(activityQuery());
   const { rows, more } = rowsOf(list);
+  const [q, setQ] = useState("");
+  const keyed = rows.map((entry, i) => ({ ...entry, key: `${rows.length - i}` }));
   useTitle("Activity");
   return (
     <>
@@ -134,15 +151,20 @@ export function ActivityPage() {
       {list.isError && !list.data ? (
         <LoadFailed what="The activity" error={list.error} />
       ) : (
-        <DataTable
-          label="Activity"
-          columns={COLUMNS}
-          rows={rows.map((entry, i) => ({ ...entry, key: `${rows.length - i}` }))}
-          rowKey={(e) => e.key}
-          loading={list.isPending}
-          empty={<EmptyState title="No activity yet." />}
-          footer={more ? <LoadMore {...more} /> : undefined}
-        />
+        <div className="flex flex-col gap-3">
+          <div className="sm:max-w-80">
+            <ListSearch label="Search the activity" value={q} onSearch={setQ} />
+          </div>
+          <DataTable
+            label="Activity"
+            columns={COLUMNS}
+            rows={q ? keyed.filter((entry) => matches(entry, q)) : keyed}
+            rowKey={(e) => e.key}
+            loading={list.isPending}
+            empty={<EmptyState title={q ? `No activity matches "${q}".` : "No activity yet."} />}
+            footer={more ? <LoadMore {...more} /> : undefined}
+          />
+        </div>
       )}
     </>
   );

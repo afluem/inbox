@@ -38,10 +38,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Says what an action did. What failed stays until a person dismisses it; the rest leaves by itself. */
 export function useToast() {
   const manager = Base.useToastManager();
   return {
     add: ({ kind, ...toast }: { kind: Kind; title: string; description?: string }) =>
-      manager.add({ ...toast, type: kind, priority: kind === "fail" ? "high" : "low" }),
+      manager.add({
+        ...toast,
+        type: kind,
+        priority: kind === "fail" ? "high" : "low",
+        timeout: kind === "fail" ? 0 : undefined,
+      }),
   };
 }

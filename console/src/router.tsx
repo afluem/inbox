@@ -11,35 +11,31 @@ import {
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { BookOpen, Keyboard, LogOut, Plus } from "lucide-react";
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { errorText, type Instance, isSignedOut, needsPasskey, type Role } from "./api.ts";
 import {
   Button,
   type Command,
   CommandMenu,
+  covered,
   EmptyState,
   LINK,
   Page,
   PageIcon,
+  SkipLink,
+  useShortcutsHelp,
 } from "./kit/index.ts";
-import { ActivityPage } from "./pages/activity.tsx";
-import { AgentsPage } from "./pages/agents.tsx";
-import { agentClientOf } from "./pages/agents-model.ts";
+import { agentClientOf, agentsPath } from "./pages/agents-model.ts";
 import { LinkPage, LoginPage, PasskeyPage, SetupPage } from "./pages/auth.tsx";
-import { ConsentPage } from "./pages/consent.tsx";
-import { DomainPage, DomainsPage } from "./pages/domains.tsx";
 import { InboxesPage } from "./pages/inboxes.tsx";
-import { KeysPage } from "./pages/keys.tsx";
 import { MailPage } from "./pages/mail.tsx";
-import { PeoplePage } from "./pages/people.tsx";
-import { SendingPage } from "./pages/sending.tsx";
-import { SettingsPage } from "./pages/settings.tsx";
-import { WebhooksPage } from "./pages/webhooks.tsx";
 import {
   ACTIVITY,
   AGENTS,
   CONSENT,
   DOMAINS,
+  docsPath,
   INBOXES,
   inboxPath,
   JOIN,
@@ -48,6 +44,7 @@ import {
   PASSWORD,
   PEOPLE,
   placeOf,
+  queueOf,
   REVIEW,
   SENDING,
   SETTINGS,
@@ -57,8 +54,68 @@ import {
   WEBHOOKS,
 } from "./paths.ts";
 import { inboxesQuery, instanceQuery, stateQuery } from "./queries.ts";
-import { GoToKeys, navOf, Shell } from "./shell.tsx";
-import { isStill, useRole } from "./ui.tsx";
+import { GoToKeys, navOf, Shell, useLogOut } from "./shell.tsx";
+import { isStill, openLater, useAnnounced, useRole, useTitle } from "./ui.tsx";
+
+const activity = () => import("./pages/activity.tsx");
+const agents = () => import("./pages/agents.tsx");
+const consent = () => import("./pages/consent.tsx");
+const domains = () => import("./pages/domains.tsx");
+const keys = () => import("./pages/keys.tsx");
+const people = () => import("./pages/people.tsx");
+const sending = () => import("./pages/sending.tsx");
+const settings = () => import("./pages/settings.tsx");
+const webhooks = () => import("./pages/webhooks.tsx");
+
+const ActivityPage = lazy(() => activity().then((m) => ({ default: m.ActivityPage })));
+const AgentsPage = lazy(() => agents().then((m) => ({ default: m.AgentsPage })));
+const ConsentPage = lazy(() => consent().then((m) => ({ default: m.ConsentPage })));
+const DomainPage = lazy(() => domains().then((m) => ({ default: m.DomainPage })));
+const DomainsPage = lazy(() => domains().then((m) => ({ default: m.DomainsPage })));
+const KeysPage = lazy(() => keys().then((m) => ({ default: m.KeysPage })));
+const PeoplePage = lazy(() => people().then((m) => ({ default: m.PeoplePage })));
+const SendingPage = lazy(() => sending().then((m) => ({ default: m.SendingPage })));
+const SettingsPage = lazy(() => settings().then((m) => ({ default: m.SettingsPage })));
+const WebhooksPage = lazy(() => webhooks().then((m) => ({ default: m.WebhooksPage })));
+
+/** The pages whose script comes when it is asked for, by where the sidebar links to them. */
+const LATER: Record<string, () => Promise<unknown>> = {
+  [ACTIVITY]: activity,
+  [AGENTS]: agents,
+  [DOMAINS]: domains,
+  [KEYS]: keys,
+  [PEOPLE]: people,
+  [SENDING]: sending,
+  [SETTINGS]: settings,
+  [WEBHOOKS]: webhooks,
+};
+
+/** Words that find a page in the search for what is on it and not in its name. */
+const KEYWORDS: Record<string, string[]> = {
+  [AGENTS]: ["mcp", "connect", "limits"],
+  [DOMAINS]: ["dns", "dkim", "spf", "dmarc", "mx"],
+  [KEYS]: ["limits", "token"],
+  [PEOPLE]: ["invite", "invitation", "passkey", "roles"],
+  [SENDING]: ["suppressions", "suppressed", "bounces", "smtp", "relay"],
+  [SETTINGS]: ["account", "password", "passkey", "theme", "appearance", "notices"],
+  [WEBHOOKS]: ["screening", "program"],
+};
+
+/** The parts of a page that the search goes to by their own name. */
+const PARTS = [
+  { label: "Screening", href: `${WEBHOOKS}#screening`, icon: "hook" },
+  { label: "Suppressed addresses", href: `${SENDING}#suppressed`, icon: "loop" },
+] as const;
+
+/** What the search does on the page that makes it, which opens the dialog when it is asked `open`. */
+const MAKES = [
+  { label: "Create inbox", href: INBOXES, open: "create-inbox" },
+  { label: "Create key", href: KEYS, open: "create-key" },
+  { label: "Connect agent", href: agentsPath("claude-code") },
+  { label: "Invite", href: PEOPLE, open: "invite" },
+  { label: "Add domain", href: DOMAINS, open: "add-domain", server: true },
+  { label: "Create webhook", href: WEBHOOKS, open: "create-webhook" },
+];
 
 const PUBLIC = [SETUP, LOGIN, JOIN, PASSWORD, CONSENT];
 
@@ -96,7 +153,12 @@ function SignedIn() {
   return null;
 }
 
-/** Holds the page. An inbox has a frame of its own, which leaves the rest of the instance out. */
+/**
+ * Holds the page. An inbox has a frame of its own, which leaves the rest of
+ * the instance out. A page that opens gets the focus on its title when nothing
+ * has it or a shortcut led there; a thread, and the list a thread closes to,
+ * place the focus themselves.
+ */
 function Frame({ instance }: { instance: Instance }) {
   const navigate = useNavigate();
   const go = (href: string) => void navigate(splitHref(href));
@@ -108,27 +170,112 @@ function Frame({ instance }: { instance: Instance }) {
   const inInbox = isInInbox({ pathname: path, search: match?.search ?? {} });
   const [searching, setSearching] = useState(false);
   const inboxes = useQuery({ ...inboxesQuery(), enabled: searching }).data?.data ?? [];
+  const announced = useAnnounced();
+  const openHelp = useShortcutsHelp();
+  const logOut = useLogOut();
+  const admin = instance.role === "admin";
+  const moved = useRef(false);
+  const seen = useRef(entered);
+  const move = (href: string) => {
+    moved.current = true;
+    go(href);
+  };
+  useEffect(() => {
+    const [was, asked] = [seen.current, moved.current];
+    seen.current = path;
+    moved.current = false;
+    const closes =
+      was.startsWith("/threads/") && (path === REVIEW || path.startsWith(`${INBOXES}/`));
+    if (was === "" || !path || path.startsWith("/threads/") || closes) return;
+    let tries = 0;
+    let mine: HTMLElement | undefined;
+    let frame = requestAnimationFrame(function look() {
+      tries += 1;
+      const active = document.activeElement;
+      const lost = !active || active === document.body;
+      const title = document.querySelector<HTMLElement>("h1");
+      if (!covered() && title && title !== mine && (lost || (asked && !mine))) {
+        if (!title.hasAttribute("tabindex")) title.tabIndex = -1;
+        title.focus({ preventScroll: true });
+        mine = title;
+      } else if (mine && !lost && active !== mine) return;
+      if (tries < 90) frame = requestAnimationFrame(look);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [path]);
   const commands: Command[] = [
     ...pages.map(({ label, href, key, icon }) => ({
       id: href,
       label,
       group: "Go to",
       keys: `g ${key}`,
+      keywords: KEYWORDS[href],
       icon: <PageIcon name={icon} />,
-      run: () => go(href),
+      run: () => move(href),
     })),
+    ...(admin ? PARTS : []).map(({ label, href, icon }) => ({
+      id: href,
+      label,
+      group: "Go to",
+      icon: <PageIcon name={icon} />,
+      run: () => move(href),
+    })),
+    ...(admin ? MAKES : [])
+      .filter((make) => !(make.server && instance.local))
+      .map(({ label, href, open }) => ({
+        id: `do ${label}`,
+        label,
+        group: "Do",
+        icon: <Plus size={16} aria-hidden />,
+        run: () => {
+          if (open) openLater(open);
+          go(href);
+        },
+      })),
+    {
+      id: "do shortcuts",
+      label: "Keyboard shortcuts",
+      group: "Do",
+      keys: "?",
+      icon: <Keyboard size={16} aria-hidden />,
+      run: () => openHelp?.(),
+    },
+    ...(instance.docs_url
+      ? [
+          {
+            id: "do docs",
+            label: "Documentation",
+            group: "Do",
+            keywords: ["docs", "help"],
+            icon: <BookOpen size={16} aria-hidden />,
+            run: () =>
+              void window.open(docsPath(instance.docs_url ?? "", path), "_blank", "noopener"),
+          },
+        ]
+      : []),
+    {
+      id: "do log out",
+      label: "Log out",
+      group: "Do",
+      icon: <LogOut size={16} aria-hidden />,
+      run: () => void logOut(),
+    },
     ...inboxes.map((inbox) => ({
       id: inbox.id,
       label: inbox.address,
       group: "Inboxes",
       keywords: [inbox.name],
       icon: <PageIcon name="envelope" />,
-      run: () => go(inboxPath(inbox.address)),
+      run: () => move(inboxPath(inbox.address)),
     })),
   ];
   return (
     <>
-      <GoToKeys role={instance.role} go={go} />
+      <SkipLink />
+      <span role="status" className="sr-only">
+        {announced}
+      </span>
+      <GoToKeys role={instance.role} go={move} />
       {inInbox ? (
         <Outlet />
       ) : (
@@ -138,6 +285,7 @@ function Frame({ instance }: { instance: Instance }) {
           path={path}
           bare={thread}
           onSearch={() => setSearching(true)}
+          onNear={(href) => void LATER[href]?.()}
         >
           <Outlet />
         </Shell>
@@ -160,6 +308,7 @@ function Broken() {
 }
 
 function NotFound() {
+  useTitle("Page not found");
   return (
     <Page>
       <EmptyState
@@ -228,8 +377,9 @@ function page(
             viewTransition: false,
           }),
       });
-      if (bare) return content;
-      return <Page>{role === "admin" ? <ForAdmin>{content}</ForAdmin> : content}</Page>;
+      const later = <Suspense fallback={null}>{content}</Suspense>;
+      if (bare) return later;
+      return <Page>{role === "admin" ? <ForAdmin>{later}</ForAdmin> : later}</Page>;
     },
   });
   return route;
@@ -245,11 +395,17 @@ const home = createRoute({
   },
 });
 
+/** The page a person logged in on, which the frame takes as the one its first page follows. */
+let entered = "";
+
+/** What follows a login: nothing of who was there before stays, an account exists, and the first page opens. */
 function useEntered() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   return () => {
-    queryClient.clear();
+    entered = window.location.pathname;
+    queryClient.setQueryData(stateQuery().queryKey, { setup_required: false });
+    queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "state" });
     void navigate({ to: "/", replace: true });
   };
 }
@@ -257,7 +413,7 @@ function useEntered() {
 function Setup({ code }: { code: string }) {
   const state = useQuery(stateQuery());
   const onDone = useEntered();
-  if (state.data && !state.data.setup_required) return <Leave to={LOGIN} />;
+  if (state.data && !state.data.setup_required) return <Leave to="/" />;
   return <SetupPage code={code} onDone={onDone} />;
 }
 
@@ -302,11 +458,14 @@ function Mail() {
         inbox: params.address,
         thread: params.id,
         anchor,
-        place: placeOf(inReview ? { review: search.tab === "held" ? "held" : "approve" } : search),
+        place: placeOf(inReview ? { review: queueOf(search.tab, instance), q: search.q } : search),
       }}
       instance={instance}
-      go={(href, type) =>
-        void navigate({ ...splitHref(href), ...(type ? { viewTransition: moves(type) } : {}) })
+      go={(href, how) =>
+        void navigate({
+          ...splitHref(href, how),
+          ...(how?.move ? { viewTransition: moves(how.move) } : {}),
+        })
       }
       onSearch={(q) =>
         void navigate({

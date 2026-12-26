@@ -2,7 +2,7 @@ import { CircleAlert, CircleCheck, CircleDashed, CircleX, Clock } from "lucide-r
 import type { ReactNode } from "react";
 import { cx } from "./cx.ts";
 
-export type StatusKind = "ok" | "warn" | "fail" | "info" | "unknown";
+export type StatusKind = "ok" | "warn" | "fail" | "info" | "unknown" | "declined";
 
 const ICON = {
   ok: [CircleCheck, "text-ok"],
@@ -10,6 +10,7 @@ const ICON = {
   fail: [CircleX, "text-fail"],
   info: [Clock, "text-info"],
   unknown: [CircleDashed, "text-faint"],
+  declined: [CircleX, "text-muted"],
 } as const;
 
 export function StatusIcon({

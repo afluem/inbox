@@ -1,5 +1,5 @@
 import { Search } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { cx } from "./cx.ts";
 import { Dialog } from "./dialog.tsx";
 import { Kbd } from "./kbd.tsx";
@@ -15,16 +15,15 @@ export interface Command {
   run: () => void;
 }
 
-/** The commands that hold every word of a search. */
+/** The commands that hold every word of a search, those that hold it in their name first. */
 export function findCommands(commands: Command[], q: string): Command[] {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  return commands.filter((c) => {
-    const text = [c.label, c.group, ...(c.keywords ?? [])].join(" ").toLowerCase();
-    return words.every((word) => text.includes(word));
-  });
+  const holds = (text: string) => words.every((word) => text.toLowerCase().includes(word));
+  const found = commands.filter((c) => holds([c.label, c.group, ...(c.keywords ?? [])].join(" ")));
+  return [...found.filter((c) => holds(c.label)), ...found.filter((c) => !holds(c.label))];
 }
 
-/** Goes anywhere by name. Command K opens it, also from a text field. */
+/** Goes anywhere, and does what a page does, by name. Command K opens it, also from a text field. What it runs takes the focus, so it does not go back to where it was. */
 export function CommandMenu({
   commands,
   open,
@@ -37,6 +36,7 @@ export function CommandMenu({
   const id = useId();
   const [q, setQ] = useState("");
   const [at, setAt] = useState(0);
+  const chose = useRef(false);
   useShortcut({
     keys: "mod+k",
     description: "Search or jump to",
@@ -44,6 +44,7 @@ export function CommandMenu({
   });
   useEffect(() => {
     if (!open) return;
+    chose.current = false;
     setQ("");
     setAt(0);
   }, [open]);
@@ -57,6 +58,7 @@ export function CommandMenu({
   }, [activeId]);
   const choose = (command?: Command) => {
     if (!command) return;
+    chose.current = true;
     onOpenChange(false);
     command.run();
   };
@@ -70,7 +72,7 @@ export function CommandMenu({
   };
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Popup label="Search or jump to">
+      <Dialog.Popup label="Search or jump to" leaveFocus={() => chose.current}>
         <div className="flex h-12 items-center gap-3 border-line border-b px-4">
           <Search size={16} aria-hidden className="text-muted" />
           <input

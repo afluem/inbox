@@ -1,12 +1,11 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { Keyboard, LogOut, Menu as MenuIcon, Search } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { BookOpen, Keyboard, LogOut, Menu as MenuIcon, Search, UserRound } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { ask, client, type Instance, type Role, reaches } from "./api.ts";
 import {
   A,
   Avatar,
-  applyTheme,
   Button,
   Count,
   Current,
@@ -18,15 +17,14 @@ import {
   PageIcon,
   type PageIconName,
   Status,
-  type Theme,
   useShortcut,
   useShortcutsHelp,
-  useTheme,
 } from "./kit/index.ts";
 import {
   ACTIVITY,
   AGENTS,
   DOMAINS,
+  docsPath,
   INBOXES,
   KEYS,
   LOGIN,
@@ -34,8 +32,10 @@ import {
   REVIEW,
   SENDING,
   SETTINGS,
+  toApprove,
   WEBHOOKS,
 } from "./paths.ts";
+import { instanceQuery } from "./queries.ts";
 
 export interface NavPage {
   label: string;
@@ -47,15 +47,16 @@ export interface NavPage {
   role?: Role;
 }
 
-const PAGES: { group?: string; pages: NavPage[] }[] = [
+const PAGES: { group: string; pages: NavPage[] }[] = [
   {
+    group: "mail",
     pages: [
       { label: "Inboxes", href: INBOXES, key: "i", icon: "envelope" },
       { label: "Review", href: REVIEW, key: "r", icon: "rubberStamp" },
     ],
   },
   {
-    group: "Connect",
+    group: "connect",
     pages: [
       { label: "Agents", href: AGENTS, key: "a", icon: "bubble", role: "admin" },
       { label: "API keys", href: KEYS, key: "k", icon: "key", role: "admin" },
@@ -63,7 +64,7 @@ const PAGES: { group?: string; pages: NavPage[] }[] = [
     ],
   },
   {
-    group: "Instance",
+    group: "instance",
     pages: [
       { label: "People", href: PEOPLE, key: "p", icon: "people", role: "admin" },
       { label: "Domains", href: DOMAINS, key: "d", icon: "at", role: "admin" },
@@ -81,17 +82,24 @@ export const navOf = (role: Role) =>
     pages: pages.filter((page) => reaches(role, page.role ?? "reader")),
   })).filter(({ pages }) => pages.length > 0);
 
-/** The account: the look of the console, its shortcuts, and the way out. */
-export function AccountMenu({ email, rail }: { email: string; rail?: boolean }) {
-  const theme = useTheme();
+/** Ends the session and shows Log in. */
+export function useLogOut() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const openHelp = useShortcutsHelp();
-  const logOut = async () => {
+  return async () => {
     await ask(client.POST("/v1/logout")).catch(() => undefined);
     queryClient.clear();
     void navigate({ to: LOGIN, replace: true });
   };
+}
+
+/** The account: its settings, the shortcuts, what the documentation of this version says about the page on screen, and the way out. */
+export function AccountMenu({ email, rail }: { email: string; rail?: boolean }) {
+  const navigate = useNavigate();
+  const docs = useQuery({ ...instanceQuery(), enabled: false }).data?.docs_url;
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const openHelp = useShortcutsHelp();
+  const logOut = useLogOut();
   return (
     <Menu.Root>
       <Menu.Trigger
@@ -105,17 +113,21 @@ export function AccountMenu({ email, rail }: { email: string; rail?: boolean }) 
         {rail ? null : <span className="min-w-0 truncate text-muted">{email}</span>}
       </Menu.Trigger>
       <Menu.Popup>
-        <Menu.Label>{rail ? email : "Appearance"}</Menu.Label>
-        <Menu.RadioGroup value={theme} onValueChange={(next: Theme) => applyTheme(next)}>
-          <Menu.RadioItem value="system">Same as the device</Menu.RadioItem>
-          <Menu.RadioItem value="light">Light</Menu.RadioItem>
-          <Menu.RadioItem value="dark">Dark</Menu.RadioItem>
-        </Menu.RadioGroup>
-        <Menu.Separator />
+        {rail ? <Menu.Label>{email}</Menu.Label> : null}
+        <Menu.Item onClick={() => void navigate({ to: SETTINGS })}>
+          <UserRound size={15} aria-hidden className="text-muted" />
+          Account
+        </Menu.Item>
         <Menu.Item onClick={openHelp}>
           <Keyboard size={15} aria-hidden className="text-muted" />
           Keyboard shortcuts
         </Menu.Item>
+        {docs ? (
+          <Menu.Item render={<a href={docsPath(docs, path)} target="_blank" rel="noreferrer" />}>
+            <BookOpen size={15} aria-hidden className="text-muted" />
+            Documentation
+          </Menu.Item>
+        ) : null}
         <Menu.Item onClick={() => void logOut()}>
           <LogOut size={15} aria-hidden className="text-muted" />
           Log out
@@ -145,10 +157,12 @@ function Sidebar({
   instance,
   current,
   onSearch,
+  onNear,
 }: {
   instance: Instance;
   current: string;
   onSearch: () => void;
+  onNear?: (href: string) => void;
 }) {
   return (
     <>
@@ -160,7 +174,7 @@ function Sidebar({
         <button
           type="button"
           onClick={onSearch}
-          className="flex h-8 w-full items-center gap-2.5 rounded-md border border-line-strong bg-surface px-2 text-muted shadow-control transition-colors duration-100 hover:text-ink pointer-coarse:h-10"
+          className="flex h-8 w-full items-center gap-2.5 rounded-md border border-control bg-surface px-2 text-muted shadow-control transition-colors duration-100 hover:text-ink pointer-coarse:h-10"
         >
           <Search size={15} aria-hidden />
           <span className="flex-1 text-left">Search</span>
@@ -172,13 +186,14 @@ function Sidebar({
         className="scroll-quiet relative flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-2.5"
       >
         {navOf(instance.role).map(({ group, pages }) => (
-          <div key={group ?? "mail"} className="flex flex-col gap-px">
-            {group ? <span className="px-2 pb-1.5 text-faint text-sm">{group}</span> : null}
+          <div key={group} className="flex flex-col gap-px">
             {pages.map(({ label, href, icon }) => (
               <A
                 key={href}
                 href={href}
                 aria-current={href === current ? "page" : undefined}
+                onPointerEnter={() => onNear?.(href)}
+                onFocus={() => onNear?.(href)}
                 className={cx(
                   "relative isolate flex h-8 items-center gap-2.5 rounded-md px-2 font-medium transition-colors duration-100 pointer-coarse:h-10",
                   href === current ? "text-ink" : "text-muted hover:bg-hover hover:text-ink",
@@ -187,8 +202,8 @@ function Sidebar({
                 {href === current ? <Current /> : null}
                 <PageIcon name={icon} />
                 <span className="flex-1">{label}</span>
-                {href === REVIEW && instance.waiting_approval > 0 ? (
-                  <Count>{instance.waiting_approval}</Count>
+                {href === REVIEW && toApprove(instance) + instance.held > 0 ? (
+                  <Count>{toApprove(instance) + instance.held}</Count>
                 ) : null}
               </A>
             ))}
@@ -221,6 +236,7 @@ export function Shell({
   path,
   bare,
   onSearch,
+  onNear,
   children,
 }: {
   instance: Instance;
@@ -230,12 +246,16 @@ export function Shell({
   /** Leaves out the bar of a phone, for a thread that has its own. */
   bare?: boolean;
   onSearch: () => void;
+  /** Called with a page when the pointer or the focus reaches its link, to have it ready. */
+  onNear?: (href: string) => void;
   children: ReactNode;
 }) {
   const [menu, setMenu] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the menu closes when the page changes
   useEffect(() => setMenu(false), [path]);
-  const sidebar = <Sidebar instance={instance} current={current} onSearch={onSearch} />;
+  const sidebar = (
+    <Sidebar instance={instance} current={current} onSearch={onSearch} onNear={onNear} />
+  );
   return (
     <div className="flex h-dvh flex-col md:flex-row">
       <aside className="flex w-[232px] shrink-0 flex-col [view-transition-name:side] max-md:hidden">

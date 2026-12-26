@@ -4,15 +4,23 @@ import type { Message } from "./api.ts";
 import { ApiError, errorText } from "./api.ts";
 import {
   checksOf,
+  DECIDED,
+  decidedOf,
+  decisionOf,
+  EVENT,
   evidenceOf,
   insideOf,
   lasted,
+  marksOfLink,
   reasonOf,
   relationOf,
+  STATUS,
+  sameLine,
   senderStatus,
   size,
   stamp,
   warningsOf,
+  warningWord,
   when,
 } from "./format.ts";
 import { MARK } from "./kit/drawings.ts";
@@ -21,7 +29,17 @@ import { parseRequest } from "./pages/consent.tsx";
 import { snippets } from "./pages/keys.tsx";
 import { draftOf, limitsOf, limitsText, NO_LIMITS, withLimits } from "./pages/limits.tsx";
 import { PRESETS, regionOf, senderOf } from "./pages/sending-model.ts";
-import { inboxPath, placeOf, rememberReturn, splitHref, takeReturn, threadPath } from "./paths.ts";
+import { addressesOf, wrongAddresses } from "./pages/write.tsx";
+import {
+  inboxPath,
+  placeOf,
+  queueOf,
+  rememberReturn,
+  reviewPath,
+  splitHref,
+  takeReturn,
+  threadPath,
+} from "./paths.ts";
 
 test("the console, its icon and the page of the project carry one mark", () => {
   const icon = readFileSync("public/icon.svg", "utf8");
@@ -91,9 +109,15 @@ test("a URL says which list a thread is read from", () => {
   expect(placeOf({ tab: "held", q: 4821 })).toEqual({ view: "held", q: "4821", review: undefined });
   expect(placeOf({ review: "approve", q: "x" })).toEqual({
     view: "approve",
-    q: "",
+    q: "x",
     review: "approve",
   });
+  expect(threadPath("thr_1", "msg_2", { review: "held", q: "x" })).toBe(
+    "/threads/thr_1?review=held&q=x#msg_2",
+  );
+  expect(reviewPath("approve")).toBe("/review");
+  expect(reviewPath("approve", "x", true)).toBe("/review?tab=approve&q=x");
+  expect(reviewPath("held", "x")).toBe("/review?tab=held&q=x");
   expect(placeOf({ tab: "nothing", review: "nothing" }).view).toBe("threads");
 });
 
@@ -124,6 +148,20 @@ test("every client gets the URL of the instance, and no guide asks for a key", (
     expect(text).toContain("https://inbox.example.com/mcp");
     expect(text).not.toMatch(/ibx_|Bearer/);
   }
+});
+
+test("Cursor and VS Code log in as their documentation says, in the browser", () => {
+  const all = guides("https://inbox.example.com/mcp");
+  const stepsOf = (id: string) => all.find((guide) => guide.id === id)?.steps ?? [];
+  const [cursor, code] = [stepsOf("cursor"), stepsOf("vscode")];
+  expect(cursor[0]?.code?.file).toBe("~/.cursor/mcp.json");
+  expect(cursor[1]?.detail).toBe(
+    "Log in to this instance in the browser and choose what the agent may do.",
+  );
+  expect(code[0]?.detail).toContain("MCP: Add Server");
+  expect(code[0]?.code?.file).toBe(".vscode/mcp.json");
+  expect(code[1]?.detail).toMatch(/^A browser window opens on the first connection/);
+  expect(JSON.stringify([cursor, code])).not.toMatch(/Cursor Settings|Choose Start/);
 });
 
 test("a key's calls stay within its access and never carry the key", () => {
@@ -292,4 +330,77 @@ test("a message in practice says what would have happened, in the thread and in 
       evidence: { reader: "Claude Code", redacted: ["card", "custom"] },
     }),
   ).toBe("Read by Claude Code; card numbers, listed words");
+});
+
+test("Review opens the queue that has something waiting, unless its address names one", () => {
+  expect(queueOf(undefined, { waiting_approval: 2, held: 3 })).toBe("approve");
+  expect(queueOf(undefined, { waiting_approval: 0, held: 3 })).toBe("held");
+  expect(queueOf(undefined, { waiting_approval: 0, held: 0 })).toBe("approve");
+  expect(queueOf("approve", { waiting_approval: 0, held: 3 })).toBe("approve");
+  expect(queueOf("held", { waiting_approval: 2, held: 0 })).toBe("held");
+});
+
+test("going back to a list keeps its scroll, and going on after a decision adds no step to the history", () => {
+  expect(splitHref("/review").resetScroll).toBe(true);
+  expect(splitHref("/review", { keep: true }).resetScroll).toBe(false);
+  expect(splitHref("/threads/thr_2#msg_3", { replace: true })).toMatchObject({ replace: true });
+  expect(splitHref("/threads/thr_2#msg_3")).not.toHaveProperty("replace");
+});
+
+test("a rejection has one sign, and a message that waits one name", () => {
+  expect(STATUS.rejected.kind).toBe("declined");
+  expect(DECIDED.reject.kind).toBe(STATUS.rejected.kind);
+  expect(EVENT.rejected.kind).toBe(STATUS.rejected.kind);
+  expect(STATUS.waiting_approval.word).toBe("To approve");
+  expect(EVENT.handed.word).toBe("Sent");
+});
+
+test("a decision of somebody else is read from what the message turned into", () => {
+  expect(decisionOf({ status: "waiting_approval" }, { status: "rejected" })).toBe("reject");
+  expect(decisionOf({ status: "waiting_approval" }, { status: "sent" })).toBe("approve");
+  expect(decisionOf({ status: "held" }, { status: "received" })).toBe("release");
+  expect(decidedOf({ decided_by: "marina@example.com" }, "reject")).toBe(
+    "marina@example.com rejected it",
+  );
+  expect(decidedOf({}, "release")).toBe("Somebody else released it");
+});
+
+test("a link with a query says that it carries data", () => {
+  expect(
+    marksOfLink({
+      url: "https://a.example/?x=1",
+      site: "a.example",
+      origin: "new",
+      doubt: "with values after its ?",
+    }),
+  ).toEqual([{ kind: "warn", word: "Carries data in its address" }]);
+});
+
+test("the addresses of a new message are apart by commas, semicolons and lines only", () => {
+  expect(addressesOf(" tiago@example.org; bia@example.org,\ncaio@example.org ")).toEqual([
+    "tiago@example.org",
+    "bia@example.org",
+    "caio@example.org",
+  ]);
+  expect(addressesOf("not an address")).toEqual(["not an address"]);
+  const refused = new ApiError(
+    422,
+    "invalid",
+    'to: "not an address" is not an email address\nto: "x y" is not an email address',
+    "to",
+    '"not an address" is not an email address',
+  );
+  expect(wrongAddresses(refused)).toBe("Not an email address: not an address, x y");
+  expect(wrongAddresses(new ApiError(409, "daily_limit", "no"))).toBeUndefined();
+});
+
+test("two lines say the same whatever their capitals and their full stop", () => {
+  expect(sameLine("The scanner found X in it.", "the scanner found X in it")).toBe(true);
+  expect(sameLine("A", "B")).toBe(false);
+});
+
+test("a row names what a check found in words", () => {
+  expect(warningWord("name_of_another")).toBe("Has the name of another sender");
+  expect(warningWord("virus")).toBe("Has a virus");
+  expect(warningWord("some_new_check")).toBe("Some new check");
 });

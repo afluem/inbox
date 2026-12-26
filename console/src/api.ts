@@ -118,6 +118,7 @@ function sentence(text: string): string {
 /** What to tell a person about a failed call. */
 export function errorText(error: unknown): string {
   if (!(error instanceof ApiError)) return "The instance did not answer.";
+  if (error.code === "no_relay") return "Turn sending on first.";
   return sentence(error.message);
 }
 

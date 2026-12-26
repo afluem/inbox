@@ -31,7 +31,7 @@ export function CopyValue({
       type="button"
       title={copied ? "Copied" : "Copy"}
       className={cx(
-        "group -mx-1.5 -my-[3px] inline-flex min-w-0 max-w-[calc(100%+12px)] items-baseline gap-2 rounded-sm px-1.5 py-[3px] text-left transition-colors duration-100 hover:bg-hover",
+        "group -mx-1.5 -my-[3px] inline-flex min-w-0 max-w-[calc(100%+12px)] items-baseline gap-2 rounded-sm px-1.5 py-[3px] text-left transition-colors duration-100 hover:bg-hover pointer-coarse:-my-2.5 pointer-coarse:py-2.5",
         mono && "font-mono text-sm",
       )}
       onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}
@@ -114,10 +114,10 @@ export function KeyValue({ items, divided }: { items: KeyValueItem[]; divided?: 
     );
   return (
     <div className="@container min-w-0">
-      <dl className="grid @min-[280px]:grid-cols-[minmax(88px,auto)_minmax(0,1fr)] gap-x-6 @min-[280px]:gap-y-2.5">
+      <dl className="grid @min-[400px]:grid-cols-[minmax(88px,auto)_minmax(0,1fr)] gap-x-6 @min-[400px]:gap-y-2.5">
         {items.map((item) => (
           <Fragment key={item.label}>
-            <dt className="@max-[279px]:mt-2.5 @max-[279px]:text-sm @max-[279px]:first:mt-0 text-muted">
+            <dt className="@max-[399px]:mt-2.5 @max-[399px]:text-sm @max-[399px]:first:mt-0 text-muted">
               <Term item={item} />
             </dt>
             <dd

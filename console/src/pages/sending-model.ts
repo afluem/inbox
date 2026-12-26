@@ -29,6 +29,8 @@ export interface Preset extends Service {
   secret: string;
   /** Where the credential is made. */
   create: { label: string; href: (region: string) => string };
+  /** Where the service gives the DNS records of a domain that sends through it. */
+  dns: string;
   /** What new accounts run into. */
   note?: string;
 }
@@ -62,6 +64,7 @@ export const PRESETS: Preset[] = [
   {
     id: "ses",
     label: "Amazon SES",
+    dns: "https://docs.aws.amazon.com/ses/latest/dg/creating-identities.html",
     port: 587,
     security: "starttls",
     host: (region) => `email-smtp.${region}.amazonaws.com`,
@@ -77,6 +80,7 @@ export const PRESETS: Preset[] = [
   {
     id: "cloudflare",
     label: "Cloudflare Email Service",
+    dns: "https://developers.cloudflare.com/email-service/configuration/domains/",
     port: 465,
     security: "tls",
     host: () => "smtp.mx.cloudflare.net",
@@ -91,6 +95,7 @@ export const PRESETS: Preset[] = [
   {
     id: "resend",
     label: "Resend",
+    dns: "https://resend.com/docs/dashboard/domains/introduction",
     port: 587,
     security: "starttls",
     host: () => "smtp.resend.com",
@@ -101,6 +106,7 @@ export const PRESETS: Preset[] = [
   {
     id: "postmark",
     label: "Postmark",
+    dns: "https://postmarkapp.com/support/article/how-do-i-verify-a-domain",
     port: 587,
     security: "starttls",
     host: () => "smtp.postmarkapp.com",
@@ -111,6 +117,7 @@ export const PRESETS: Preset[] = [
   {
     id: "sendgrid",
     label: "SendGrid",
+    dns: "https://www.twilio.com/docs/sendgrid/ui/account-and-settings/how-to-set-up-domain-authentication",
     port: 587,
     security: "starttls",
     host: () => "smtp.sendgrid.net",
@@ -124,6 +131,7 @@ export const PRESETS: Preset[] = [
   {
     id: "mailgun",
     label: "Mailgun",
+    dns: "https://documentation.mailgun.com/docs/mailgun/user-manual/domains/domains-verify",
     port: 587,
     security: "starttls",
     host: (region) => (region === "eu" ? "smtp.eu.mailgun.org" : "smtp.mailgun.org"),
@@ -138,6 +146,7 @@ export const PRESETS: Preset[] = [
   {
     id: "brevo",
     label: "Brevo",
+    dns: "https://developers.brevo.com/docs/domain-authentication-and-verification",
     port: 587,
     security: "starttls",
     host: () => "smtp-relay.brevo.com",

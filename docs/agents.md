@@ -1,8 +1,8 @@
 # Agents
 
 An agent connects to `https://<your instance>/mcp` (MCP, Streamable HTTP)
-and signs in with OAuth: the client opens the browser, and an
-[administrator](people.md) signed in to the console chooses what the agent
+and logs in with OAuth: the client opens the browser, and an
+[administrator](people.md) logged in to the console chooses what the agent
 may do. API keys do not work here;
 they are for the [API](api.md).
 
@@ -15,29 +15,29 @@ machine, such as `inbox demo`, is at `http://localhost:8080/mcp`, and only the
 clients that run on that machine reach it: Claude Code, Codex, Gemini CLI, Cursor
 and VS Code.
 
-Signing in is the same for every client: the browser opens the instance, where
+Logging in is the same for every client: the browser opens the instance, where
 you log in and choose what the agent may do. To check, ask the agent to call
 `list_inboxes`: it answers with its access and the inboxes it may use.
 
 ### Claude Code
 
 - Add: `claude mcp add --transport http inbox https://inbox.example.com/mcp`
-- Sign in: run `/mcp` in Claude Code, pick inbox and follow the steps in the
+- Log in: run `/mcp` in Claude Code, pick inbox and follow the steps in the
   browser. `claude mcp login inbox` does the same from the shell.
 - Check: `claude mcp list` says `Connected`, and `Needs authentication` before
-  the sign-in. Then ask for `list_inboxes`.
+  the login. Then ask for `list_inboxes`.
 
 ### Codex
 
 - Add: `codex mcp add inbox --url https://inbox.example.com/mcp`
-- Sign in: `codex mcp login inbox`
+- Log in: `codex mcp login inbox`
 - Check: `codex mcp list`, or `/mcp` inside Codex, has inbox. Then ask for
   `list_inboxes`.
 
 ### Gemini CLI
 
 - Add: `gemini mcp add --transport http inbox https://inbox.example.com/mcp`
-- Sign in: `/mcp auth inbox` inside Gemini CLI.
+- Log in: `/mcp auth inbox` inside Gemini CLI.
 - Check: `/mcp` says `CONNECTED` and lists the tools. Then ask for
   `list_inboxes`.
 
@@ -50,7 +50,7 @@ you log in and choose what the agent may do. To check, ask the agent to call
   { "mcpServers": { "inbox": { "url": "https://inbox.example.com/mcp" } } }
   ```
 
-- Sign in: in the browser, as for every client.
+- Log in: in the browser, as for every client.
 - Check: ask for `list_inboxes`. The Output panel has **MCP Logs** when nothing
   comes.
 
@@ -65,7 +65,7 @@ Any client with the same file format connects the same way.
   { "servers": { "inbox": { "type": "http", "url": "https://inbox.example.com/mcp" } } }
   ```
 
-- Sign in: a browser window opens on the first connection to the server.
+- Log in: a browser window opens on the first connection to the server.
 - Check: **Chat: Open Customizations** has inbox under **MCP Servers**. Then ask
   for `list_inboxes`.
 
@@ -77,7 +77,7 @@ internet: a demo on localhost does not work here.
 - Add: on the web, open [chatgpt.com/plugins](https://chatgpt.com/plugins),
   select the plus button and **Add custom MCP server**. Give it a name and the
   address as **Server URL**.
-- Sign in: set the authentication to **OAuth**, accept the warning and select
+- Log in: set the authentication to **OAuth**, accept the warning and select
   **Create as a plugin**. The browser then opens the instance.
 - Check: ask for `list_inboxes` in a chat that uses the plugin.
 
@@ -92,7 +92,7 @@ internet, with HTTPS on port 443: a demo on localhost does not work here.
 - Add: open [claude.ai/customize/connectors](https://claude.ai/customize/connectors),
   select **Add**, then **Add custom connector**, enter the address and select
   **Continue**.
-- Sign in: under **Sign-in method** take **OAuth** with **Automatic registration
+- Log in: under **Sign-in method** take **OAuth** with **Automatic registration
   (DCR)**, and select **Add**. **Connect** then opens the instance.
 - Check: ask for `list_inboxes` in a chat with the connector on.
 
@@ -102,7 +102,7 @@ organization, and each member selects **Connect**.
 ### An agent you write
 
 [Examples](../examples) has one short file for each of seven frameworks, in
-TypeScript and Python, with the sign-in. A framework with its own MCP client
+TypeScript and Python, with the login. A framework with its own MCP client
 needs two things:
 
 - OAuth: the address of the instance is enough for a client that follows the
@@ -140,7 +140,7 @@ files, or only the facts, such as who wrote, what could be verified and when. An
 agent that reads only facts gets no word of a sender, so nobody can instruct it
 by mail; it still gets the codes it waits for.
 
-**Agents** lists who is connected and disconnects them. An access token
+**Agents** lists who is connected and revokes them. An access token
 lasts an hour, and an agent that does not come back for 60 days has to ask
 again.
 
@@ -376,11 +376,11 @@ shows how it takes such messages.
 
 | What happens | Why | What to do |
 | --- | --- | --- |
-| The client says 401, or keeps asking to sign in, with an API key in its configuration | `connect over OAuth; an API key is for the REST API` | Take the key out, and sign in as [above](#connect) |
+| The client says 401, or keeps asking to log in, with an API key in its configuration | `connect over OAuth; an API key is for the REST API` | Take the key out, and log in as [above](#connect) |
 | A program gets 401 from `/v1` with the token of an agent | `this is the token of a connected agent, which works at /mcp; the REST API takes an API key from the console` | Create a key in **API keys** |
 | ChatGPT or Claude on the web cannot reach the server | They connect from the servers of their makers, which do not reach localhost or a private network | Run the instance on a [server](install.md) with a name |
 | `wait_for_message` fails after a few seconds in a framework | The tool waits 45 seconds, and the framework gives a tool less | Give its MCP client 330 seconds for a tool |
 | `send_message` answers `no_relay` | The instance sends only to its own inboxes | Choose how mail leaves on the **Sending** page |
 | `send_message` answers `waiting_approval` and nothing arrives | A person has not decided yet | Open the `url`, or **Review**, and approve it |
-| A tool answers `forbidden` | The agent was connected with less access | Disconnect it on the **Agents** page and connect it again with more |
-| The agent is asked to sign in again | It did not come back for 60 days, or somebody disconnected it | Sign in again |
+| A tool answers `forbidden` | The agent was connected with less access | Revoke it on the **Agents** page and connect it again with more |
+| The agent is asked to log in again | It did not come back for 60 days, or somebody revoked it | Log in again |
