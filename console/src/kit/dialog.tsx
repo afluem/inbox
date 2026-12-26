@@ -37,10 +37,7 @@ function Popup({
 
 /** The title of a dialog, which stays while its body scrolls. */
 const Header = ({ className, ...rest }: ComponentProps<"div">) => (
-  <div
-    className={cx("flex shrink-0 flex-col gap-1 border-line border-b px-5 py-4", className)}
-    {...rest}
-  />
+  <div className={cx("flex shrink-0 flex-col gap-1 px-5 pt-5 last:pb-5", className)} {...rest} />
 );
 
 /** What scrolls when a dialog is taller than the screen, so that the footer covers nothing. */

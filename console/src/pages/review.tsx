@@ -22,7 +22,7 @@ function Lines({ label, many, lines }: { label: string; many: string; lines: Lin
   const more = lines.length - SHOWN;
   const shown = all || more < 2 ? lines : lines.slice(0, SHOWN);
   return (
-    <div className="grid @min-[480px]:grid-cols-[72px_minmax(0,1fr)] items-baseline gap-x-4 gap-y-0.5 py-2">
+    <div className="grid @min-[480px]:grid-cols-[72px_minmax(0,1fr)] items-baseline gap-x-4 gap-y-0.5">
       <dt className="py-0.5 text-muted text-sm">{label}</dt>
       <dd className="min-w-0">
         <ul id={id} className="flex flex-col">
@@ -104,7 +104,7 @@ export function Review({ message: m, review }: { message: Message; review: Found
       Number(markOfRecipient(b).kind === "warn") - Number(markOfRecipient(a).kind === "warn"),
   );
   return (
-    <dl aria-label="What the instance found" className="@container divide-y divide-line">
+    <dl aria-label="What the instance found" className="@container flex flex-col gap-2">
       {FIELDS.map(([field, label]) => {
         const lines = recipients
           .filter((r) => r.field === field)

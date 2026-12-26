@@ -14,8 +14,6 @@ export type ServiceId =
 export interface Service {
   id: ServiceId;
   label: string;
-  /** What a person has at hand before they start. */
-  needs: string;
 }
 
 /** An email service with a known server: a person enters only what is theirs. */
@@ -64,7 +62,6 @@ export const PRESETS: Preset[] = [
   {
     id: "ses",
     label: "Amazon SES",
-    needs: "SMTP credentials of a region",
     port: 587,
     security: "starttls",
     host: (region) => `email-smtp.${region}.amazonaws.com`,
@@ -80,7 +77,6 @@ export const PRESETS: Preset[] = [
   {
     id: "cloudflare",
     label: "Cloudflare Email Service",
-    needs: "An API token that may send email",
     port: 465,
     security: "tls",
     host: () => "smtp.mx.cloudflare.net",
@@ -95,7 +91,6 @@ export const PRESETS: Preset[] = [
   {
     id: "resend",
     label: "Resend",
-    needs: "An API key",
     port: 587,
     security: "starttls",
     host: () => "smtp.resend.com",
@@ -106,7 +101,6 @@ export const PRESETS: Preset[] = [
   {
     id: "postmark",
     label: "Postmark",
-    needs: "A Server API token",
     port: 587,
     security: "starttls",
     host: () => "smtp.postmarkapp.com",
@@ -117,7 +111,6 @@ export const PRESETS: Preset[] = [
   {
     id: "sendgrid",
     label: "SendGrid",
-    needs: "An API key",
     port: 587,
     security: "starttls",
     host: () => "smtp.sendgrid.net",
@@ -131,7 +124,6 @@ export const PRESETS: Preset[] = [
   {
     id: "mailgun",
     label: "Mailgun",
-    needs: "The SMTP login of a domain",
     port: 587,
     security: "starttls",
     host: (region) => (region === "eu" ? "smtp.eu.mailgun.org" : "smtp.mailgun.org"),
@@ -146,7 +138,6 @@ export const PRESETS: Preset[] = [
   {
     id: "brevo",
     label: "Brevo",
-    needs: "An SMTP key",
     port: 587,
     security: "starttls",
     host: () => "smtp-relay.brevo.com",
@@ -163,12 +154,10 @@ export const OWN: Service[] = [
   {
     id: "smtp",
     label: "Another SMTP server",
-    needs: "Its name, and a login if it asks for one",
   },
   {
     id: "direct",
     label: "This server",
-    needs: "Port 25 open towards other servers, and four DNS records",
   },
 ];
 

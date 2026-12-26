@@ -6,7 +6,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { CloudOff, Fingerprint, SearchX } from "lucide-react";
+import { Ellipsis, Fingerprint } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -27,6 +27,7 @@ import {
   Field,
   Input,
   LINK,
+  Menu,
   RadioGroup,
   useToast,
 } from "./kit/index.ts";
@@ -76,7 +77,6 @@ export function LoadFailed({ what, error }: { what: string; error: unknown }) {
   if (error instanceof ApiError && error.status === 404)
     return (
       <EmptyState
-        icon={<SearchX size={16} aria-hidden />}
         title={`${what} does not exist.`}
         action={
           <A href={INBOXES} className={LINK}>
@@ -85,13 +85,7 @@ export function LoadFailed({ what, error }: { what: string; error: unknown }) {
         }
       />
     );
-  return (
-    <EmptyState
-      icon={<CloudOff size={16} aria-hidden />}
-      title={`${what} did not load.`}
-      description={errorText(error)}
-    />
-  );
+  return <EmptyState title={`${what} did not load.`} description={errorText(error)} />;
 }
 
 /** Whether the instance wants the password before a change that lets somebody in. */
@@ -278,7 +272,7 @@ export function Confirm({
         <Dialog.Trigger render={<Button size="sm" variant="ghost" {...trigger} />} />
       ) : null}
       <Dialog.Popup>
-        <Dialog.Header className="border-b-0 pb-5">
+        <Dialog.Header>
           <Dialog.Title>{title}</Dialog.Title>
           {children ? <Dialog.Description>{children}</Dialog.Description> : null}
         </Dialog.Header>
@@ -290,6 +284,36 @@ export function Confirm({
         </Dialog.Footer>
       </Dialog.Popup>
     </Dialog.Root>
+  );
+}
+
+/** What can be done with one row of a list. */
+export function RowMenu({
+  of,
+  loading,
+  children,
+}: {
+  of: string;
+  loading?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Menu.Root>
+      <Menu.Trigger
+        render={
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            aria-label={`Actions for ${of}`}
+            loading={loading}
+          />
+        }
+      >
+        <Ellipsis size={16} aria-hidden />
+      </Menu.Trigger>
+      <Menu.Popup align="end">{children}</Menu.Popup>
+    </Menu.Root>
   );
 }
 
@@ -320,7 +344,7 @@ export function InboxScope({
           onValueChange([]);
         }}
         options={[
-          { value: "every", label: "Every inbox", hint: "Also the ones created later." },
+          { value: "every", label: "Every inbox" },
           { value: "some", label: "Only some", disabled: every.length === 0 },
         ]}
       />
@@ -391,10 +415,11 @@ function useScope() {
   };
 }
 
-/** The inboxes that ids name, in one line of text. */
-export function useScopeText() {
+/** What somebody may do and in which inboxes, in one line. */
+export function useReach() {
   const scope = useScope();
-  return (ids: string[]) => scope(ids).join(", ");
+  return (may: string, ids: string[]) =>
+    `${may} in ${ids.length ? scope(ids).join(", ") : "every inbox"}`;
 }
 
 /** The inboxes that ids name, on one line: the first, and how many more. Pointing at it names them all. */

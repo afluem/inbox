@@ -235,12 +235,6 @@ fieldset {
   @media (width < 23rem) {
     --name: 0;
   }
-
-  @media (width < 40rem) {
-    &:has(+ .count:not([hidden])) {
-      --name: 0;
-    }
-  }
 }
 
 /* The mark and the name of Afluem, in the proportions of its brand. Without room the name closes. */
@@ -299,24 +293,6 @@ fieldset {
   }
 }
 
-.count {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  color: var(--color-muted);
-  font-size: 0.875rem;
-  white-space: nowrap;
-  animation: rise 260ms var(--ease-swift);
-
-  :is(b, i) {
-    font: inherit;
-  }
-
-  @media (width < 23rem) {
-    display: none;
-  }
-}
-
 .views,
 .tabs {
   display: flex;
@@ -354,13 +330,7 @@ fieldset {
   display: contents;
 }
 
-.kind {
-  color: var(--color-muted);
-  font-size: clamp(0.8125rem, 4vw, 1.0625rem);
-}
-
 h1 {
-  margin-top: 1.25rem;
   font-size: clamp(2.125rem, 11.2vw, 3.75rem);
   letter-spacing: -0.052em;
   line-height: 1.02;
@@ -525,15 +495,6 @@ h1 {
   padding: 1.75rem 0 3rem;
   min-height: 42svh;
 
-  time {
-    color: var(--color-muted);
-    font-size: 0.875rem;
-  }
-
-  h3 {
-    margin-top: 0.4rem;
-  }
-
   p {
     max-width: 30rem;
     margin-top: 0.7rem;
@@ -583,17 +544,6 @@ h1 {
       background-size: 100% 100%;
       color: var(--color-ink);
     }
-  }
-}
-
-.proof {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(6 * var(--px));
-  transition: opacity 300ms 400ms;
-
-  .stage[data-step="0"] & {
-    opacity: 0;
   }
 }
 
@@ -956,7 +906,6 @@ h1 {
   pre {
     overflow-x: auto;
     padding: 1.25rem 1.4rem;
-    border: 1px solid var(--color-line);
     border-radius: 0.625rem;
     background: var(--color-sunken);
     color: var(--color-muted);
@@ -1013,29 +962,6 @@ h1 {
     border-bottom: 1px solid var(--color-line);
     color: var(--color-muted);
     font-size: 0.9375rem;
-  }
-}
-
-.sizes {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1.25rem;
-  margin: 2.25rem 0 0.75rem;
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--color-line);
-  color: var(--color-muted);
-  font-size: 0.9375rem;
-  line-height: 1.4;
-
-  b {
-    display: block;
-    margin-bottom: 0.2rem;
-    color: var(--color-ink);
-    font-size: 1.75rem;
-    font-weight: 500;
-    letter-spacing: -0.04em;
-    line-height: 1.2;
-    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -1121,31 +1047,11 @@ h1 {
   border-top: 1px solid var(--color-line);
   text-align: center;
 
-  h2 {
-    font-size: clamp(2.5rem, 7vw, 5.5rem);
-    letter-spacing: -0.05em;
-  }
-
-  > p {
-    max-width: 34rem;
-    margin-top: 1.25rem;
-    color: var(--color-muted);
-    font-size: 1.1875rem;
-  }
-
   .command {
     width: min(38rem, 100%);
     margin-top: 2.5rem;
     text-align: left;
   }
-}
-
-.large {
-  height: 2.75rem;
-  margin-top: 1.75rem;
-  padding: 0 1.25rem;
-  border-radius: 0.55rem;
-  font-size: 1.0625rem;
 }
 
 .to-code {
@@ -1219,10 +1125,6 @@ footer {
     order: 1;
   }
 
-  .count i {
-    display: none;
-  }
-
   .bar {
     gap: 0.75rem;
   }
@@ -1243,12 +1145,11 @@ footer {
     padding-top: 5.75rem;
   }
 
-  :is(.kind, h1, .window, .left) {
+  :is(h1, .window, .left) {
     grid-column: 1 / -1;
   }
 
   h1 {
-    margin-top: 0.6rem;
     font-size: min(5.4rem, (100vw - 2 * var(--gutter)) / 14.9, 12svh);
     line-height: 1.1;
   }
@@ -1386,7 +1287,7 @@ footer {
 
 /* The picture that a link to the page shows. */
 .share {
-  :is(.bar nav, .lead, .try, .left) {
+  :is(.bar nav, .try, .left) {
     display: none;
   }
 
@@ -1404,7 +1305,9 @@ footer {
     overflow: clip;
   }
 
-  .kind {
+  .lead {
+    grid-column: 1 / -1;
+    max-width: none;
     font-size: 1.375rem;
   }
 

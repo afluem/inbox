@@ -92,7 +92,7 @@ function attacks(): void {
       show(next);
     });
   }
-  const open = cells.find((cell) => cell.dataset.outcome === "not defended");
+  const open = cells.find((cell) => cell.dataset.outcome !== "defended") ?? cells[0];
   if (open) show(open);
   panel.classList.remove("change");
 }
@@ -140,15 +140,8 @@ function copies(): void {
 
 function bar(): void {
   const top = find(".bar");
-  const count = find(".count");
-  const panes = find(".window");
-  const under = () => {
-    top.toggleAttribute("data-moved", scrollY > 8);
-    const past = panes.getBoundingClientRect().bottom < top.offsetHeight;
-    count.hidden = find("#person").hidden || !past || count.dataset.waiting === "0";
-  };
+  const under = () => top.toggleAttribute("data-moved", scrollY > 8);
   addEventListener("scroll", under, { passive: true });
-  addEventListener("resize", under);
 
   const read = (as: string) => {
     const agent = as === "agent";

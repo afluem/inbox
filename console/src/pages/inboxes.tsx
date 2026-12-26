@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Check, Circle, Plus, Search } from "lucide-react";
+import { Check, Circle, Plus } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { ask, client, fieldError, type Inbox } from "../api.ts";
 import { when } from "../format.ts";
@@ -12,14 +12,11 @@ import {
   Field,
   Input,
   ItemList,
-  KeyValue,
   ListSearch,
   LoadMore,
   PageHeader,
-  PageIcon,
   Section,
   Select,
-  Status,
   Timestamp,
   useShortcut,
 } from "../kit/index.ts";
@@ -40,7 +37,6 @@ function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
   const [name, setName] = useState("");
   const first = useRef<HTMLInputElement>(null);
   const domains = useQuery(domainsQuery()).data?.data ?? [];
-  const policy = useQuery(instanceQuery()).data?.default_send_policy;
   const domain = chosen || (domains.find((d) => d.main) ?? domains[0])?.name || "";
   const create = useAction({
     run: () =>
@@ -88,11 +84,7 @@ function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
               error={create.error}
               fields={["address", "name"]}
             />
-            <Field
-              label="Address"
-              help="Empty picks a random one"
-              error={fieldError(create.error, "address")}
-            >
+            <Field label="Address" error={fieldError(create.error, "address")}>
               <div
                 className={
                   domains.length > 1
@@ -106,6 +98,7 @@ function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
                   autoComplete="off"
                   autoCapitalize="none"
                   spellCheck={false}
+                  placeholder="random"
                   pattern="[A-Za-z0-9](?:[A-Za-z0-9._\-]*[A-Za-z0-9])?"
                   title="Letters, digits, dots, hyphens and underscores"
                   suffix={domains.length > 1 ? "@" : `@${domain}`}
@@ -126,12 +119,7 @@ function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
                 ) : null}
               </div>
             </Field>
-            <Field
-              label="Name"
-              help="Recipients see it as the sender"
-              optional
-              error={fieldError(create.error, "name")}
-            >
+            <Field label="Sender name" error={fieldError(create.error, "name")}>
               <Input
                 autoComplete="off"
                 maxLength={100}
@@ -139,7 +127,6 @@ function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
                 onChange={(e) => setName(e.currentTarget.value)}
               />
             </Field>
-            {policy ? <KeyValue items={[{ label: "Sends", value: SENDS[policy] }]} /> : null}
           </Dialog.Body>
           <Dialog.Footer>
             <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
@@ -239,36 +226,30 @@ function FirstSteps({
   );
 }
 
-/** What an inbox sends without a person, in the words of its rules. */
-const SENDS: Record<Inbox["send_policy"], string> = {
-  approval: "After approval",
-  replies: "Answers and trusted recipients",
-  anyone: "To anyone",
-};
-
-/** What waits for a person in an inbox; nothing when nothing does. */
+/** What waits for a person in an inbox, or else that it is in practice; nothing when neither is so. */
 function Waits({ inbox }: { inbox: Inbox }) {
   const words = [
     inbox.waiting_approval > 0 ? `${inbox.waiting_approval} to approve` : "",
     inbox.held > 0 ? `${inbox.held} held` : "",
   ].filter(Boolean);
-  return words.length > 0 ? <Status status="warn">{words.join(", ")}</Status> : null;
+  if (words.length > 0) return <span className="text-ink">{words.join(", ")}</span>;
+  return inbox.practice ? "In practice" : null;
 }
 
-const waits = (inbox: Inbox) => inbox.waiting_approval + inbox.held > 0;
+const waits = (inbox: Inbox) => inbox.waiting_approval + inbox.held > 0 || inbox.practice;
 
-/** The name of an inbox, and that it is in practice while it is. */
-const noteOf = (inbox: Inbox) =>
-  [inbox.name, inbox.practice ? "In practice" : ""].filter(Boolean).join(" · ") || undefined;
+/** The name of an inbox when it says more than its address. */
+const nameOf = (inbox: Inbox) =>
+  inbox.name.toLowerCase() === inbox.address.split("@")[0]?.toLowerCase() ? "" : inbox.name;
 
 const COLUMNS: Column<Inbox>[] = [
   {
     id: "inbox",
     header: "Inbox",
     cell: (inbox) => inbox.address,
-    detail: (inbox) => noteOf(inbox),
-    brief: (inbox) => (waits(inbox) ? <Waits inbox={inbox} /> : noteOf(inbox)),
+    brief: (inbox) => (waits(inbox) ? <Waits inbox={inbox} /> : nameOf(inbox)),
   },
+  { id: "name", header: "Name", width: 200, wide: true, cell: nameOf },
   {
     id: "waits",
     header: "Waits",
@@ -285,7 +266,7 @@ const COLUMNS: Column<Inbox>[] = [
       inbox.last_message_at ? (
         <Timestamp value={inbox.last_message_at}>{when(inbox.last_message_at)}</Timestamp>
       ) : (
-        <span className="text-faint">None</span>
+        <span className="text-faint">Never</span>
       ),
   },
 ];
@@ -303,16 +284,12 @@ export function InboxesPage({
   const { rows, more } = rowsOf(list);
   const some = q !== "" || rows.length > 0 || list.isPending;
   const admin = useRole("admin");
-  const none =
-    rows.length === 0 ? (
-      <EmptyState icon={<PageIcon name="envelope" />} title="No inboxes yet." />
-    ) : null;
+  const none = rows.length === 0 ? <EmptyState title="No inboxes yet." /> : null;
   useTitle("Inboxes");
   return (
     <>
       <PageHeader
         title="Inboxes"
-        count={list.data && !q && !list.hasNextPage ? rows.length : undefined}
         actions={admin ? <CreateInbox onNavigate={onNavigate} /> : undefined}
       />
       {list.data && !q && admin ? (
@@ -333,12 +310,7 @@ export function InboxesPage({
             rowKey={(inbox) => inbox.id}
             rowHref={(inbox) => inboxPath(inbox.address)}
             loading={list.isPending}
-            empty={
-              <EmptyState
-                icon={<Search size={16} aria-hidden />}
-                title={`No inbox matches "${q}".`}
-              />
-            }
+            empty={<EmptyState title={`No inbox matches "${q}".`} />}
             footer={more ? <LoadMore {...more} /> : undefined}
           />
         </div>

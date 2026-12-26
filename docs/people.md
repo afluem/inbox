@@ -121,7 +121,7 @@ delete the keys that person created, in **API keys**, when that matters.
 ## Two people approve
 
 For an inbox that writes about payments, contracts or accounts, an
-administrator turns on **Approval: By two people** in its **Rules**. What waits
+administrator turns on **Two people approve each message** in its **Rules**. What waits
 there leaves after two different people approve it:
 
 - The rule under **Sends** still decides what waits. Under **After approval**

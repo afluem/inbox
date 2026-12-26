@@ -22,7 +22,7 @@ export function Page({ children }: { children: ReactNode }) {
 /** Marks the item a person is on. Between two pages it moves from the one to the other. */
 export const Current = ({
   name = "nav-current",
-  className,
+  className = "inset-0 rounded-md bg-selected",
 }: {
   name?: "nav-current" | "view-current" | "tab-current";
   className?: string;
@@ -30,7 +30,7 @@ export const Current = ({
   <span
     aria-hidden
     style={{ viewTransitionName: name }}
-    className={cx("absolute inset-0 -z-10 rounded-md bg-selected", className)}
+    className={cx("absolute -z-10", className)}
   />
 );
 
@@ -66,13 +66,11 @@ export function Reveal({
 /** Opens a page: its title, its state, and what can be done on it. */
 export function PageHeader({
   title,
-  count,
   status,
   back,
   actions,
 }: {
   title: ReactNode;
-  count?: number;
   status?: ReactNode;
   back?: { label: string; href: string };
   actions?: ReactNode;
@@ -90,12 +88,9 @@ export function PageHeader({
       ) : null}
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <div className="flex min-w-0 items-baseline gap-2.5">
-            <h1 className="min-w-0 font-medium text-xl [overflow-wrap:anywhere] sm:text-2xl">
-              {title}
-            </h1>
-            {count ? <span className="text-faint text-lg tabular-nums">{count}</span> : null}
-          </div>
+          <h1 className="min-w-0 font-medium text-xl [overflow-wrap:anywhere] sm:text-2xl">
+            {title}
+          </h1>
           {status}
         </div>
         {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
@@ -142,27 +137,6 @@ export function Card({
   );
 }
 
-/** The first line of a card that is `flush`: what it is about, and one thing beside it. */
-export function CardHeader({
-  title,
-  detail,
-  aside,
-}: {
-  title: ReactNode;
-  detail?: ReactNode;
-  aside?: ReactNode;
-}) {
-  return (
-    <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-line border-b bg-sunken px-4 py-2.5">
-      <div className="min-w-0 [overflow-wrap:anywhere]">
-        <h2 className="font-medium">{title}</h2>
-        {detail ? <p className="text-muted text-sm">{detail}</p> : null}
-      </div>
-      {aside}
-    </div>
-  );
-}
-
 /** The parts of one page, each with its own URL. */
 export function Tabs({
   label,
@@ -170,7 +144,7 @@ export function Tabs({
   current,
 }: {
   label: string;
-  tabs: { id: string; label: string; href: string; count?: number }[];
+  tabs: { id: string; label: string; href: string }[];
   current: string;
 }) {
   return (
@@ -184,15 +158,14 @@ export function Tabs({
           href={tab.href}
           aria-current={tab.id === current ? "page" : undefined}
           className={cx(
-            "relative isolate flex h-10 shrink-0 items-center gap-1.5 font-medium transition-colors duration-100 focus-visible:-outline-offset-2",
+            "relative isolate flex h-10 shrink-0 items-center font-medium transition-colors duration-100 focus-visible:-outline-offset-2",
             tab.id === current ? "text-ink" : "text-muted hover:text-ink",
           )}
         >
           {tab.id === current ? (
-            <Current name="tab-current" className="top-auto h-0.5 rounded-none bg-ink" />
+            <Current name="tab-current" className="inset-x-0 bottom-0 h-0.5 bg-ink" />
           ) : null}
           {tab.label}
-          {tab.count ? <Count>{tab.count}</Count> : null}
         </A>
       ))}
     </nav>
@@ -249,26 +222,18 @@ export function Alert({
   );
 }
 
-/** What a page says when it has nothing to list. */
+/** What a page says when it has nothing to list: that, and what would be there. */
 export function EmptyState({
-  icon,
   title,
   description,
   action,
 }: {
-  icon: ReactNode;
   title: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
 }) {
   return (
     <div className="arrive flex flex-col items-center gap-4 px-6 py-(--empty-pad,5rem) text-center">
-      <span
-        aria-hidden
-        className="grid size-10 place-items-center rounded-lg border border-line-strong bg-surface text-muted shadow-control"
-      >
-        {icon}
-      </span>
       <div className="flex max-w-[44ch] flex-col gap-1 [overflow-wrap:anywhere]">
         <p className="font-medium">{title}</p>
         {description ? <p className="text-muted">{description}</p> : null}

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fingerprint, X } from "lucide-react";
+import { X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { type Account, ask, client, fieldError, type Instance, type Passkey } from "../api.ts";
 import { plural, ROLE, when } from "../format.ts";
@@ -10,6 +10,7 @@ import {
   Checkbox,
   Dialog,
   Field,
+  Hint,
   Input,
   KeyValue,
   Segmented,
@@ -86,14 +87,11 @@ function PasswordForm({ account, onDone }: { account: Account; onDone: () => voi
             onChange={(e) => setCurrent(e.currentTarget.value)}
           />
         </Field>
-        <Field
-          label="New password"
-          help="At least 12 characters"
-          error={fieldError(save.error, "password")}
-        >
+        <Field label="New password" error={fieldError(save.error, "password")}>
           <Input
             required
             type="password"
+            placeholder="At least 12 characters"
             minLength={12}
             autoComplete="new-password"
             value={password}
@@ -198,18 +196,15 @@ function PasskeyLine({
     failed: "The passkey was not removed.",
   });
   return (
-    <li className="flex items-center gap-2.5">
-      <Fingerprint size={16} aria-hidden className="shrink-0 text-muted" />
-      <span className="min-w-0 flex-1">
-        <span className="block">{passkey.name}</span>
-        <span className="block text-muted text-sm">
-          {passkey.last_used_at
-            ? `Used ${when(passkey.last_used_at)}`
-            : `Added ${when(passkey.created_at)}`}
-        </span>
+    <li className="flex min-h-7 items-center gap-3">
+      <span className="min-w-0 flex-1">{passkey.name}</span>
+      <span className="text-muted text-sm">
+        {passkey.last_used_at
+          ? `Used ${when(passkey.last_used_at)}`
+          : `Added ${when(passkey.created_at)}`}
       </span>
       {last && required ? (
-        <span className="text-muted text-sm">Your only one, and everyone needs one</span>
+        <Hint about={passkey.name}>Everyone needs a passkey, and this is your only one.</Hint>
       ) : null}
       <Confirm
         trigger={
@@ -272,7 +267,6 @@ function Elsewhere({ browsers }: { browsers: number }) {
     done: ({ sessions }) => `Logged out in ${plural(sessions, "browser", "browsers")}`,
     failed: "You were not logged out.",
   });
-  if (browsers === 0) return <span className="text-muted">Only this browser</span>;
   return (
     <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
       {`This browser and ${plural(browsers, "other", "others")}`}
@@ -295,26 +289,24 @@ function useNotices() {
   });
 }
 
-function OwnNotices({ account, instance }: { account: Account; instance: Instance }) {
+function OwnNotices({ account }: { account: Account }) {
   const save = useNotices();
-  if (instance.notice_address === account.email)
-    return <span className="text-muted">The notice address is yours</span>;
-  const on = save.isPending ? save.variables : account.notices;
-  const off = instance.sending === "off";
   return (
     <Checkbox
       label={NOTICES}
-      hint={
-        off
-          ? "The instance does not send mail yet"
-          : "At most one per inbox every 10 minutes, without the message itself"
-      }
-      checked={on}
-      disabled={off && !on}
+      hint="At most one per inbox every 10 minutes, without the message itself."
+      checked={save.isPending ? save.variables : account.notices}
       onChange={(event) => save.mutate(event.currentTarget.checked)}
     />
   );
 }
+
+/** Whether a mail about what waits is a choice of this person: they decide, the instance sends, and no other setting mails them already. */
+const mayChooseNotices = (account: Account | undefined, instance: Instance) =>
+  account !== undefined &&
+  account.role !== "reader" &&
+  instance.notice_address !== account.email &&
+  (instance.sending !== "off" || account.notices);
 
 /** What an empty Review offers somebody who decides: a mail once it is not empty. */
 export function NoticesOffer() {
@@ -322,15 +314,7 @@ export function NoticesOffer() {
   const account = useQuery({ ...accountQuery(), enabled: decides }).data;
   const instance = useQuery({ ...instanceQuery(), enabled: false }).data;
   const save = useNotices();
-  if (
-    !decides ||
-    !account ||
-    account.notices ||
-    !instance ||
-    instance.sending === "off" ||
-    instance.notice_address === account.email
-  )
-    return null;
+  if (!instance || account?.notices || !mayChooseNotices(account, instance)) return null;
   return (
     <Button loading={save.isPending} onClick={() => save.mutate(true)}>
       {NOTICES}
@@ -363,17 +347,11 @@ export function AccountCard({ instance }: { instance: Instance }) {
               <Passkeys account={account} required={instance.passkeys_required} />
             ) : null,
           },
-          {
-            label: "Logged in",
-            value: account ? <Elsewhere browsers={account.elsewhere} /> : null,
-          },
-          ...(account && account.role !== "reader"
-            ? [
-                {
-                  label: "Notices",
-                  value: <OwnNotices account={account} instance={instance} />,
-                },
-              ]
+          ...(account?.elsewhere
+            ? [{ label: "Logged in", value: <Elsewhere browsers={account.elsewhere} /> }]
+            : []),
+          ...(account && mayChooseNotices(account, instance)
+            ? [{ label: "Notices", value: <OwnNotices account={account} /> }]
             : []),
           {
             label: "Appearance",

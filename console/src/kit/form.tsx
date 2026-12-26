@@ -8,6 +8,7 @@ import {
   useId,
 } from "react";
 import { cx } from "./cx.ts";
+import { Hint } from "./hint.tsx";
 
 interface FieldParts {
   id: string;
@@ -21,24 +22,41 @@ const useField = () => useContext(FieldContext);
 
 const LABEL = "font-medium text-ink text-sm";
 
+/** What a group of controls or one of them is called, and what explains it to who asks. */
+const Label = ({
+  help,
+  about,
+  children,
+}: {
+  help?: ReactNode;
+  about: string;
+  children: ReactNode;
+}) => (
+  <span className="flex min-w-0 items-center gap-1.5">
+    {children}
+    {help ? <Hint about={about}>{help}</Hint> : null}
+  </span>
+);
+
 /**
- * A label above, one control, and one line below: what is wrong with the
- * value, or else the help. An error moves the focus to the control.
+ * A label above one control. A line below it says what is wrong with the
+ * value, and nothing else. An error moves the focus to the control.
  */
 export function Field({
   label,
   help,
+  aside,
   error,
-  optional,
   className,
   children,
 }: {
-  label: ReactNode;
+  label: string;
+  /** What a person may want to know about the field, beside its label. */
   help?: ReactNode;
-  /** What is wrong with the value; it takes the place of the help. */
+  /** What a person does for the field elsewhere, such as making the key it asks for. */
+  aside?: ReactNode;
+  /** What is wrong with the value. */
   error?: ReactNode;
-  /** Says beside the label that the field may stay empty. */
-  optional?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -51,10 +69,12 @@ export function Field({
   return (
     <div className={cx("flex min-w-0 flex-col gap-1.5", className)}>
       <div className="flex items-baseline justify-between gap-3">
-        <label className={LABEL} htmlFor={id}>
-          {label}
-        </label>
-        {optional ? <span className="text-faint text-sm">Optional</span> : null}
+        <Label help={help} about={label}>
+          <label className={LABEL} htmlFor={id}>
+            {label}
+          </label>
+        </Label>
+        {aside ? <span className="text-sm">{aside}</span> : null}
       </div>
       <FieldContext.Provider value={{ id, describedBy, invalid: Boolean(error) }}>
         {children}
@@ -65,7 +85,7 @@ export function Field({
           <span className="min-w-0 [overflow-wrap:anywhere]">{error}</span>
         </span>
       ) : help ? (
-        <span className="text-muted text-sm [overflow-wrap:anywhere]" id={describedBy}>
+        <span id={describedBy} hidden>
           {help}
         </span>
       ) : null}
@@ -121,8 +141,8 @@ export function Textarea({
         aria-invalid={field?.invalid || undefined}
         className={cx(
           INNER,
-          "field-sizing-content block resize-none px-3 py-1.5",
-          tall ? "min-h-48" : "min-h-20",
+          "scroll-quiet field-sizing-content block max-h-60 resize-none overflow-y-auto px-3 py-1.5",
+          tall ? "min-h-48" : "min-h-16",
           mono && "font-mono text-sm leading-5",
         )}
         {...rest}
@@ -154,20 +174,22 @@ export function Select({ children, className, ...rest }: ComponentProps<"select"
   );
 }
 
-const Hint = ({ children }: { children?: ReactNode }) =>
-  children ? <span className="block font-normal text-muted text-sm">{children}</span> : null;
+const CHOICE =
+  "group flex min-h-7 min-w-0 items-start gap-2.5 py-1 has-disabled:cursor-default has-disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:py-3";
 
 /** A choice that waits for the button of its form. */
 export function Checkbox({
   label,
   hint,
   ...rest
-}: Omit<ComponentProps<"input">, "type"> & { label: ReactNode; hint?: ReactNode }) {
-  return (
-    <label className="group flex min-h-7 min-w-0 items-start gap-2.5 py-1 has-disabled:cursor-default has-disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:py-3">
+}: Omit<ComponentProps<"input">, "type"> & { label: string; hint?: ReactNode }) {
+  const id = useId();
+  const choice = (
+    <label className={CHOICE}>
       <span className="relative mt-0.5 grid size-4 shrink-0 place-items-center">
         <input
           type="checkbox"
+          aria-describedby={hint ? id : undefined}
           className="peer absolute inset-0 appearance-none rounded-[4px] border border-control bg-surface shadow-control transition-colors duration-100 checked:border-primary checked:bg-primary group-hover:not-checked:not-disabled:border-ink"
           {...rest}
         />
@@ -178,65 +200,108 @@ export function Checkbox({
           className="pointer-events-none relative scale-75 text-on-primary opacity-0 transition-[opacity,scale] duration-100 peer-checked:scale-100 peer-checked:opacity-100 motion-reduce:transition-none"
         />
       </span>
-      <span className="min-w-0 [overflow-wrap:anywhere]">
-        {label}
-        <Hint>{hint}</Hint>
-      </span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
     </label>
+  );
+  if (!hint) return choice;
+  return (
+    <div className="flex min-w-0 items-start gap-1.5">
+      {choice}
+      <span className="flex h-7 items-center pointer-coarse:h-11">
+        <Hint about={label}>{hint}</Hint>
+      </span>
+      <span id={id} hidden>
+        {hint}
+      </span>
+    </div>
   );
 }
 
-/** The name of a group of choices, which looks like the label of a field. */
-export const Legend = ({ children }: { children: ReactNode }) => (
-  <legend className={cx(LABEL, "mb-1.5")}>{children}</legend>
-);
+/** Choices under one name, which looks like the label of a field. */
+export function Choices({
+  label,
+  help,
+  wide,
+  children,
+}: {
+  label: string;
+  help?: ReactNode;
+  /** Two beside each other where there is room, for many short ones. */
+  wide?: boolean;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <fieldset aria-labelledby={id} className="flex min-w-0 flex-col">
+      <Label help={help} about={label}>
+        <span id={id} className={LABEL}>
+          {label}
+        </span>
+      </Label>
+      <div className={cx("pt-1", wide && "grid gap-x-5 sm:grid-cols-2")}>{children}</div>
+    </fieldset>
+  );
+}
 
 export interface RadioOption<Value extends string> {
   value: Value;
-  label: ReactNode;
-  hint?: ReactNode;
+  label: string;
+  /** What it does, among the others beside the name of the group. */
+  hint?: string;
   disabled?: boolean;
 }
 
-/** One answer out of a few, each with room for a line that explains it. */
+/** One answer out of a few. What each does stands together, beside the name of the group. */
 export function RadioGroup<Value extends string>({
   label,
   value,
   onValueChange,
   options,
 }: {
-  label: ReactNode;
+  label: string;
   value: Value;
   onValueChange: (value: Value) => void;
   options: RadioOption<Value>[];
 }) {
   const name = useId();
+  const explained = options.filter((option) => option.hint);
   return (
-    <fieldset className="min-w-0">
-      <Legend>{label}</Legend>
-      <div className="divide-y divide-line overflow-hidden rounded-lg border border-line-strong bg-surface shadow-control">
-        {options.map((option) => (
-          <label
-            key={option.value}
-            className="group flex items-start gap-3 px-3.5 py-2.5 transition-colors duration-100 has-focus-visible:outline-2 has-focus-visible:outline-focus has-focus-visible:-outline-offset-2 hover:bg-sunken has-checked:bg-sunken has-disabled:cursor-default has-disabled:opacity-50 has-disabled:hover:bg-transparent pointer-coarse:py-3"
-          >
-            <input
-              type="radio"
-              name={name}
-              value={option.value}
-              checked={option.value === value}
-              disabled={option.disabled}
-              onChange={() => onValueChange(option.value)}
-              className="mt-0.5 size-4 shrink-0 appearance-none rounded-full border border-control bg-surface outline-none transition-[border-width,border-color] duration-100 checked:border-[5px] checked:border-primary group-hover:not-checked:not-disabled:border-ink"
-            />
-            <span className="min-w-0 [overflow-wrap:anywhere]">
-              <span className="font-medium">{option.label}</span>
-              <Hint>{option.hint}</Hint>
+    <Choices
+      label={label}
+      help={
+        explained.length ? (
+          <dl className="flex flex-col gap-2">
+            {explained.map((option) => (
+              <div key={option.value}>
+                <dt className="font-medium">{option.label}</dt>
+                <dd className="text-muted">{option.hint}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : undefined
+      }
+    >
+      {options.map((option) => (
+        <label key={option.value} className={CHOICE}>
+          <input
+            type="radio"
+            name={name}
+            value={option.value}
+            checked={option.value === value}
+            disabled={option.disabled}
+            aria-describedby={option.hint ? `${name}-${option.value}` : undefined}
+            onChange={() => onValueChange(option.value)}
+            className="mt-0.5 size-4 shrink-0 appearance-none rounded-full border border-control bg-surface shadow-control transition-[border-width,border-color] duration-100 checked:border-[5px] checked:border-primary group-hover:not-checked:not-disabled:border-ink"
+          />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{option.label}</span>
+          {option.hint ? (
+            <span id={`${name}-${option.value}`} hidden>
+              {option.hint}
             </span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
+          ) : null}
+        </label>
+      ))}
+    </Choices>
   );
 }
 

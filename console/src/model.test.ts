@@ -19,7 +19,7 @@ import { MARK } from "./kit/drawings.ts";
 import { guides } from "./pages/agents-model.ts";
 import { parseRequest } from "./pages/consent.tsx";
 import { snippets } from "./pages/keys.tsx";
-import { draftOf, limitsOf, NO_LIMITS, otherLimits, usageOf, withLimits } from "./pages/limits.tsx";
+import { draftOf, limitsOf, limitsText, NO_LIMITS, withLimits } from "./pages/limits.tsx";
 import { PRESETS, regionOf, senderOf } from "./pages/sending-model.ts";
 import { inboxPath, placeOf, rememberReturn, splitHref, takeReturn, threadPath } from "./paths.ts";
 
@@ -263,14 +263,12 @@ test("limits leave out what a person left empty, and come back as they were type
 
 test("a row says what was written against the limit", () => {
   const usage = { messages: 3, new_recipients: 1 };
-  expect(usageOf({}, usage)).toBe("3 messages");
-  expect(usageOf({}, { messages: 0, new_recipients: 0 })).toBe("None");
-  expect(usageOf({ daily_messages: 1 }, usage)).toBe("3 of 1 message");
-  expect(otherLimits({}, usage)).toBe("");
+  expect(limitsText({}, usage)).toBe("");
+  expect(limitsText({ daily_messages: 1 }, usage)).toBe("3 of 1 message in 24 hours");
   expect(
-    otherLimits({ daily_new_recipients: 2, recipient_domains: ["a.example", "b.example"] }, usage),
-  ).toBe("1 of 2 new recipients · Only to 2 domains");
-  expect(otherLimits({ reads: "text" }, usage)).toBe("Reads only text");
+    limitsText({ daily_new_recipients: 2, recipient_domains: ["a.example", "b.example"] }, usage),
+  ).toBe("1 of 2 new recipients, only to 2 domains");
+  expect(limitsText({ reads: "text" }, usage)).toBe("Reads only text");
 });
 
 test("a message in practice says what would have happened, in the thread and in its history", () => {

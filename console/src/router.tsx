@@ -10,7 +10,6 @@ import {
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
-import { CloudOff, Lock } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { errorText, type Instance, isSignedOut, needsPasskey, type Role } from "./api.ts";
 import {
@@ -90,11 +89,7 @@ function SignedIn() {
   if (instance.isError)
     return (
       <main className="grid min-h-dvh place-items-center">
-        <EmptyState
-          icon={<CloudOff size={16} />}
-          title="The console did not load."
-          description={errorText(instance.error)}
-        />
+        <EmptyState title="The console did not load." description={errorText(instance.error)} />
       </main>
     );
   return null;
@@ -157,7 +152,6 @@ function Broken() {
   return (
     <main className="grid min-h-dvh place-items-center">
       <EmptyState
-        icon={<CloudOff size={16} />}
         title="This page did not load."
         action={<Button onClick={() => window.location.reload()}>Load it again</Button>}
       />
@@ -169,7 +163,6 @@ function NotFound() {
   return (
     <Page>
       <EmptyState
-        icon={<CloudOff size={16} />}
         title="This page does not exist."
         action={
           <Link className={LINK} to={INBOXES}>
@@ -186,7 +179,6 @@ function ForAdmin({ children }: { children: ReactNode }) {
   if (useRole("admin")) return children;
   return (
     <EmptyState
-      icon={<Lock size={16} />}
       title="Only administrators open this page."
       action={
         <Link className={LINK} to={INBOXES}>
@@ -357,7 +349,11 @@ const routes = [
     },
     ADMIN,
   ),
-  page(AGENTS, ({ search }) => <AgentsPage current={agentClientOf(search.client)} />, ADMIN),
+  page(
+    AGENTS,
+    ({ search, go }) => <AgentsPage current={agentClientOf(search.client)} onNavigate={go} />,
+    ADMIN,
+  ),
   page(KEYS, () => <KeysPage />, ADMIN),
   page(WEBHOOKS, () => <WebhooksPage />, ADMIN),
   page(ACTIVITY, () => <ActivityPage />, ADMIN),

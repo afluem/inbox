@@ -63,7 +63,7 @@ export interface LinkRow {
 /** What holds the rows of a list or a table: one line around them, and one between each two. */
 const FRAME = "overflow-hidden rounded-lg border border-line";
 
-const FOOT = "border-line border-t px-4";
+const FOOT = "border-line px-4 has-[button]:border-t";
 
 /** Records, each one link to its page. */
 export function LinkList({
@@ -88,7 +88,7 @@ export function LinkList({
             <A
               data-row
               href={row.href}
-              className="group flex min-h-13 items-center gap-4 px-4 py-2 transition-colors duration-100 hover:bg-hover focus-visible:bg-hover focus-visible:-outline-offset-2"
+              className="group flex min-h-11 items-center gap-4 px-4 py-2 transition-colors duration-100 hover:bg-hover focus-visible:bg-hover focus-visible:-outline-offset-2"
             >
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate font-medium">{row.title}</span>
@@ -219,7 +219,7 @@ export function ListSearch({
   );
 }
 
-/** The foot of a list that has more rows. */
+/** The foot of a list that has more rows. It tells who does not see them how many there are. */
 export function LoadMore({
   shown,
   loading,
@@ -231,11 +231,17 @@ export function LoadMore({
   onLoadMore?: () => void;
 }) {
   return (
-    <div className="flex min-h-11 items-center justify-between gap-3 py-2 text-muted text-sm">
-      <span role="status" className="tabular-nums">{`${shown.toLocaleString("en-US")} shown`}</span>
+    <div className="relative has-[button]:py-2">
+      <span role="status" className="sr-only">{`${shown.toLocaleString("en-US")} shown`}</span>
       {onLoadMore ? (
-        <Button size="sm" loading={loading} onClick={onLoadMore}>
-          Load more
+        <Button
+          size="sm"
+          variant="ghost"
+          className="-ml-2.5"
+          loading={loading}
+          onClick={onLoadMore}
+        >
+          Show more
         </Button>
       ) : null}
     </div>
@@ -262,7 +268,7 @@ const WIDE = "@max-[599px]:hidden";
 
 const BRIEF = "@min-[600px]:hidden";
 
-const LINE = "truncate font-normal text-muted text-sm";
+const LINE = "font-normal text-muted text-sm";
 
 const SKELETON = ["56%", "72%", "44%", "64%", "50%"];
 
@@ -327,12 +333,12 @@ export function DataTable<Row>({
                   scope="col"
                   style={{ width: column.width }}
                   className={cx(
-                    "h-9 truncate px-3 font-medium text-muted text-xs first:pl-4 last:pr-4",
+                    "h-9 truncate px-3 font-medium text-muted text-xs first:pl-4 last:pr-4 @max-[599px]:h-0",
                     column.align === "end" && "text-right",
                     column.wide && WIDE,
                   )}
                 >
-                  {column.header}
+                  <span className="@max-[599px]:sr-only">{column.header}</span>
                 </th>
               ))}
             </tr>
@@ -340,7 +346,7 @@ export function DataTable<Row>({
           <tbody ref={body} onKeyDown={onRowKeys} className={motion}>
             {waits
               ? SKELETON.map((width, n) => (
-                  <tr key={width} className="border-line border-t">
+                  <tr key={width} className="border-line border-t @max-[599px]:first:border-t-0">
                     {columns.map((column, i) => (
                       <td
                         key={column.id}
@@ -361,7 +367,7 @@ export function DataTable<Row>({
                   key={rowKey(row)}
                   onClick={href ? followRow : undefined}
                   className={cx(
-                    "border-line border-t transition-colors duration-100 hover:bg-hover",
+                    "border-line border-t transition-colors duration-100 hover:bg-hover @max-[599px]:first:border-t-0",
                     href &&
                       "cursor-pointer outline-focus -outline-offset-2 has-[a[data-row]:focus-visible]:bg-hover has-[a[data-row]:focus-visible]:outline-2",
                   )}
@@ -394,9 +400,13 @@ export function DataTable<Row>({
                           </div>
                         )}
                         {detail ? (
-                          <div className={cx(LINE, brief ? WIDE : null)}>{detail}</div>
+                          <div
+                            className={cx(LINE, "[overflow-wrap:anywhere]", brief ? WIDE : null)}
+                          >
+                            {detail}
+                          </div>
                         ) : null}
-                        {brief ? <div className={cx(LINE, BRIEF)}>{brief}</div> : null}
+                        {brief ? <div className={cx(LINE, "truncate", BRIEF)}>{brief}</div> : null}
                       </td>
                     );
                   })}
@@ -404,7 +414,7 @@ export function DataTable<Row>({
               );
             })}
             {!waits && rows.length === 0 && empty ? (
-              <tr className="border-line border-t">
+              <tr className="border-line border-t @max-[599px]:border-t-0">
                 <td colSpan={columns.length} className="[--empty-pad:3rem]">
                   {empty}
                 </td>

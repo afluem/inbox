@@ -12,8 +12,8 @@ import {
   EmptyState,
   Field,
   Input,
+  Menu,
   PageHeader,
-  PageIcon,
   RadioGroup,
   SecretDialog,
   Segmented,
@@ -26,12 +26,13 @@ import {
   InboxScope,
   LoadFailed,
   Proof,
+  RowMenu,
   Scope,
   useAction,
-  useScopeText,
+  useReach,
   useTitle,
 } from "../ui.tsx";
-import { EditLimits, LimitChoice, NO_LIMITS, otherLimits, usageOf, withLimits } from "./limits.tsx";
+import { EditLimits, LimitChoice, limitsText, NO_LIMITS, withLimits } from "./limits.tsx";
 
 const LEVELS: Access[] = ["read", "send", "manage", "ingest", "returns"];
 
@@ -93,7 +94,7 @@ function KeyUse({ created }: { created: CreatedKey }) {
           options={calls.map((c) => ({ value: c.id, label: c.label }))}
         />
       ) : null}
-      {call ? <CodeBlock title={call.label} code={call.code} /> : null}
+      {call ? <CodeBlock code={call.code} /> : null}
     </div>
   );
 }
@@ -195,21 +196,46 @@ function CreateKey() {
   );
 }
 
-function Revoke({ apiKey }: { apiKey: Key }) {
+function Actions({ apiKey }: { apiKey: Key }) {
+  const [asked, setAsked] = useState<"limits" | "revoke">();
+  const params = { path: { id: apiKey.id } };
   const revoke = useAction({
-    run: () => ask(client.DELETE("/v1/keys/{id}", { params: { path: { id: apiKey.id } } })),
+    run: () => ask(client.DELETE("/v1/keys/{id}", { params })),
     done: () => `Revoked ${apiKey.name}`,
     failed: "The key was not revoked.",
   });
+  const toggle = (what: typeof asked) => (open: boolean) => setAsked(open ? what : undefined);
   return (
-    <Confirm
-      trigger={{ loading: revoke.isPending, children: "Revoke" }}
-      title={`Revoke ${apiKey.name}?`}
-      action="Revoke key"
-      onConfirm={() => revoke.mutate()}
-    >
-      Programs that use it get 401 at once. A revoked key cannot be restored.
-    </Confirm>
+    <>
+      <RowMenu of={apiKey.name} loading={revoke.isPending}>
+        {apiKey.access === "ingest" ? null : (
+          <>
+            <Menu.Item onClick={() => setAsked("limits")}>Limits</Menu.Item>
+            <Menu.Separator />
+          </>
+        )}
+        <Menu.Item variant="danger" onClick={() => setAsked("revoke")}>
+          Revoke
+        </Menu.Item>
+      </RowMenu>
+      <EditLimits
+        open={asked === "limits"}
+        onOpenChange={toggle("limits")}
+        name={apiKey.name}
+        writes={writes(apiKey)}
+        limits={apiKey.limits}
+        save={(limits) => ask(client.PATCH("/v1/keys/{id}", { params, body: { limits } }))}
+      />
+      <Confirm
+        open={asked === "revoke"}
+        onOpenChange={toggle("revoke")}
+        title={`Revoke ${apiKey.name}?`}
+        action="Revoke key"
+        onConfirm={() => revoke.mutate()}
+      >
+        Programs that use it get 401 at once. A revoked key cannot be restored.
+      </Confirm>
+    </>
   );
 }
 
@@ -217,40 +243,41 @@ const writes = (k: { access: Access }) => k.access === "send" || k.access === "m
 
 export function KeysPage() {
   const keys = useQuery(keysQuery());
-  const scope = useScopeText();
+  const reach = useReach();
   useTitle("API keys");
   const columns: Column<Key>[] = [
     {
       id: "name",
       header: "Name",
       cell: (k) => k.name,
-      detail: (k) => <span className="font-mono text-xs">{`ibx_...${k.hint}`}</span>,
-      brief: (k) =>
-        `${writes(k) ? `${usageOf(k.limits, k.usage)} in 24 hours · ` : ""}${ACCESS[k.access].label} · ${k.inboxes.length ? scope(k.inboxes) : "Every inbox"}`,
+      detail: (k) => limitsText(k.limits, k.usage),
+      brief: (k) => reach(ACCESS[k.access].label, k.inboxes),
+    },
+    {
+      id: "hint",
+      header: "Key",
+      width: 112,
+      wide: true,
+      cell: (k) => <span className="font-mono text-sm">{`...${k.hint}`}</span>,
     },
     {
       id: "access",
       header: "Access",
-      width: 176,
+      width: 160,
       wide: true,
       cell: (k) => ACCESS[k.access].label,
-      detail: (k) => <Scope ids={k.inboxes} />,
     },
     {
-      id: "today",
-      header: "Last 24 hours",
-      width: 216,
+      id: "inboxes",
+      header: "Inboxes",
+      width: 192,
       wide: true,
-      cell: (k) => (writes(k) ? usageOf(k.limits, k.usage) : <span className="text-faint">-</span>),
-      detail: (k) => {
-        const rest = otherLimits(k.limits, k.usage);
-        return rest ? <span title={rest}>{rest}</span> : undefined;
-      },
+      cell: (k) => <Scope ids={k.inboxes} />,
     },
     {
       id: "used",
       header: "Last used",
-      width: 88,
+      width: 96,
       wide: true,
       align: "end",
       cell: (k) =>
@@ -263,34 +290,15 @@ export function KeysPage() {
     {
       id: "actions",
       header: "",
-      width: 148,
+      width: 56,
       align: "end",
       control: true,
-      cell: (k) => (
-        <span className="flex items-center justify-end">
-          {k.access === "ingest" ? null : (
-            <EditLimits
-              name={k.name}
-              writes={writes(k)}
-              limits={k.limits}
-              save={(limits) =>
-                ask(
-                  client.PATCH("/v1/keys/{id}", {
-                    params: { path: { id: k.id } },
-                    body: { limits },
-                  }),
-                )
-              }
-            />
-          )}
-          <Revoke apiKey={k} />
-        </span>
-      ),
+      cell: (k) => <Actions apiKey={k} />,
     },
   ];
   return (
     <>
-      <PageHeader title="API keys" count={keys.data?.data.length} actions={<CreateKey />} />
+      <PageHeader title="API keys" actions={<CreateKey />} />
       {keys.isError && !keys.data ? (
         <LoadFailed what="The keys" error={keys.error} />
       ) : (
@@ -300,7 +308,7 @@ export function KeysPage() {
           rows={keys.data?.data ?? []}
           rowKey={(k) => k.id}
           loading={keys.isPending}
-          empty={<EmptyState icon={<PageIcon name="key" />} title="No API keys yet." />}
+          empty={<EmptyState title="No API keys yet." />}
         />
       )}
     </>

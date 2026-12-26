@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ellipsis, Fingerprint, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import {
   ask,
@@ -12,16 +12,16 @@ import {
 } from "../api.ts";
 import { plural, ROLE, stamp, when } from "../format.ts";
 import {
+  A,
   Alert,
-  Avatar,
   Button,
-  Card,
   Checkbox,
   type Column,
   DataTable,
   Dialog,
   Field,
   Input,
+  LINK,
   Menu,
   PageHeader,
   RadioGroup,
@@ -30,6 +30,7 @@ import {
   Status,
   Timestamp,
 } from "../kit/index.ts";
+import { SETTINGS } from "../paths.ts";
 import { instanceQuery, invitationsQuery, peopleQuery } from "../queries.ts";
 import {
   Confirm,
@@ -37,9 +38,10 @@ import {
   InboxScope,
   LoadFailed,
   Proof,
+  RowMenu,
   Scope,
   useAction,
-  useScopeText,
+  useReach,
   useTitle,
 } from "../ui.tsx";
 
@@ -245,34 +247,17 @@ function PersonMenu({ person, only }: { person: Person; only: boolean }) {
     setAsked(open ? what : undefined);
   return (
     <>
-      <Menu.Root>
-        <Menu.Trigger
-          render={
-            <Button
-              size="sm"
-              variant="ghost"
-              iconOnly
-              aria-label={`Actions for ${person.email}`}
-              loading={link.isPending || remove.isPending}
-            />
-          }
-        >
-          <Ellipsis size={16} aria-hidden />
-        </Menu.Trigger>
-        <Menu.Popup align="end">
-          {only ? <Menu.Label>The only administrator</Menu.Label> : null}
-          <Menu.Item disabled={only} onClick={() => setAsked("access")}>
-            Change access
-          </Menu.Item>
-          {person.you ? null : (
-            <Menu.Item onClick={() => link.mutate()}>New password link</Menu.Item>
-          )}
-          <Menu.Separator />
-          <Menu.Item variant="danger" disabled={only} onClick={() => setAsked("remove")}>
-            Remove
-          </Menu.Item>
-        </Menu.Popup>
-      </Menu.Root>
+      <RowMenu of={person.email} loading={link.isPending || remove.isPending}>
+        {only ? <Menu.Label>The only administrator</Menu.Label> : null}
+        <Menu.Item disabled={only} onClick={() => setAsked("access")}>
+          Change access
+        </Menu.Item>
+        {person.you ? null : <Menu.Item onClick={() => link.mutate()}>New password link</Menu.Item>}
+        <Menu.Separator />
+        <Menu.Item variant="danger" disabled={only} onClick={() => setAsked("remove")}>
+          Remove
+        </Menu.Item>
+      </RowMenu>
       <Dialog.Root open={asked === "access"} onOpenChange={toggle("access")}>
         <Dialog.Popup>
           <AccessForm person={person} onDone={() => setAsked(undefined)} />
@@ -320,28 +305,13 @@ function InvitationMenu({ invitation }: { invitation: Invitation }) {
   });
   return (
     <>
-      <Menu.Root>
-        <Menu.Trigger
-          render={
-            <Button
-              size="sm"
-              variant="ghost"
-              iconOnly
-              aria-label={`Actions for ${invitation.email}`}
-              loading={renew.isPending || withdraw.isPending}
-            />
-          }
-        >
-          <Ellipsis size={16} aria-hidden />
-        </Menu.Trigger>
-        <Menu.Popup align="end">
-          <Menu.Item onClick={() => renew.mutate()}>Invite again</Menu.Item>
-          <Menu.Separator />
-          <Menu.Item variant="danger" onClick={() => setAsking(true)}>
-            Withdraw
-          </Menu.Item>
-        </Menu.Popup>
-      </Menu.Root>
+      <RowMenu of={invitation.email} loading={renew.isPending || withdraw.isPending}>
+        <Menu.Item onClick={() => renew.mutate()}>Invite again</Menu.Item>
+        <Menu.Separator />
+        <Menu.Item variant="danger" onClick={() => setAsking(true)}>
+          Withdraw
+        </Menu.Item>
+      </RowMenu>
       <Confirm
         open={asking}
         onOpenChange={setAsking}
@@ -372,26 +342,28 @@ function PasskeyRule({ people, required }: { people: Person[]; required: boolean
   const own = without.some((p) => p.you);
   const stopped = `${plural(without.length, "person has", "people have")} none, and ${without.length === 1 ? "adds" : "add"} one before anything else.`;
   return (
-    <>
+    <div>
       <Checkbox
         label="Everyone needs a passkey"
-        hint={
-          own && !required
-            ? "Add one to your own account first, in Settings."
-            : without.length
-              ? stopped
-              : "Everyone has one. Who joins later adds one first."
-        }
+        hint={without.length ? stopped : "Everyone has one. Who joins later adds one first."}
         checked={save.isPending ? save.variables : required}
         disabled={own && !required}
         onChange={(event) => save.mutate(event.currentTarget.checked)}
       />
+      {own && !required ? (
+        <p className="pl-[26px] text-muted">
+          <A href={SETTINGS} className={LINK}>
+            Add one to your account
+          </A>
+          {" first."}
+        </p>
+      ) : null}
       <Proof before={save} />
-    </>
+    </div>
   );
 }
 
-/** What a role reaches, as the second line of a row. */
+/** The inboxes a role reaches. */
 const Reach = ({ role, inboxes }: Access) =>
   role === "admin" ? "Every inbox" : <Scope ids={inboxes} />;
 
@@ -400,47 +372,42 @@ export function PeoplePage() {
   const invitations = useQuery(invitationsQuery()).data?.data ?? [];
   const required =
     useQuery({ ...instanceQuery(), enabled: false }).data?.passkeys_required ?? false;
-  const scope = useScopeText();
+  const reach = useReach();
   useTitle("People");
-  const brief = ({ role, inboxes }: Access) =>
-    `${ROLE[role].label} · ${inboxes.length ? scope(inboxes) : "Every inbox"}`;
+  const brief = ({ role, inboxes }: Access) => reach(ROLE[role].label, inboxes);
   const admins = (people.data?.data ?? []).filter((p) => p.role === "admin").length;
-  const access = {
-    id: "role",
-    header: "Role",
-    width: 232,
-    wide: true,
-    cell: (p: Access) => ROLE[p.role].label,
-    detail: (p: Access) => <Reach {...p} />,
-  };
+  const access: Column<Access>[] = [
+    {
+      id: "role",
+      header: "Role",
+      width: 128,
+      wide: true,
+      cell: ({ role }) => ROLE[role].label,
+    },
+    {
+      id: "inboxes",
+      header: "Inboxes",
+      width: 216,
+      wide: true,
+      cell: (p) => <Reach {...p} />,
+    },
+  ];
   const columns: Column<Person>[] = [
     {
       id: "person",
       header: "Person",
       cell: (p) => (
         <span className="flex min-w-0 items-center gap-2.5">
-          <span className="max-sm:hidden">
-            <Avatar name={p.email} small />
-          </span>
           <span className="truncate">{p.email}</span>
           {p.you ? <span className="shrink-0 font-normal text-faint">You</span> : null}
-          {p.passkeys > 0 ? (
-            <Fingerprint
-              size={14}
-              role="img"
-              aria-label="Logs in with a passkey"
-              className="shrink-0 text-faint"
-            />
-          ) : required ? (
-            <span className="shrink-0 font-normal text-muted text-sm @max-[599px]:hidden">
-              No passkey yet
-            </span>
+          {required && !p.passkeys ? (
+            <span className="shrink-0 font-normal text-muted text-sm">No passkey yet</span>
           ) : null}
         </span>
       ),
-      brief: (p) => (required && !p.passkeys ? `No passkey yet · ${brief(p)}` : brief(p)),
+      brief,
     },
-    access,
+    ...access,
     {
       id: "seen",
       header: "Last here",
@@ -469,9 +436,9 @@ export function PeoplePage() {
       id: "person",
       header: "Person",
       cell: (i) => i.email,
-      brief: (i) => `${ended(i) ? "Link ended" : `Until ${when(i.expires_at)}`} · ${brief(i)}`,
+      brief: (i) => (ended(i) ? "The link ended" : brief(i)),
     },
-    access,
+    ...access,
     {
       id: "ends",
       header: "Link ends",
@@ -496,7 +463,7 @@ export function PeoplePage() {
   ];
   return (
     <>
-      <PageHeader title="People" count={people.data?.data.length} actions={<Invite />} />
+      <PageHeader title="People" actions={<Invite />} />
       {people.isError && !people.data ? (
         <LoadFailed what="The people" error={people.error} />
       ) : (
@@ -520,13 +487,7 @@ export function PeoplePage() {
           />
         </Section>
       ) : null}
-      {people.data ? (
-        <Section title="Log in">
-          <Card>
-            <PasskeyRule people={people.data.data} required={required} />
-          </Card>
-        </Section>
-      ) : null}
+      {people.data ? <PasskeyRule people={people.data.data} required={required} /> : null}
     </>
   );
 }

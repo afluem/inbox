@@ -16,7 +16,6 @@ export function hero(): void {
   const mails = all("[data-mail]");
   const rows = all("[data-row]");
   const sends = all<HTMLButtonElement>("[data-send]");
-  const restores = all<HTMLButtonElement>("[data-restore]");
   const outside = sends.filter((button) => !panes.contains(button));
   const stamp = find(".stamp", panes);
   const toast = find(".toast");
@@ -36,20 +35,10 @@ export function hero(): void {
     const left = waiting().length;
     for (const number of all("[data-count]")) number.textContent = String(left);
     const sent = those("approved");
-    const rejected = those("rejected").length;
-    const bar = find(".count");
-    find("b", bar).textContent = `${left} ${left === 1 ? "waits" : "wait"}`;
-    bar.dataset.waiting = String(left);
     find("[data-left]").textContent = sent.length
       ? `You sent ${sent.length === 1 ? "one message" : `${sent.length} messages`}, to ${names.format(sent.map((m) => m?.to.name ?? ""))}. ${left ? "The others still wait." : ""}`
-      : "Nothing has left this page yet. Nothing does until you press Send.";
-    const done = [sent.length && `sent ${sent.length}`, rejected && `rejected ${rejected}`];
-    find("[data-end-note]").textContent = decided.size
-      ? `You ${names.format(done.filter((part) => typeof part === "string"))}, and ${left ? `${left} still ${left > 1 ? "wait" : "waits"}` : "none waits"}.`
-      : "Every message on this page still waits.";
+      : "Nothing has left this page yet.";
     for (const button of outside) button.disabled = !left;
-    find(".end [data-send]").hidden = !left;
-    find(".end [data-restore]").hidden = Boolean(left);
   };
 
   const show = (index: number) => {
@@ -119,10 +108,8 @@ export function hero(): void {
       show(after.find((next) => next > index) ?? after[0] ?? -1);
       say(decision === "approved" ? "Approved the message" : "Rejected the message", trap);
       if (after.length && !within) return;
-      const next = after.length
-        ? find("[data-send]", mails[open])
-        : find("[data-restore]", pressed.closest<HTMLElement>(".end") ?? panes);
-      if (next?.offsetParent) next.focus({ preventScroll: true });
+      const next = after.length ? find("[data-send]", mails[open]) : find("[data-restore]", panes);
+      if (next.offsetParent) next.focus({ preventScroll: true });
     };
     const wait = decision === "approved" && !still.matches ? APPROVE : REJECT;
     rest = { timer: setTimeout(settle, wait), finish };
@@ -148,20 +135,17 @@ export function hero(): void {
       if (next !== undefined) show(next);
     });
   }
-  for (const button of restores) {
-    button.addEventListener("click", () => {
-      const within = panes.contains(button);
-      decided.clear();
-      toast.classList.remove("on");
-      for (const mail of mails) {
-        mail.classList.remove("approved", "rejected");
-        find("[data-state]", mail).textContent = "Waits for approval";
-      }
-      for (const row of rows) row.classList.remove("gone");
-      count();
-      show(0);
-      find("[data-send]", within ? mails[0] : find(".end")).focus({ preventScroll: true });
-    });
-  }
+  find("[data-restore]", panes).addEventListener("click", () => {
+    decided.clear();
+    toast.classList.remove("on");
+    for (const mail of mails) {
+      mail.classList.remove("approved", "rejected");
+      find("[data-state]", mail).textContent = "Waits for approval";
+    }
+    for (const row of rows) row.classList.remove("gone");
+    count();
+    show(0);
+    find("[data-send]", mails[0]).focus({ preventScroll: true });
+  });
   count();
 }

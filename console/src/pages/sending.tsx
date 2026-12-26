@@ -7,7 +7,6 @@ import {
   Alert,
   Button,
   Card,
-  CardHeader,
   cx,
   Field,
   FORM,
@@ -36,11 +35,9 @@ import {
   sendingPath,
   serviceOf,
 } from "./sending-model.ts";
-import { CameBack, NearBulk, Suppressions } from "./suppressions.tsx";
+import { CameBack, NearBulk, Paused, Suppressions } from "./suppressions.tsx";
 
 type Go = { onNavigate: (href: string) => void };
-
-const SECURITY = { starttls: "STARTTLS", tls: "TLS", none: "Not encrypted" };
 
 function Choose({ current }: { current: Sending }) {
   const rows = (services: Service[]) =>
@@ -48,7 +45,6 @@ function Choose({ current }: { current: Sending }) {
       id: s.id,
       href: sendingPath(s.id),
       title: s.label,
-      detail: s.needs,
       end:
         current.mode !== "off" && senderOf(current) === s.label ? (
           <Status status="ok">In use</Status>
@@ -90,19 +86,20 @@ function Outside({ href, children }: { href: string; children: ReactNode }) {
 
 function Password({
   label,
-  help,
+  aside,
   kept,
   value,
   onChange,
 }: {
   label: string;
-  help?: ReactNode;
+  /** Where the password is made. */
+  aside?: ReactNode;
   kept: boolean;
   value: string;
   onChange: (value: string) => void;
 }) {
   return (
-    <Field label={label} help={help}>
+    <Field label={label} aside={aside}>
       <Input
         type="password"
         mono
@@ -162,7 +159,7 @@ function PresetForm({ preset, current, onNavigate }: { preset: Preset; current: 
         </Field>
       ) : null}
       {preset.username ? null : (
-        <Field label={preset.usernameLabel}>
+        <Field label={preset.usernameLabel ?? "User name"}>
           <Input
             mono
             required
@@ -176,7 +173,7 @@ function PresetForm({ preset, current, onNavigate }: { preset: Preset; current: 
       )}
       <Password
         label={preset.secret}
-        help={<Outside href={preset.create.href(region)}>{preset.create.label}</Outside>}
+        aside={<Outside href={preset.create.href(region)}>{preset.create.label}</Outside>}
         kept={kept}
         value={secret}
         onChange={setSecret}
@@ -268,7 +265,7 @@ function ServerForm({ current, onNavigate }: { current: Sending } & Go) {
           <option value="none">None, for a private network</option>
         </Select>
       </Field>
-      <Field label="User name" help="Empty for a server that knows this one by its address">
+      <Field label="User name" help="Empty for a server that knows this one by its address.">
         <Input
           mono
           autoComplete="off"
@@ -313,26 +310,16 @@ function DirectForm({ local, onNavigate }: { local: boolean } & Go) {
       }}
     >
       <FormError title="This server cannot deliver mail." error={connect.error} />
-      <Card flush>
-        <KeyValue
-          divided
-          items={[
-            {
-              label: "Port 25",
-              value:
-                "Open towards other servers. AWS, Google Cloud and Azure block it by default. This is checked now.",
-            },
-            {
-              label: "DNS",
-              value: "SPF, DKIM, DMARC and reverse DNS. Domains shows the values once this is on.",
-            },
-            {
-              label: "Address",
-              value: "One with a clean history. Gmail and Outlook trust a new one slowly.",
-            },
-          ]}
-        />
-      </Card>
+      <KeyValue
+        items={[
+          {
+            label: "Port 25",
+            value: "Open towards other servers. AWS, Google Cloud and Azure block it by default.",
+          },
+          { label: "DNS", value: "SPF, DKIM, DMARC and reverse DNS. Domains shows the values." },
+          { label: "IP address", value: "Gmail and Outlook trust a new one slowly." },
+        ]}
+      />
       <div>
         <Button variant="primary" type="submit" loading={connect.isPending}>
           Check and turn on
@@ -493,21 +480,21 @@ function Test({
   );
 }
 
-/** How the mail leaves, in a few words under the name of who sends it. */
-function wayOf(s: Sending) {
-  if (s.mode === "direct") return "Delivers to the recipients' servers";
-  return senderOf(s) === s.host ? "SMTP server" : "Email service";
-}
-
 function facts(s: Sending): KeyValueItem[] {
-  if (s.mode === "direct") return [{ label: "Port", value: "25", mono: true }];
-  const items: KeyValueItem[] = [
-    { label: "Server", value: `${s.host}:${s.port}`, mono: true },
-    { label: "Encryption", value: SECURITY[s.security ?? "starttls"] },
+  if (s.mode === "direct")
+    return [{ label: "Service", value: "This server, to the servers of the recipients" }];
+  const service = senderOf(s);
+  return [
+    ...(service === s.host ? [] : [{ label: "Service", value: service }]),
+    {
+      label: "Server",
+      value: `${s.host}:${s.port}`,
+      mono: true,
+      help: s.fixed ? "INBOX_RELAY_URL sets it, where the instance runs." : undefined,
+    },
+    ...(s.security === "none" ? [{ label: "Encryption", value: "None" }] : []),
+    ...(s.username ? [{ label: "User name", value: s.username, mono: true }] : []),
   ];
-  if (s.username) items.push({ label: "User name", value: s.username, mono: true });
-  if (s.has_password) items.push({ label: "Password", value: "Stored" });
-  return items;
 }
 
 export function SendingPage({ service, onNavigate }: { service?: string } & Go) {
@@ -567,7 +554,6 @@ export function SendingPage({ service, onNavigate }: { service?: string } & Go) 
     <>
       <PageHeader
         title="Sending"
-        status={<Status status="ok">On</Status>}
         actions={
           current.fixed ? undefined : (
             <>
@@ -585,15 +571,12 @@ export function SendingPage({ service, onNavigate }: { service?: string } & Go) 
           )
         }
       />
-      {current.fixed ? (
-        <Alert title="INBOX_RELAY_URL sets this. Change it where the instance runs." />
-      ) : null}
+      <Paused />
+      <NearBulk />
       <Card flush>
-        <CardHeader title={senderOf(current)} detail={wayOf(current)} />
         <KeyValue divided items={facts(current)} />
       </Card>
       <Test current={current} local={local} email={instance.email} onNavigate={onNavigate} />
-      <NearBulk />
       <CameBack />
       <Suppressions />
     </>

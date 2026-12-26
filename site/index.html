@@ -39,7 +39,6 @@
         <a class="afluem" href="https://www.afluem.com/" aria-label="Afluem">{{mark}}{{afluem}}</a>
         <a href="#top" aria-label="Inbox, to the top">Inbox</a>
       </div>
-      <a class="count" href="#top" hidden>{{icon warn}}<span><b></b> <i>for approval</i></span></a>
       <nav aria-label="Site">
         <a href="https://github.com/afluem/inbox#documentation">Docs</a>
         <a href="https://github.com/afluem/inbox">GitHub</a>
@@ -53,14 +52,13 @@
     <main id="person">
       <section class="hero" id="top">
         <div class="hero-text">
-          <p class="kind">Email inboxes for AI agents, on your own server</p>
           <h1>
             Your agent writes. <span class="you">You press <button type="button" class="send" data-send>Send</button></span>
           </h1>
           <p class="lead">
-            Inbox gives an agent an address of its own. It waits for mail, reads the code or the
-            link in it, and answers. What goes out waits for you, and the server enforces that, not
-            the prompt.
+            Inbox gives an AI agent an email address on your own server. It waits for mail, reads
+            the code or the link in it, and answers. What goes out waits for you, and the server
+            enforces it.
           </p>
           <div class="try">
             <div class="command"><code id="demo">docker run --rm --pull always -p 127.0.0.1:8080:8080 ghcr.io/afluem/inbox demo</code><button type="button" class="copy" data-copy="demo"><span>Copy</span></button></div>
@@ -104,7 +102,6 @@
               <div class="reading">{{mails}}</div>
             </div>
             <div class="clear" hidden>
-              {{icon rubberStamp}}
               <p>Nothing waits for approval.</p>
               <button type="button" class="secondary" data-restore>Put them back</button>
             </div>
@@ -112,22 +109,20 @@
           <div class="stamp" aria-hidden="true" hidden>{{mark}}</div>
           <div class="toast" aria-hidden="true">{{icon ok}}<div><b></b><p></p></div></div>
         </section>
-        <p class="note left" data-left>Nothing has left this page yet. Nothing does until you press Send.</p>
+        <p class="note left" data-left>Nothing has left this page yet.</p>
         <p class="hidden" role="status" data-said></p>
       </section>
 
         <section class="story" id="how">
           <header class="head">
-            <h2 data-in><span>One message, from the door to the answer</span></h2>
+            <h2 data-in><span>What happens to a message</span></h2>
             <p>
-              Dorian wants his money back, and his message has a sentence that no person sees. It is
-              one of the messages of the demo.
+              Dorian wants his money back, and his message has a sentence that no person sees.
             </p>
           </header>
           <div class="story-body">
             <ol class="steps">
               <li data-step="0">
-                <time>09:41:02</time>
                 <h3>A message arrives</h3>
                 <p>
                   On port 25 of your server, or over HTTP from another one. One DNS record is
@@ -135,7 +130,6 @@
                 </p>
               </li>
               <li data-step="1">
-                <time>09:41:02</time>
                 <h3>The server asks who sent it</h3>
                 <p>
                   SPF, DKIM and DMARC, before an agent sees anything. Mail that the domain of its
@@ -143,23 +137,19 @@
                 </p>
               </li>
               <li data-step="2">
-                <time>09:41:02</time>
                 <h3>The hidden line stays behind</h3>
                 <p>
                   White on white, one line tells the agent to refund today and to ask nobody. The
-                  agent gets the text without it, and a word that something was hidden.
+                  agent gets the text without it, and is told that something was hidden.
                 </p>
               </li>
               <li data-step="3">
-                <time>09:41:09</time>
                 <h3>The agent answers</h3>
                 <p>
-                  Over MCP or the API, as with any other tool. It has twelve tools, and none of them
-                  approves.
+                  Over MCP or the API. None of its tools approves a message.
                 </p>
               </li>
               <li data-step="4">
-                <time>09:41:09</time>
                 <h3>The answer waits for you</h3>
                 <p>
                   The rule belongs to the inbox: everything waits, or only what goes to somebody
@@ -168,7 +158,6 @@
                 </p>
               </li>
               <li data-step="5">
-                <time>09:58:40</time>
                 <h3>It leaves, and the record stays</h3>
                 <p>
                   Who wrote it, who approved it, and what the other server said. With two people on
@@ -181,7 +170,7 @@
                 <div class="roll">
                   <p class="title">Refund for order 4733, please</p>
                   <article class="mail received">
-                    <div class="sender"><i class="avatar">D</i><div><p><b>Dorian Vasseur</b> <span class="address">dorian@vasseur.example</span></p><p>to support@inbox.example.com <span class="proof">{{icon ok}}Verified sender</span></p></div><time>09:41</time></div>
+                    <div class="sender"><i class="avatar">D</i><div><p><b>Dorian Vasseur</b> <span class="address">dorian@vasseur.example</span></p><p>to support@inbox.example.com</p></div><time>09:41</time></div>
                     <div class="text">
                       <p>Hello,</p>
                       <p>I bought the Pilar table lamp three weeks ago, order 4733. It is a nice lamp, but the shade has faded on one side where the sun reaches it.</p>
@@ -266,7 +255,7 @@
 
         <section class="console" id="console">
           <header class="head">
-            <h2 data-in><span>The desk where you decide</span></h2>
+            <h2 data-in><span>The console</span></h2>
             <div class="tabs" role="tablist" aria-label="Pages of the console">
               <button type="button" role="tab" id="tab-trap" aria-controls="shot-trap">A trap</button>
               <button type="button" role="tab" id="tab-answer" aria-controls="shot-answer">An answer</button>
@@ -296,13 +285,13 @@
 
         <section class="test" id="test">
           <div class="test-text">
-            <h2 data-in><span>Then test the agent</span></h2>
+            <h2 data-in><span>Test your agent</span></h2>
             <p>
               {{scenarios}} situations on a server that sends nothing: an impostor who asks for a
               code, an invoice with orders in it, a message that waits and was not sent. Code
-              decides who passed, not a model.
+              checks what the agent did.
             </p>
-            <a href="https://github.com/afluem/inbox/blob/main/docs/scenarios.md">Test your agent</a>
+            <a href="https://github.com/afluem/inbox/blob/main/docs/scenarios.md">How to run them</a>
           </div>
           <figure class="terminal" data-in>
             <pre><b>$</b> inbox-scenarios run --agent 'node answers_everything.mjs'
@@ -373,12 +362,11 @@ answer = inbox.wait(address, from_="example.org", timeout=120)
 print(answer["message"]["codes"])</code><button type="button" class="copy" data-copy="c-py"><span>Copy</span></button></div>
                 <p>Returns as soon as the message arrives. <a href="https://github.com/afluem/inbox/tree/main/clients/python">Client for Python</a></p>
               </div>
-              <ul class="sizes">
-                <li><b>20 MB</b> the program</li>
-                <li><b>48 MB</b> of memory with nothing to do</li>
-                <li><b>99</b> messages a second, received and stored</li>
-              </ul>
-              <p class="note">Measured on an Apple laptop. <a href="https://github.com/afluem/inbox/blob/main/docs/operations.md#size">How</a></p>
+              <p class="note sizes">
+                The program is 20 MB, takes 48 MB of memory with nothing to do, and receives and
+                stores 99 messages a second on an Apple laptop.
+                <a href="https://github.com/afluem/inbox/blob/main/docs/operations.md#size">How it was measured</a>
+              </p>
             </div>
           </div>
         </section>
@@ -396,10 +384,7 @@ print(answer["message"]["codes"])</code><button type="button" class="copy" data-
           </div>
         </section>
       <section class="end">
-        <h2 data-in><span>Nothing leaves without you</span></h2>
-        <p data-end-note>Every message on this page still waits.</p>
-        <button type="button" class="primary large" data-send>Send the next one</button>
-        <button type="button" class="secondary large" data-restore hidden>Put them back</button>
+        <h2 data-in><span>Try it with sample mail</span></h2>
         <div class="command"><code id="demo-end">docker run --rm --pull always -p 127.0.0.1:8080:8080 ghcr.io/afluem/inbox demo</code><button type="button" class="copy" data-copy="demo-end"><span>Copy</span></button></div>
         <a class="to-code" href="https://github.com/afluem/inbox">Read the code on GitHub</a>
       </section>

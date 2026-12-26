@@ -8,7 +8,6 @@ import {
   EmptyState,
   LoadMore,
   PageHeader,
-  PageIcon,
   Timestamp,
 } from "../kit/index.ts";
 import { activityQuery } from "../queries.ts";
@@ -77,11 +76,11 @@ const ACTION: Record<string, string> = {
 
 type Row = ActivityEntry & { key: string };
 
-/** What an entry is about, after its action: for a message, who it is to or from instead of its ID. */
+/** What an entry is about, after its action: for a message, who it is to or from instead of its ID. What somebody did with their own account names them once. */
 const about = (e: ActivityEntry) =>
   e.subject.startsWith("msg_") && e.detail
     ? e.detail
-    : [e.subject, e.detail].filter(Boolean).join(", ");
+    : [e.subject === e.actor ? "" : e.subject, e.detail].filter(Boolean).join(", ");
 
 /** An entry in one line: what was done in ink, and to what beside it. The whole of it shows on hover. */
 function What({ entry }: { entry: ActivityEntry }) {
@@ -99,10 +98,11 @@ function What({ entry }: { entry: ActivityEntry }) {
 /** Who did it, with what kind of actor that is as an icon. */
 function Who({ entry }: { entry: ActivityEntry }) {
   const { word, icon: Icon } = KIND[entry.actor_kind];
+  const who = entry.actor_kind === "system" ? word : entry.actor;
   return (
     <span className="flex min-w-0 items-center gap-2" title={`${word}: ${entry.actor}`}>
       <Icon size={14} aria-label={word} className="text-faint" />
-      <span className="truncate">{entry.actor}</span>
+      <span className="truncate">{who}</span>
     </span>
   );
 }
@@ -140,7 +140,7 @@ export function ActivityPage() {
           rows={rows.map((entry, i) => ({ ...entry, key: `${rows.length - i}` }))}
           rowKey={(e) => e.key}
           loading={list.isPending}
-          empty={<EmptyState icon={<PageIcon name="receipt" />} title="No activity yet." />}
+          empty={<EmptyState title="No activity yet." />}
           footer={more ? <LoadMore {...more} /> : undefined}
         />
       )}

@@ -4,14 +4,12 @@ import { plural } from "../format.ts";
 import {
   Alert,
   Button,
-  Card,
   Checkbox,
+  Choices,
   Field,
   FORM,
   Input,
   KeyValue,
-  type KeyValueItem,
-  Legend,
   RadioGroup,
   Reveal,
   Section,
@@ -29,7 +27,7 @@ const SEND: { value: Inbox["send_policy"]; label: string; hint: string }[] = [
   {
     value: "anyone",
     label: "To anyone",
-    hint: "Mail goes out at once, except what waits under every rule.",
+    hint: "Mail goes out at once, except what also waits.",
   },
 ];
 
@@ -54,12 +52,12 @@ const MASKS: { value: Mask; label: string; hint?: string }[] = [
   { value: "phone", label: "Phone numbers" },
   {
     value: "code",
-    label: "One-time codes of unverified senders",
+    label: "Codes of unverified senders",
     hint: "A code from a verified sender stays, so that an agent can sign up.",
   },
   {
     value: "unexpected_code",
-    label: "One-time codes that no agent waits for",
+    label: "Codes that no agent waits for",
     hint: "An agent that asks for the code of a site still gets it, and only that one.",
   },
 ];
@@ -71,7 +69,11 @@ const DATA: { value: Data; label: string; hint?: string }[] = [
   { value: "iban", label: "IBANs" },
   { value: "cpf", label: "CPFs", hint: "The tax number of a person in Brazil." },
   { value: "cnpj", label: "CNPJs", hint: "The tax number of a company in Brazil." },
-  { value: "contacts", label: "Addresses or phone numbers of 10 people or more" },
+  {
+    value: "contacts",
+    label: "Contacts of 10 people or more",
+    hint: "Addresses or phone numbers.",
+  },
 ];
 
 type Label = NonNullable<Inbox["outgoing"]["label"]>;
@@ -96,17 +98,16 @@ const LABEL: { value: Label["when"]; label: string; hint: string }[] = [
 ];
 
 /** What a message says of who wrote it, in the words of the instance. */
-function saysOf(inbox: Inbox, name: string, { when, text }: Label): KeyValueItem[] {
-  if (text?.trim()) return [{ label: "Every one says", value: text.trim() }];
+function saysOf(inbox: Inbox, name: string, approved: boolean) {
   const plain = name.trim().replace(/\.+$/, "");
   const who = !plain || /[^\s.]\.[^\s.]{2,}/.test(plain) ? inbox.address : plain;
-  const alone = `This message was written and sent by an AI agent on behalf of ${who}.`;
-  const approved = `This message was written by an AI agent and approved by a person at ${who}.`;
-  return [
-    { label: "Sent alone", value: alone },
-    ...(when === "unattended" ? [] : [{ label: "Approved", value: approved }]),
-  ];
+  return approved
+    ? `This message was written by an AI agent and approved by a person at ${who}.`
+    : `This message was written and sent by an AI agent on behalf of ${who}.`;
 }
+
+const PATTERNS =
+  "One per line, in any case. * stands for characters that are not spaces, as in ACC-*";
 
 /** The lines of a field that has one thing on each. */
 const linesOf = (text: string) =>
@@ -139,28 +140,25 @@ export function RulesInForce({ inbox }: { inbox: Inbox }) {
     ...incoming.hold_senders,
   ];
   return (
-    <Card flush>
-      <KeyValue
-        divided
-        items={[
-          { label: "Sends", value: labelOf(SEND, inbox.send_policy) },
-          { label: "Approval", value: inbox.approvals > 1 ? "By two people" : "By one person" },
-          ...(inbox.send_policy === "approval"
-            ? []
-            : [
-                { label: "Also waits", value: waits.join(", ") || "Nothing more" },
-                { label: "Links may go to", value: outgoing.links.join(", ") || "No listed site" },
-              ]),
-          { label: "Says an AI wrote it", value: labelOf(LABEL, outgoing.label?.when ?? "off") },
-          { label: "Receives", value: labelOf(RECEIVE, inbox.receive_policy) },
-          { label: "Always held", value: held.join(", ") || "Nothing more" },
-          { label: "Trusted", value: inbox.trusted.join(", ") || "Nobody" },
-          { label: "Daily limit", value: plural(inbox.daily_limit, "message") },
-          { label: "Practice", value: inbox.practice ? "On" : "Off" },
-          { label: "Masked for agents", value: masks.join(", ") || "Nothing" },
-        ]}
-      />
-    </Card>
+    <KeyValue
+      items={[
+        { label: "Sends", value: labelOf(SEND, inbox.send_policy) },
+        { label: "Approval", value: inbox.approvals > 1 ? "By two people" : "By one person" },
+        ...(inbox.send_policy === "approval"
+          ? []
+          : [
+              { label: "Also waits", value: waits.join(", ") || "Nothing more" },
+              { label: "Links may go to", value: outgoing.links.join(", ") || "No listed site" },
+            ]),
+        { label: "Says an AI wrote it", value: labelOf(LABEL, outgoing.label?.when ?? "off") },
+        { label: "Receives", value: labelOf(RECEIVE, inbox.receive_policy) },
+        { label: "Always held", value: held.join(", ") || "Nothing more" },
+        { label: "Trusted", value: inbox.trusted.join(", ") || "Nobody" },
+        { label: "Daily limit", value: plural(inbox.daily_limit, "message") },
+        { label: "Practice", value: inbox.practice ? "On" : "Off" },
+        { label: "Masked for agents", value: masks.join(", ") || "Nothing" },
+      ]}
+    />
   );
 }
 
@@ -245,7 +243,7 @@ export function Rules({ inbox }: { inbox: Inbox }) {
       >
         <div className={FORM}>
           <FormError title="The rules were not saved." error={save.error} />
-          <Field label="Name">
+          <Field label="Sender name">
             <Input
               maxLength={100}
               value={draft.name}
@@ -254,12 +252,12 @@ export function Rules({ inbox }: { inbox: Inbox }) {
           </Field>
           <Field
             label="Trusted"
-            help="Addresses and domains, one per line. *.example.com covers subdomains"
+            help="Addresses and domains, one per line. *.example.com covers subdomains."
           >
             <Textarea
               mono
               spellCheck={false}
-              placeholder={"ana@example.com\nexample.com\n*.example.com"}
+              placeholder={"ana@example.com\nexample.com"}
               value={draft.trusted}
               onChange={(e) => set({ trusted: e.currentTarget.value })}
             />
@@ -279,23 +277,13 @@ export function Rules({ inbox }: { inbox: Inbox }) {
                 title="A message can persuade an agent to send mail nobody asked for."
               />
             ) : null}
-            <fieldset className="min-w-0">
-              <Legend>Approval</Legend>
-              <Checkbox
-                label="By two people"
-                hint="Who writes a message counts as the first, so what a person writes also waits."
-                checked={(draft.approvals ?? inbox.approvals) > 1}
-                onChange={(e) => set({ approvals: e.currentTarget.checked ? 2 : 1 })}
-              />
-            </fieldset>
             <Reveal open={draft.send_policy !== "approval"}>
               <div className={FORM}>
-                <fieldset className="min-w-0">
-                  <Legend>Waits under every rule</Legend>
-                  <p className="pb-1 text-muted text-sm">
-                    Secrets, pictures that load from a site, links that can carry data, files that
-                    arrived here when somebody who is not trusted gets them, and:
-                  </p>
+                <Choices
+                  label="Also waits"
+                  help="On top of secrets, pictures that load from a site, links that can carry data, and files that arrived here when somebody who is not trusted gets them."
+                  wide
+                >
                   {DATA.map(({ value, label, hint }) => (
                     <Checkbox
                       key={value}
@@ -311,57 +299,48 @@ export function Rules({ inbox }: { inbox: Inbox }) {
                       }
                     />
                   ))}
-                </fieldset>
-                <fieldset className="min-w-0">
-                  <Legend>After an agent reads unverified mail</Legend>
                   <Checkbox
-                    label="What it starts waits for an hour"
-                    hint="Also when it adds somebody to a conversation. What it read may be why it writes."
+                    label="Mail started after unverified mail"
+                    hint="For an hour after an agent reads it, since what it read may be why it writes. Also when it adds somebody to a conversation."
                     checked={draft.after_reading === "unverified"}
                     onChange={(e) =>
                       set({ after_reading: e.currentTarget.checked ? "unverified" : "off" })
                     }
                   />
-                </fieldset>
-                <fieldset className="min-w-0">
-                  <Legend>{draft.send_policy === "anyone" ? "Invitations" : "Answers"}</Legend>
-                  <Checkbox
-                    label={
-                      draft.send_policy === "anyone"
-                        ? "May leave without a person"
-                        : "May have new links, files and invitations"
-                    }
-                    hint="Otherwise they wait, unless everyone who gets them is trusted."
-                    checked={draft.answers_carry}
-                    onChange={(e) => set({ answers_carry: e.currentTarget.checked })}
-                  />
-                </fieldset>
-                <Field
-                  label="Sites that links may go to"
-                  help="One per line. *.example.com covers the hosts under one. Links and pictures of these sites never make a message wait"
-                  optional
-                >
-                  <Textarea
-                    mono
-                    spellCheck={false}
-                    placeholder={"docs.example.com\n*.example.com"}
-                    value={draft.links}
-                    onChange={(e) => set({ links: e.currentTarget.value })}
-                  />
-                </Field>
-                <Field
-                  label="Words that wait"
-                  help="One per line, in any case. * stands for characters that are not spaces, as in ACC-*"
-                  optional
-                >
-                  <Textarea
-                    mono
-                    spellCheck={false}
-                    placeholder={"Project Heron\nACC-*"}
-                    value={draft.waiting_words}
-                    onChange={(e) => set({ waiting_words: e.currentTarget.value })}
-                  />
-                </Field>
+                </Choices>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <Field label="Words that wait" help={`${PATTERNS}.`}>
+                    <Textarea
+                      mono
+                      spellCheck={false}
+                      placeholder={"Project Heron\nACC-*"}
+                      value={draft.waiting_words}
+                      onChange={(e) => set({ waiting_words: e.currentTarget.value })}
+                    />
+                  </Field>
+                  <Field
+                    label="Sites that links may go to"
+                    help="One per line. *.example.com covers the hosts under one. Links and pictures of these sites never make a message wait."
+                  >
+                    <Textarea
+                      mono
+                      spellCheck={false}
+                      placeholder={"docs.example.com\n*.example.com"}
+                      value={draft.links}
+                      onChange={(e) => set({ links: e.currentTarget.value })}
+                    />
+                  </Field>
+                </div>
+                <Checkbox
+                  label={
+                    draft.send_policy === "anyone"
+                      ? "Invitations may leave without a person"
+                      : "Answers may have new links, files and invitations"
+                  }
+                  hint="Otherwise they wait, unless everyone who gets them is trusted."
+                  checked={draft.answers_carry}
+                  onChange={(e) => set({ answers_carry: e.currentTarget.checked })}
+                />
               </div>
             </Reveal>
             <RadioGroup
@@ -371,26 +350,14 @@ export function Rules({ inbox }: { inbox: Inbox }) {
               options={LABEL}
             />
             <Reveal open={draft.label.when !== "off"}>
-              <div className={FORM}>
-                <Field
-                  label="In your own words"
-                  help="One line without links, in place of what the instance says"
-                  optional
-                >
-                  <Input
-                    maxLength={300}
-                    value={draft.label.text}
-                    onChange={(e) =>
-                      set({ label: { ...draft.label, text: e.currentTarget.value } })
-                    }
-                  />
-                </Field>
-                <section aria-label="What the first line says">
-                  <Card flush>
-                    <KeyValue divided items={saysOf(inbox, draft.name, draft.label)} />
-                  </Card>
-                </section>
-              </div>
+              <Field label="In your own words" help="One line without links.">
+                <Input
+                  maxLength={300}
+                  placeholder={saysOf(inbox, draft.name, draft.send_policy === "approval")}
+                  value={draft.label.text}
+                  onChange={(e) => set({ label: { ...draft.label, text: e.currentTarget.value } })}
+                />
+              </Field>
             </Reveal>
             <Field label="Daily limit">
               <Input
@@ -402,15 +369,20 @@ export function Rules({ inbox }: { inbox: Inbox }) {
                 onChange={(e) => set({ daily_limit: e.currentTarget.value })}
               />
             </Field>
-            <fieldset className="min-w-0">
-              <Legend>Practice</Legend>
+            <div>
               <Checkbox
-                label="Nothing agents write leaves"
-                hint="Agents and API keys work as usual. Each message is kept in Practice with what would have happened to it. Turning this off sends none of them."
+                label="Two people approve each message"
+                hint="Who writes a message counts as the first, so what a person writes also waits."
+                checked={(draft.approvals ?? inbox.approvals) > 1}
+                onChange={(e) => set({ approvals: e.currentTarget.checked ? 2 : 1 })}
+              />
+              <Checkbox
+                label="Keep everything agents write in Practice"
+                hint="Nothing leaves. Agents and API keys work as usual, and each message is kept with what would have happened to it. Turning this off sends none of them."
                 checked={draft.practice}
                 onChange={(e) => set({ practice: e.currentTarget.checked })}
               />
-            </fieldset>
+            </div>
           </div>
         </Section>
         <Section title="Receiving">
@@ -421,8 +393,7 @@ export function Rules({ inbox }: { inbox: Inbox }) {
               onValueChange={(receive_policy) => set({ receive_policy })}
               options={RECEIVE}
             />
-            <fieldset className="min-w-0">
-              <Legend>Held for a person, whoever sent it</Legend>
+            <Choices label="Always held" wide>
               <Checkbox
                 label="Mail that can take over an account"
                 hint="A link or a code that resets a password, changes an address or approves a device. Codes to sign in or to open an account are not held."
@@ -435,11 +406,10 @@ export function Rules({ inbox }: { inbox: Inbox }) {
                 checked={draft.hold_warnings}
                 onChange={(e) => set({ hold_warnings: e.currentTarget.checked })}
               />
-            </fieldset>
+            </Choices>
             <Field
               label="Senders to hold"
-              help="Addresses and domains, one per line, also trusted ones. *.example.com covers subdomains"
-              optional
+              help="Addresses and domains, one per line, also trusted ones. *.example.com covers subdomains."
             >
               <Textarea
                 mono
@@ -453,8 +423,7 @@ export function Rules({ inbox }: { inbox: Inbox }) {
         </Section>
         <Section title="What agents read">
           <div className={FORM}>
-            <fieldset className="min-w-0">
-              <Legend>Mask before agents read</Legend>
+            <Choices label="Masked for agents" wide>
               {MASKS.map(({ value, label, hint }) => (
                 <Checkbox
                   key={value}
@@ -470,11 +439,10 @@ export function Rules({ inbox }: { inbox: Inbox }) {
                   }
                 />
               ))}
-            </fieldset>
+            </Choices>
             <Field
               label="Words to mask"
-              help="One per line, in any case. * stands for characters that are not spaces, as in ACC-*. People and API keys with manage access read the original"
-              optional
+              help={`${PATTERNS}. People and API keys with manage access read the original.`}
             >
               <Textarea
                 mono
@@ -485,19 +453,16 @@ export function Rules({ inbox }: { inbox: Inbox }) {
               />
             </Field>
             <Reveal open={draft.masks.length > 0 || draft.words.trim() !== ""}>
-              <fieldset className="min-w-0">
-                <Legend>Files that cannot be masked</Legend>
-                <Checkbox
-                  label="Agents get them as they came"
-                  hint="Images, PDFs and other files that are not plain text. Otherwise an agent reads the name and the size, and only people open the file."
-                  checked={draft.unmasked_files}
-                  onChange={(e) => set({ unmasked_files: e.currentTarget.checked })}
-                />
-              </fieldset>
+              <Checkbox
+                label="Agents get files that cannot be masked"
+                hint="Images, PDFs and other files that are not plain text. Otherwise an agent reads the name and the size, and only people open the file."
+                checked={draft.unmasked_files}
+                onChange={(e) => set({ unmasked_files: e.currentTarget.checked })}
+              />
             </Reveal>
           </div>
         </Section>
-        <div>
+        <div className="sticky bottom-0 -mx-4 border-line border-t bg-surface px-4 py-3">
           <Button variant="primary" type="submit" loading={save.isPending}>
             Save rules
           </Button>

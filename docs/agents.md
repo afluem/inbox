@@ -8,7 +8,7 @@ they are for the [API](api.md).
 
 ## Connect
 
-**Agents** in the console has the steps for each client with your address
+**Connect agent** in **Agents** has the steps for each client with your address
 filled in, and says when one connects.
 
 | Client | Add the server | Sign in |
@@ -59,7 +59,7 @@ release a held one or change the rules of an inbox.
 Where a person connects an agent with send or manage access, they may also
 limit what it writes: messages a day, new recipients a day, and the only
 domains it writes to. **Agents** shows what each wrote in the last 24 hours
-against its limits, and changes them. Past a limit a message waits for a
+against its limits, and its menu changes them. Past a limit a message waits for a
 person; see [limits](api.md#limits-of-a-key-or-an-agent).
 
 They may also limit what it reads of received mail: the text without links and

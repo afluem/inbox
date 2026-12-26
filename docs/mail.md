@@ -938,9 +938,9 @@ day. With a sending service, that service decides about TLS.
 
 ### A new DKIM key
 
-**New key** on the page of a domain makes another key for it, with the date in
-its selector, such as `inbox-20261225`. Only an administrator can, and may have
-to give their password.
+**Make new key**, in the menu of the DKIM record of a domain, makes another key
+for it, with the date in its selector, such as `inbox-20261225`. Only an
+administrator can, and may have to give their password.
 
 1. Publish the record the page shows. The key before it goes on signing.
 2. The instance asks DNS every 10 minutes, and **Check DNS** asks at once. When

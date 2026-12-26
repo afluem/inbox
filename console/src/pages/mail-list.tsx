@@ -1,5 +1,5 @@
 import { type InfiniteData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { Paperclip, Reply, Search } from "lucide-react";
+import { Paperclip, Reply } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import type { MessageStatus, Summary, Thread } from "../api.ts";
 import { approvalOf, NOTABLE, nameOf, partyOf, STATUS, subjectOf, WOULD, when } from "../format.ts";
@@ -14,8 +14,6 @@ import {
   LoadMore,
   moveRow,
   onRowKeys,
-  PageIcon,
-  type PageIconName,
   Status,
   Timestamp,
   useShortcut,
@@ -113,12 +111,12 @@ export function useEntries(place: Place, inbox: string | undefined) {
   return { list: messages, more, entries: rows.map((m) => ({ id: m.id, ...entryOf(m, place) })) };
 }
 
-const EMPTY: Record<View, { title: string; icon: PageIconName }> = {
-  threads: { title: "No mail yet.", icon: "envelope" },
-  approve: { title: "Nothing waits for approval.", icon: "rubberStamp" },
-  held: { title: "No held messages.", icon: "lock" },
-  practice: { title: "Nothing was written in practice.", icon: "loop" },
-  rules: { title: "", icon: "cog" },
+const EMPTY: Record<View, string> = {
+  threads: "No mail yet.",
+  approve: "Nothing waits for approval.",
+  held: "No held messages.",
+  practice: "Nothing was written in practice.",
+  rules: "",
 };
 
 const LOADING = ["a", "b", "c", "d", "e", "f"];
@@ -260,7 +258,6 @@ export function MailList({
     if (current)
       rows.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
   }, [current]);
-  const empty = EMPTY[place.view];
   const data = list.data as InfiniteData<unknown> | undefined;
   return (
     <section
@@ -320,14 +317,12 @@ export function MailList({
         {data && entries.length === 0 ? (
           place.q ? (
             <EmptyState
-              icon={<Search size={16} />}
               title={`Nothing matches "${place.q}".`}
               action={<Button onClick={() => onSearch("")}>Clear search</Button>}
             />
           ) : (
             <EmptyState
-              icon={<PageIcon name={empty.icon} />}
-              title={empty.title}
+              title={EMPTY[place.view]}
               action={place.review ? <NoticesOffer /> : place.view === "threads" ? action : null}
             />
           )
