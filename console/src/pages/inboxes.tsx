@@ -156,7 +156,7 @@ function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
   );
 }
 
-/** What the first steps of a new instance are told from, once all of it is known. A person who hides them hides them for their account, in every browser. */
+/** What the first steps of a new instance are told from, once all of it is known. A person who hides them hides them for their account, in every browser. While they may still come, the page under its title waits for them, so the table does not move down. */
 function useFirstSteps(on: boolean) {
   const account = useQuery({ ...accountQuery(), enabled: on });
   const hiding = useAction({
@@ -182,11 +182,16 @@ function useFirstSteps(on: boolean) {
   ];
   const settled = useSettled(...asked);
   const hide = () => hiding.mutate();
-  if (!on || hidden) return { ready: true, hide };
-  if (!known || !settled) return { ready: false, hide };
+  if (!on || hidden) return { ready: true, hidden: true, hide };
+  if (!known || !settled) return { ready: false, hidden: false, hide };
   if (!instance || !agents || !keys || !domains || approved === undefined)
-    return { ready: true, hide };
-  return { ready: true, hide, known: { instance, agents, keys, domains, approved } };
+    return { ready: true, hidden: false, hide };
+  return {
+    ready: true,
+    hidden: false,
+    hide,
+    known: { instance, agents, keys, domains, approved },
+  };
 }
 
 /** What a new instance still lacks, in the order that leads to the first approval; gone once all is done or a person hides it. */
@@ -344,7 +349,7 @@ export function InboxesPage({
   const admin = useRole("admin");
   const steps = useFirstSteps(admin && !q);
   const ready = Boolean(list.data) && steps.ready;
-  const some = q !== "" || rows.length > 0 || !ready;
+  const some = q !== "" || rows.length > 0 || (!ready && steps.hidden);
   const none = rows.length === 0 ? <EmptyState title="No inboxes yet." /> : null;
   useTitle("Inboxes");
   return (

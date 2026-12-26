@@ -184,6 +184,10 @@ function Trouble({ webhook }: { webhook: Webhook }) {
 const sentence = (text: string) =>
   `${text.charAt(0).toUpperCase()}${text.slice(1).replace(/[.\s]+$/, "")}. `;
 
+/** Whether the reason already says what the last error says, so it is not said twice. */
+const says = (reason: string, error: string) =>
+  reason.toLowerCase().includes(error.toLowerCase().replace(/[.\s]+$/, ""));
+
 /** A webhook the instance turned off for failing: why, after how many tries, when, and the way back, each in a sentence of its own. */
 function Stopped({ webhook }: { webhook: Webhook }) {
   const turnOn = useAction({
@@ -210,7 +214,9 @@ function Stopped({ webhook }: { webhook: Webhook }) {
       }
     >
       {webhook.disabled_reason ? sentence(webhook.disabled_reason) : null}
-      {webhook.last_error ? sentence(webhook.last_error) : null}
+      {webhook.last_error && !says(webhook.disabled_reason ?? "", webhook.last_error)
+        ? sentence(webhook.last_error)
+        : null}
       {tries ? `${plural(tries, "try", "tries")} failed. ` : null}
       {webhook.disabled_at ? (
         <>
