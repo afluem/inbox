@@ -66,6 +66,9 @@ const useMedia = (media: string) =>
     () => window.matchMedia(media).matches,
   );
 
+/** Whether a person asked their system for less motion. */
+export const isStill = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
 /** Whether the window is as narrow as a phone, where a bar keeps its room for the title. */
 export const usePhone = () => useMedia("(max-width: 639px)");
 
@@ -92,7 +95,8 @@ export function LoadFailed({ what, error }: { what: string; error: unknown }) {
 const needsProof = (error: unknown) => error instanceof ApiError && error.code === "proof_required";
 
 /**
- * A change to the instance. Everything on screen is read again after it.
+ * A change to the instance. Everything on screen is read again after it, and
+ * after what `onDone` waits for.
  * `failed` names a failure in a toast; a form leaves it out and shows the
  * error itself. One that lets somebody in also needs a `Proof`.
  */
@@ -105,7 +109,7 @@ export function useAction<Input = void, Output = unknown>({
   run: (input: Input) => Promise<Output>;
   done?: (output: Output, input: Input) => string;
   failed?: string;
-  onDone?: (output: Output, input: Input) => void;
+  onDone?: (output: Output, input: Input) => unknown;
 }) {
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -114,8 +118,7 @@ export function useAction<Input = void, Output = unknown>({
     onSuccess: (output, input) => {
       const title = done?.(output, input);
       if (title) toast.add({ kind: "ok", title });
-      onDone?.(output, input);
-      void queryClient.invalidateQueries();
+      void Promise.resolve(onDone?.(output, input)).then(() => queryClient.invalidateQueries());
     },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 409) void queryClient.invalidateQueries();

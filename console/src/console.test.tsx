@@ -201,8 +201,50 @@ test("a person approves a message and Review goes on to the next one", async () 
   expect(await screen.findByText("Two glasses are broken.")).toBeTruthy();
   expect(screen.getByText("I sent two new ones.")).toBeTruthy();
   press("Approve and send");
+  expect(await screen.findByText("Sending to tiago@example.org")).toBeTruthy();
+  expect(screen.getByText("Approved")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Approve and send" })).toBeNull();
+  expect(router.state.location.pathname).toBe("/threads/thr_1");
   expect(await screen.findByText("Nothing waits for approval.")).toBeTruthy();
   expect(router.state.location.pathname).toBe("/review");
+});
+
+test("a decision goes on to the message below it, and its line says so before it leaves", async () => {
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    matches: media.includes("min-width"),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  const at = (id: string, thread: string, subject: string): Message => ({
+    ...waiting,
+    id,
+    thread_id: thread,
+    subject,
+  });
+  const [above, below] = [at("msg_4", "thr_4", "Lamps"), at("msg_5", "thr_5", "Invoice 2214")];
+  replies["GET /v1/messages"] = page(summary(above), summary(waiting), summary(below));
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [waiting] };
+  replies["GET /v1/threads/thr_5"] = { id: "thr_5", data: [below] };
+  replies["POST /v1/messages/msg_2/approve"] = () => {
+    replies["GET /v1/messages"] = page(summary(above), summary(below));
+    return { ...waiting, status: "queued" };
+  };
+  const router = open("/threads/thr_1?review=approve#msg_2");
+  fireEvent.click(await screen.findByRole("button", { name: "Approve and send" }));
+  const row = await screen.findByRole("link", { name: /Order 4821/ });
+  expect(await within(row).findByText("Approved")).toBeTruthy();
+  await waitFor(() => expect(router.state.location.pathname).toBe("/threads/thr_5"));
+  expect(screen.queryByRole("link", { name: /Order 4821/ })).toBeNull();
+});
+
+test("who goes elsewhere after a decision is not taken to the next message", async () => {
+  replies["POST /v1/messages/msg_2/approve"] = { ...waiting, status: "queued" };
+  const router = open("/threads/thr_1?review=approve#msg_2");
+  fireEvent.click(await screen.findByRole("button", { name: "Approve and send" }));
+  await screen.findByText("Sending to tiago@example.org");
+  await router.navigate({ to: "/settings" });
+  await new Promise((done) => setTimeout(done, 1600));
+  expect(router.state.location.pathname).toBe("/settings");
 });
 
 test("on a wide window the list stays beside the thread, and J and K go through it", async () => {
@@ -308,7 +350,7 @@ test("the first of two approvals keeps the message, and Review goes on to one st
   expect(await screen.findByText("Another person approves it after you.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Approve and send" })).toBeNull();
   press("Approve");
-  expect(await screen.findAllByText("Approved. It waits for another person")).not.toHaveLength(0);
+  expect(await screen.findByText("Approved. Another person has to approve it too")).toBeTruthy();
   await waitFor(() => expect(router.state.location.pathname).toBe("/threads/thr_2"));
 });
 
@@ -336,7 +378,7 @@ test("the second of two approvals sends the message", async () => {
   fireEvent.click(row);
   expect(await screen.findByText("marina@example.com approved it.")).toBeTruthy();
   fireEvent.click(await screen.findByRole("button", { name: "Approve and send" }));
-  expect(await screen.findAllByText("Approved the message")).not.toHaveLength(0);
+  expect(await screen.findByText("Sending to tiago@example.org")).toBeTruthy();
 });
 
 test("a message of a person that waits says that somebody else approves it", async () => {
@@ -427,7 +469,11 @@ test("the details of a message name everybody who approved it", async () => {
 });
 
 test("a rejection carries the note to the agent", async () => {
-  replies["POST /v1/messages/msg_2/reject"] = { ...waiting, status: "rejected" };
+  replies["POST /v1/messages/msg_2/reject"] = {
+    ...waiting,
+    status: "rejected",
+    note: "Ask for a photo.",
+  };
   open("/threads/thr_1");
   await screen.findByText("I sent two new ones.");
   press("Reject");
@@ -439,6 +485,8 @@ test("a rejection carries the note to the agent", async () => {
   await waitFor(() =>
     expect(bodyOf("POST /v1/messages/msg_2/reject")).toEqual({ note: "Ask for a photo." }),
   );
+  expect(await screen.findByText("Rejected")).toBeTruthy();
+  expect(screen.getByText("Rejected, with your note to Claude Code")).toBeTruthy();
 });
 
 test("a refused approval says why and keeps the message", async () => {
@@ -544,6 +592,7 @@ test("a held message says why, and only a person releases it", async () => {
   await waitFor(() =>
     expect(calls.some((c) => c.route === "POST /v1/messages/msg_1/release")).toBe(true),
   );
+  expect(await screen.findByText("Released. Agents can read it now")).toBeTruthy();
 });
 
 test("the details of a message show its history, asked for when they open", async () => {
@@ -1050,7 +1099,7 @@ test("who approves sees who gets a message and what is in it before its words, a
   await screen.findByRole("dialog", { name: "Confirm it is you" });
   type("Password", "correct horse battery");
   press("Continue");
-  expect(await screen.findAllByText("Approved the message")).not.toHaveLength(0);
+  expect(await screen.findByText("Sending to tiago@example.org")).toBeTruthy();
   expect(bodyOf("POST /v1/messages/msg_2/approve")).toEqual({ digest: "d1" });
 });
 

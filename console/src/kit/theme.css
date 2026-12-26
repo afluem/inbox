@@ -31,6 +31,8 @@
   --color-focus: light-dark(#2f62c9, #86acf7);
   --color-focus-wash: light-dark(#2f62c929, #86acf738);
   --color-ok: light-dark(#1c7a4d, #56c08a);
+  --color-ok-wash: light-dark(#f0f8f3, #56c08a14);
+  --color-ok-line: light-dark(#c3e0d0, #56c08a3d);
   --color-warn: light-dark(#8f5a00, #e0a63f);
   --color-warn-wash: light-dark(#fdf7ea, #e0a63f14);
   --color-warn-line: light-dark(#ecdcb8, #e0a63f3d);
@@ -219,7 +221,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  ::view-transition-old(side),
+  :root:active-view-transition-type(frame)::view-transition-old(side),
   ::view-transition-old(page),
   ::view-transition-old(mail-thread),
   ::view-transition-old(mail-list):only-child {
@@ -227,7 +229,7 @@
     mix-blend-mode: normal;
   }
 
-  ::view-transition-new(side) {
+  :root:active-view-transition-type(frame)::view-transition-new(side) {
     animation: appear 200ms ease-out 70ms both;
     mix-blend-mode: normal;
   }
@@ -250,6 +252,17 @@
 
   ::view-transition-new(mail-thread):only-child {
     animation: arrive-aside 260ms var(--ease-swift) 40ms both;
+  }
+}
+
+/* What a person has decided about goes up, and the next one in the queue comes up after it. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:active-view-transition-type(next)::view-transition-old(mail-thread) {
+    animation: leave-up 200ms ease-in both;
+  }
+
+  :root:active-view-transition-type(next)::view-transition-new(mail-thread) {
+    animation: arrive-up 360ms var(--ease-swift) 200ms both;
   }
 }
 
@@ -277,6 +290,20 @@
   from {
     opacity: 0;
     translate: 0 6px;
+  }
+}
+
+@keyframes leave-up {
+  to {
+    opacity: 0;
+    translate: 0 -32px;
+  }
+}
+
+@keyframes arrive-up {
+  from {
+    opacity: 0;
+    translate: 0 40px;
   }
 }
 
@@ -352,6 +379,20 @@
 @utility arrive {
   @media (prefers-reduced-motion: no-preference) {
     animation: arrive 240ms var(--ease-swift) both;
+  }
+}
+
+/* The mark of something done, which lands on its place. */
+@utility land {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: land 280ms var(--ease-swift) both;
+  }
+}
+
+@keyframes land {
+  from {
+    opacity: 0;
+    scale: 0.4;
   }
 }
 

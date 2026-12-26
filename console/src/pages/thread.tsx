@@ -1,5 +1,14 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, ChevronUp, Download, Ellipsis, Link2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+  CircleX,
+  Download,
+  Ellipsis,
+  Link2,
+  X,
+} from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ask, client, type HistoryEvent, type Message } from "../api.ts";
 import {
@@ -7,8 +16,11 @@ import {
   approvalOf,
   approvedBy,
   checksOf,
+  DECIDED,
+  type Decision,
   EVENT,
   evidenceOf,
+  followsOf,
   insideOf,
   markOf,
   nameOf,
@@ -55,6 +67,7 @@ import { domainsQuery, historyQuery, instanceQuery, threadQuery } from "../queri
 import {
   Confirm,
   FormError,
+  isStill,
   LoadFailed,
   Proof,
   submitKeys,
@@ -70,7 +83,14 @@ import { Findings, useSend } from "./write.tsx";
 export const useThread = (id: string | undefined) =>
   useInfiniteQuery({ ...threadQuery(id ?? ""), enabled: Boolean(id) });
 
-type Decision = "approve" | "release" | "reject";
+type OnDecided = (after: Message, decision: Decision) => unknown;
+
+/** What a person decided about a message, and the message as it was before and is after. */
+interface Verdict {
+  decision: Decision;
+  before: Message;
+  after: Message;
+}
 
 function decide({ id, review }: Message, decision: Decision, note?: string) {
   const params = { path: { id } };
@@ -89,6 +109,12 @@ function decide({ id, review }: Message, decision: Decision, note?: string) {
     }),
   );
 }
+
+const useDecision = (message: Message, onDone: OnDecided) =>
+  useAction({
+    run: ({ kind, note }: { kind: Decision; note?: string }) => decide(message, kind, note),
+    onDone: (after, { kind }) => onDone(after, kind),
+  });
 
 function Reject({ onReject }: { onReject: (note: string) => void }) {
   const [note, setNote] = useState("");
@@ -119,32 +145,32 @@ function Reject({ onReject }: { onReject: (note: string) => void }) {
 }
 
 /** What only a person does with a message that waits: send it or not, show it to agents or not. */
-function Decide({ message, onDecided }: { message: Message; onDecided: () => void }) {
+function Decide({
+  message,
+  decision,
+}: {
+  message: Message;
+  decision: ReturnType<typeof useDecision>;
+}) {
   const me = useMe();
-  const decision = useAction({
-    run: ({ kind, note }: { kind: Decision; note?: string }) => decide(message, kind, note),
-    done: (m, { kind }) =>
-      ({
-        approve:
-          m.status === "waiting_approval"
-            ? "Approved. It waits for another person"
-            : "Approved the message",
-        release: "Released the message",
-        reject: "Rejected the message",
-      })[kind],
-    failed: "Nothing was decided.",
-    onDone: onDecided,
-  });
   const pending = decision.isPending ? decision.variables.kind : undefined;
+  const failure = (
+    <div className="basis-full empty:hidden">
+      <FormError title="Nothing was decided." error={decision.error} />
+    </div>
+  );
   if (message.status === "held")
     return (
-      <Button
-        variant="primary"
-        loading={pending === "release"}
-        onClick={() => decision.mutate({ kind: "release" })}
-      >
-        Release to agents
-      </Button>
+      <>
+        {failure}
+        <Button
+          variant="primary"
+          loading={pending === "release"}
+          onClick={() => decision.mutate({ kind: "release" })}
+        >
+          Release to agents
+        </Button>
+      </>
     );
   const given = message.approvals ?? [];
   const needed = message.approvals_needed ?? 1;
@@ -156,6 +182,7 @@ function Decide({ message, onDecided }: { message: Message; onDecided: () => voi
   else if (needed > 1) state = `${given.map((a) => a.by).join(", ")} approved it.`;
   return (
     <>
+      {failure}
       {mine ? null : (
         <Button
           variant="primary"
@@ -424,15 +451,31 @@ const Code = ({ children }: { children: string }) => (
   </div>
 );
 
+/** The card of a message that waits, and what it turns into once a person decided. */
+const CARD = {
+  warn: { border: "border-warn-line", wash: "bg-warn-wash" },
+  ok: { border: "border-ok-line", wash: "bg-ok-wash" },
+  unknown: { border: "border-line-strong", wash: "bg-sunken" },
+} as const;
+
+const RETURNED = new Set<Message["status"]>(["failed", "bounced"]);
+
 function MessageView({
-  message: m,
+  message,
   onDecided,
   onDeleted,
 }: {
   message: Message;
-  onDecided: () => void;
+  onDecided: OnDecided;
   onDeleted: () => void;
 }) {
+  const [verdict, setVerdict] = useState<Verdict>();
+  const decided = RETURNED.has(message.status) ? undefined : verdict;
+  const m = decided?.before ?? message;
+  const decision = useDecision(m, (after, kind) => {
+    setVerdict({ decision: kind, before: m, after });
+    return onDecided(after, kind);
+  });
   const [open, setOpen] = useState(false);
   const decides = useRole("approver");
   const approval = approvalOf(m, useMe());
@@ -441,10 +484,11 @@ function MessageView({
   const undecided = m.status === "held" || m.status === "waiting_approval";
   const mark = markOf(m);
   const warnings = warningsOf(m);
-  const word = STATUS[m.status];
+  const word = decided ? DECIDED[decided.decision] : STATUS[m.status];
+  const card = CARD[word.kind as keyof typeof CARD];
   const name = nameOf(m.from);
   const copies = (m.cc?.length ?? 0) + (m.bcc?.length ?? 0);
-  const message = (
+  const content = (
     <>
       <header className="flex items-start gap-3">
         <Avatar name={name} own={own} />
@@ -528,15 +572,24 @@ function MessageView({
   if (!undecided)
     return (
       <article id={m.id} className="flex scroll-mt-4 flex-col gap-4 py-7">
-        {message}
+        <FormError title="Nothing was decided." error={decision.error} />
+        {content}
       </article>
     );
   return (
     <article
       id={m.id}
-      className="my-4 scroll-mt-4 overflow-clip rounded-xl border border-warn-line"
+      className={cx(
+        "my-4 scroll-mt-4 overflow-clip rounded-xl border transition-colors duration-300",
+        card.border,
+      )}
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-warn-wash px-4 py-2.5 sm:px-5">
+      <div
+        className={cx(
+          "flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 transition-colors duration-300 sm:px-5",
+          card.wash,
+        )}
+      >
         <Status status={word.kind}>
           <span className="font-medium text-ink">{word.word}</span>
         </Status>
@@ -555,10 +608,29 @@ function MessageView({
           <Review message={m} review={m.review} />
         </div>
       ) : null}
-      <div className="flex flex-col gap-4 p-4 sm:p-5">{message}</div>
+      <div className="flex flex-col gap-4 p-4 sm:p-5">{content}</div>
       {decides ? (
         <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-line border-t bg-surface px-4 py-3 sm:px-5">
-          <Decide message={m} onDecided={onDecided} />
+          <span role="status" className="contents">
+            {decided ? (
+              <span className="flex min-h-8 min-w-0 items-center gap-2 font-medium pointer-coarse:min-h-11">
+                <span className="land">
+                  {decided.decision === "reject" ? (
+                    <CircleX size={18} aria-hidden className="text-muted" />
+                  ) : (
+                    <StatusIcon status={word.kind} size={18} />
+                  )}
+                </span>
+                <span className="arrive min-w-0 [overflow-wrap:anywhere]">
+                  {followsOf(
+                    message.status === decided.before.status ? decided.after : message,
+                    decided.decision,
+                  )}
+                </span>
+              </span>
+            ) : null}
+          </span>
+          {decided ? null : <Decide message={m} decision={decision} />}
         </div>
       ) : null}
     </article>
@@ -692,7 +764,8 @@ export function ThreadView({
   back: string;
   before?: string;
   after?: string;
-  onDecided: () => void;
+  /** What the page does about a decision, before everything on it is read again. */
+  onDecided: OnDecided;
   /** Its last message was deleted. */
   onEmpty: () => void;
   go: (href: string) => void;
@@ -715,9 +788,12 @@ export function ThreadView({
       if (!isFetchingNextPage) void fetchNextPage();
       return;
     }
+    const moved = Boolean(scrolled.current);
     scrolled.current = anchor;
     if (messages[0]?.id !== anchor)
-      document.getElementById(anchor)?.scrollIntoView({ block: "start" });
+      document
+        .getElementById(anchor)
+        ?.scrollIntoView({ block: "start", behavior: moved && !isStill() ? "smooth" : "auto" });
   }, [anchor, messages, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const answered = messages?.findLast(
