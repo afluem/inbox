@@ -1850,6 +1850,11 @@ export interface components {
             disabled_reason?: string;
             /** @description The events it receives */
             events: string[];
+            /**
+             * Format: int64
+             * @description How many times the instance tried the event it stopped on, each of which failed
+             */
+            failed_tries?: number;
             /** @description The id of the webhook */
             id: string;
             /** @description The ids of its inboxes; empty is every inbox */
@@ -3687,6 +3692,11 @@ export interface components {
             disabled_reason?: string;
             /** @description The events it receives */
             events: string[];
+            /**
+             * Format: int64
+             * @description How many times the instance tried the event it stopped on, each of which failed
+             */
+            failed_tries?: number;
             /** @description The id of the webhook */
             id: string;
             /** @description The ids of its inboxes; empty is every inbox */
@@ -4423,6 +4433,8 @@ export interface operations {
     listActivity: {
         parameters: {
             query?: {
+                /** @description Words to look for in who did it, the action, what it was done to and the detail. An entry has every word. A word can be alternatives with | between them, such as refused|rejected */
+                q?: string;
                 /** @description next_cursor of the previous page */
                 cursor?: string;
                 /** @description How many to return */

@@ -423,8 +423,8 @@ export const sameLine = (a: string, b: string) => {
   return plain(a) === plain(b);
 };
 
-/** Why an event of a history happened, or what was known then, in one line. */
-export function evidenceOf({ kind, evidence: e }: HistoryEvent): string {
+/** Why an event of a history happened, or what was known then: each fact by itself, for a line of its own. */
+export function evidenceOf({ kind, evidence: e }: HistoryEvent): string[] {
   const replies = (e.replies ?? []).map((r) =>
     [r.recipient ? `${r.recipient}:` : "", r.code, r.enhanced_code, r.text]
       .filter(Boolean)
@@ -470,5 +470,5 @@ export function evidenceOf({ kind, evidence: e }: HistoryEvent): string {
         `${e.approvals} of ${plural(e.approvals_needed, "person", "people")}`,
       e.note || (kind === "released" ? "" : e.reason),
     );
-  return parts.filter(Boolean).join("; ");
+  return parts.filter((part): part is string => Boolean(part));
 }

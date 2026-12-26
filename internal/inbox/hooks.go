@@ -248,7 +248,7 @@ func (s *Service) UpdateWebhook(ctx context.Context, a Actor, ref string, c Webh
 	}
 	off := w.DisabledReason != ""
 	if c.Enabled != nil && *c.Enabled == off {
-		w.DisabledReason, w.DisabledError, w.DisabledAt, w.Waiting = "", "", time.Time{}, 0
+		w.DisabledReason, w.DisabledError, w.DisabledTries, w.DisabledAt, w.Waiting = "", "", 0, time.Time{}, 0
 		if !off {
 			w.DisabledReason, w.DisabledAt = "Turned off", s.Now()
 		}
@@ -354,10 +354,11 @@ func (s *Service) inboxIDs(ctx context.Context, a Actor, refs []string) ([]strin
 }
 
 // StopWebhook turns off an endpoint that keeps failing, in the write that
-// stores its last try, and logs it. The events it has not received wait
+// stores its last try, and logs it. tries is how many times the event it
+// stops on was tried. The events it has not received wait
 // for a person to turn it on, for store.KeptDeliveries.
-func (s *Service) StopWebhook(ctx context.Context, q store.Q, w store.Webhook, reason, lastError string) error {
-	err := store.DisableWebhook(ctx, q, w.ID, reason, lastError, s.Now())
+func (s *Service) StopWebhook(ctx context.Context, q store.Q, w store.Webhook, reason, lastError string, tries int) error {
+	err := store.DisableWebhook(ctx, q, w.ID, reason, lastError, tries, s.Now())
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
 	}
@@ -408,12 +409,13 @@ func (s *Service) DeleteWebhook(ctx context.Context, a Actor, ref string) error 
 	})
 }
 
-// Activity answers the audit log.
-func (s *Service) Activity(ctx context.Context, a Actor, before int64, limit int) ([]store.Activity, error) {
+// Activity answers the audit log, and with search only the entries that
+// store.ListActivity finds for it.
+func (s *Service) Activity(ctx context.Context, a Actor, search string, before int64, limit int) ([]store.Activity, error) {
 	if err := a.RequireRole(store.RoleAdmin); err != nil {
 		return nil, err
 	}
-	return store.ListActivity(ctx, s.DB.Read(), before, limit)
+	return store.ListActivity(ctx, s.DB.Read(), search, before, limit)
 }
 
 var errUnauthorized = &Error{Status: http.StatusUnauthorized, Code: "unauthorized", Detail: "send a valid API key as Authorization: Bearer, or log in"}

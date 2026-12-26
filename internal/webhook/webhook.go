@@ -153,7 +153,7 @@ func (w Worker) deliver(ctx context.Context, d store.WebhookDelivery) error {
 		if disable == "" {
 			return nil
 		}
-		return w.Service.StopWebhook(ctx, q, h, disable, d.Error)
+		return w.Service.StopWebhook(ctx, q, h, disable, d.Error, d.Attempts)
 	})
 }
 

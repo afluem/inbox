@@ -28,7 +28,8 @@ import { FormError, submitKeys, useAction, useRole } from "../ui.tsx";
 import { sendingPath } from "./sending-model.ts";
 
 const LINE = "flex items-center gap-3 border-line border-b px-5";
-const INNER = "h-11 w-full min-w-0 bg-transparent text-ink outline-none pointer-coarse:text-[16px]";
+const INNER =
+  "h-11 min-w-24 flex-1 bg-transparent text-ink outline-none pointer-coarse:text-[16px]";
 
 /** How long a warning is on screen before the next try sends the message, so that a key pressed twice does not send through it. */
 const READ_MS = 600;
@@ -104,22 +105,23 @@ export function wrongAddresses(error: unknown): string | undefined {
   return wrong.length ? `Not an email address: ${wrong.join(", ")}` : said;
 }
 
-/** What is wrong with one field of a new message, on a line of its own under the field. */
+/**
+ * What is wrong with one field of a new message. It stands at the end of the
+ * line of its field, which keeps its height, so nothing under it moves.
+ */
 const Wrong = ({
   id,
   className,
   children,
 }: {
   id: string;
-  className: string;
+  className?: string;
   children: ReactNode;
 }) => (
-  <div className={cx("arrive px-5", className)}>
+  <div className={cx("arrive max-w-[60%] shrink-0", className)}>
     <Fault id={id}>{children}</Fault>
   </div>
 );
-
-const UNDER = "border-line border-b py-2";
 
 /** A new message from an inbox. It leaves at once, unless two people approve what the inbox sends. */
 export function Compose({
@@ -216,12 +218,8 @@ export function Compose({
               value={draft.to}
               onChange={(e) => set({ to: e.currentTarget.value })}
             />
+            {wrong ? <Wrong id={`${id}-wrong`}>{wrong}</Wrong> : null}
           </div>
-          {wrong ? (
-            <Wrong id={`${id}-wrong`} className={UNDER}>
-              {wrong}
-            </Wrong>
-          ) : null}
           <div ref={subjectLine} className={LINE}>
             <label className="w-14 shrink-0 text-muted" htmlFor={`${id}-subject`}>
               Subject
@@ -237,13 +235,9 @@ export function Compose({
               value={draft.subject}
               onChange={(e) => set({ subject: e.currentTarget.value })}
             />
+            {subjectFault ? <Wrong id={`${id}-subject-wrong`}>{subjectFault}</Wrong> : null}
           </div>
-          {subjectFault ? (
-            <Wrong id={`${id}-subject-wrong`} className={UNDER}>
-              {subjectFault}
-            </Wrong>
-          ) : null}
-          <div ref={textBox}>
+          <div ref={textBox} className="relative">
             <textarea
               dir="auto"
               required
@@ -256,12 +250,15 @@ export function Compose({
               onChange={(e) => set({ text: e.currentTarget.value })}
               onKeyDown={submitKeys}
             />
+            {textFault ? (
+              <Wrong
+                id={`${id}-text-wrong`}
+                className="pointer-events-none absolute top-[19px] right-5"
+              >
+                {textFault}
+              </Wrong>
+            ) : null}
           </div>
-          {textFault ? (
-            <Wrong id={`${id}-text-wrong`} className="pb-4">
-              {textFault}
-            </Wrong>
-          ) : null}
           {(send.error && !refused) || findings.length || sendingOff ? (
             <div className="flex flex-col gap-3 px-5 pb-4">
               <FormError title="The message was not sent." error={send.error} fields={["to"]} />

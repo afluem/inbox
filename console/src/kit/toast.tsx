@@ -1,53 +1,70 @@
 import { Toast as Base } from "@base-ui/react/toast";
-import { X } from "lucide-react";
-import type { ReactNode } from "react";
-import { Button } from "./button.tsx";
-import { StatusIcon } from "./status.tsx";
+import {
+  type ComponentType,
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 type Kind = "ok" | "fail";
 
-function List() {
-  return Base.useToastManager().toasts.map((toast) => (
-    <Base.Root
-      key={toast.id}
-      toast={toast}
-      className="flex w-full items-start gap-2.5 rounded-lg bg-raised py-2.5 pr-1.5 pl-3 text-ink shadow-raised transition-[opacity,translate] duration-150 data-starting-style:translate-y-1.5 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none"
-    >
-      <StatusIcon status={(toast.type as Kind | undefined) ?? "ok"} className="mt-[3px]" />
-      <div className="min-w-0 flex-1 pt-px [overflow-wrap:anywhere]">
-        <Base.Title className="font-medium" />
-        <Base.Description className="text-muted text-sm" />
-      </div>
-      <Base.Close render={<Button size="sm" variant="ghost" iconOnly aria-label="Dismiss" />}>
-        <X size={14} aria-hidden />
-      </Base.Close>
-    </Base.Root>
-  ));
+interface Said {
+  kind: Kind;
+  title: string;
+  description?: string;
 }
 
+type Manager = ReturnType<typeof Base.createToastManager>;
+
+const Context = createContext<(said: Said) => void>(() => undefined);
+
+/**
+ * Holds what actions say. What draws it comes after the first page is on
+ * screen, and what is said before that waits for it.
+ */
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const [manager] = useState(Base.createToastManager);
+  const [View, setView] = useState<ComponentType<{ manager: Manager; onReady: () => void }>>();
+  const waiting = useRef<Said[] | undefined>([]);
+  const say = useRef((said: Said) => {
+    if (waiting.current) waiting.current.push(said);
+    else
+      manager.add({
+        title: said.title,
+        description: said.description,
+        type: said.kind,
+        priority: said.kind === "fail" ? "high" : "low",
+        timeout: said.kind === "fail" ? 0 : undefined,
+      });
+  }).current;
+  useEffect(() => {
+    let here = true;
+    void import("./toasts.tsx").then((m) => here && setView(() => m.Toasts));
+    return () => {
+      here = false;
+    };
+  }, []);
   return (
-    <Base.Provider timeout={6000} limit={3}>
+    <Context value={say}>
       {children}
-      <Base.Portal>
-        <Base.Viewport className="fixed right-4 bottom-4 left-4 z-60 flex flex-col gap-2 sm:left-auto sm:w-[360px]">
-          <List />
-        </Base.Viewport>
-      </Base.Portal>
-    </Base.Provider>
+      {View ? (
+        <View
+          manager={manager}
+          onReady={() => {
+            const said = waiting.current ?? [];
+            waiting.current = undefined;
+            said.forEach(say);
+          }}
+        />
+      ) : null}
+    </Context>
   );
 }
 
 /** Says what an action did. What failed stays until a person dismisses it; the rest leaves by itself. */
 export function useToast() {
-  const manager = Base.useToastManager();
-  return {
-    add: ({ kind, ...toast }: { kind: Kind; title: string; description?: string }) =>
-      manager.add({
-        ...toast,
-        type: kind,
-        priority: kind === "fail" ? "high" : "low",
-        timeout: kind === "fail" ? 0 : undefined,
-      }),
-  };
+  return { add: useContext(Context) };
 }

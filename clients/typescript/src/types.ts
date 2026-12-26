@@ -71,6 +71,8 @@ export interface CreatedWebhook {
   disabled_reason?: string;
   /** The events it receives */
   events: string[];
+  /** How many times the instance tried the event it stopped on, each of which failed */
+  failed_tries?: number;
   /** The id of the webhook */
   id: string;
   /** The ids of its inboxes; empty is every inbox */
@@ -1016,6 +1018,8 @@ export interface Webhook {
   disabled_reason?: string;
   /** The events it receives */
   events: string[];
+  /** How many times the instance tried the event it stopped on, each of which failed */
+  failed_tries?: number;
   /** The id of the webhook */
   id: string;
   /** The ids of its inboxes; empty is every inbox */

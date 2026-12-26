@@ -985,6 +985,7 @@ test("a webhook the instance stopped says why and is turned on again", async () 
     status: "stopped",
     disabled_reason: "An event failed for 34 hours",
     last_error: "the endpoint answered 503",
+    failed_tries: 7,
     disabled_at: AT,
     waiting_events: 3,
   };
@@ -995,7 +996,7 @@ test("a webhook the instance stopped says why and is turned on again", async () 
     '[role="status"]',
   ) as HTMLElement;
   expect(alert.textContent).toContain(
-    "An event failed for 34 hours. The endpoint answered 503. It stopped ",
+    "An event failed for 34 hours. The endpoint answered 503. 7 tries failed. It stopped ",
   );
   expect(alert.textContent).toContain("3 events wait for it.");
   expect(screen.getByRole("table").textContent).toContain("Stopped");
@@ -1093,9 +1094,8 @@ test("a message says what the services outside said of it, each by its name", as
   expect(screen.getByText("The virus scanner found Sample-1 in it.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /^to support/ }));
   expect(await screen.findByText("Did not look: the scanner was busy")).toBeTruthy();
-  expect(
-    await screen.findByText("On a block list: list.example; Screening program: Held it"),
-  ).toBeTruthy();
+  expect(await screen.findByText("On a block list: list.example")).toBeTruthy();
+  expect(screen.getByText("Screening program: Held it")).toBeTruthy();
 });
 
 test("a key that only reports returned mail comes with the call it makes", async () => {
@@ -1388,6 +1388,7 @@ test("Sending says what came back, lets a paused agent send, and lists who gets 
   expect(await screen.findAllByText("Claude Code sends again")).not.toHaveLength(0);
   const why = (await screen.findAllByText("Does not exist"))[0] as HTMLElement;
   expect(why.title).toBe("");
+  fireEvent.keyDown(document.body, { key: "Tab" });
   fireEvent.focus(why);
   expect(await screen.findByText("550 5.1.1 No such user")).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Suppressed addresses" })).toBeTruthy();
@@ -2209,36 +2210,50 @@ test.each([
   },
 );
 
-test("the activity is searched by who did it and by what was done", async () => {
-  replies["GET /v1/activity"] = page(
-    {
-      at: AT,
-      actor: "ana@example.com",
-      actor_kind: "person",
-      action: "key.created",
-      subject: "Deploys",
-    },
-    {
-      at: AT,
-      actor: "Claude Code",
-      actor_kind: "agent",
-      action: "message.written",
-      subject: "msg_9",
-      detail: "to tiago@example.org",
-    },
-  );
+test("the instance searches the activity, by the words the page shows too, page after page", async () => {
+  const made = {
+    at: AT,
+    actor: "ana@example.com",
+    actor_kind: "person",
+    action: "key.created",
+    subject: "Deploys",
+  };
+  const wrote = {
+    at: AT,
+    actor: "Claude Code",
+    actor_kind: "agent",
+    action: "message.written",
+    subject: "msg_9",
+    detail: "to tiago@example.org",
+  };
+  const older = { ...wrote, detail: "to marina@example.org" };
+  replies["GET /v1/activity"] = (request: Request) => {
+    const { searchParams } = new URL(request.url);
+    const q = searchParams.get("q");
+    if (q === null) return page(made, wrote);
+    if (q === "claude") return page(wrote);
+    if (q !== "wrote|message.written") return page();
+    return searchParams.get("cursor") ? page(older) : { ...page(wrote), next_cursor: "9" };
+  };
+  const asked = () => calls.filter((c) => c.route === "GET /v1/activity").at(-1)?.url.searchParams;
   open("/activity");
   await screen.findByText("Created a key");
   type("Search the activity", "claude");
   await waitFor(() => expect(screen.queryByText("Created a key")).toBeNull());
   expect(screen.getByText("Wrote a message")).toBeTruthy();
-  type("Search the activity", "tiago wrote");
-  expect(await screen.findByText("Wrote a message")).toBeTruthy();
+  expect(asked()?.get("q")).toBe("claude");
+  type("Search the activity", "Wrote");
+  await waitFor(() => expect(asked()?.get("q")).toBe("wrote|message.written"));
+  press("Show more");
+  expect(await screen.findByText("to marina@example.org")).toBeTruthy();
+  expect(screen.getByText("to tiago@example.org")).toBeTruthy();
+  expect(asked()?.get("q")).toBe("wrote|message.written");
+  expect(asked()?.get("cursor")).toBe("9");
   type("Search the activity", "nothing here");
   expect(await screen.findByText('No activity matches "nothing here".')).toBeTruthy();
 });
 
-test("a cell that is cut shows the whole of it with the focus on it", async () => {
+test("a cell that is cut shows the whole of it with the focus that the Tab key brought", async () => {
   vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(500);
   const url = "https://example.com/hooks/with/a/long/path";
   replies["GET /v1/webhooks"] = page({
@@ -2253,6 +2268,12 @@ test("a cell that is cut shows the whole of it with the focus on it", async () =
   const cell = (await screen.findByText(url)).closest<HTMLElement>('[tabindex="0"]');
   expect(screen.getByRole("columnheader", { name: "Status" })).toBeTruthy();
   expect(screen.getAllByText(url)).toHaveLength(1);
+  fireEvent.pointerDown(document.body);
+  fireEvent.focus(cell as HTMLElement);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.getAllByText(url)).toHaveLength(1);
+  fireEvent.blur(cell as HTMLElement);
+  fireEvent.keyDown(document.body, { key: "Tab" });
   fireEvent.focus(cell as HTMLElement);
   await waitFor(() => expect(screen.getAllByText(url)).toHaveLength(2));
 });

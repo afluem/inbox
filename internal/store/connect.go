@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	webhookColumns = "SELECT id, url, events, inboxes, originals, disabled_reason, disabled_error, disabled_at, created_at, "
+	webhookColumns = "SELECT id, url, events, inboxes, originals, disabled_reason, disabled_error, disabled_tries, disabled_at, created_at, "
 	webhookSelect  = webhookColumns + "0 FROM webhooks "
 	webhookList    = webhookColumns + `(SELECT COUNT(*) FROM webhook_deliveries d WHERE webhooks.disabled_reason <> '' AND d.webhook_id = webhooks.id AND d.state = 'queued')
 		FROM webhooks ORDER BY created_at, id`
@@ -18,7 +18,7 @@ const (
 const KeptDeliveries = 7 * 24 * time.Hour
 
 func scanWebhook(s scanner) (w Webhook, err error) {
-	err = s.Scan(&w.ID, &w.URL, asJSON[[]string]{&w.Events}, asJSON[[]string]{&w.Inboxes}, &w.Originals, &w.DisabledReason, &w.DisabledError, millis{&w.DisabledAt}, millis{&w.CreatedAt}, &w.Waiting)
+	err = s.Scan(&w.ID, &w.URL, asJSON[[]string]{&w.Events}, asJSON[[]string]{&w.Inboxes}, &w.Originals, &w.DisabledReason, &w.DisabledError, &w.DisabledTries, millis{&w.DisabledAt}, millis{&w.CreatedAt}, &w.Waiting)
 	return w, err
 }
 
@@ -68,21 +68,22 @@ func InsertWebhook(ctx context.Context, q Q, w Webhook) error {
 // SaveWebhook stores the address, the events and the inboxes of an
 // endpoint, whether it gets originals and whether it is disabled.
 func SaveWebhook(ctx context.Context, q Q, w Webhook) error {
-	return must(ctx, q, "UPDATE webhooks SET url = ?, events = ?, inboxes = ?, originals = ?, disabled_reason = ?, disabled_error = ?, disabled_at = ? WHERE id = ?",
-		w.URL, toJSON(w.Events), toJSON(w.Inboxes), w.Originals, w.DisabledReason, w.DisabledError, ms(w.DisabledAt), w.ID)
+	return must(ctx, q, "UPDATE webhooks SET url = ?, events = ?, inboxes = ?, originals = ?, disabled_reason = ?, disabled_error = ?, disabled_tries = ?, disabled_at = ? WHERE id = ?",
+		w.URL, toJSON(w.Events), toJSON(w.Inboxes), w.Originals, w.DisabledReason, w.DisabledError, w.DisabledTries, ms(w.DisabledAt), w.ID)
 }
 
 // DisableWebhook turns off an endpoint that is on, with the reason, the
-// error of the last try and the time. ErrNotFound means that it is off
+// error of the last try, how many times the event it stops on was tried
+// and the time. ErrNotFound means that it is off
 // already, or gone.
-func DisableWebhook(ctx context.Context, q Q, id, reason, lastError string, at time.Time) error {
-	return must(ctx, q, "UPDATE webhooks SET disabled_reason = ?, disabled_error = ?, disabled_at = ? WHERE id = ? AND disabled_reason = ''", reason, lastError, ms(at), id)
+func DisableWebhook(ctx context.Context, q Q, id, reason, lastError string, tries int, at time.Time) error {
+	return must(ctx, q, "UPDATE webhooks SET disabled_reason = ?, disabled_error = ?, disabled_tries = ?, disabled_at = ? WHERE id = ? AND disabled_reason = ''", reason, lastError, tries, ms(at), id)
 }
 
 // EnableWebhook turns an endpoint on and makes the events that waited for
 // it due now, from their first try.
 func EnableWebhook(ctx context.Context, q Q, id string, now time.Time) error {
-	if err := must(ctx, q, "UPDATE webhooks SET disabled_reason = '', disabled_error = '', disabled_at = 0 WHERE id = ?", id); err != nil {
+	if err := must(ctx, q, "UPDATE webhooks SET disabled_reason = '', disabled_error = '', disabled_tries = 0, disabled_at = 0 WHERE id = ?", id); err != nil {
 		return err
 	}
 	_, err := exec(ctx, q, "UPDATE webhook_deliveries SET attempts = 0, next_attempt_at = ? WHERE webhook_id = ? AND state = 'queued'", ms(now), id)

@@ -290,7 +290,8 @@ var (
 
 // schemaOf answers the schema of the input of a tool. A field says more
 // about its values in the tags enum, minimum, maximum, default, format and
-// example.
+// example. A field that has another name is not required in it, since a
+// call with that name alone is taken.
 func schemaOf[In any]() *jsonschema.Schema {
 	schema, err := jsonschema.For[In](nil)
 	if err != nil {
@@ -327,7 +328,23 @@ func schemaOf[In any]() *jsonschema.Schema {
 		}
 		p.Format = tag.Get("format")
 	}
+	for i := range t.NumField() {
+		if same := t.Field(i).Tag.Get("same"); same != "" {
+			schema.Required = slices.DeleteFunc(schema.Required, func(name string) bool { return name == same })
+		}
+	}
 	return schema
+}
+
+// needed names the fields that a call of a tool has to carry, under any of
+// their names. The schema asks for those that have one name only.
+func needed(t reflect.Type) (names []string) {
+	for i := range t.NumField() {
+		if name, rest, _ := strings.Cut(t.Field(i).Tag.Get("json"), ","); !strings.Contains(rest, "omitempty") {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // wrong answers the refusal of an argument that a tool cannot use, which
@@ -424,7 +441,7 @@ func arguments[In any](tool string, schema *jsonschema.Schema, raw json.RawMessa
 			}
 		}
 	}
-	for _, name := range schema.Required {
+	for _, name := range needed(t) {
 		if _, ok := sent[name]; !ok {
 			what, _, _ := strings.Cut(schema.Properties[name].Description, ": ")
 			what, _, _ = strings.Cut(what, ". ")

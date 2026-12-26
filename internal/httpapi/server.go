@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"maps"
@@ -255,6 +256,18 @@ func init() {
 			p.Detail = where + ": " + plainly(where, p.Errors[0].Message)
 		}
 		return p
+	}
+	huma.NewErrorWithContext = func(ctx huma.Context, status int, msg string, errs ...error) huma.StatusError {
+		err := huma.NewError(status, msg, errs...)
+		if p, ok := err.(*Problem); ok && len(p.Errors) == 1 && ctx != nil && ctx.Operation() != nil && strings.HasPrefix(p.Errors[0].Message, "expected number ") {
+			in, name, _ := strings.Cut(p.Errors[0].Location, ".")
+			for _, param := range ctx.Operation().Parameters {
+				if s := param.Schema; param.In == in && param.Name == name && s != nil && s.Minimum != nil && s.Maximum != nil {
+					p.Detail = fmt.Sprintf("%s: use a number from %v to %v", name, *s.Minimum, *s.Maximum)
+				}
+			}
+		}
+		return err
 	}
 }
 

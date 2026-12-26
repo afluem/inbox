@@ -386,6 +386,35 @@
   }
 }
 
+/* A line that leaves a list folds up from below, while what follows it closes the gap. Neither is a change of layout, which happens at once underneath. */
+@utility fold {
+  opacity: 0;
+  clip-path: inset(0 0 100% 0);
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: fold 200ms var(--ease-swift) both;
+  }
+}
+
+@keyframes fold {
+  from {
+    opacity: 1;
+    clip-path: inset(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-closes] {
+    animation: close-gap 200ms var(--ease-swift) both;
+  }
+}
+
+@keyframes close-gap {
+  from {
+    translate: 0 var(--gap);
+  }
+}
+
 /* The mark of something done, which lands on its place. */
 @utility land {
   @media (prefers-reduced-motion: no-preference) {

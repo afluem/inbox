@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -300,12 +301,32 @@ func LogActivity(ctx context.Context, q Q, a Activity) error {
 }
 
 // ListActivity answers the audit log, newest first, from before seq (0 is
-// the newest).
-func ListActivity(ctx context.Context, q Q, before int64, limit int) ([]Activity, error) {
+// the newest). With search, only the entries that have every word of it in
+// who did it, the action, what it was done to or the detail, in any case of
+// letters. A word with | in it is alternatives, and one of them is enough.
+// It reads the first 16 words and the first 64 alternatives of each.
+func ListActivity(ctx context.Context, q Q, search string, before int64, limit int) ([]Activity, error) {
+	where, args := "(? = 0 OR seq < ?)", []any{before, before}
+	for _, word := range first(strings.Fields(search), 16) {
+		var either []string
+		for _, one := range first(strings.Split(word, "|"), 64) {
+			if one != "" {
+				either = append(either, `(actor_kind || ' ' || actor_name || ' ' || action || ' ' || subject || ' ' || detail) LIKE ? ESCAPE '\'`)
+				args = append(args, like(one))
+			}
+		}
+		if len(either) > 0 {
+			where += " AND (" + strings.Join(either, " OR ") + ")"
+		}
+	}
 	return all(ctx, q, func(s scanner) (a Activity, err error) {
 		err = s.Scan(&a.Seq, millis{&a.At}, &a.ActorKind, &a.ActorName, &a.Action, &a.Subject, &a.Detail)
 		return a, err
-	}, "SELECT seq, at, actor_kind, actor_name, action, subject, detail FROM activity WHERE (? = 0 OR seq < ?) ORDER BY seq DESC LIMIT ?", before, before, limit)
+	}, "SELECT seq, at, actor_kind, actor_name, action, subject, detail FROM activity WHERE "+where+" ORDER BY seq DESC LIMIT ?", append(args, limit)...)
+}
+
+func first(list []string, n int) []string {
+	return list[:min(n, len(list))]
 }
 
 // Expire deletes what is past its use: sessions, links nobody used some

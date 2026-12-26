@@ -209,10 +209,10 @@ func TestStoppedWebhookKeepsItsEvents(t *testing.T) {
 		}
 	}
 	got := hook()
-	if got.DisabledReason != "An event failed for 34 hours" || got.DisabledError != "the endpoint answered 503" || !got.DisabledAt.Equal(now) || got.Waiting != 1 {
-		t.Errorf("stopped: %q %q at %v, %d events wait", got.DisabledReason, got.DisabledError, got.DisabledAt, got.Waiting)
+	if got.DisabledReason != "An event failed for 34 hours" || got.DisabledError != "the endpoint answered 503" || got.DisabledTries != len(retries)+1 || !got.DisabledAt.Equal(now) || got.Waiting != 1 {
+		t.Errorf("stopped: %q %q after %d tries at %v, %d events wait", got.DisabledReason, got.DisabledError, got.DisabledTries, got.DisabledAt, got.Waiting)
 	}
-	log, err := s.Activity(ctx, inboxtest.Person, 0, 1)
+	log, err := s.Activity(ctx, inboxtest.Person, "", 0, 1)
 	if want := (store.Activity{ActorKind: inbox.System, ActorName: "instance", Action: "webhook.stopped", Subject: srv.URL, Detail: "An event failed for 34 hours: the endpoint answered 503"}); err != nil || len(log) != 1 || log[0].ActorKind != want.ActorKind || log[0].ActorName != want.ActorName || log[0].Action != want.Action || log[0].Subject != want.Subject || log[0].Detail != want.Detail {
 		t.Errorf("activity %+v, %v; want %+v", log, err, want)
 	}
@@ -223,7 +223,7 @@ func TestStoppedWebhookKeepsItsEvents(t *testing.T) {
 	}
 	answer.Store(http.StatusOK)
 	before := calls.Load()
-	if on, err := s.UpdateWebhook(ctx, inboxtest.Person, h.ID, inbox.WebhookChanges{Enabled: new(true)}); err != nil || on.DisabledReason != "" || on.DisabledError != "" || !on.DisabledAt.IsZero() || on.Waiting != 0 {
+	if on, err := s.UpdateWebhook(ctx, inboxtest.Person, h.ID, inbox.WebhookChanges{Enabled: new(true)}); err != nil || on.DisabledReason != "" || on.DisabledError != "" || on.DisabledTries != 0 || !on.DisabledAt.IsZero() || on.Waiting != 0 {
 		t.Fatalf("turned on: %+v, %v", on, err)
 	}
 	if sent := round(t, w); sent != 1 || calls.Load() != before+1 {

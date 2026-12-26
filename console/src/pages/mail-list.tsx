@@ -5,7 +5,14 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { Paperclip, Reply } from "lucide-react";
-import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { errorText, type Instance, type MessageStatus, type Summary, type Thread } from "../api.ts";
 import {
   approvalOf,
@@ -46,7 +53,7 @@ import {
   threadQuery,
   threadsQuery,
 } from "../queries.ts";
-import { LoadFailed, rowsOf, useMe, useRole } from "../ui.tsx";
+import { isStill, LoadFailed, rowsOf, useMe, useRole } from "../ui.tsx";
 import { NoticesOffer } from "./account.tsx";
 import { sendingPath } from "./sending-model.ts";
 
@@ -261,14 +268,8 @@ function Row({
     </A>
   );
   return (
-    <li
-      inert={settled?.gone}
-      className={cx(
-        "grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,opacity] duration-200 ease-swift motion-reduce:transition-none",
-        settled?.gone ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] border-line border-b",
-      )}
-    >
-      <div className="min-h-0 overflow-hidden">{line}</div>
+    <li inert={settled?.gone} className={settled?.gone ? "relative h-0" : "border-line border-b"}>
+      <div className={settled?.gone ? "fold absolute inset-x-0 top-0" : undefined}>{line}</div>
     </li>
   );
 }
@@ -350,6 +351,52 @@ const rowsIn = (list: HTMLElement | null) => [
   ...(list?.querySelectorAll<HTMLElement>("[data-row]") ?? []),
 ];
 
+/** Where each line of a list and what stands under the list is on screen. */
+const placesOf = (list: HTMLElement | null) =>
+  new Map(
+    [...(list?.children ?? []), ...(list ? following(list) : [])].map((element) => [
+      element as HTMLElement,
+      element.getBoundingClientRect().top,
+    ]),
+  );
+
+function* following(element: Element) {
+  for (let next = element.nextElementSibling; next; next = next.nextElementSibling) yield next;
+}
+
+/**
+ * Closes the gap that a line leaves in a list without a shift of layout: the
+ * line takes no room at once, and what moved because of it starts where it
+ * stood and slides to its new place.
+ */
+function useClosing(list: RefObject<HTMLElement | null>, gone: string | undefined) {
+  const was = useRef<string>(undefined);
+  const stood = useRef<Map<HTMLElement, number>>(undefined);
+  if (was.current !== gone) {
+    was.current = gone;
+    stood.current = gone && !isStill() ? placesOf(list.current) : undefined;
+  }
+  useLayoutEffect(() => {
+    const before = stood.current;
+    stood.current = undefined;
+    if (!gone || !before) return;
+    for (const [element, top] of before) {
+      const gap = top - element.getBoundingClientRect().top;
+      if (!gap) continue;
+      element.style.setProperty("--gap", `${gap}px`);
+      element.dataset.closes = "";
+      element.addEventListener(
+        "animationend",
+        () => {
+          element.style.removeProperty("--gap");
+          delete element.dataset.closes;
+        },
+        { once: true },
+      );
+    }
+  }, [gone]);
+}
+
 /** How far each list was scrolled, for when a thread that covered it closes. */
 const scrolled = new Map<string, number>();
 
@@ -401,6 +448,8 @@ export function MailList({
   useShortcut(
     open ? undefined : { keys: "k", description: "Previous", group: "Mail", run: move(-1) },
   );
+
+  useClosing(rows, settled?.gone ? settled.id : undefined);
 
   const kept = useRef<Kept>(undefined);
   const keep = (entry: string | undefined) => {

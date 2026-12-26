@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -50,6 +51,7 @@ func TestToolsRefuseArgumentsInWords(t *testing.T) {
 		"a status nobody has":   {"list_messages", map[string]any{"status": "held"}, "status: use one of received waiting_approval queued sending sent failed rejected bounced practice"},
 		"a time in words":       {"wait_for_message", map[string]any{"inbox": "agent", "since": "yesterday"}, "since: use a time such as 2026-12-25T10:00:00Z"},
 		"nothing where needed":  {"get_message", map[string]any{}, "message_id: get_message needs it, the id of the message"},
+		"a message of no text":  {"send_message", map[string]any{"from": "agent", "to": []string{"ana@example.com"}}, "text: send_message needs it, the message, in Markdown"},
 		"words for a number":    {"get_message", map[string]any{"message_id": "msg_x", "wait_seconds": "long"}, "wait_seconds: use a whole number, such as 30"},
 		"a number for a string": {"wait_for_message", map[string]any{"inbox": 7}, "inbox: use a string, in quotes"},
 		"two names of a field":  {"send_message", map[string]any{"from": "agent", "to": []string{"ana@example.com"}, "text": "Hello", "markdown": "Good morning"}, "markdown: it is another name of text; send one of the two"},
@@ -89,6 +91,7 @@ func TestToolsSayMoreInTheirSchema(t *testing.T) {
 			t.Fatal(err)
 		}
 		var schema struct {
+			Required   []string
 			Properties map[string]struct {
 				Format   string
 				Minimum  *float64
@@ -99,6 +102,12 @@ func TestToolsSayMoreInTheirSchema(t *testing.T) {
 		}
 		if err := json.Unmarshal(b, &schema); err != nil {
 			t.Fatal(err)
+		}
+		if tool.Name == "send_message" && len(schema.Required) != 0 {
+			t.Errorf("send_message takes text under the name markdown too, and its schema requires %v", schema.Required)
+		}
+		if tool.Name == "get_message" && !slices.Contains(schema.Required, "message_id") {
+			t.Errorf("get_message requires %v", schema.Required)
 		}
 		for name, p := range schema.Properties {
 			bounded := p.Minimum != nil && p.Maximum != nil
@@ -292,9 +301,69 @@ func TestARefusedMessageIsInTheActivity(t *testing.T) {
 	if r.status != http.StatusConflict || r.code() != "no_relay" {
 		t.Fatalf("a message while sending is off: %d %s", r.status, r.body)
 	}
+	c := i.browser()
 	var log ActivityList
-	if r := i.ask(i.browser(), "GET", "/v1/activity", "", ""); r.read(t, &log) && !strings.Contains(r.body, `"action":"message.refused","subject":"","detail":"to ana@example.com from agent@inbox.example, sending is off"`) {
+	if r := i.ask(c, "GET", "/v1/activity", "", ""); r.read(t, &log) && !strings.Contains(r.body, `"action":"message.refused","subject":"","detail":"to ana@example.com from agent@inbox.example, sending is off"`) {
 		t.Errorf("the activity: %s", r.body)
+	}
+	r = i.ask(c, "POST", "/v1/messages/check", "", `{"from":"agent","to":["tiago@example.com"],"subject":"Hello","text":"Hello"}`)
+	if r.status != http.StatusConflict || r.code() != "no_relay" {
+		t.Fatalf("a look at a message of a person while sending is off: %d %s", r.status, r.body)
+	}
+	if r := i.ask(c, "GET", "/v1/activity?limit=1", "", ""); r.read(t, &log) && (len(log.Data) != 1 || log.Data[0].ActorKind != inbox.Person || log.Data[0].Action != "message.refused" || log.Data[0].Detail != "to tiago@example.com from agent@inbox.example, sending is off") {
+		t.Errorf("the activity after the console was refused: %s", r.body)
+	}
+}
+
+func TestTheActivityIsSearched(t *testing.T) {
+	i := start(t)
+	c := i.browser()
+	for _, name := range []string{"halfxoff", "orders", "billing", "half_off"} {
+		if _, err := i.s.CreateInbox(t.Context(), inboxtest.Person, name, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	found := func(query string) (subjects []string, next string) {
+		t.Helper()
+		var log ActivityList
+		r := i.ask(c, "GET", "/v1/activity?"+query, "", "")
+		if r.into(t, &log); r.status != http.StatusOK {
+			t.Fatalf("%s: %d %s", query, r.status, r.body)
+		}
+		for _, e := range log.Data {
+			subjects = append(subjects, e.Subject)
+		}
+		return subjects, log.NextCursor
+	}
+	for query, want := range map[string][]string{
+		"q=ORDERS":                       {"orders@inbox.example"},
+		"q=inbox.created+billing":        {"billing@inbox.example"},
+		"q=person+inbox.created&limit=5": {"half_off@inbox.example", "billing@inbox.example", "orders@inbox.example", "halfxoff@inbox.example"},
+		"q=nothing|orders|billing":       {"billing@inbox.example", "orders@inbox.example"},
+		"q=created+nothing|orders":       {"orders@inbox.example"},
+		"q=half_":                        {"half_off@inbox.example"},
+		"q=%25":                          nil,
+		"q=nothing+orders":               nil,
+		"q=|":                            nil,
+	} {
+		got, _ := found(query)
+		if query == "q=|" {
+			if all, _ := found("limit=100"); len(got) == 0 || len(got) != min(len(all), 25) {
+				t.Errorf("%s finds %d entries of %d", query, len(got), len(all))
+			}
+			continue
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s finds %v; want %v", query, got, want)
+		}
+	}
+	first, next := found("q=inbox.created+o&limit=2")
+	rest, last := found("q=inbox.created+o&limit=2&cursor=" + next)
+	if !slices.Equal(append(first, rest...), []string{"half_off@inbox.example", "billing@inbox.example", "orders@inbox.example", "halfxoff@inbox.example"}) || next == "" || last != "" {
+		t.Errorf("a search in pages: %v then %v, cursors %q %q", first, rest, next, last)
+	}
+	if r := i.ask(c, "GET", "/v1/activity?q="+strings.Repeat("a", 2001), "", ""); r.status != http.StatusUnprocessableEntity {
+		t.Errorf("a search of 2001 letters: %d %s", r.status, r.body)
 	}
 }
 
@@ -324,8 +393,10 @@ func TestRequestsThatGoWrongSayWhatToSend(t *testing.T) {
 		headers                  []string
 	}{
 		"a string for a list": {"POST", "/v1/messages", `{"from":"agent","to":"ana@example.com","text":"Hello"}`, `to: use a list, such as [\"ana@example.com\"]`, 422, nil},
-		"too long a wait":     {"GET", "/v1/inboxes/agent/wait?timeout=900", "", "timeout: use at most 300", 422, nil},
-		"too short a wait":    {"GET", "/v1/inboxes/agent/wait?timeout=0", "", "timeout: use at least 1", 422, nil},
+		"too long a wait":     {"GET", "/v1/inboxes/agent/wait?timeout=900", "", "timeout: use a number from 1 to 300", 422, nil},
+		"too short a wait":    {"GET", "/v1/inboxes/agent/wait?timeout=0", "", "timeout: use a number from 1 to 300", 422, nil},
+		"too long a page":     {"GET", "/v1/messages?limit=101", "", "limit: use a number from 1 to 100", 422, nil},
+		"an index below 0":    {"GET", "/v1/messages/msg_x/attachments/-1", "", "index: use at least 0", 422, nil},
 		"a form":              {"POST", "/v1/messages", `{"from":"agent"}`, "; send Content-Type: application/json", 415, []string{"Content-Type", "application/x-www-form-urlencoded"}},
 	} {
 		if r := i.ask(http.DefaultClient, test.method, test.path, key, test.body, test.headers...); r.status != test.status || !strings.Contains(r.body, test.want) {

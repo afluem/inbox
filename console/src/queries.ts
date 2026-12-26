@@ -150,17 +150,24 @@ export const messagesQuery = (filter: MailFilter) =>
     ask(client.GET("/v1/messages", { params: { query: { ...filter, cursor, limit: PAGE_SIZE } } })),
   );
 
-export const activityQuery = () =>
-  pages(["activity"], (cursor) =>
-    ask(client.GET("/v1/activity", { params: { query: { cursor, limit: PAGE_SIZE } } })),
+/** The activity, and with q only the entries the instance finds for it. */
+export const activityQuery = (q: string) =>
+  pages(["activity", { q }], (cursor) =>
+    ask(
+      client.GET("/v1/activity", {
+        params: { query: { ...(q ? { q } : {}), cursor, limit: PAGE_SIZE } },
+      }),
+    ),
   );
 
-/** Whether a person approved a message lately, among the most entries one answer holds: the last of the first steps. */
+/** Whether a person ever approved a message: the last of the first steps. */
 export const approvedQuery = () =>
   queryOptions({
     queryKey: ["activity", "approved"],
     queryFn: async () => {
-      const log = await ask(client.GET("/v1/activity", { params: { query: { limit: 500 } } }));
+      const log = await ask(
+        client.GET("/v1/activity", { params: { query: { q: "message.approved", limit: 100 } } }),
+      );
       return log.data.some((entry) => entry.action === "message.approved");
     },
   });

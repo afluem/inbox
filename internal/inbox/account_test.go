@@ -18,7 +18,7 @@ const newPassword = "another horse battery"
 
 func actions(t *testing.T, s *inbox.Service) []string {
 	t.Helper()
-	list, err := s.Activity(t.Context(), person, 0, 100)
+	list, err := s.Activity(t.Context(), person, "", 0, 100)
 	if err != nil {
 		t.Fatal(err)
 	}

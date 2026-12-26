@@ -131,7 +131,7 @@ func TestLimitsAreForAPersonToSet(t *testing.T) {
 	if m, err := s.Send(t.Context(), a, inbox.Draft{Inbox: i.ID, To: []string{"x@new.example"}, Text: "x"}); err != nil || m.Status != store.Queued {
 		t.Errorf("after the change: %s, %v", m.Status, err)
 	}
-	log, err := s.Activity(t.Context(), person, 0, 10)
+	log, err := s.Activity(t.Context(), person, "", 0, 10)
 	if err != nil || !slices.ContainsFunc(log, func(e store.Activity) bool {
 		return e.Action == "key.changed" && e.Subject == "Outreach" && e.Detail == "5 messages a day"
 	}) {
@@ -386,7 +386,7 @@ func TestNotices(t *testing.T) {
 	if got := notices(); len(got) != 2 {
 		t.Errorf("a notice was sent twice: %d", len(got))
 	}
-	log, err := s.Activity(t.Context(), person, 0, 20)
+	log, err := s.Activity(t.Context(), person, "", 0, 20)
 	sent := 0
 	for _, e := range log {
 		if e.Action == "notice.sent" && e.Subject == owner.Address && e.ActorKind == inbox.System && strings.HasPrefix(e.Detail, "about a@inbox.example: ") {
