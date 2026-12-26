@@ -6,8 +6,10 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -93,10 +95,35 @@ var Person = inbox.Actor{Kind: inbox.Person, ID: "acc_test", Name: "ana@example.
 // test takes what it needs of that.
 const Agent = "agt_test"
 
-// New answers a started service with an account and a connected agent.
+var migrated = sync.OnceValues(func() ([]byte, error) {
+	dir, err := os.MkdirTemp("", "inboxtest")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	path := filepath.Join(dir, "inbox.db")
+	db, err := store.Open(context.Background(), path)
+	if err != nil {
+		return nil, err
+	}
+	if err := db.Close(); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(path) //nolint:gosec // G304: the file this function made
+})
+
+// New answers a started service with an account and a connected agent. Its
+// database is a copy of one that went through the migrations once.
 func New(t testing.TB, cfg config.Config, zone Zone) *inbox.Service {
 	t.Helper()
 	dir := t.TempDir()
+	empty, err := migrated()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "inbox.db"), empty, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	db, err := store.Open(t.Context(), filepath.Join(dir, "inbox.db"))
 	if err != nil {
 		t.Fatal(err)
