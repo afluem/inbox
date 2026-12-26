@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.11.0](https://github.com/afluem/inbox/compare/v0.10.0...v0.11.0) (2026-12-26)
+
+
+### Added
+
+* say who a sender is and hand over codes alone ([#48](https://github.com/afluem/inbox/issues/48)) ([e85e231](https://github.com/afluem/inbox/commit/e85e231fa609e5017eeb4a8361c5777dd15b8530))
+
+
+### Fixed
+
+* read very long subjects without delay ([#49](https://github.com/afluem/inbox/issues/49)) ([9540fc3](https://github.com/afluem/inbox/commit/9540fc39407c181bb5058c77596d42b07963a88f))
+
 ## [0.10.0](https://github.com/afluem/inbox/compare/v0.9.0...v0.10.0) (2026-12-25)
 
 

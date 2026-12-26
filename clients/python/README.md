@@ -13,7 +13,7 @@ It is a file of each release, for uv or `pip install`:
 
 <!-- x-release-please-start-version -->
 ```
-version=0.10.0
+version=0.11.0
 uv add "https://github.com/afluem/inbox/releases/download/v$version/afluem_inbox-$version-py3-none-any.whl"
 ```
 <!-- x-release-please-end -->
