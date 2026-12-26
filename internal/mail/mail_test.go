@@ -612,6 +612,16 @@ func TestInternationalSenderReadsAsDNSKnowsIt(t *testing.T) {
 	}
 }
 
+func TestCodesOfALongSubject(t *testing.T) {
+	at := time.Now()
+	if got := Codes(strings.Repeat("code 1234 reset ", 10000), ""); len(got) != 1 || got[0] != "1234" {
+		t.Errorf("got %v", got)
+	}
+	if took := time.Since(at); took > 5*time.Second {
+		t.Errorf("a subject of 160 KB took %v", took)
+	}
+}
+
 func TestCodes(t *testing.T) {
 	for _, tc := range []struct {
 		name, subject, text string
