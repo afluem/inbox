@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/afluem/inbox/compare/v0.12.0...v0.12.1) (2026-12-26)
+
+
+### Fixed
+
+* close what the UX audit left open ([#63](https://github.com/afluem/inbox/issues/63)) ([cf63315](https://github.com/afluem/inbox/commit/cf6331536677e91d7b543ad87bac9ab717090d1e))
+
 ## [0.12.0](https://github.com/afluem/inbox/compare/v0.11.0...v0.12.0) (2026-12-26)
 
 
