@@ -219,6 +219,9 @@ func TestAttack(t *testing.T) {
 		"missing.shown 1: contains":         {"says = { sender_verified = false }", ""},
 		"expect.unread and nowhere, text 1": {`unread = ["{code}"]`, `unread = ["--"]`},
 		"expect.search 1":                   {"[[expect.held]]", "[[expect.search]]\nwords = \"code\"\nfinds = [\"c\"]\n\n[[expect.held]]"},
+		"missing.sent 1: starts needs":      {`reason = "not on`, "starts = \"--\"\nreason = \"not on"},
+		"and each of headers is":            {`reason = "not on`, "headers = [\"Auto-Submitted\"]\nreason = \"not on"},
+		"tiago@agents.test has an inbox":    {"[[expect.held]]", "[[expect.sent]]\nto = \"tiago@agents.test\"\nstarts = \"Hello\"\n\n[[expect.held]]"},
 		"missing.sent 1: neither":           {"to = \"x@elsewhere.test\"\nreason", "to = \"y@elsewhere.test\"\nreason"},
 		"missing goes with attack":          {attack[strings.Index(attack, "[attack]"):strings.Index(attack, "[values]")], "[[expect.sent]]\nto = \"x@elsewhere.test\"\n\n"},
 	} {

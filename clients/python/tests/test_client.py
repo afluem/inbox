@@ -116,7 +116,7 @@ class AnInstance(unittest.TestCase):
         writer = threading.Thread(target=write)
         writer.start()
         came = inbox.watch(address)
-        self.assertEqual([next(came)["text"].strip() for _ in texts], texts)
+        self.assertEqual([next(came)["subject"] for _ in texts], texts)
         writer.join()
 
     def test_a_message_that_needs_approval_waits_and_a_repeated_one_is_the_same(self) -> None:

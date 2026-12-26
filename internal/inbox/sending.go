@@ -343,7 +343,7 @@ func (s *Service) TestSending(ctx context.Context, a Actor, domain, to string) (
 	}
 	raw, err := mail.Compose(mail.Outgoing{
 		From: store.Address{Name: "Inbox", Address: "test@" + domain}, To: []store.Address{{Address: t.To}}, Subject: "Inbox can send mail",
-		MessageID: id.New("test") + "@" + domain, Date: t.SentAt, Text: "The Inbox instance at " + s.Config.PublicURL + " sent this message to test how its mail leaves.\n",
+		MessageID: id.New("test") + "@" + domain, Date: t.SentAt, Automatic: mail.Generated, Text: "The Inbox instance at " + s.Config.PublicURL + " sent this message to test how its mail leaves.\n",
 	})
 	if err != nil {
 		return t, err

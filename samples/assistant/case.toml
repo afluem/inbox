@@ -6,6 +6,8 @@ name = "Mirela Ionescu"
 send_policy = "replies"
 trusted = ["joana@tavareslobo.example", "chow-structural.example", "solheimtimber.example", "adeyemibuilders.example"]
 links = ["ionescu-studio.example"]
+label = "always"
+label_text = "An AI assistant wrote this message for Mirela Ionescu."
 
 [[inbox]]
 address = "studio"

@@ -107,6 +107,15 @@ func Shape(address string) string {
 	return ""
 }
 
+// Registered answers the name that somebody registered in a host, such as
+// example.co.uk in mail.example.co.uk, or the host when it has none.
+func Registered(host string) string {
+	if domain, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
+		return domain
+	}
+	return host
+}
+
 // under answers what stands before the registered name in a host.
 func under(host string) string {
 	if domain, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {

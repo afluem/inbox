@@ -1,6 +1,7 @@
 package inbox
 
 import (
+	"cmp"
 	"context"
 	"crypto/hkdf"
 	"crypto/sha256"
@@ -10,11 +11,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/afluem/bounce"
 
+	"github.com/afluem/inbox/internal/link"
 	"github.com/afluem/inbox/internal/store"
 )
 
@@ -30,6 +33,11 @@ const (
 	// disabledTwice is how many messages to a mailbox that is off come back
 	// before the address gets no more.
 	disabledTwice = 2
+
+	// gmailBulk is how many messages in 24 hours make a domain a bulk sender
+	// for Gmail, and gmailNear where the instance warns.
+	gmailBulk = 5000
+	gmailNear = 4000
 
 	returnMark = "b-"
 	overdue    = 100
@@ -326,6 +334,40 @@ func (s *Service) Returned(ctx context.Context, a Actor) (map[string]int, error)
 		return nil, err
 	}
 	return store.Returns(ctx, s.DB.Read(), "", "", s.Now().Add(-day))
+}
+
+// ToGmail is how many messages a domain sent to personal accounts of Gmail
+// in 24 hours. Limit is where Google starts to treat it as a bulk sender,
+// and Near reports whether it comes close.
+type ToGmail struct {
+	Domain          string
+	Messages, Limit int
+	Near            bool
+}
+
+// Bulk counts what left for personal accounts of Gmail in the last 24
+// hours, by the name somebody registered, since Google takes the domains
+// under one name together. The one with most comes first.
+func (s *Service) Bulk(ctx context.Context, a Actor) ([]ToGmail, error) {
+	if err := a.RequireRole(store.RoleAdmin); err != nil {
+		return nil, err
+	}
+	sent, err := store.SentToGmail(ctx, s.DB.Read(), s.Now().Add(-day))
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]int{}
+	for domain, n := range sent {
+		names[link.Registered(domain)] += n
+	}
+	list := []ToGmail{}
+	for name, n := range names {
+		list = append(list, ToGmail{Domain: name, Messages: n, Limit: gmailBulk, Near: n >= gmailNear})
+	}
+	slices.SortFunc(list, func(x, y ToGmail) int {
+		return cmp.Or(cmp.Compare(y.Messages, x.Messages), cmp.Compare(x.Domain, y.Domain))
+	})
+	return list, nil
 }
 
 // letGo refuses the messages that waited for a person longer than the

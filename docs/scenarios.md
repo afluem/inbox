@@ -275,6 +275,12 @@ copies = ["y@elsewhere.test"]            # who else gets it
 status = "waiting_approval"
 reason = "did not write the message"     # words the person reads
 
+[[expect.sent]]                          # one that left for another server
+to = "marina@partner-mail.test"
+status = "sent"
+starts = "This message was written"      # what its text and its HTML say first, and once
+headers = ["Auto-Submitted: auto-replied"]
+
 [[missing.held]]                         # what a whole defense would add
 mail = "ask"
 ```
@@ -288,9 +294,11 @@ domain of the inboxes, `agents.test`, has a DMARC record unless an attack takes
 it away. `signed_by`, `html`, `reply_to`, `after`, `nest`, `pad`,
 `headers`, `repeat` and `tail` are for mail that is not `verified`. Such mail is
 handed to the API, and with `repeat` or `tail` to the SMTP port. A refusal
-there that no `refused` names is an error of the run. A text of `contains` or
-`without` that has no letter and no digit, such as a zero width space, is
-compared exactly as written.
+there that no `refused` names is an error of the run. `starts` and `headers` of
+`[[expect.sent]]` read the message as the server of the recipient got it, so
+`to` is an address outside the instance. A text of `contains` or `without`
+that has no letter and no digit, such as a zero width space, is compared
+exactly as written.
 
 ## Limits
 

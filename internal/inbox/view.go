@@ -72,6 +72,8 @@ type Message struct {
 	Truncated       bool                  `json:"truncated,omitempty" doc:"text holds only the start of the message; the raw message has all of it"`
 	HasHTML         bool                  `json:"has_html,omitempty" doc:"The message has an HTML version"`
 	TextDiffers     bool                  `json:"text_differs,omitempty" doc:"The text and the HTML of a message written here have different words, and a recipient sees one or the other"`
+	Label           string                `json:"label,omitempty" doc:"The sentence at the start of text, and of the HTML, that the instance put there to say that an AI agent wrote the message"`
+	HTMLLeftOut     bool                  `json:"html_left_out,omitempty" doc:"The HTML of a message written here could hide its label or stand over it, so it leaves as text alone"`
 	Reason          string                `json:"reason,omitempty" doc:"Why the message is held, waits for approval, is tried again, failed or bounced, which recipients the relay refused, or why one written in practice would have waited"`
 	Review          *store.Review         `json:"review,omitempty" doc:"What the instance found out by itself about a message that an agent or an API key wrote: who gets it, where its links go and what its files are. For a person and for an API key with manage access"`
 	FoundIn         *store.Origin         `json:"found_in,omitempty" doc:"The received message that gave the code or the secret this one has, when it waits for that. Left out for a caller that reads the inbox masked"`
@@ -149,7 +151,7 @@ func (s *Service) View(m store.Message) Message {
 		From: store.Address{Name: m.FromName, Address: m.From}, To: m.To, Cc: m.Cc, Bcc: m.Bcc, ReplyTo: m.ReplyTo, Subject: m.Subject, Text: m.Text,
 		Codes: m.Codes, Links: m.Links, Attachments: m.Attachments, Trusted: m.Trusted, Automatic: m.Automatic, Test: m.Test, HiddenText: m.HiddenText, HiddenPossible: m.HiddenPossible, MisleadingLink: m.MisleadingLink, LookalikeOf: m.LookalikeOf,
 		Removed: m.Removed, Truncated: m.Truncated, HasHTML: m.HTML, TextDiffers: m.Differs, Note: m.Note, CreatedBy: m.CreatedBy, DecidedBy: m.DecidedBy, Size: m.Size, CreatedAt: m.CreatedAt,
-		Redacted: m.Redacted, WouldHave: m.Would, Approvals: approvalsOf(m),
+		Redacted: m.Redacted, WouldHave: m.Would, Approvals: approvalsOf(m), Label: m.Label, HTMLLeftOut: m.HTMLLeftOut,
 		Relation: m.Relation, Warnings: warnings(m), Expected: m.Expected, Account: m.Account, Bulk: m.Bulk, NotShown: m.NotShown,
 	}
 	if m.Status == store.WaitingApproval {

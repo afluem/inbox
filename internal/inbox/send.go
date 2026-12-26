@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -120,8 +119,9 @@ func (s *Service) Precheck(ctx context.Context, a Actor, d Draft) ([]store.Findi
 // Send writes a message from an inbox. The rules of the inbox decide
 // whether it goes out or waits for a person. One that a person writes goes
 // out, unless the inbox asks for two people: then it waits like any other,
-// with the approval of who wrote it. A request with a Key already
-// used by the actor answers the message of the first one.
+// with the approval of who wrote it. Its bytes are written once: as they
+// leave without a person, or as they do after one approved them. A request
+// with a Key already used by the actor answers the message of the first one.
 func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, error) {
 	var m store.Message
 	if err := a.Require(store.AccessSend); err != nil {
@@ -147,8 +147,8 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 	now := s.Now()
 	m = store.Message{
 		ID: id.New("msg"), InboxID: inbox.ID, Inbox: inbox.Address, ThreadID: id.New("thr"), Direction: store.Outbound, Status: store.Queued,
-		From: inbox.Address, Subject: mail.Line(d.Subject), Preview: preview(d.Text, 160), Text: d.Text, CreatedAt: now, Next: now,
-		Detail: store.Detail{FromName: inbox.Name, To: to, Cc: cc, HTML: d.HTML != "", Differs: d.HTML != "" && mail.Differ(d.Text, d.HTML), CreatedBy: a.Name, Writer: a.ID, WriterKind: a.Kind},
+		From: inbox.Address, Subject: mail.Line(d.Subject), Preview: preview(d.Text, 160), CreatedAt: now, Next: now,
+		Detail: store.Detail{FromName: inbox.Name, To: to, Cc: cc, CreatedBy: a.Name, Writer: a.ID, WriterKind: a.Kind},
 	}
 	m.HeaderID = m.ID + "@" + inbox.Domain
 	for _, b := range bcc {
@@ -163,17 +163,15 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 			m.References = append(slices.Clone(replied.References), replied.HeaderID)
 		}
 	}
-	raw, err := mail.Compose(mail.Outgoing{
-		From: store.Address{Name: inbox.Name, Address: inbox.Address}, To: to, Cc: cc, Subject: m.Subject, Text: d.Text, HTML: d.HTML, MessageID: m.HeaderID,
-		InReplyTo: m.InReplyTo, References: m.References, Date: now, Attachments: d.Attachments,
-	})
+	expected := m
+	if reason, _ := exam.reasons(a, ready.inbox, replied, m); reason != "" {
+		expected.Status = store.WaitingApproval
+	}
+	said, err := marksOf(ctx, s.DB.Read(), a, ready.inbox, expected, replied)
 	if err != nil {
 		return m, err
 	}
-	m.Size = len(raw)
-	sum := sha256.Sum256(raw)
-	exam.review.SHA256 = hex.EncodeToString(sum[:])
-	if err := s.Blobs.Put(m.ID, bytes.NewReader(raw)); err != nil {
+	if exam.review.SHA256, err = s.freeze(&m, d, ready.inbox, said); err != nil {
 		return m, err
 	}
 	first := ""
@@ -215,8 +213,15 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 				m.Approvals = []store.Approval{{ID: a.ID, By: a.Name, At: now, Digest: digest(m)}}
 			}
 		}
-		if err := s.control(ctx, q, a, inbox, &m, list); err != nil {
+		if err := s.control(ctx, q, a, inbox, &m, d.Text, list); err != nil {
 			return err
+		}
+		if final, err := marksOf(ctx, q, a, inbox, m, replied); err != nil {
+			return err
+		} else if final != said {
+			if exam.review.SHA256, err = s.freeze(&m, d, inbox, final); err != nil {
+				return err
+			}
 		}
 		if err := quote(ctx, q, &m); err != nil {
 			return err

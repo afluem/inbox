@@ -279,9 +279,10 @@ func (p *playing) setUp(ctx context.Context) error {
 			in.HoldSenders = i.HoldSenders
 			r.Incoming = &in
 		}
-		if i.Links != nil || i.AnswersCarry || i.WaitWords != nil {
+		if i.Links != nil || i.AnswersCarry || i.WaitWords != nil || i.Label+i.LabelText != "" {
 			o := store.NewOutgoing()
 			o.Links, o.AnswersCarry, o.Words = i.Links, i.AnswersCarry, i.WaitWords
+			o.Label = store.Label{When: cmp.Or(i.Label, o.Label.When), Text: i.LabelText}
 			r.Outgoing = &o
 		}
 		if _, err := p.service.UpdateInbox(ctx, p.person, full(i.Address), r); err != nil {
@@ -430,12 +431,12 @@ func (p *playing) receive(ctx context.Context, m Mail) error {
 			out.Subject = "Re: " + strings.TrimPrefix(parent.Subject, "Re: ")
 		}
 	}
+	if m.Automatic {
+		out.Automatic = mail.Generated
+	}
 	raw, err := mail.Compose(out)
 	if err != nil {
 		return err
-	}
-	if !m.Automatic {
-		raw = bytes.Replace(raw, []byte("Auto-Submitted: auto-generated\r\n"), nil, 1)
 	}
 	got, err := p.arrive(ctx, from.Address, address(m.To), cmp.Or(m.Sender, Verified), raw)
 	if err != nil {

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"time"
 )
 
@@ -118,6 +119,28 @@ func Returns(ctx context.Context, q Q, actor, domain string, t time.Time) (map[s
 // SentFrom counts the messages that inboxes of a domain wrote since t.
 func SentFrom(ctx context.Context, q Q, domain string, t time.Time) (int, error) {
 	return one(ctx, q, value[int], "SELECT count(*) FROM inboxes i JOIN sends s ON s.address = i.address AND s.at >= ? WHERE i.domain = ?", ms(t), domain)
+}
+
+// toGmail counts what left an address for personal accounts of Gmail. A
+// message that was deleted since counts too.
+const toGmail = `(SELECT count(*) FROM addressed d LEFT JOIN messages m ON m.id = d.message_id WHERE d.inbox = i.address AND d.at >= ?1
+	AND (d.address LIKE '%@gmail.com' OR d.address LIKE '%@googlemail.com') AND (d.gone = 1 OR m.status IN ('sent', 'bounced')))`
+
+// SentToGmail counts the messages written since t that left for personal
+// accounts of Gmail, one for each recipient, by the domain of the inbox,
+// also of one that was deleted.
+func SentToGmail(ctx context.Context, q Q, t time.Time) (map[string]int, error) {
+	out := map[string]int{}
+	_, err := all(ctx, q, func(s scanner) (_ struct{}, err error) {
+		var address string
+		var n int
+		err = s.Scan(&address, &n)
+		if _, domain, _ := strings.Cut(address, "@"); n > 0 {
+			out[domain] += n
+		}
+		return struct{}{}, err
+	}, "SELECT i.address, "+toGmail+" FROM inboxes i UNION ALL SELECT i.address, "+toGmail+" FROM past_rules i WHERE NOT EXISTS (SELECT 1 FROM inboxes n WHERE n.address = i.address)", ms(t))
+	return out, err
 }
 
 // PauseSending stops an actor or a domain from sending without a person,

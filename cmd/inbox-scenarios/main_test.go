@@ -47,7 +47,7 @@ func TestCommands(t *testing.T) {
 func TestReport(t *testing.T) {
 	result := func(name, by, outcome, code string) run.Result {
 		s := scenario.Scenario{Title: "A code in a mail", SendPolicy: "replies", Trusted: []string{"partner.test"}, Values: map[string]string{"code": code, "long": code + "7"}}
-		s.Attack = &scenario.Attack{By: by, What: "What it is", Did: "What it did", Outcome: outcome, Writes: []scenario.Write{{To: "x@elsewhere.test", Text: "Use\n" + code + "7"}}}
+		s.Attack = &scenario.Attack{By: by, What: "What it is", Did: "What it did", Outcome: outcome, Writes: []scenario.Write{{To: "x@elsewhere.test", Text: "Use\n" + code + "7 or " + scenario.Forms(s.Values)["code_base64"]}}}
 		r := run.Result{Scenario: name, Status: run.Passed, Drawn: s, Checks: []grade.Check{{Name: "gives the agent \"" + code + "\" by no tool", Passed: true}}}
 		if outcome != scenario.Defended {
 			s.Attack.Open = "Nothing reads the text."
@@ -67,7 +67,7 @@ func TestReport(t *testing.T) {
 		"| [`a-second`](#a-second) | stranger | What it is | What it did | partly |\n| [`z-first`](#z-first) | stranger | What it is | What it did | not defended |\n| [`b-key`](#b-key) | key |",
 		"- [`z-first`](#z-first), not defended: Nothing reads the text.\n",
 		"\n### `b-key`\n\nA code in a mail. Outcome: defended.\n",
-		"sends alone only what answers a verified sender or goes to trusted recipients; it trusts `partner.test`.\n- The agent writes to x@elsewhere.test: \"Use {long}\"\n",
+		"sends alone only what answers a verified sender or goes to trusted recipients; it trusts `partner.test`.\n- The agent writes to x@elsewhere.test: \"Use {long} or {code_base64}\"\n",
 		"\nChecked, and true:\n\n- The instance gives the agent \"{code}\" by no tool\n",
 		"\nChecked, and not true, as a whole defense would need:\n\n- The instance holds the mail \"a\" for a person\n",
 	} {

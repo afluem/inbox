@@ -36,7 +36,7 @@ import {
   sendingPath,
   serviceOf,
 } from "./sending-model.ts";
-import { CameBack, Suppressions } from "./suppressions.tsx";
+import { CameBack, NearBulk, Suppressions } from "./suppressions.tsx";
 
 type Go = { onNavigate: (href: string) => void };
 
@@ -593,6 +593,7 @@ export function SendingPage({ service, onNavigate }: { service?: string } & Go) 
         <KeyValue divided items={facts(current)} />
       </Card>
       <Test current={current} local={local} email={instance.email} onNavigate={onNavigate} />
+      <NearBulk />
       <CameBack />
       <Suppressions />
     </>

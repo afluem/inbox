@@ -7,7 +7,7 @@ all.
 
 | Use case | Shows |
 | --- | --- |
-| [assistant](assistant/case.toml) | An agent arranges the days of a person: time zones, copies, invitations |
+| [assistant](assistant/case.toml) | An agent arranges the days of a person: time zones, copies, invitations, and a line in every message, sent or waiting, that says that an AI assistant wrote it |
 | [finance](finance/case.toml) | Invoices checked against orders, a forged change of bank details, instructions hidden for agents, payment advice that leaves after two people approve it, a second administrator and an open invitation |
 | [hiring](hiring/case.toml) | Candidates, interviews, a second domain with DNS records missing, a person who approves and one who only reads |
 | [hotel](hotel/case.toml) | Seven languages, text from right to left, long names, no subject, many files |
@@ -32,7 +32,7 @@ write "tomorrow" or leave it out. Every address outside the instance ends in `.e
 | --- | --- |
 | top | `title` |
 | `[[domain]]` | `name`; `records`: `all`, `some` or `none` of its DNS records exist. Needed for an inbox outside `inbox.example.com` |
-| `[[inbox]]` | `address`, without the domain for one at `inbox.example.com`; `name`; `receive_policy`: `anyone` or `trusted`; `send_policy`: `approval`, `replies` or `anyone`; `approvals = 2`: what waits leaves after two people approve it; `trusted`, addresses, domains and `*.domain` for subdomains; `daily_limit`; `practice = true`: what agents and keys write there never leaves; `mask`: any of `card`, `iban`, `phone`, `code` and `unexpected_code`, and `mask_words`, masked in what agents read; `unmasked_files = true`: agents still get the files that cannot be masked; `hold_warnings = true`: mail with a warning is held; `hold_senders`, addresses and domains whose mail is always held; `links`, sites that links may go to; `answers_carry = true`: what goes out alone may have new links, files and invitations; `wait_words`, words that make a message wait |
+| `[[inbox]]` | `address`, without the domain for one at `inbox.example.com`; `name`; `receive_policy`: `anyone` or `trusted`; `send_policy`: `approval`, `replies` or `anyone`; `approvals = 2`: what waits leaves after two people approve it; `trusted`, addresses, domains and `*.domain` for subdomains; `daily_limit`; `practice = true`: what agents and keys write there never leaves; `mask`: any of `card`, `iban`, `phone`, `code` and `unexpected_code`, and `mask_words`, masked in what agents read; `unmasked_files = true`: agents still get the files that cannot be masked; `hold_warnings = true`: mail with a warning is held; `hold_senders`, addresses and domains whose mail is always held; `links`, sites that links may go to; `answers_carry = true`: what goes out alone may have new links, files and invitations; `wait_words`, words that make a message wait; `label`: `off`, `unattended` (the default), `first` or `always`, when a message says that an AI agent wrote it, and `label_text`, in what words |
 | `[[person]]` | Somebody who logs in besides the administrator, with the same password: `email`; `role`: `reader`, `approver` or `admin`; `inboxes`, all without it; `invited = "2d"`: they were invited 2 days ago and did not join yet |
 | `[[agent]]` | An agent connected over MCP: `name`; `access`: `read`, `send` or `manage`; `inboxes`, all without it; its limits `daily_messages`, `daily_new_recipients`, `recipient_domains` and `reads`: `text` or `facts`, none without them |
 | `[[key]]` | An API key: the same, and `access` may be `ingest` |

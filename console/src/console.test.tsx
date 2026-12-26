@@ -48,6 +48,7 @@ const inbox: Inbox = {
     after_reading: "unverified",
     kinds: ["card", "iban", "cpf", "contacts"],
     words: [],
+    label: { when: "unattended" },
   },
   incoming: { hold_account_mail: true, hold_senders: [] },
   approvals: 1,
@@ -785,7 +786,7 @@ test("the rules of an inbox are saved as the API takes them", async () => {
       daily_limit: 100,
       practice: false,
       redactions: { kinds: [], patterns: [], unmasked_files: false },
-      outgoing: inbox.outgoing,
+      outgoing: { ...inbox.outgoing, label: { when: "unattended", text: "" } },
       incoming: inbox.incoming,
     }),
   );
@@ -827,6 +828,51 @@ test("what waits under every rule is a rule of an inbox that sends without a per
       "docs.example.com",
     ),
   );
+});
+
+test("the rules show what a message says of the agent that wrote it", async () => {
+  const text = "An assistant of the shop wrote this.";
+  replies["PATCH /v1/inboxes/inb_1"] = {
+    ...inbox,
+    outgoing: { ...inbox.outgoing, label: { when: "always", text } },
+  };
+  open("/inboxes/support@inbox.example.com?tab=rules");
+  const says = await screen.findByRole("region", { name: "What the first line says" });
+  expect(says.textContent).toBe(
+    "Sent aloneThis message was written and sent by an AI agent on behalf of Support.",
+  );
+  type("Name", "Shop.example.");
+  expect(says.textContent).toContain("on behalf of support@inbox.example.com.");
+  type("Name", "Shop Inc.");
+  fireEvent.click(screen.getByLabelText(/In everything agents write/));
+  expect(says.textContent).toContain("by an AI agent and approved by a person at Shop Inc.");
+  type(/^In your own words/, `${text} `);
+  expect(says.textContent).toBe(`Every one says${text}`);
+  press("Save rules");
+  await waitFor(() =>
+    expect(bodyOf("PATCH /v1/inboxes/inb_1")).toMatchObject({
+      outgoing: { label: { when: "always", text: `${text} ` } },
+    }),
+  );
+  await waitFor(() =>
+    expect(screen.getByLabelText(/^In your own words/)).toHaveProperty("value", text),
+  );
+  fireEvent.click(screen.getByLabelText(/^Never/));
+  await waitFor(() => expect(says.closest("[inert]")).toBeTruthy());
+});
+
+test("who approves reads the line that says that an agent wrote it", async () => {
+  const label = "This message was written by an AI agent and approved by a person at Support.";
+  const text = `${label}\n\nI sent two new ones.`;
+  replies["GET /v1/threads/thr_1"] = {
+    id: "thr_1",
+    data: [{ ...waiting, label, text, html_left_out: true }],
+  };
+  open("/threads/thr_1");
+  expect(await screen.findByText(/Its HTML was left out/)).toBeTruthy();
+  expect(screen.getByText(label)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Details/ }));
+  expect(await screen.findByText("AI label")).toBeTruthy();
 });
 
 const looked: Message = {
@@ -967,6 +1013,25 @@ test("Sending says what came back, lets a paused agent send, and lists who gets 
   type("Address", "ana@example.org");
   fireEvent.submit(dialog.querySelector("form") as HTMLFormElement);
   expect(await screen.findByText("ana@example.org gets no mail already.")).toBeTruthy();
+});
+
+test("Sending warns before Google counts a domain as a bulk sender", async () => {
+  replies["GET /v1/sending"] = ses;
+  replies["GET /v1/sending/health"] = {
+    returns: { hard: 0, disabled: 0, complaints: 0, refusals: 0 },
+    pauses: [],
+    gmail: [
+      { domain: "example.com", messages: 4120, limit: 5000, near: true },
+      { domain: "example.net", messages: 12, limit: 5000, near: false },
+    ],
+  };
+  replies["GET /v1/suppressions"] = page();
+  open("/sending");
+  const title = await screen.findByText("example.com sent 4,120 messages to Gmail in 24 hours");
+  expect(title.closest("[role=status]")?.textContent).toContain(
+    "Past about 5,000 to personal accounts, Google treats a domain as a bulk sender for good.",
+  );
+  expect(screen.queryByText(/example\.net sent/)).toBeNull();
 });
 
 test("practice and what is masked for agents are rules of the inbox", async () => {

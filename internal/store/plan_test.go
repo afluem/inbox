@@ -148,6 +148,7 @@ func TestPlans(t *testing.T) {
 		"returns of domain":  {"USE TEMP B-TREE FOR GROUP BY"},
 		"returns of all":     {"USE TEMP B-TREE FOR GROUP BY"},
 		"domains written to": {"SCAN d", "USE TEMP B-TREE FOR DISTINCT"},
+		"sent to Gmail":      {"SCAN i", "SCAN i USING COVERING INDEX sqlite_autoindex_inboxes_2"},
 		"pauses":             {"SCAN pauses", "USE TEMP B-TREE FOR ORDER BY"},
 	}
 	for name, run := range map[string]func(Q) error{
@@ -326,6 +327,8 @@ func TestPlans(t *testing.T) {
 		"returns of actor":  func(q Q) error { _, err := Returns(ctx, q, "key_x", "", now); return err },
 		"returns of domain": func(q Q) error { _, err := Returns(ctx, q, "", "inbox.example", now); return err },
 		"returns of all":    func(q Q) error { _, err := Returns(ctx, q, "", "", now); return err },
+		"sent to Gmail":     func(q Q) error { _, err := SentToGmail(ctx, q, now); return err },
+		"labelled":          func(q Q) error { _, err := Labelled(ctx, q, "thr_0_0"); return err },
 		"sent from":         func(q Q) error { _, err := SentFrom(ctx, q, "inbox.example", now); return err },
 		"pause": func(q Q) error {
 			_, err := PauseSending(ctx, q, Pause{Kind: PausedActor, Subject: "key_x"})

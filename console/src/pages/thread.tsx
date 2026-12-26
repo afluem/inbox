@@ -195,6 +195,7 @@ function facts(m: Message): KeyValueItem[] {
   const inbound = m.direction === "inbound";
   items.push({ label: inbound ? "Received" : "Written", value: stamp(m.created_at) });
   if (m.created_by) items.push({ label: "Written by", value: m.created_by });
+  if (m.label) items.push({ label: "AI label", value: m.label });
   if (m.held_reason) items.push({ label: "Held", value: m.held_reason });
   if (m.decided_at) {
     const decided = m.status === "rejected" ? "Rejected" : "Approved";
@@ -346,6 +347,9 @@ function Body({ message }: { message: Message }) {
   const [view, setView] = useState<"text" | "html">(waits && message.has_html ? "html" : "text");
   return (
     <>
+      {message.html_left_out ? (
+        <Alert title="Its HTML was left out, since it could hide the line that says an AI agent wrote it." />
+      ) : null}
       {waits && message.text_differs ? (
         <Alert
           tone="warn"

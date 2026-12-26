@@ -525,7 +525,7 @@ func (s *Service) SendTest(ctx context.Context, a Actor, ref string) (store.Mess
 	code := 100000 + (int(n[0])<<16|int(n[1])<<8|int(n[2]))%900000
 	raw, err := mail.Compose(mail.Outgoing{
 		From: store.Address{Name: "Inbox", Address: "test@" + s.Config.Hostname}, To: []store.Address{{Address: inbox.Address}},
-		Subject: "Your test message", MessageID: id.New("test") + "@" + s.Config.Hostname, Date: s.Now(),
+		Subject: "Your test message", MessageID: id.New("test") + "@" + s.Config.Hostname, Date: s.Now(), Automatic: mail.Generated,
 		Text: fmt.Sprintf("This inbox receives mail.\n\nYour verification code is %d.\n\nAn agent reads this text, the code and this link:\n%s/openapi.json\n\nThe instance wrote this message, so nobody reads an answer to it.\n", code, s.Config.PublicURL),
 	})
 	if err != nil {

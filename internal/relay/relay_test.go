@@ -104,7 +104,11 @@ func TestSend(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			m, err := s.Send(t.Context(), inboxtest.Person, inbox.Draft{Inbox: "agent@inbox.example", To: tc.to, Subject: "Hi", Text: "hello"})
+			if _, err := s.UpdateInbox(t.Context(), inboxtest.Person, "agent@inbox.example", inbox.Rules{SendPolicy: new(store.SendAnyone)}); err != nil {
+				t.Fatal(err)
+			}
+			writer := inbox.Actor{Kind: inbox.Agent, ID: inboxtest.Agent, Name: "Claude", Access: store.AccessSend}
+			m, err := s.Send(t.Context(), writer, inbox.Draft{Inbox: "agent@inbox.example", To: tc.to, Subject: "Hi", Text: "hello"})
 			if err != nil {
 				t.Fatal(err)
 			}

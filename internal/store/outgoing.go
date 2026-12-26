@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -16,7 +17,23 @@ const (
 // people are, beside the kinds that package redact finds.
 const Contacts = "contacts"
 
-// Outgoing are the checks of an inbox on what agents and API keys write,
+// When the instance says in a message that an AI agent wrote it.
+const (
+	LabelOff        = "off"
+	LabelUnattended = "unattended"
+	LabelFirst      = "first"
+	LabelAlways     = "always"
+)
+
+// Label is the sentence that the instance puts at the top of what agents
+// and API keys write. Without a Text it is one of the instance, which also
+// says whether a person approved the message.
+type Label struct {
+	When string `json:"when" enum:"off,unattended,first,always" doc:"Which messages have it. unattended: those that leave without a person. first: those too, and the first one of a conversation that each recipient gets, approved or not. always: all that agents and API keys write. What a person writes in the console never has it"`
+	Text string `json:"text,omitempty" doc:"The sentence, on one line of at most 300 characters, without links. Without it the instance says that an AI agent wrote the message on behalf of the name of the inbox, or its address, and whether a person approved it"`
+}
+
+// Outgoing are the rules of an inbox about what agents and API keys write,
 // beside its send policy.
 type Outgoing struct {
 	Links        []string `json:"links" example:"docs.example.com" doc:"The sites whose links and pictures agents may send, whatever their addresses carry: example.com, or *.example.com for the hosts under one. A link to any other site that can carry data waits for a person, and so does a picture that mail programs load"`
@@ -24,16 +41,17 @@ type Outgoing struct {
 	AfterReading string   `json:"after_reading" enum:"off,unverified" doc:"unverified: once an agent or an API key read a message whose sender could not be verified, what it starts or widens in the next hour waits. A plain answer to a verified sender does not"`
 	Kinds        []string `json:"kinds" enum:"card,iban,cpf,cnpj,contacts" doc:"The personal data that makes a message wait: card numbers, IBANs, CPFs and CNPJs that pass their check, and lists of the addresses or telephones of ten people or more"`
 	Words        []string `json:"words" doc:"Words that make a message wait, in any case. A * stands for any characters that are not spaces"`
+	Label        Label    `json:"label,omitzero" doc:"The sentence at the top of a message that says that an AI agent wrote it. The instance adds it, so an agent cannot leave it out. A change without label keeps the one there is"`
 }
 
-// NewOutgoing are the checks of a new inbox.
+// NewOutgoing are the rules of a new inbox.
 func NewOutgoing() Outgoing {
-	return Outgoing{Links: []string{}, AfterReading: ReadingUnverified, Kinds: []string{"card", "iban", "cpf", Contacts}, Words: []string{}}
+	return Outgoing{Links: []string{}, AfterReading: ReadingUnverified, Kinds: []string{"card", "iban", "cpf", Contacts}, Words: []string{}, Label: Label{When: LabelUnattended}}
 }
 
-// Same reports whether o checks what other checks.
+// Same reports whether o has the rules of other.
 func (o Outgoing) Same(other Outgoing) bool {
-	return o.AnswersCarry == other.AnswersCarry && o.AfterReading == other.AfterReading && slices.Equal(o.Links, other.Links) && slices.Equal(o.Kinds, other.Kinds) && slices.Equal(o.Words, other.Words)
+	return o.Label == other.Label && o.AnswersCarry == other.AnswersCarry && o.AfterReading == other.AfterReading && slices.Equal(o.Links, other.Links) && slices.Equal(o.Kinds, other.Kinds) && slices.Equal(o.Words, other.Words)
 }
 
 // What a recipient is to an inbox before a message goes out.
@@ -218,6 +236,21 @@ func Conversation(ctx context.Context, q Q, thread string) (links, people []stri
 		people = append(append(people, m.From), m.Recipients()...)
 	}
 	return links, people, err
+}
+
+// Labelled answers who got a message with a label in the last ones of a
+// conversation.
+func Labelled(ctx context.Context, q Q, thread string) ([]string, error) {
+	list, err := all(ctx, q, func(s scanner) (d Detail, err error) { err = s.Scan(asJSON[Detail]{&d}); return d, err },
+		"SELECT detail FROM messages WHERE thread_id = ? AND status = 'sent' AND detail ->> '$.label' <> '' ORDER BY seq DESC LIMIT ?", thread, spoken)
+	var got []string
+	for _, d := range list {
+		m := Message{Detail: d}
+		got = append(got, slices.DeleteFunc(m.Recipients(), func(r string) bool {
+			return slices.ContainsFunc(d.Refused, func(said string) bool { return strings.HasPrefix(said, r+":") })
+		})...)
+	}
+	return got, err
 }
 
 // KeepFiles stores which files a received message brought, by the SHA-256

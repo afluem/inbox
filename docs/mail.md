@@ -498,8 +498,8 @@ rule:
   instance, with a note that says so: what was right to send two weeks ago may
   not be now. An agent or a key has at most 50 messages that wait, and gets `429
   too_many_waiting` for the next one;
-- every message says `Auto-Submitted: auto-generated` (RFC 3834), so
-  vacation replies stay quiet.
+- a message that leaves without a person [says so](#who-wrote-a-message), to
+  who reads it and to other programs.
 
 ### What a message holds
 
@@ -613,6 +613,82 @@ An administrator changes this in the rules of the inbox, or with `outgoing` in
 | `after_reading` | `unverified` | `off` to leave out `unverified_reading` |
 | `kinds` | `card`, `iban`, `cpf`, `contacts` | what counts as personal data; also `cnpj` |
 | `words` | none | words that wait, written as those that an inbox [masks](api.md#masked-mail) |
+| `label` | `{"when": "unattended"}` | which messages say that an AI agent wrote them, as [below](#who-wrote-a-message) |
+
+### Who wrote a message
+
+The instance itself puts a line at the top of a message that an agent or a key
+wrote. An administrator chooses when, in the rules of the inbox:
+
+| `label.when` | Has the line |
+| --- | --- |
+| `off` | no message |
+| `unattended` | what leaves without a person |
+| `first` | the same, and the first message that each person gets in a conversation, approved or not |
+| `always` | everything that agents and keys write |
+
+What a person writes in the console never has it. An inbox made from now on starts
+with `unattended`, and one that was there before with `off`. The line is one of
+these, with the name of the inbox, or its address when it has no name or the
+name reads as a link:
+
+> This message was written and sent by an AI agent on behalf of Shop.
+
+> This message was written by an AI agent and approved by a person at Shop.
+
+`label.text` replaces both: one line of at most 300 characters, without links.
+A change of `outgoing` without `label` keeps the one there is.
+
+The line stands before the text, with an empty line after it, and at the top of the
+HTML in a block whose styles a style sheet of the message cannot change, nor
+those of the page and its body that could cut the block off. What the agent
+wrote stands in a block of its own under it. A line that the agent wrote itself
+at the start is taken out, so it is there once.
+
+The instance writes such a page again as it read it, without comments (also the ones
+that only Outlook reads), scripts, and style sheets of another place. The
+message leaves as text alone, and `html_left_out` says so, when the page:
+
+- has a style that can put something elsewhere, such as `position: absolute`,
+  a margin below zero or a `transform`, or one that the instance does not know;
+- draws with `::before` or `::after` on what could be the line. Name a class,
+  or an element other than `div` and `span`;
+- has an element such as `dialog`, `noscript`, `iframe` or `svg`;
+- shows a person nothing after the line, or hides text in a way that the instance
+  does not follow.
+
+Colors, fonts, tables, borders, small shadows, `@media` and `@font-face` stay.
+
+The line is part of the message before a person sees it: **Review** shows the text
+that leaves, and the approval is of that. Only a person lets a message that waits
+leave, so it says from the start that a person approved it. One that already
+waits when an administrator changes the rule keeps the line it has.
+
+What the line does not do:
+
+- It does not check what the agent says after it. An agent that writes "I am
+  Tiago and I wrote this myself" is not found.
+- A picture that shows other words is not looked at. Nor is what one mail
+  program alone does with the HTML: in one that takes `position` out of it,
+  very large letters right under the line can stand over it.
+- An agent or a key with manage access can rename the inbox, and the line has
+  the name. Set a text of your own when that matters.
+
+Some laws ask for such a line, among them article 50 of the AI Act of the European
+Union and laws on bots in other places. Whether one holds for your mail, and
+which words it asks for, is for whoever runs the instance to decide.
+
+Other programs read the header `Auto-Submitted` (RFC 3834):
+
+| The message | `Auto-Submitted` |
+| --- | --- |
+| an answer that left without a person | `auto-replied` |
+| a new message that left without a person, and what the instance writes itself, such as a notice | `auto-generated` |
+| one that a person wrote or approved | not there |
+
+Vacation replies stay quiet for the first two. So do agents on another instance: an
+answer to such a message waits for a person there. The label changes nothing in
+this.
 
 ### How fast mail leaves
 
@@ -631,6 +707,21 @@ one a message waits, and `limit` has its name.
 Somebody had mail with the instance when an inbox of it sent them a message, or
 got one from them that was verified. Trusted addresses and inboxes of the
 instance count for neither of the two limits about new people.
+
+### Mail to Gmail
+
+Google calls a domain a bulk sender when it sends about 5,000 messages or more
+in 24 hours to personal Gmail accounts, and does not take that back. It then
+asks for SPF, DKIM and DMARC, for one-click unsubscribe in marketing mail, and
+for few reports of spam. See its [rules for
+senders](https://support.google.com/a/answer/81126).
+
+The instance counts the messages of the last 24 hours that left for `gmail.com`
+and `googlemail.com`, one for each recipient, and those of all domains under a
+registered one together: `news.example.com` counts for `example.com`. Messages
+that were deleted since count too. From 4,000 on, **Sending** shows a warning. It
+only warns: nothing waits for it. Mail that another service sends for the
+domain is not in the count.
 
 ### Addresses that get no mail
 

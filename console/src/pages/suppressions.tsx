@@ -2,8 +2,9 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { ask, client, fieldError, type Pause } from "../api.ts";
-import { SUPPRESSED, stamp } from "../format.ts";
+import { plural, SUPPRESSED, stamp } from "../format.ts";
 import {
+  Alert,
   Button,
   Card,
   Dialog,
@@ -36,6 +37,22 @@ function PausedOne({ pause: p }: { pause: Pause }) {
       Let it send
     </Button>
   );
+}
+
+/** The domains that are close to what Google counts as a bulk sender. */
+export function NearBulk() {
+  const near = useQuery(healthQuery()).data?.gmail?.filter((d) => d.near) ?? [];
+  return near.map((d) => (
+    <Alert
+      key={d.domain}
+      tone="warn"
+      title={`${d.domain} sent ${plural(d.messages, "message")} to Gmail in 24 hours`}
+    >
+      Past about {d.limit.toLocaleString("en-US")} to personal accounts, Google treats a domain as a
+      bulk sender for good. It then asks for SPF, DKIM and DMARC, for one-click unsubscribe in
+      marketing mail, and for few reports of spam.
+    </Alert>
+  ));
 }
 
 /** What came back in the last day, and what sends nothing without a person because of it. */

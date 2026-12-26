@@ -210,6 +210,24 @@ answer is `409 message_deleted` and nothing is sent.
 A message has at most 50 recipients, 500 KB of text, 1 MB of HTML and 10 MB
 of attachments.
 
+A message that a key wrote can start with a line of the instance that says that [an
+AI agent wrote it](mail.md#who-wrote-a-message). Do not write such a line
+yourself. `label` in the answer is that line, and `text` starts with it.
+`html_left_out` says that your HTML could hide the line, so the message leaves as
+text alone. An administrator sets `outgoing.label` in `PATCH
+/v1/inboxes/{inbox}`:
+
+```json
+{ "outgoing": { "links": [], "answers_carry": false, "after_reading": "unverified",
+  "kinds": ["card", "iban", "cpf", "contacts"], "words": [],
+  "label": { "when": "always", "text": "An assistant of the shop wrote this." } } }
+```
+
+`GET /v1/sending/health` says, for an administrator, what came back, what
+is paused, and in `gmail` how many messages each registered domain sent to [Gmail
+in 24 hours](mail.md#mail-to-gmail), with the `limit` of 5,000 and `near` from
+4,000 on.
+
 A message with a one-time code that arrived in the inbox in the last 24
 hours, or with a value shaped like a credential or that arrived as a secret, is `waiting_approval`
 under every rule, and `found_in` names the message that gave a code or a secret: see [what a message holds](mail.md#what-a-message-holds).
