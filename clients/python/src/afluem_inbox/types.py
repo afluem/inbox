@@ -481,6 +481,9 @@ Message = TypedDict(
         # An agent or an API key waited for a code of the organization of its sender when it came, or asked
         # for it later
         "expected": NotRequired[bool],
+        # The message was written in Markdown, and the instance wrote its text and its HTML, which say the
+        # same
+        "formatted": NotRequired[bool],
         # The received message that gave the code or the secret this one has, when it waits for that. Left out
         # for a caller that reads the inbox masked
         "found_in": NotRequired[Origin],
@@ -799,6 +802,10 @@ NewMessage = TypedDict(
         "html": NotRequired[str],
         # The id of the message this one answers, which keeps the thread
         "in_reply_to": NotRequired[str],
+        # The message in Markdown, in the place of text and html: the instance writes both from it. Lists,
+        # bold, italics, headings, links, quotes, code and tables get a format. A picture becomes a link, and
+        # HTML stays text
+        "markdown": NotRequired[str],
         # With in_reply_to, also copies everyone else that message names in to and cc, except the inbox
         # itself. Each of them counts for the send policy
         "reply_all": NotRequired[bool],

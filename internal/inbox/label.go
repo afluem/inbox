@@ -84,7 +84,9 @@ func (s *Service) freeze(m *store.Message, d Draft, inbox store.Inbox, k marks) 
 		text, page = mail.Labelled(text, page, k.label, unattended, approved)
 	}
 	m.Text, m.Label = text, k.label
-	m.HTML, m.HTMLLeftOut, m.Differs = page != "", page == "" && d.HTML != "", page != "" && mail.Differ(text, page)
+	m.HTML, m.HTMLLeftOut = page != "", page == "" && d.HTML != ""
+	m.Formatted = m.HTML && d.Markdown != ""
+	m.Differs = m.HTML && !m.Formatted && mail.Differ(text, page)
 	raw, err := mail.Compose(mail.Outgoing{
 		From: store.Address{Name: m.FromName, Address: m.From}, To: m.To, Cc: m.Cc, Subject: m.Subject, Text: text, HTML: page, MessageID: m.HeaderID,
 		InReplyTo: m.InReplyTo, References: m.References, Date: m.CreatedAt, Attachments: d.Attachments, Automatic: k.automatic,

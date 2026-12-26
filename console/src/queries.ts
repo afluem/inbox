@@ -6,7 +6,15 @@ import {
   QueryClient,
   queryOptions,
 } from "@tanstack/react-query";
-import { ApiError, ask, client, isSignedOut, type MessageStatus, needsPasskey } from "./api.ts";
+import {
+  ApiError,
+  ask,
+  client,
+  isSignedOut,
+  type Message,
+  type MessageStatus,
+  needsPasskey,
+} from "./api.ts";
 import { CHALLENGE_FRESH, hasPasskeys } from "./passkey.ts";
 
 export const PAGE_SIZE = 25;
@@ -81,11 +89,11 @@ export interface MailFilter {
 
 const pages = <P extends { next_cursor?: string }>(
   queryKey: unknown[],
-  fetch: (cursor: string | undefined) => Promise<P>,
+  fetch: (cursor: string | undefined, queryClient: QueryClient) => Promise<P>,
 ) =>
   infiniteQueryOptions({
     queryKey,
-    queryFn: ({ pageParam }) => fetch(pageParam),
+    queryFn: ({ pageParam, client: queryClient }) => fetch(pageParam, queryClient),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor,
     placeholderData: keepPreviousData,
@@ -101,11 +109,26 @@ export const inboxPagesQuery = (q: string) =>
     ),
   );
 
-/** A thread from its end: each next page holds the messages before. */
+/** The HTML of a message, whose label can change while it waits. */
+export const pageQuery = ({ id, status }: Message) =>
+  queryOptions({
+    queryKey: ["pages", id, status],
+    queryFn: () =>
+      ask(client.GET("/v1/messages/{id}/html", { params: { path: { id } }, parseAs: "text" })),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
+/** A thread from its end: each next page holds the messages before. The pages of its formatted messages come with it, so that none changes its look on the screen. */
 export const threadQuery = (id: string) =>
-  pages(["threads", "one", id], (cursor) =>
-    ask(client.GET("/v1/threads/{id}", { params: { path: { id }, query: { cursor } } })),
-  );
+  pages(["threads", "one", id], async (cursor, queryClient) => {
+    const thread = await ask(
+      client.GET("/v1/threads/{id}", { params: { path: { id }, query: { cursor } } }),
+    );
+    await Promise.all(
+      thread.data.filter((m) => m.formatted).map((m) => queryClient.prefetchQuery(pageQuery(m))),
+    );
+    return thread;
+  });
 
 /** What happened to a message and why, oldest first. */
 export const historyQuery = (id: string) =>

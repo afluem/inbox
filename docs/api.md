@@ -127,6 +127,15 @@ from then on for 30 minutes, and **Activity** has `code.awaited`.
 the message with its `status`, and a `url` where a person reads it and
 approves it.
 
+`html` goes beside `text`. With `markdown` in the place of both, the instance
+writes them [from the Markdown](mail.md#lists-links-and-tables), and `formatted`
+in the answer says so:
+
+```json
+{ "from": "support@inbox.example.com", "to": ["tiago@example.org"], "subject": "Order 4821",
+  "markdown": "Your order leaves today:\n\n- **2** lamps\n- 1 cable\n\nYou can [follow it](https://shop.example/orders/4821)." }
+```
+
 An answer goes to the `reply_to` of the message, or to its sender, and to
 nobody else. With `"reply_all": true` it also goes, as `cc`, to everyone
 else that message names in `to` and `cc`, except the inbox itself, also

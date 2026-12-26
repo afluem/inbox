@@ -31,14 +31,16 @@ const (
 	day = 24 * time.Hour
 )
 
-// Draft is a message to send. ReplyTo is the id of the message it
-// answers, and ReplyAll also copies that message's other recipients.
+// Draft is a message to send. Markdown stands in the place of Text and HTML,
+// which are written from it. ReplyTo is the id of the message it answers,
+// and ReplyAll also copies that message's other recipients.
 type Draft struct {
 	Inbox       string
 	To, Cc, Bcc []string
 	Subject     string
 	Text        string
 	HTML        string
+	Markdown    string `json:",omitempty"`
 	ReplyTo     string
 	ReplyAll    bool `json:",omitempty"`
 	Attachments []mail.File
@@ -58,7 +60,17 @@ type readied struct {
 // ready completes a draft from the message it answers, checks its fields
 // and examines it.
 func (s *Service) ready(ctx context.Context, a Actor, inbox store.Inbox, d Draft) (v readied, err error) {
-	d.Text, d.HTML = mail.Shown(d.Text), mail.Shown(d.HTML)
+	switch {
+	case d.Markdown == "":
+		d.Text, d.HTML = mail.Shown(d.Text), mail.Shown(d.HTML)
+	case d.Text != "" || d.HTML != "":
+		return v, invalid("markdown: write the message here, or in text and html")
+	case !utf8.ValidString(d.Markdown):
+		return v, invalid("markdown is UTF-8")
+	default:
+		text, page := mail.Formatted(mail.Shown(d.Markdown))
+		d.Text, d.HTML = mail.Shown(text), mail.Shown(page)
+	}
 	var seen store.Message
 	titled := true
 	if d.ReplyTo != "" {

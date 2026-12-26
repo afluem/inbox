@@ -135,6 +135,7 @@ type Detail struct {
 	Removed        int            `json:"removed_characters,omitempty"`
 	HTML           bool           `json:"html,omitempty"`
 	Differs        bool           `json:"differs,omitempty"`
+	Formatted      bool           `json:"formatted,omitempty"`
 	Label          string         `json:"label,omitempty"`
 	HTMLLeftOut    bool           `json:"html_left_out,omitempty"`
 	Local          bool           `json:"local,omitempty"`

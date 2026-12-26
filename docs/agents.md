@@ -106,6 +106,11 @@ the next call sees only what comes later, and misses nothing in between.
 `get_message` with `wait_seconds` answers once the person decided. A
 rejected message has the person's `note`.
 
+**Lists, links and tables.** `text` in `send_message` is
+[Markdown](mail.md#lists-links-and-tables): `- ` starts an item of a list, and
+`**bold**`, `[words](https://example.com)` and tables become what a mail program
+shows.
+
 **Answering everyone.** `send_message` with `in_reply_to` answers the
 sender alone. With `reply_all` the others in `to` and `cc` of that message
 get a copy, and the result lists them in `cc`. They did not write the

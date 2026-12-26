@@ -63,7 +63,7 @@ import {
   useShortcut,
 } from "../kit/index.ts";
 import { SENDING, threadPath } from "../paths.ts";
-import { domainsQuery, historyQuery, instanceQuery, threadQuery } from "../queries.ts";
+import { domainsQuery, historyQuery, instanceQuery, pageQuery, threadQuery } from "../queries.ts";
 import {
   Confirm,
   FormError,
@@ -76,6 +76,7 @@ import {
   useRole,
   useTitle,
 } from "../ui.tsx";
+import { formattedOf } from "./formatted.tsx";
 import { Review } from "./review.tsx";
 import { Findings, useSend } from "./write.tsx";
 
@@ -367,10 +368,15 @@ function Text({ message }: { message: Message }) {
     ));
 }
 
-/** The version people read. One to approve opens on the HTML, which is what most recipients see. */
+const READ = "flex flex-col gap-3.5 text-read [overflow-wrap:anywhere]";
+
+/** The version people read. What the instance formatted has only one, since its HTML and its text say the same. One to approve opens on the HTML, which is what most recipients see. */
 function Body({ message }: { message: Message }) {
   const waits = message.status === "waiting_approval";
   const [view, setView] = useState<"text" | "html">(waits && message.has_html ? "html" : "text");
+  const { data: page } = useQuery({ ...pageQuery(message), enabled: Boolean(message.formatted) });
+  const formatted = useMemo(() => (page ? formattedOf(page) : undefined), [page]);
+  if (formatted) return <div className={READ}>{formatted}</div>;
   return (
     <>
       {message.html_left_out ? (
@@ -401,12 +407,7 @@ function Body({ message }: { message: Message }) {
           className="arrive h-[min(64dvh,620px)] min-h-80 w-full rounded-lg border border-line bg-white"
         />
       ) : (
-        <div
-          className={cx(
-            "flex flex-col gap-3.5 text-read [overflow-wrap:anywhere]",
-            message.has_html && "arrive",
-          )}
-        >
+        <div className={cx(READ, message.has_html && "arrive")}>
           {message.text ? <Text message={message} /> : <span className="text-muted">No text</span>}
         </div>
       )}
