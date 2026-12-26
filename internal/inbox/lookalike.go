@@ -7,26 +7,14 @@ import (
 	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
 
+	"github.com/afluem/inbox/internal/names"
 	"github.com/afluem/inbox/internal/store"
 )
 
-const (
-	latin1    = "aaaaaaaceeeeiiiidnooooo/ouuuuypy"
-	extendedA = "aaaaaa" + "cccccccc" + "dddd" + "eeeeeeeeee" + "gggggggg" + "hhhh" + "iiiiiiiiii" + "ii" + "jj" + "kkk" + "llllllllll" + "nnnnnnnnn" + "oooooooo" +
-		"rrrrrr" + "ssssssss" + "tttttt" + "uuuuuuuuuuuu" + "ww" + "yyy" + "zzzzzz" + "s"
-
-	minNear = 5
-)
+const minNear = 5
 
 // merged writes two letters that read as one as that one.
 var merged = strings.NewReplacer("rn", "m", "vv", "w")
-
-var alike = map[rune]rune{
-	'0': 'o', '1': 'l', '3': 'e', '5': 's',
-	0x0430: 'a', 0x0435: 'e', 0x043e: 'o', 0x0440: 'p', 0x0441: 'c', 0x0443: 'y', 0x0445: 'x', 0x0456: 'i', 0x0458: 'j', 0x0455: 's', 0x04bb: 'h',
-	0x0501: 'd', 0x051b: 'q', 0x051d: 'w', 0x043a: 'k', 0x0261: 'g', 0x0131: 'i',
-	0x03b1: 'a', 0x03bf: 'o', 0x03bd: 'v', 0x03c1: 'p', 0x03b9: 'i', 0x03ba: 'k', 0x03c5: 'u',
-}
 
 // lookalike answers the domain on a trusted list that the domain of an
 // address could be taken for, or "" when it is on the list, under a
@@ -46,8 +34,9 @@ func lookalike(address string, trusted []string) string {
 		}
 		known = append(known, t)
 	}
+	org := organization(domain)
 	for _, t := range known {
-		if confusable(domain, t) {
+		if of := organization(t); confusable(domain, t) || org != of && confusable(org, of) {
 			return t
 		}
 	}
@@ -76,24 +65,7 @@ func named(domain string) string {
 	if shown, err := idna.ToUnicode(name); err == nil {
 		name = shown
 	}
-	return skeleton(name)
-}
-
-// skeleton answers a name with every letter that looks like another one
-// written as that one: accents go, a digit is the letter it stands for,
-// and Cyrillic and Greek letters are the Latin ones they imitate.
-func skeleton(name string) string {
-	return strings.Map(func(c rune) rune {
-		switch {
-		case alike[c] != 0:
-			return alike[c]
-		case c >= 0xe0 && c <= 0xff && latin1[c-0xe0] != '/':
-			return rune(latin1[c-0xe0])
-		case c >= 0x100 && c <= 0x17f:
-			return rune(extendedA[c-0x100])
-		}
-		return c
-	}, strings.ToLower(name))
+	return names.Skeleton(name)
 }
 
 // near reports whether a becomes b by one letter more, less or other, or

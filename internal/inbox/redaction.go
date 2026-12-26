@@ -175,6 +175,7 @@ func covered(m store.Message, start string) store.Message {
 		}
 		m.Codes = left
 	}
+	m.Codes = slices.DeleteFunc(slices.Clone(m.Codes), func(code string) bool { return c.text(code) != code })
 	m.FoundIn = nil
 	m.WaitingReason, m.HeldReason, m.Error, m.Note = c.reason(m.WaitingReason), c.text(m.HeldReason), c.text(m.Error), c.text(m.Note)
 	m.Redacted = redact.Order(c.kinds)
@@ -316,8 +317,11 @@ func (s *Service) KeepIndexed(ctx context.Context, every time.Duration) {
 
 // subjectHas reports whether a message matches the subject a wait of who
 // reads masked text looks for.
-func subjectHas(m store.Message, part string) bool {
-	return strings.Contains(strings.ToLower(covered(withhold(m, "")).Subject), strings.ToLower(part))
+func (a Actor) subjectHas(m store.Message, part string) bool {
+	if a.masked() {
+		m = covered(withhold(m, ""))
+	}
+	return strings.Contains(strings.ToLower(a.narrowed(m).Subject), strings.ToLower(part))
 }
 
 // replyTitle answers the subject of an answer to r that a masked reader

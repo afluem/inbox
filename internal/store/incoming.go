@@ -60,11 +60,20 @@ func SentTo(ctx context.Context, q Q, inbox Inbox, address string) (bool, error)
 	return n > 0, err
 }
 
-// Namesakes answers the addresses of the correspondents of an inbox with
-// one of the names.
-func Namesakes(ctx context.Context, q Q, inboxID string, names []string) ([]string, error) {
+// Namesakes answers the addresses, but for one, of the correspondents of an
+// inbox who have one of the names and whom the inbox trusts or wrote to.
+func Namesakes(ctx context.Context, q Q, inbox Inbox, address string, names []string) ([]string, error) {
 	return all(ctx, q, value[string], `SELECT c.address FROM json_each(?) n JOIN correspondents c ON c.inbox_id = ? AND c.name = n.value AND c.name <> ''
-		ORDER BY c.address LIMIT 50`, toJSON(names), inboxID)
+		WHERE c.address <> lower(?) AND (EXISTS (SELECT 1 FROM json_each(?) t WHERE t.value IN (c.address, substr(c.address, instr(c.address, '@') + 1))
+			OR t.value LIKE '*.%' AND substr(c.address, -length(t.value) + 1) = substr(t.value, 2))
+		OR EXISTS (SELECT 1 FROM addressed d JOIN messages m ON m.id = d.message_id WHERE d.address = c.address AND d.inbox = ? AND m.status = 'sent'))
+		ORDER BY c.address LIMIT 50`, toJSON(names), inbox.ID, address, toJSON(inbox.Trusted), inbox.Address)
+}
+
+// SentIn reports whether an inbox sent a message in a thread.
+func SentIn(ctx context.Context, q Q, thread string) (bool, error) {
+	n, err := one(ctx, q, value[int], "SELECT EXISTS (SELECT 1 FROM messages WHERE thread_id = ? AND direction = 'outbound' AND status IN ('sent', 'sending', 'bounced'))", thread)
+	return n > 0, err
 }
 
 // writtenTo is how many of the last messages of an inbox DomainsWrittenTo

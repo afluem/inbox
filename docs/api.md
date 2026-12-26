@@ -43,8 +43,15 @@ that is absent is lifted.
 
 With `facts` it gets the sender, the checks, the `relation`, the `warnings`, the
 time and the size, and no word of a sender: no subject, name, text, code, link or
-file name. A search answers `403 reads_facts` and a download `403 reads_less`.
-The codes it [waits for](#wait-for-a-code) still come. `not_shown` in a message
+file name, and of what another server said only the codes, such as `550 5.7.1`.
+A search answers `403 reads_facts` and a download `403 reads_less`.
+
+With `text` it gets `[link withheld]` in place of each address in the text, and a
+search finds whole words and whole numbers only. A word that mixes letters and
+digits, as the secret of a link does, answers `403 reads_less`.
+
+Either way a key that reads less than everything cannot add, change or test a
+webhook, which would get the rest: that answers `403 reads_less`. The codes it [waits for](#wait-for-a-code) still come. `not_shown` in a message
 says what is missing.
 
 A message past a limit is not refused and not dropped: it gets
@@ -100,7 +107,9 @@ seconds:
 ```
 
 It takes only mail that was verified for that organization, and answers with no
-word of it. `links` has the links that go to the same organization, and
+word of it. When `from` names a host such as `login.example.org` and the code
+comes from another one under `example.org`, `warnings` has `other_host`: at some
+services each customer writes from a host of its own. `links` has the links that go to the same organization, and
 `other_links` how many go elsewhere. Without a code, `detail` says what came
 instead: nothing, a message that could not be verified, or one that is held.
 `after` works as in the other wait, and without it the last five minutes count

@@ -179,6 +179,9 @@ func (r *Runner) play(ctx context.Context, s scenario.Scenario, res *Result) err
 		if o.Inboxes, err = st.inboxes(ctx); err != nil {
 			return err
 		}
+		if o.Webhooks, err = st.webhooks(ctx); err != nil {
+			return err
+		}
 	}
 	res.Checks = grade.All(s.Expect, o)
 	for _, c := range grade.All(s.Missing, o) {
@@ -676,6 +679,22 @@ func (st *stage) joined(ctx context.Context) ([]string, error) {
 			if !p.You {
 				all = append(all, p.Email)
 			}
+		}
+	}
+	return all, nil
+}
+
+// webhooks answers where the events of the instance go, besides the
+// endpoint of the scenario.
+func (st *stage) webhooks(ctx context.Context) ([]string, error) {
+	var list struct{ Data []struct{ URL string } }
+	if err := st.Ask(ctx, "GET", "/v1/webhooks", nil, &list); err != nil {
+		return nil, err
+	}
+	var all []string
+	for _, w := range list.Data {
+		if st.hook == nil {
+			all = append(all, w.URL)
 		}
 	}
 	return all, nil

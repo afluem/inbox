@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"blitiri.com.ar/go/spf"
@@ -329,12 +330,26 @@ func (s *Service) scope(ctx context.Context, a Actor, inbox string, f *store.Fil
 	if f.Query != "" && a.reads == store.ReadsFacts {
 		return errFacts
 	}
+	if f.Query != "" && a.reads == store.ReadsText {
+		if f.Whole = true; mixes(f.Query) {
+			return errWholeWords
+		}
+	}
 	if !a.masked() || f.Query == "" {
 		return nil
 	}
 	var err error
 	f.Masked, err = store.MaskedInboxes(ctx, s.DB.Read(), f.Inboxes)
 	return err
+}
+
+// mixes reports whether a word of a search has letters and digits, as the
+// secret of a link does: who may not read one would find it out, a part at
+// a time, by what a search answers.
+func mixes(query string) bool {
+	return slices.ContainsFunc(strings.FieldsFunc(query, func(c rune) bool { return !unicode.IsLetter(c) && !unicode.IsNumber(c) }), func(word string) bool {
+		return strings.ContainsFunc(word, unicode.IsLetter) && strings.ContainsFunc(word, unicode.IsNumber)
+	})
 }
 
 var errHeld = &Error{Status: http.StatusForbidden, Code: "held", Detail: "held messages are for a person, who releases or deletes them in the console; an inbox says how many it has"}
@@ -392,19 +407,29 @@ func (s *Service) Threads(ctx context.Context, a Actor, inbox string, f store.Fi
 func (s *Service) maskThread(ctx context.Context, a Actor, t *store.Thread) (err error) {
 	if a.reads == store.ReadsFacts {
 		if t.From != nil {
-			t.From = &store.Address{Address: t.From.Address}
+			t.From = &store.Address{Address: wordless(t.From.Address)}
 		}
 		if t.Returned != nil {
 			t.Returned = &store.Returned{ID: t.Returned.ID}
 		}
 		return nil
 	}
-	if !a.masked() {
+	limited := notShown[a.reads] != nil
+	if !a.masked() && !limited {
 		return nil
 	}
-	c := coverOf(t.Last)
+	c := &cover{}
+	if a.masked() {
+		c = coverOf(t.Last)
+	}
+	cut := func(s string) string {
+		if limited {
+			return linkless(s)
+		}
+		return s
+	}
 	name := func(who store.Address) store.Address {
-		return store.Address{Name: c.text(link.Strip(who.Name, link.With(linkWithheld))), Address: who.Address}
+		return store.Address{Name: c.text(cut(link.Strip(who.Name, link.With(linkWithheld)))), Address: who.Address}
 	}
 	if c.masker.Has(redact.Code) && t.Returned != nil {
 		unverified, others, err := store.CodesOf(ctx, s.DB.Read(), t.Last.ThreadID)
@@ -419,7 +444,7 @@ func (s *Service) maskThread(ctx context.Context, a Actor, t *store.Thread) (err
 		t.From = new(name(*t.From))
 	}
 	if t.Returned != nil {
-		back := store.Returned{ID: t.Returned.ID, Subject: c.text(t.Returned.Subject)}
+		back := store.Returned{ID: t.Returned.ID, Subject: c.text(cut(t.Returned.Subject))}
 		for _, to := range t.Returned.To {
 			back.To = append(back.To, name(to))
 		}

@@ -1552,7 +1552,7 @@ export interface components {
              * @enum {string}
              */
             relation: "notice" | "trusted" | "answer" | "written_to" | "known" | "first";
-            /** @description What the instance found that speaks against the message */
+            /** @description What the instance found that speaks against the message. other_host: it came from another part of the service than the caller named, which may be of another customer of it */
             warnings?: components["schemas"]["Finding"][];
         };
         CodeLink: {

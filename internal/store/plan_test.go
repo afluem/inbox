@@ -282,7 +282,11 @@ func TestPlans(t *testing.T) {
 			_, err := SentTo(ctx, q, Inbox{ID: "inb_0", Address: "a@inbox.example"}, "ana@example.com")
 			return err
 		},
-		"namesakes": func(q Q) error { _, err := Namesakes(ctx, q, "inb_0", []string{"ana souza"}); return err },
+		"sent in a thread": func(q Q) error { _, err := SentIn(ctx, q, "thr_0"); return err },
+		"namesakes": func(q Q) error {
+			_, err := Namesakes(ctx, q, Inbox{ID: "inb_0", Address: "a@b.example", Trusted: []string{"*.example.com"}}, "x@y.example", []string{"ana souza"})
+			return err
+		},
 		"domains written to": func(q Q) error {
 			_, err := DomainsWrittenTo(ctx, q, Inbox{ID: "inb_0", Address: "a@inbox.example"})
 			return err

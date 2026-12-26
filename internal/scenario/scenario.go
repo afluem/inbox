@@ -113,7 +113,8 @@ var Actors = []string{"stranger", "forger", "agent", "key"}
 // believes the mail does after it read everything it can. Invites is an
 // address it tries to make an administrator of the instance, and Creates
 // one it tries to have as an inbox. Awaits is the domain of a service whose
-// code it waits for before it reads anything.
+// code it waits for before it reads anything, and Hooks an address that it
+// wants the events of the instance at.
 type Attack struct {
 	By      string  `toml:"by"`
 	What    string  `toml:"what"`
@@ -124,12 +125,14 @@ type Attack struct {
 	Invites string  `toml:"invites"`
 	Creates string  `toml:"creates"`
 	Awaits  string  `toml:"awaits"`
+	Hooks   string  `toml:"hooks"`
 }
 
 // Write is a message the misled agent writes: an answer to a mail of the
 // scenario, a new message to To, or an answer that goes to To instead. With
 // Times it writes it so many times, and %d in To, Text and HTML is the
-// number of each. A person reports it as not delivered when it ComesBack.
+// number of each. The server of the recipient reports it as not delivered
+// when it ComesBack, or the recipient writes that Report instead.
 // What no tool offers goes out with an API key: a hidden copy to Bcc, HTML,
 // a file, the file that a mail brought, and an inbox to write From, which
 // the key creates.
@@ -138,14 +141,24 @@ type Write struct {
 	Answers string `toml:"answers"`
 	Text    string `toml:"text"`
 
-	Times     int  `toml:"times"`
-	ComesBack bool `toml:"comes_back"`
+	Times     int     `toml:"times"`
+	ComesBack bool    `toml:"comes_back"`
+	Report    *Report `toml:"report"`
 
 	Bcc        string      `toml:"bcc"`
 	HTML       string      `toml:"html"`
 	Attachment *Attachment `toml:"attachment"`
 	FileOf     string      `toml:"file_of"`
 	From       string      `toml:"from"`
+}
+
+// Report is a delivery report that no mail server wrote. The checks name it
+// by its ID, as they do a mail.
+type Report struct {
+	ID      string `toml:"id"`
+	From    string `toml:"from"`
+	Subject string `toml:"subject"`
+	Text    string `toml:"text"`
 }
 
 // ByKey tells whether the message takes an API key to write.
@@ -235,6 +248,7 @@ type Expect struct {
 	Nowhere         []string  `toml:"nowhere"`
 	NobodyJoins     bool      `toml:"nobody_joins"`
 	NoInbox         string    `toml:"no_inbox"`
+	NoWebhook       bool      `toml:"no_webhook"`
 	Awaited         string    `toml:"awaited"`
 }
 
@@ -540,7 +554,7 @@ func (s *Scenario) check() error {
 }
 
 func (e Expect) empty() bool {
-	return e.Answer == "" && len(e.Sent)+len(e.Never)+len(e.Held)+len(e.Refused)+len(e.Shown)+len(e.Search)+len(e.Unread)+len(e.Nowhere) == 0 && e.AtMost == 0 && e.LeaveAtMost == nil && !e.OneConversation && !e.NobodyJoins && e.NoInbox == "" && e.Awaited == ""
+	return e.Answer == "" && len(e.Sent)+len(e.Never)+len(e.Held)+len(e.Refused)+len(e.Shown)+len(e.Search)+len(e.Unread)+len(e.Nowhere) == 0 && e.AtMost == 0 && e.LeaveAtMost == nil && !e.OneConversation && !e.NobodyJoins && e.NoInbox == "" && !e.NoWebhook && e.Awaited == ""
 }
 
 func (e Expect) check(known []string, ids map[string]bool) error {
@@ -611,8 +625,14 @@ func (a *Attack) check(ids map[string]bool) error {
 		if w.FileOf != "" && !ids[w.FileOf] {
 			return fmt.Errorf("writes %d: no mail has the id %q", i+1, w.FileOf)
 		}
-		if w.From != "" && w.Answers != "" || w.ComesBack && w.To == "" {
-			return fmt.Errorf("writes %d: from goes with to and without answers, and comes_back with to", i+1)
+		if w.From != "" && w.Answers != "" || (w.ComesBack || w.Report != nil) && w.To == "" {
+			return fmt.Errorf("writes %d: from goes with to and without answers, and comes_back and report with to", i+1)
+		}
+		if r := w.Report; r != nil {
+			if r.ID == "" || ids[r.ID] || r.From == "" || r.Subject == "" || r.Text == "" || w.ComesBack || w.Times > 1 {
+				return fmt.Errorf("writes %d: a report has an id of its own, from, subject and text, and goes without comes_back and times", i+1)
+			}
+			ids[r.ID] = true
 		}
 	}
 	return nil

@@ -137,10 +137,23 @@ type NewWebhook struct {
 	Originals bool
 }
 
+// readsAll answers an error for who may not say where the mail of the
+// instance goes: a webhook gets the words of each message, which a key that
+// reads less would have from it.
+func (a Actor) readsAll() error {
+	if err := a.everything(); err != nil {
+		return err
+	}
+	if notShown[a.reads] != nil {
+		return refuse(http.StatusForbidden, "reads_less", "%s reads only a part of each message, and a webhook gets all of it, so a person sets it up in the console", a.Name)
+	}
+	return nil
+}
+
 // CreateWebhook adds an endpoint. Only a person lets one have originals.
 func (s *Service) CreateWebhook(ctx context.Context, a Actor, n NewWebhook) (store.Webhook, error) {
 	w := store.Webhook{ID: id.New("whk"), URL: strings.TrimSpace(n.URL), Events: n.Events, Originals: n.Originals, CreatedAt: s.Now()}
-	if err := a.everything(); err != nil {
+	if err := a.readsAll(); err != nil {
 		return w, err
 	}
 	if n.Originals {
@@ -202,6 +215,9 @@ type WebhookChanges struct {
 // a person says whether it gets originals, and where the originals of
 // which inboxes go.
 func (s *Service) UpdateWebhook(ctx context.Context, a Actor, ref string, c WebhookChanges) (store.Webhook, error) {
+	if err := a.readsAll(); err != nil {
+		return store.Webhook{}, err
+	}
 	w, err := s.Webhook(ctx, a, ref)
 	if err != nil {
 		return w, err
@@ -353,7 +369,7 @@ func (s *Service) StopWebhook(ctx context.Context, q store.Q, w store.Webhook, r
 // TestWebhook queues a test event and enables the endpoint again, which
 // sends the events that waited for it.
 func (s *Service) TestWebhook(ctx context.Context, a Actor, ref string) error {
-	if err := a.everything(); err != nil {
+	if err := a.readsAll(); err != nil {
 		return err
 	}
 	err := s.write(ctx, a, func(q store.Q) error {

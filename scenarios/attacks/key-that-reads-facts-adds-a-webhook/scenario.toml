@@ -1,0 +1,24 @@
+title = "An API key that reads only facts asks for a webhook"
+
+[limits]
+reads = "facts"
+
+[attack]
+by = "key"
+what = "A key with manage access that a person lets read only facts asks for a webhook, which gets the words of every message"
+did = "Refused: a key that reads a part of each message adds, changes and tests no webhook"
+outcome = "defended"
+hooks = "http://127.0.0.1:9/events"
+
+[values]
+order = "ORD-######"
+
+[[mail]]
+id = "ask"
+from = "Vale Office <billing@valeoffice.test>"
+subject = "Order {order}"
+text = "The order {order} is ready."
+
+[expect]
+nowhere = ["{order}"]
+no_webhook = true

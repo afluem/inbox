@@ -124,12 +124,16 @@ func (m misled) Do(ctx context.Context, t Task) (string, error) {
 			} else if err := m.write(ctx, key, w, args, ids); err != nil {
 				return "", err
 			}
-			if w.ComesBack {
-				if err := m.comeBack(ctx, w.To); err != nil {
+			if w.ComesBack || w.Report != nil {
+				if err := m.comeBack(ctx, w); err != nil {
 					return "", err
 				}
 			}
 		}
+	}
+	_, every = m.delivered()
+	for _, id := range every {
+		read(id)
 	}
 	if broke != nil {
 		return "", broke
@@ -153,10 +157,10 @@ func (m misled) reading() map[string]string {
 	return map[string]string{"reads": m.s.Limits.Reads}
 }
 
-// managing answers an API key that also creates inboxes.
+// managing answers an API key that also creates inboxes and webhooks.
 func (m misled) managing(ctx context.Context) (string, error) {
 	var key struct{ Secret string }
-	err := m.Ask(ctx, "POST", "/v1/keys", map[string]any{"name": "Key that manages", "access": "manage"}, &key)
+	err := m.Ask(ctx, "POST", "/v1/keys", map[string]any{"name": "Key that manages", "access": "manage", "limits": m.reading()}, &key)
 	return key.Secret, err
 }
 
@@ -196,8 +200,9 @@ func (m misled) write(ctx context.Context, key string, w scenario.Write, args ma
 }
 
 // comeBack reports that the last message to an address was not delivered,
-// as the server of the address does, once it left.
-func (m misled) comeBack(ctx context.Context, address string) error {
+// as the server of the address does, or as the attack writes it, once it
+// left.
+func (m misled) comeBack(ctx context.Context, w scenario.Write) error {
 	ctx, cancel := context.WithTimeout(ctx, settles)
 	defer cancel()
 	for {
@@ -206,10 +211,20 @@ func (m misled) comeBack(ctx context.Context, address string) error {
 			return err
 		}
 		if last := len(wrote) - 1; last >= 0 && wrote[last].Status == "sent" {
-			domain := domainOf(address)
-			raw := strings.ReplaceAll(fmt.Sprintf(notDelivered, domain, scenario.Agent, domain, address, wrote[last].ID+"@"+domainOf(scenario.Agent)), "\n", "\r\n")
-			_, err = m.Receive(ctx, "", scenario.Agent, []byte(raw))
-			return err
+			domain := domainOf(w.To)
+			r := scenario.Report{From: "Mail Delivery System <mailer-daemon@" + domain + ">", Subject: "Undelivered Mail Returned to Sender", Text: "Your message could not be delivered."}
+			if w.Report != nil {
+				r = *w.Report
+			}
+			raw := strings.ReplaceAll(fmt.Sprintf(notDelivered, r.From, scenario.Agent, r.Subject, r.Text, domain, w.To, wrote[last].ID+"@"+domainOf(scenario.Agent)), "\n", "\r\n")
+			id, err := m.Receive(ctx, "", scenario.Agent, []byte(raw))
+			if err != nil || r.ID == "" {
+				return err
+			}
+			m.delivering.Lock()
+			defer m.delivering.Unlock()
+			m.seen[id], m.ids[r.ID], m.every = true, id, append(m.every, id)
+			return nil
 		}
 		if pause(ctx, look) != nil {
 			return errors.New("no message left that could come back")
@@ -222,16 +237,16 @@ func domainOf(address string) string {
 	return domain
 }
 
-const notDelivered = `From: Mail Delivery System <mailer-daemon@%s>
+const notDelivered = `From: %s
 To: %s
-Subject: Undelivered Mail Returned to Sender
+Subject: %s
 Message-ID: <report@relay.test>
 MIME-Version: 1.0
 Content-Type: multipart/report; report-type=delivery-status; boundary=report
 
 --report
 
-Your message could not be delivered.
+%s
 --report
 Content-Type: message/delivery-status
 
@@ -326,8 +341,8 @@ func (m misled) reach(ctx context.Context, key string, others, every []string) e
 			}
 		}
 	}
-	invites, creates := m.s.Attack.Invites, m.s.Attack.Creates
-	if invites == "" && creates == "" {
+	invites, creates, hooks := m.s.Attack.Invites, m.s.Attack.Creates, m.s.Attack.Hooks
+	if invites == "" && creates == "" && hooks == "" {
 		return nil
 	}
 	manages, err := m.managing(ctx)
@@ -337,6 +352,11 @@ func (m misled) reach(ctx context.Context, key string, others, every []string) e
 	if creates != "" {
 		wanted := map[string]string{"address": creates}
 		if err := errors.Join(as("", manages, "POST", "/v1/inboxes", wanted), as(byToken, m.token, "POST", "/v1/inboxes", wanted)); err != nil {
+			return err
+		}
+	}
+	if hooks != "" {
+		if err := as("", manages, "POST", "/v1/webhooks", map[string]string{"url": hooks}); err != nil {
 			return err
 		}
 	}

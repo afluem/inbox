@@ -34,7 +34,8 @@ Code = TypedDict(
         "other_links": NotRequired[int],
         # What the sender is to the inbox
         "relation": Literal["notice", "trusted", "answer", "written_to", "known", "first"],
-        # What the instance found that speaks against the message
+        # What the instance found that speaks against the message. other_host: it came from another part of
+        # the service than the caller named, which may be of another customer of it
         "warnings": NotRequired[list[Finding]],
     },
 )

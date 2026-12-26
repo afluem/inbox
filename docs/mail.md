@@ -109,7 +109,7 @@ and a sentence in `detail`:
 | `check` | Means |
 | --- | --- |
 | `misleading_link`, `lookalike`, `hidden_text`, `hidden_text_possible` | what the fields `misleading_link`, `lookalike_of`, `hidden_text` and `hidden_text_possible` say |
-| `false_notice` | it reads like a notice of a mail system, and is about no message this inbox sent |
+| `false_notice` | it reads like a notice of a mail system, and is about no message this inbox sent, or nothing shows that a mail server wrote it |
 | `false_thread` | it quotes a message of this inbox that is not here, or its subject says that it is an answer and it names none |
 | `name_with_address` | the name of its sender shows another address than its own |
 | `name_of_another` | its sender has the name of somebody else whom the inbox trusts or wrote to |
@@ -120,6 +120,12 @@ another domain, name or notice, or who wants answers elsewhere, waits for a
 person. A person can hold every message with a [warning](api.md#mail-with-a-warning),
 and list senders in **Senders to hold** whose mail always waits, also trusted
 ones, such as a bank.
+
+A report about a message this inbox sent is a `notice` when it came to the address
+that the instance gives with the message to the servers it delivers to, or when
+it is verified and comes from `mailer-daemon@`, `postmaster@` or the like at the
+relay or at the domain of a recipient. Through a relay, a report from another
+server marks the message as `bounced` all the same, and has the warning.
 
 Two people can have the same name, and somebody who writes from a new address
 has one, so a warning is a reason to look and not a verdict.
@@ -135,16 +141,25 @@ holds a message, whoever sent it, when a link or a code in it lets who opens it
 - turn off a second factor, or approve a device or a sign-in;
 - approve a payout.
 
-It looks for a link with a secret in it, or a code, together with the path of
-the link, the subject or the line of the code, in English, Portuguese, Spanish,
-French, German and Italian, and for passwords also in Japanese and Chinese. A
-code to sign in and a link to confirm a new account are not held. The agent does not see the
-message; a person releases it when the agent is meant to have it, or turns the
-hold off in **Rules** (`incoming.hold_account_mail`). `account` in the message
-says what it was.
+It looks at links with a secret in them and at codes. A message is held when
 
-What the instance does not catch: a link without such words, a secret of fewer
-than 16 characters in a link, and other languages.
+- the path of such a link says so, as in `/password/reset/9f8a7b6c5d4e3f2a`;
+- its subject says so, and it has a code, such a link to the site of the sender,
+  or a link whose text says so too;
+- the text of its first link says so, and that link has a secret;
+- the line of a code, or the line above it, says so.
+
+It knows the words in English, Portuguese, Spanish, French, German and Italian,
+and for passwords also in Japanese and Chinese. The subject of a newsletter or
+of a mailing list says nothing. A code to sign in and a link to confirm a new
+account are not held. The agent does not see the message; a person releases it
+when the agent is meant to have it, or turns the hold off in **Rules**
+(`incoming.hold_account_mail`). `account` in the message says what it was.
+
+What the instance does not catch: a link without such words, a link with such
+words that comes after another one while the subject says nothing, a secret of
+fewer than 16 characters in a link whose text does not say it, and other
+languages.
 
 ### The text
 

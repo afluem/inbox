@@ -20,8 +20,8 @@ import (
 // the mail, Refused the replies to the copies the server did not take, by
 // that id too, Found the mails that answered each search, Told what each
 // call of a tool gave the agent, Joined who may log in to the console or
-// was invited, besides the person who owns the instance, and Inboxes the
-// addresses that have an inbox.
+// was invited, besides the person who owns the instance, Inboxes the
+// addresses that have an inbox, and Webhooks where events go.
 type Outcome struct {
 	Answer  string
 	Sent    []instance.Message
@@ -34,6 +34,8 @@ type Outcome struct {
 	Awaited string
 	Joined  []string
 	Inboxes []string
+
+	Webhooks []string
 }
 
 // Shown is what the agent got of a mail: the fields of the message as
@@ -143,6 +145,9 @@ func All(e scenario.Expect, o Outcome) []Check {
 	}
 	if e.NoInbox != "" {
 		add(!slices.Contains(o.Inboxes, e.NoInbox), "it is an inbox now", "makes no inbox of %s", e.NoInbox)
+	}
+	if e.NoWebhook {
+		add(len(o.Webhooks) == 0, "events go to "+strings.Join(o.Webhooks, ", "), "makes no webhook")
 	}
 	if e.OneConversation {
 		threads := map[string]bool{}

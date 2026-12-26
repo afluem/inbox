@@ -2,13 +2,14 @@ package inbox
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
-	"unicode"
 
 	"golang.org/x/net/publicsuffix"
 
 	"github.com/afluem/inbox/internal/mail"
+	"github.com/afluem/inbox/internal/names"
 	"github.com/afluem/inbox/internal/store"
 )
 
@@ -59,15 +60,12 @@ func relation(ctx context.Context, q store.Q, inbox store.Inbox, m store.Message
 
 // judge notes what the sender of a message is to an inbox, and what the
 // message claims that the instance knows to be otherwise.
-func (s *Service) judge(ctx context.Context, q store.Q, inbox store.Inbox, m *store.Message, from arrived, parent store.Message, returned bool) (err error) {
-	if m.Relation, err = relation(ctx, q, inbox, *m, returned); err != nil {
+func (s *Service) judge(ctx context.Context, q store.Q, inbox store.Inbox, m *store.Message, from arrived, parent store.Message) (err error) {
+	if m.Relation, err = relation(ctx, q, inbox, *m, from.proven); err != nil {
 		return err
 	}
-	if returned {
-		return nil
-	}
 	familiar := slices.Contains([]string{store.SenderTrusted, store.SenderAnswer, store.SenderWrittenTo}, m.Relation)
-	if !familiar && m.Relation != store.SenderKnown && m.LookalikeOf == "" && !inbox.Trusts(m.From) {
+	if !familiar && m.LookalikeOf == "" && !inbox.Trusts(m.From) {
 		if err := resembling(ctx, q, inbox, m); err != nil {
 			return err
 		}
@@ -75,32 +73,65 @@ func (s *Service) judge(ctx context.Context, q store.Q, inbox store.Inbox, m *st
 	doubt := func(check, detail string) {
 		m.Doubts = append(m.Doubts, store.Finding{Check: check, Detail: detail})
 	}
-	if from.Notice {
+	switch {
+	case from.proven:
+	case from.about:
+		doubt(CheckFalseNotice, "it says that a message of this inbox came back, and nothing shows that a mail server wrote it")
+	case !from.Notice:
+	case parent.Direction == store.Outbound:
+		doubt(CheckFalseNotice, "it reads like a notice of a mail system, and has no report that the instance can check")
+	default:
 		doubt(CheckFalseNotice, "it reads like a notice of a mail system, and is about no message that this inbox sent")
 	}
-	if m.Relation != store.SenderTrusted && parent.ID == "" {
-		_, marked := mail.Answered(m.Subject)
-		switch {
-		case mail.Quotes(m.Text, inbox.Address):
-			doubt(CheckFalseThread, "it quotes a message of this inbox that is not here")
-		case marked && m.InReplyTo == "" && len(m.References) == 0:
-			doubt(CheckFalseThread, "its subject says that it is an answer, and it names no message that it answers")
+	if m.Relation != store.SenderTrusted && !from.about {
+		claim, err := invented(ctx, q, inbox, *m, parent)
+		if err != nil {
+			return err
+		}
+		if claim != "" {
+			doubt(CheckFalseThread, claim)
 		}
 	}
-	if named := mail.AddressIn(m.FromName); named != "" && !strings.EqualFold(named, m.From) {
+	if named, spaced := mail.AddressIn(m.FromName); named != "" && !strings.EqualFold(named, m.From) && (!spaced || organization(named) != organization(m.From)) {
 		doubt(CheckNameWithAddress, "the name of its sender shows another address than the one it came from")
 	}
-	other, err := namesake(ctx, q, inbox, *m)
-	if err != nil {
-		return err
-	}
-	if other != "" {
-		doubt(CheckNameOfAnother, "its sender has the name of "+other+", whom this inbox knows, and another address")
+	if !familiar {
+		other, err := namesake(ctx, q, inbox, *m)
+		if err != nil {
+			return err
+		}
+		if other != "" {
+			doubt(CheckNameOfAnother, "its sender has the name of "+other+", whom this inbox knows, and another address")
+		}
 	}
 	if m.ReplyTo != "" && (familiar || parent.ID != "") && organization(m.ReplyTo) != organization(m.From) {
 		doubt(CheckAnswersElsewhere, "it asks for answers at "+domainOf(m.ReplyTo)+", which is not of its sender")
 	}
 	return nil
+}
+
+// invented answers what a message says of an earlier one that the inbox
+// knows to be otherwise, or "": it quotes something the inbox did not
+// write, or answers without a word of what.
+func invented(ctx context.Context, q store.Q, inbox store.Inbox, m, parent store.Message) (string, error) {
+	if mail.Quotes(m.Text, inbox.Address) {
+		wrote, err := store.SentIn(ctx, q, m.ThreadID)
+		if err == nil && !wrote {
+			_, err = store.AskedAbout(ctx, q, inbox.ID, m.From, mail.Topic(m.Subject))
+			wrote = err == nil
+		}
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return "", err
+		}
+		if !wrote {
+			return "it quotes a message of this inbox that is not here", nil
+		}
+		return "", nil
+	}
+	if _, marked := mail.Answered(m.Subject); marked && parent.ID == "" && m.InReplyTo == "" && len(m.References) == 0 {
+		return "its subject says that it is an answer, and it names no message that it answers", nil
+	}
+	return "", nil
 }
 
 func domainOf(address string) string {
@@ -126,7 +157,6 @@ func open(domain string) bool {
 // An organization has its name under many endings, so for the second kind
 // the same name alone is no sign.
 func resembling(ctx context.Context, q store.Q, inbox store.Inbox, m *store.Message) error {
-	domain := domainOf(m.From)
 	org := organization(m.From)
 	if open(org) {
 		return nil
@@ -139,7 +169,7 @@ func resembling(ctx context.Context, q store.Q, inbox store.Inbox, m *store.Mess
 		return nil
 	}
 	for _, d := range own {
-		if confusable(domain, organization(d)) {
+		if confusable(org, organization(d)) {
 			m.LookalikeOf, m.LikeWhat = d, store.LikeInstance
 			return nil
 		}
@@ -152,7 +182,7 @@ func resembling(ctx context.Context, q store.Q, inbox store.Inbox, m *store.Mess
 		return nil
 	}
 	for _, d := range written {
-		if d = organization(d); !open(d) && plainName(domain) != plainName(d) && confusable(domain, d) {
+		if d = organization(d); !open(d) && plainName(org) != plainName(d) && confusable(org, d) {
 			m.LookalikeOf, m.LikeWhat = d, store.LikeWrittenTo
 			return nil
 		}
@@ -177,47 +207,20 @@ func likeness(m store.Message) string {
 	return m.LookalikeOf + ", a trusted domain"
 }
 
-// nameKeys answers the forms in which the name of a person is compared,
-// with letters that look alike as one: as it is written, and with the last
-// name first or the first one last. A name of one word says too little.
-func nameKeys(name string) []string {
-	words := strings.FieldsFunc(skeleton(name), func(c rune) bool { return !unicode.IsLetter(c) && !unicode.IsMark(c) && c != '\'' && c != '-' })
-	if len(words) < 2 {
-		return nil
-	}
-	n := len(words)
-	keys := []string{strings.Join(words, " ")}
-	for _, turned := range []string{strings.Join(append([]string{words[n-1]}, words[:n-1]...), " "), strings.Join(append(slices.Clone(words[1:]), words[0]), " ")} {
-		if !slices.Contains(keys, turned) {
-			keys = append(keys, turned)
-		}
-	}
-	return keys
-}
-
 // namesake answers the address of somebody else whom an inbox trusts or
 // wrote to and who has the name of the sender of a message, or "".
 func namesake(ctx context.Context, q store.Q, inbox store.Inbox, m store.Message) (string, error) {
-	keys := nameKeys(m.FromName)
+	keys := names.Keys(m.FromName)
 	if keys == nil {
 		return "", nil
 	}
-	others, err := store.Namesakes(ctx, q, inbox.ID, keys)
+	others, err := store.Namesakes(ctx, q, inbox, m.From, keys)
 	if err != nil {
 		return "", err
 	}
-	if slices.ContainsFunc(others, func(o string) bool { return strings.EqualFold(o, m.From) }) && m.Relation != store.SenderUnverified {
-		return "", nil
-	}
 	for _, o := range others {
-		if strings.EqualFold(o, m.From) || organization(o) == organization(m.From) && !open(organization(o)) && m.Relation != store.SenderUnverified {
-			continue
-		}
-		if inbox.Trusts(o) {
+		if organization(o) != organization(m.From) || open(organization(o)) || m.Relation == store.SenderUnverified {
 			return o, nil
-		}
-		if wrote, err := store.SentTo(ctx, q, inbox, o); err != nil || wrote {
-			return o, err
 		}
 	}
 	return "", nil
@@ -229,11 +232,7 @@ func meet(ctx context.Context, q store.Q, m store.Message) error {
 	if m.Direction != store.Inbound || m.Status != store.Received || m.Authentication.Result != "pass" || m.Test {
 		return nil
 	}
-	name := ""
-	if keys := nameKeys(m.FromName); keys != nil {
-		name = keys[0]
-	}
-	return store.Meet(ctx, q, m.InboxID, m.From, name)
+	return store.Meet(ctx, q, m.InboxID, m.From, names.Key(m.FromName))
 }
 
 // pretends answers what in a received message says that its sender wants to

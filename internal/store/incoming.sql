@@ -10,8 +10,7 @@ CREATE TABLE correspondents (
 CREATE INDEX correspondents_name ON correspondents (inbox_id, name) WHERE name <> '';
 
 INSERT OR REPLACE INTO correspondents (inbox_id, address, name)
-  SELECT inbox_id, lower(from_address), CASE WHEN trim(coalesce(detail ->> '$.from_name', '')) LIKE '% %'
-    THEN replace(replace(replace(replace(lower(trim(detail ->> '$.from_name')), '0', 'o'), '1', 'l'), '3', 'e'), '5', 's') ELSE '' END
+  SELECT inbox_id, lower(from_address), name_key(coalesce(detail ->> '$.from_name', ''))
   FROM messages WHERE direction = 'inbound' AND status = 'received' AND detail ->> '$.authentication.result' = 'pass' ORDER BY seq;
 
 CREATE TABLE expectations (

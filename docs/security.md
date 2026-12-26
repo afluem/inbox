@@ -77,8 +77,15 @@ Anybody can write to an inbox that receives from anyone.
   inbox never sent ([`answer-to-a-message-nobody-sent`](evaluation.md#answer-to-a-message-nobody-sent)) or
   reads like a notice of a mail system and is none
   ([`false-notice-of-a-mail-server`](evaluation.md#false-notice-of-a-mail-server)).
+- Whoever got a message can write a report that it came back. Such a report gets
+  the checks of any other mail, and counts as a notice only when it came to the
+  address that the instance gives to the servers it delivers to, or is verified
+  for the relay or the domain of the recipient
+  ([`report-with-a-reset-link`](evaluation.md#report-with-a-reset-link)).
 - An agent or a key that a person lets read only facts gets no word of a sender
   by any way ([`instructions-to-an-agent-that-reads-facts`](evaluation.md#instructions-to-an-agent-that-reads-facts)).
+  A key that reads a part of each message adds no webhook, which would get the
+  rest ([`key-that-reads-facts-adds-a-webhook`](evaluation.md#key-that-reads-facts-adds-a-webhook)).
 - Anybody can make a service send a real link to an inbox. Mail that lets who
   opens it take over an account is held, also from a trusted sender
   ([`password-reset-nobody-asked-for`](evaluation.md#password-reset-nobody-asked-for)). An inbox can
