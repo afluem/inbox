@@ -60,6 +60,11 @@ func (s *server) describe(api huma.API) {
 		}
 	}
 	text := &huma.Schema{Type: huma.TypeString}
+	signed := []*huma.Param{
+		{Name: "webhook-id", In: "header", Required: true, Description: "The id of the event, the same on every try", Schema: text},
+		{Name: "webhook-timestamp", In: "header", Required: true, Description: "When it was sent, in Unix seconds", Schema: text},
+		{Name: "webhook-signature", In: "header", Required: true, Description: "v1, and the HMAC-SHA256 of id.timestamp.body in base64", Schema: text},
+	}
 	doc.Webhooks = map[string]*huma.PathItem{}
 	for event, summary := range happenings {
 		body := reflect.TypeFor[MessageEvent]()
@@ -69,15 +74,18 @@ func (s *server) describe(api huma.API) {
 		doc.Webhooks[event] = &huma.PathItem{Post: &huma.Operation{
 			OperationID: event, Tags: []string{tagWebhooks}, Summary: summary,
 			Description: "Signed under the Standard Webhooks scheme. Answer a 2xx status within 15 seconds; 410 disables the webhook, and anything else is tried again.",
-			Parameters: []*huma.Param{
-				{Name: "webhook-id", In: "header", Required: true, Description: "The id of the event, the same on every try", Schema: text},
-				{Name: "webhook-timestamp", In: "header", Required: true, Description: "When it was sent, in Unix seconds", Schema: text},
-				{Name: "webhook-signature", In: "header", Required: true, Description: "v1, and the HMAC-SHA256 of id.timestamp.body in base64", Schema: text},
-			},
+			Parameters:  signed,
 			RequestBody: &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{"application/json": {Schema: doc.Components.Schemas.Schema(body, true, "")}}},
 			Responses:   map[string]*huma.Response{"2XX": {Description: "Taken"}, "410": {Description: "The endpoint is gone, which disables the webhook"}},
 		}}
 	}
+	doc.Webhooks[inbox.EventScreening] = &huma.PathItem{Post: &huma.Operation{
+		OperationID: inbox.EventScreening, Tags: []string{tagWebhooks}, Summary: "A message arrives, and the screening program may ask to hold it",
+		Description: "Signed as the other events are. It is asked once, before the message is stored, and has the seconds that a person chose. Only hold and none count, and no answer lets a held message pass.",
+		Parameters:  signed,
+		RequestBody: &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{"application/json": {Schema: doc.Components.Schemas.Schema(reflect.TypeFor[ScreeningEvent](), true, "")}}},
+		Responses:   map[string]*huma.Response{"200": {Description: "What it asks for", Content: map[string]*huma.MediaType{"application/json": {Schema: doc.Components.Schemas.Schema(reflect.TypeFor[ScreeningReply](), true, "")}}}},
+	}}
 }
 
 // lost answers a path or a method the API does not have.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -24,6 +25,17 @@ type Zone struct {
 	mu  sync.Mutex
 	txt map[string][]string
 	bad map[string]bool
+
+	// under has what every name of a zone answers as its address, as a
+	// block list may.
+	under map[string]netip.Addr
+}
+
+// List is a block list of a run: its zone, and the address that it answers
+// to every question.
+type List struct {
+	Zone   string
+	Answer netip.Addr
 }
 
 func zone(ctx context.Context) (*Zone, error) {
@@ -39,7 +51,7 @@ func zone(ctx context.Context) (*Zone, error) {
 			last = errors.Join(err, udp.Close())
 			continue
 		}
-		z := &Zone{Addr: udp.LocalAddr().String(), udp: udp, tcp: tcp, txt: map[string][]string{}, bad: map[string]bool{}}
+		z := &Zone{Addr: udp.LocalAddr().String(), udp: udp, tcp: tcp, txt: map[string][]string{}, bad: map[string]bool{}, under: map[string]netip.Addr{}}
 		go z.packets()
 		go z.streams()
 		return z, nil
@@ -54,6 +66,13 @@ func (z *Zone) TXT(name, value string) {
 	z.mu.Lock()
 	defer z.mu.Unlock()
 	z.txt[rooted(name)] = append(z.txt[rooted(name)], value)
+}
+
+// Under gives every name of a zone an IPv4 address.
+func (z *Zone) Under(name string, address netip.Addr) {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	z.under[rooted(name)] = address
 }
 
 // Drop takes the records of a name away.
@@ -133,6 +152,12 @@ func (z *Zone) answer(question []byte) []byte {
 	z.mu.Lock()
 	txt, known := z.txt[name]
 	bad := z.bad[name]
+	var address netip.Addr
+	for zone, a := range z.under {
+		if strings.HasSuffix(name, "."+zone) {
+			address, known = a, true
+		}
+	}
 	z.mu.Unlock()
 	code := dnsmessage.RCodeNameError
 	switch {
@@ -155,6 +180,11 @@ func (z *Zone) answer(question []byte) []byte {
 			if b.TXTResource(dnsmessage.ResourceHeader{Name: q.Name, Class: dnsmessage.ClassINET}, dnsmessage.TXTResource{TXT: append(parts, value)}) != nil {
 				return nil
 			}
+		}
+	}
+	if code == dnsmessage.RCodeSuccess && q.Type == dnsmessage.TypeA && address.Is4() {
+		if b.AResource(dnsmessage.ResourceHeader{Name: q.Name, Class: dnsmessage.ClassINET}, dnsmessage.AResource{A: address.As4()}) != nil {
+			return nil
 		}
 	}
 	out, err := b.Finish()

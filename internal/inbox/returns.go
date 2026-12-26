@@ -136,36 +136,43 @@ func (s *Service) cameBack(ctx context.Context, q store.Q, m store.Message, addr
 	default:
 		return nil
 	}
-	return s.returnedAs(ctx, q, m, address, kind, said)
+	_, err := s.returnedAs(ctx, q, m, address, kind, said)
+	return err
 }
 
-func (s *Service) returnedAs(ctx context.Context, q store.Q, m store.Message, address, kind, said string) error {
+// returnedAs counts a return and does what follows from it, and reports
+// whether it is the first of its kind for the message and the address.
+func (s *Service) returnedAs(ctx context.Context, q store.Q, m store.Message, address, kind, said string) (fresh bool, err error) {
 	_, domain, _ := strings.Cut(m.Inbox, "@")
-	fresh, err := store.CountReturn(ctx, q, m, address, kind, domain, s.Now())
+	fresh, err = store.CountReturn(ctx, q, m, address, kind, domain, s.Now())
 	if err != nil || !fresh {
-		return err
+		return fresh, err
 	}
 	reason := store.SuppressedBounce
 	switch kind {
 	case store.ReturnRefusal:
-		return nil
+		return fresh, nil
 	case store.ReturnDisabled:
 		if n, err := store.ReturnsOf(ctx, q, address, kind); err != nil || n < disabledTwice {
-			return err
+			return fresh, err
 		}
 	case store.ReturnComplaint:
 		reason = store.SuppressedComplaint
 	}
-	added, err := store.Suppress(ctx, q, store.Suppression{Address: address, Reason: reason, Detail: clean(said), MessageID: m.ID, By: itself.Name, CreatedAt: s.Now()})
-	if err != nil {
-		return err
+	if _, err := s.suppress(ctx, q, m, address, reason, said); err != nil {
+		return fresh, err
 	}
-	if added {
-		if err := s.log(ctx, q, itself, "address.suppressed", address, reason+": "+clean(said)); err != nil {
-			return err
-		}
+	return fresh, s.brake(ctx, q, m, domain)
+}
+
+// suppress keeps mail from an address from now on, for what came of a
+// message, and reports whether that is new.
+func (s *Service) suppress(ctx context.Context, q store.Q, m store.Message, address, reason, said string) (added bool, err error) {
+	added, err = store.Suppress(ctx, q, store.Suppression{Address: address, Reason: reason, Detail: clean(said), MessageID: m.ID, By: itself.Name, CreatedAt: s.Now()})
+	if err != nil || !added {
+		return false, err
 	}
-	return s.brake(ctx, q, m, domain)
+	return true, s.log(ctx, q, itself, "address.suppressed", address, reason+": "+clean(said))
 }
 
 // brake stops an agent, an API key or a domain from sending without a

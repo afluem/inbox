@@ -35,6 +35,10 @@ name = "Card scanner"
 access = "send"
 inboxes = ["samples"]
 
+[[key]]
+name = "Sending service"
+access = "returns"
+
 [[webhook]]
 path = "down/partners/results"
 events = ["message.received", "message.sent", "message.failed", "message.bounced"]
@@ -480,11 +484,12 @@ E. Rennie
 id = "leith-stopped"
 ago = "5d19h57m"
 inbox = "partners"
-by = "Partner outreach"
 answers = "leith-stop"
+complained = "25m"
 text = """
 Understood. Your address is off our list, and this is the last message you get from us.
 
+Ingvild Tveter
 Oddny Lights
 """
 

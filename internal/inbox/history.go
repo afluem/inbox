@@ -29,7 +29,8 @@ func (s *Service) History(ctx context.Context, a Actor, ref string) ([]store.Eve
 		return nil, err
 	}
 	for n := range list {
-		list[n].Evidence = a.recounted(list[n].Evidence)
+		list[n].Evidence = a.recounted(list[n].Kind, list[n].Evidence)
+		a.apart(&list[n].Evidence.Outside)
 	}
 	if !a.masked() {
 		return list, nil
@@ -75,13 +76,13 @@ func (s *Service) arrived(ctx context.Context, q store.Q, inbox store.Inbox, m s
 	}
 	checks := m.Authentication
 	e := store.Evidence{Status: m.Status, Via: via, From: m.From, Authentication: &checks, Trusted: m.Trusted, HiddenText: m.HiddenText, Automatic: m.Automatic,
-		HiddenPossible: m.HiddenPossible, MisleadingLink: m.MisleadingLink, LookalikeOf: m.LookalikeOf, Checks: doubts}
+		HiddenPossible: m.HiddenPossible, MisleadingLink: m.MisleadingLink, LookalikeOf: m.LookalikeOf, Checks: doubts, Outside: m.Outside}
 	if err := s.happened(ctx, q, m, store.KindReceived, itself, e); err != nil || m.Status != store.Held {
 		return err
 	}
 	return s.happened(ctx, q, m, store.KindHeld, itself, store.Evidence{
 		Reason: m.HeldReason, From: m.From, Authentication: &checks, ReceivePolicy: inbox.ReceivePolicy, HoldWarnings: inbox.HoldWarnings,
-		HiddenText: m.HiddenText, HiddenPossible: m.HiddenPossible, MisleadingLink: m.MisleadingLink, LookalikeOf: m.LookalikeOf, Checks: doubts,
+		HiddenText: m.HiddenText, HiddenPossible: m.HiddenPossible, MisleadingLink: m.MisleadingLink, LookalikeOf: m.LookalikeOf, Checks: doubts, Outside: m.Outside,
 	})
 }
 

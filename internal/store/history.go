@@ -21,6 +21,8 @@ const (
 	KindBounced   = "bounced"
 	KindPractice  = "practice"
 	KindRedacted  = "redacted"
+
+	KindComplained = "complained"
 )
 
 // Reply is what another server answered about a message, or about one of
@@ -43,7 +45,7 @@ type Evidence struct {
 	Authentication   *Authentication `json:"authentication,omitempty" doc:"The result of the sender checks"`
 	Trusted          bool            `json:"trusted,omitempty" doc:"The sender was verified and on the trusted list of the inbox"`
 	ReceivePolicy    string          `json:"receive_policy,omitempty" doc:"The receive policy the inbox had"`
-	HoldWarnings     bool            `json:"hold_warnings,omitempty" doc:"On held, the inbox held mail with a warning: hidden_text, hidden_text_possible, misleading_link or lookalike_of"`
+	HoldWarnings     bool            `json:"hold_warnings,omitempty" doc:"On held, the inbox held mail with a warning, whoever sent it"`
 	SendPolicy       string          `json:"send_policy,omitempty" doc:"The send policy the inbox had"`
 	HiddenText       bool            `json:"hidden_text,omitempty" doc:"The message had text styled so that a person would not see it"`
 	HiddenPossible   bool            `json:"hidden_text_possible,omitempty" doc:"A style sheet of the message hides text in a way the instance does not follow"`
@@ -53,11 +55,11 @@ type Evidence struct {
 	To               []string        `json:"to,omitempty" doc:"The recipients, Cc and Bcc included"`
 	Answers          string          `json:"answers,omitempty" doc:"The id of the message it answers"`
 	AnswersAutomatic bool            `json:"answers_automatic,omitempty" doc:"The message it answers was sent by a program"`
-	Through          string          `json:"through,omitempty" doc:"What took it or was asked to: the sending service, the servers of the recipients or this instance; on bounced, the server that reported"`
+	Through          string          `json:"through,omitempty" doc:"What took it or was asked to: the sending service, the servers of the recipients or this instance; on bounced and complained, who reported it"`
 	Attempt          int             `json:"attempt,omitempty" doc:"Which attempt to send it this was, from 1"`
 	NextAttemptAt    *time.Time      `json:"next_attempt_at,omitempty" doc:"When it is tried again"`
 	Replies          []Reply         `json:"replies,omitempty" doc:"What the other servers answered"`
-	Notification     string          `json:"notification,omitempty" doc:"The id of the received message that reported the bounce"`
+	Notification     string          `json:"notification,omitempty" doc:"The id of the received message that reported the bounce or the complaint"`
 	Limit            string          `json:"limit,omitempty" enum:"daily_messages,daily_new_recipients,recipient_domains,daily_recipients,daily_first_contacts,thread_pace,recipient_pace,same_text,paused" doc:"The limit that made it wait, or would have"`
 	Checks           []string        `json:"checks,omitempty" doc:"The checks on what agents write that made it wait, or would have; on received and held, the checks on who it says it comes from that found something"`
 	Digest           string          `json:"digest,omitempty" doc:"On approved, what the person approved: a SHA-256 of the message, its recipients, who wrote it and the rules its inbox had"`
@@ -66,6 +68,7 @@ type Evidence struct {
 	ApprovalsNeeded  int             `json:"approvals_needed,omitempty" doc:"How many people the inbox asked for, when more than one"`
 	Redacted         []string        `json:"redacted,omitempty" enum:"card,iban,phone,code,custom" doc:"On redacted, the kinds of content that were masked"`
 	Reader           string          `json:"reader,omitempty" doc:"On redacted, the agent or the API key that read it so first"`
+	Outside
 }
 
 // Event is one thing that happened to a message. The history of a message

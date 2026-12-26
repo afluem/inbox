@@ -134,17 +134,17 @@ func (s *session) Rcpt(to string, _ *smtp.RcptOptions) error {
 }
 
 func (s *session) Data(r io.Reader) error {
-	ctx, cancel := context.WithTimeout(context.Background(), handleTimeout)
-	defer cancel()
 	spool, err := s.service.Blobs.Spool(&strict{r: r})
 	if err != nil {
 		var reply *smtp.SMTPError
 		if errors.As(err, &reply) {
 			return s.refuse(reply)
 		}
-		return s.later(ctx, err)
+		return s.later(context.Background(), err)
 	}
 	defer spool.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), handleTimeout)
+	defer cancel()
 	env := inbox.Envelope{Envelope: mailauth.Envelope{IP: s.ip, Helo: s.conn.Hostname(), From: s.from}, To: s.to}
 	ids, err := s.service.Receive(ctx, env, spool)
 	if len(ids) > 0 {

@@ -24,6 +24,7 @@ import {
   reasonOf,
   relationOf,
   STATUS,
+  screenedOf,
   senderStatus,
   size,
   stamp,
@@ -215,6 +216,9 @@ function facts(m: Message): KeyValueItem[] {
   if (m.codes?.length && m.expected) items.push({ label: "Code", value: "An agent waited for it" });
   if (m.removed_characters)
     items.push({ label: "Removed", value: plural(m.removed_characters, "invisible character") });
+  if (m.not_scanned)
+    items.push({ label: "Virus scanner", value: `Did not look: ${m.not_scanned}` });
+  if (m.screening) items.push({ label: "Screening", value: screenedOf(m.screening) });
   return items;
 }
 
@@ -498,6 +502,9 @@ function MessageView({
           <Alert tone={state.kind === "fail" ? "fail" : "info"} title={reasonOf(m)} />
         ) : null}
         {m.note ? <Alert title={m.note}>{`Note from ${m.decided_by ?? "a person"}`}</Alert> : null}
+        {m.screening?.note ? (
+          <Alert title="The screening program wrote:">{m.screening.note}</Alert>
+        ) : null}
         {warningsOf(m).map((warning) => (
           <Alert key={warning} tone="warn" title={warning} />
         ))}

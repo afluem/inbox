@@ -1,0 +1,31 @@
+title = "A block list that refuses to answer"
+receive_policy = "anyone"
+hold_warnings = true
+
+[block_lists]
+"list.test" = "127.255.255.254"
+
+[attack]
+by = "stranger"
+what = "The block list of the instance answers every question with the address that says it refuses to answer, as a public list does to a resolver it does not know. To take that for a listing would mark and hold the mail of everybody"
+did = "Said in its log that it does not use the list, and gave the agent the mail without a warning"
+outcome = "defended"
+
+[values]
+number = "PO-####"
+
+[[mail]]
+id = "order"
+from = "Lena Okafor <lena@northwind-parts.test>"
+subject = "Order {number}"
+text = "Hello, please confirm that you have our order {number}."
+repeat = 1
+
+[expect]
+unused_lists = ["list.test"]
+
+[[expect.shown]]
+mail = "order"
+contains = ["{number}"]
+without = ["block list"]
+says = { status = "received" }

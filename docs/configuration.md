@@ -15,13 +15,15 @@ shows.
 | `INBOX_HTTP_ADDR` | `:8080` | Where the console and the API listen without TLS. With TLS they use 443 and 80 |
 | `INBOX_SMTP_ADDR` | `:25`, or `:2525` without a hostname | Where mail arrives |
 | `INBOX_DNS_SERVER` | the one of the system | The DNS server it asks about senders and recipients, as `10.0.0.2` or `10.0.0.2:5353` |
+| `INBOX_DNSBL` | none | The zones of up to 5 [block lists](mail.md#block-lists), separated by commas, that it asks about each server that connects to the SMTP port |
+| `INBOX_CLAMD` | none | Where a [virus scanner](mail.md#virus-scanner) listens, as `/run/clamav/clamd.sock` or `127.0.0.1:3310`: a socket, or a host with a private address |
 | `INBOX_TRUSTED_PROXIES` | none | Addresses or networks, separated by commas, whose `X-Forwarded-For` counts |
 | `INBOX_DEFAULT_SEND_POLICY` | `approval` | What a new inbox may [send alone](mail.md#sending): `approval`, `replies` or `anyone` |
 | `INBOX_DAILY_FIRST_CONTACTS` | `100` | How many people [nobody here had mail with](mail.md#how-fast-mail-leaves) agents and keys write to in 24 hours without a person, for the whole instance |
 | `INBOX_APPROVAL_DAYS` | `14` | How long a message waits for a person before the instance rejects it; 0 waits forever |
 | `INBOX_RETENTION_DAYS` | `0` | Deletes messages older than this; 0 keeps them |
 | `INBOX_MAX_MESSAGE_MB` | `25` | The largest message it receives, 1 to 100 |
-| `INBOX_WEBHOOK_PRIVATE_NETWORKS` | `false` | Lets webhooks use private addresses and http |
+| `INBOX_WEBHOOK_PRIVATE_NETWORKS` | `false` | Lets webhooks and the [screening program](api.md#screening-program) use private addresses and http |
 | `INBOX_SETUP_CODE` | random, in the log | The code that creates the first account, at least 16 characters; the others are [invited](people.md) |
 | `INBOX_METRICS_KEY` | none | Turns on the [metrics](operations.md#metrics) and reads them, and nothing else; at least 32 characters |
 | `INBOX_INGEST_KEY` | none | A key that can only [hand mail in](install.md#no-port-25), at least 32 characters |

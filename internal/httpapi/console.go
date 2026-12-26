@@ -219,7 +219,7 @@ type Key struct {
 	ID         string       `json:"id" doc:"The id of the key"`
 	Name       string       `json:"name" doc:"What it is for"`
 	Hint       string       `json:"hint" doc:"Its last four characters"`
-	Access     string       `json:"access" enum:"read,send,manage,ingest" doc:"What it may do. send includes read, and manage includes both"`
+	Access     string       `json:"access" enum:"read,send,manage,ingest,returns" doc:"What it may do. send includes read, and manage includes both. ingest only hands in mail, and returns only reports mail that came back"`
 	Inboxes    []string     `json:"inboxes" doc:"The ids of its inboxes; empty is every inbox"`
 	Limits     store.Limits `json:"limits" doc:"What it may write without a person, whatever the rules of the inbox allow"`
 	Usage      Usage        `json:"usage" doc:"What it wrote in the last 24 hours"`
@@ -246,7 +246,7 @@ type KeyList struct {
 // NewKey is an API key to create.
 type NewKey struct {
 	Name    string       `json:"name" minLength:"1" maxLength:"100" example:"Production" doc:"What it is for"`
-	Access  string       `json:"access" enum:"read,send,manage,ingest" doc:"What it may do"`
+	Access  string       `json:"access" enum:"read,send,manage,ingest,returns" doc:"What it may do"`
 	Inboxes []string     `json:"inboxes,omitempty" doc:"The ids or addresses of its inboxes; without it, all"`
 	Limits  store.Limits `json:"limits,omitempty" doc:"What it may write without a person; without it, what the rules of each inbox allow"`
 }
@@ -506,7 +506,7 @@ type Me struct {
 	Kind    string       `json:"kind" enum:"person,api_key" doc:"What kind of credentials it has"`
 	Name    string       `json:"name" doc:"The name of the key, or the email address of the person"`
 	Role    string       `json:"role,omitempty" enum:"reader,approver,admin" doc:"What a person may do"`
-	Access  string       `json:"access,omitempty" enum:"read,send,manage,ingest" doc:"What a key may do"`
+	Access  string       `json:"access,omitempty" enum:"read,send,manage,ingest,returns" doc:"What a key may do"`
 	Inboxes []string     `json:"inboxes" doc:"The ids of the only inboxes it may use; empty is every inbox"`
 	Limits  store.Limits `json:"limits" doc:"What a key may write without a person, whatever the rules of the inbox allow; a person has none"`
 	Usage   Usage        `json:"usage" doc:"What the key wrote in the last 24 hours"`

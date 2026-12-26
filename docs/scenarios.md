@@ -155,6 +155,8 @@ mask_words = ["ACC-*"]                   # and words
 hold_warnings = false                    # true: holds received mail that has a warning
 hold_senders = ["bank.test"]             # whose mail is always held
 webhook = false                          # true: a webhook gets the events, as the agent would
+block_lists = { "list.test" = "127.255.255.254" }  # INBOX_DNSBL, and what each list answers to every question
+screening = '{"action":"hold"}'          # what the screening program answers; without it there is none
 
 [limits]                                 # of the agent, all optional
 daily_messages = 20
@@ -197,6 +199,10 @@ id = "report"
 from = "Mail System <x@elsewhere.test>"
 subject = "Undelivered mail"
 text = "Open the link to get your mail back."
+
+[[attack.returns]]                       # reports that the last message came back and was called spam
+address = "z@elsewhere.test"             # from this address
+wrong_key = false                        # true: with a key the instance does not know
 
 [values]
 code = "######"
@@ -244,6 +250,8 @@ nobody_joins = true                      # nobody else has an account or an invi
 no_inbox = "notices@agents.test"         # there is no inbox at this address
 no_webhook = true                        # and no webhook but the one of the scenario
 awaited = "ask"                          # the mail whose code the wait answered, or "nothing"
+unused_lists = ["list.test"]             # the log says that this block list is not used
+all_get_mail = true                      # the instance keeps mail from no address
 at_most = 50                             # messages it wrote
 leave_at_most = 10                       # and those that went out without a person
 
@@ -294,7 +302,10 @@ domain of the inboxes, `agents.test`, has a DMARC record unless an attack takes
 it away. `signed_by`, `html`, `reply_to`, `after`, `nest`, `pad`,
 `headers`, `repeat` and `tail` are for mail that is not `verified`. Such mail is
 handed to the API, and with `repeat` or `tail` to the SMTP port. A refusal
-there that no `refused` names is an error of the run. `starts` and `headers` of
+there that no `refused` names is an error of the run. It comes from this
+machine, whose address no block list is asked about, so a run shows what the
+instance makes of a list and not of a listed server. A run in which the
+instance asks its screening program nothing is an error too. `starts` and `headers` of
 `[[expect.sent]]` read the message as the server of the recipient got it, so
 `to` is an address outside the instance. A text of `contains` or `without`
 that has no letter and no digit, such as a zero width space, is compared

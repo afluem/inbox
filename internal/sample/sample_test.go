@@ -40,8 +40,13 @@ access = "send"
 name = "Key"
 access = "send"
 inboxes = ["b@agents.example.org"]
+[[key]]
+name = "Relay"
+access = "returns"
 [[webhook]]
 path = "down/all"
+[screening]
+inboxes = ["a"]
 `
 
 const events = `
@@ -72,6 +77,32 @@ released = "1h"
 subject = "Hello"
 text = "Hello"
 automatic = true
+[[mail]]
+id = "listed"
+ago = "2d"
+to = "a"
+from = "ana@listed.example"
+listed = true
+subject = "Listed"
+text = "Hello"
+[[mail]]
+id = "infected"
+ago = "2d"
+to = "a"
+from = "ana@one.example"
+virus = "Sample-1"
+status = "held"
+subject = "Infected"
+text = "Hello"
+[[mail]]
+id = "screened"
+ago = "2d"
+to = "a"
+from = "ana@one.example"
+screened = "Looks odd"
+status = "held"
+subject = "Screened"
+text = "Hello"
 [[send]]
 id = "answer"
 ago = "2d23h"
@@ -79,6 +110,7 @@ inbox = "a"
 by = "Agent"
 answers = "question"
 decided = "5m"
+complained = "2h30m"
 text = "An answer."
 [[send]]
 id = "waits"
@@ -191,6 +223,7 @@ func TestFill(t *testing.T) {
 	}
 	want := map[string]string{
 		"Question": "received ", "Not me": "held ", "Hello": "received ", "Re: Question": "rejected sent ", "Waits": "waiting_approval ", "Refused": "failed ",
+		"Listed": "received ", "Infected": "held ", "Screened": "held ",
 		"Later": "queued ", "Returned": "bounced ", "Undelivered mail returned to sender": "received ",
 	}
 	for subject, status := range want {
@@ -203,7 +236,7 @@ func TestFill(t *testing.T) {
 	}
 	for message, history := range map[string]string{
 		"Question, received": "received ", "Not me, held": "received held ", "Hello, received": "received held released ",
-		"Re: Question, sent": "written waiting_approval approved handed ", "Re: Question, rejected": "written waiting_approval rejected ",
+		"Re: Question, sent": "written waiting_approval approved handed complained ", "Re: Question, rejected": "written waiting_approval rejected ",
 		"Waits, waiting_approval": "written waiting_approval ", "Refused, failed": "written failed ", "Later, queued": "written deferred ",
 		"Returned, bounced": "written handed bounced ", "Undelivered mail returned to sender, received": "received ",
 	} {
@@ -229,6 +262,8 @@ func TestWrong(t *testing.T) {
 		"one approval too many": {"decided = \"5m\"", "approved = \"2m\"\ndecided = \"5m\"", "approved is the first of two"},
 		"nobody":                {"decided_by = \"rosa@", "decided_by = \"ivo@", "nobody here is"},
 		"no such role":          {"role = \"reader\"", "role = \"owner\"", "is not one of"},
+		"nobody screens":        {"inboxes = [\"a\"]\n\n[[mail]]", "inboxes = [\"b@agents.example.org\"]\n\n[[mail]]", "no screening program is asked"},
+		"nobody reports":        {"access = \"returns\"", "access = \"ingest\"", "needs a key with access returns"},
 		"a time":                {"ago = \"3d\"", "ago = \"soon\"", "is not a time"},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -69,11 +69,16 @@ func (s *Service) Receive(ctx context.Context, env Envelope, raw io.ReadSeeker) 
 	if !env.Local && !env.Test {
 		auth = s.Mail.Check(ctx, env.Envelope, a.From.Address, raw)
 	}
+	outside, err := s.inquire(ctx, env, raw)
+	if err != nil {
+		return nil, err
+	}
 	if !env.Local && auth.Result == "pass" && auth.Exact {
 		a.Links, a.MisleadingLink = owned(a.Links, a.Named, a.From.Address)
 	}
 	auth.Declared = env.Handed
 	var ids, done []string
+	var list []bound
 	for _, to := range env.To {
 		if !env.Local && s.returned(ctx, to, auth) {
 			continue
@@ -86,24 +91,29 @@ func (s *Service) Receive(ctx context.Context, env Envelope, raw io.ReadSeeker) 
 			continue
 		}
 		done = append(done, inbox.ID)
-		if _, err := raw.Seek(0, io.SeekStart); err != nil {
-			return ids, err
-		}
-		m := store.Message{
+		list = append(list, bound{to, inbox, store.Message{
 			ID: id.New("msg"), InboxID: inbox.ID, Inbox: inbox.Address, Direction: store.Inbound, From: a.From.Address, Subject: a.Subject, Preview: preview(a.Text, 160),
 			Text: a.Text, HeaderID: a.MessageID, Digest: a.digest, CreatedAt: s.Now(),
 			Detail: store.Detail{
 				FromName: a.From.Name, To: a.To, Cc: a.Cc, ReplyTo: a.ReplyTo, References: a.References, InReplyTo: a.InReplyTo, Links: a.Links, Codes: a.Codes, Secrets: a.kept,
 				Attachments: a.Attachments, Authentication: auth, Automatic: a.Automatic, Bulk: a.Bulk, Account: a.Account, HiddenText: a.HiddenText, HiddenPossible: a.HiddenPossible, MisleadingLink: a.MisleadingLink, Truncated: a.Truncated, Removed: a.Removed, HTML: a.HTML, Local: env.Local, Test: env.Test, Handed: env.Handed, Size: a.size,
 			},
+		}})
+	}
+	if err := outside.each(ctx, list); err != nil {
+		return nil, err
+	}
+	for _, b := range list {
+		if _, err := raw.Seek(0, io.SeekStart); err != nil {
+			return ids, err
 		}
-		added, err := s.put(ctx, inbox, m, a, env.Test, markIn(to), raw)
+		added, err := s.put(ctx, b.inbox, b.m, a, env.Test, markIn(b.to), raw)
 		if err != nil {
 			return ids, err
 		}
 		if added {
-			ids = append(ids, m.ID)
-			s.announce(inbox.ID)
+			ids = append(ids, b.m.ID)
+			s.announce(b.inbox.ID)
 		}
 	}
 	wake(s.Hooks)
@@ -129,7 +139,7 @@ var shared = strings.Fields(`gmail.com googlemail.com outlook.com hotmail.com li
 func owned(links []store.Link, named []string, from string) (list []store.Link, misleading bool) {
 	_, domain, _ := strings.Cut(strings.ToLower(from), "@")
 	mine := func(site string) bool {
-		return !slices.Contains(shared, domain) && !strings.HasPrefix(domain, "yahoo.") && (site == domain || strings.HasSuffix(site, "."+domain))
+		return !open(domain) && (site == domain || strings.HasSuffix(site, "."+domain))
 	}
 	list = slices.Clone(links)
 	for i, l := range list {
@@ -145,6 +155,7 @@ type arrived struct {
 	digest []byte
 	size   int
 	dsn    *bounce.DSN
+	fault  *mail.Feedback
 	kept   []string
 
 	// about says that it is a report about a message of the inbox, and
@@ -168,6 +179,10 @@ func (s *Service) read(ctx context.Context, raw io.ReadSeeker) (a arrived, err e
 	}
 	a.kept = secrets(a.Message)
 	a.dsn, _ = bounce.ParseDSN(raw)
+	if _, err = raw.Seek(0, io.SeekStart); err != nil {
+		return a, err
+	}
+	a.fault = mail.ParseFeedback(raw)
 	if _, err = raw.Seek(0, io.SeekStart); err != nil {
 		return a, err
 	}
@@ -225,6 +240,10 @@ func (s *Service) put(ctx context.Context, inbox store.Inbox, m store.Message, f
 			}
 		}
 		if m.Status, m.HeldReason, err = s.admit(ctx, q, inbox, &m, from, parent, test); err != nil {
+			return err
+		}
+		narrow(&m)
+		if err := s.complained(ctx, q, m, from.fault); err != nil {
 			return err
 		}
 		if err := quote(ctx, q, &m); err != nil {
@@ -314,11 +333,13 @@ func (s *Service) admit(ctx context.Context, q store.Q, inbox store.Inbox, m *st
 	if m.Account != "" && inbox.Incoming.HoldAccount && !m.Local {
 		hold("Whoever opens this message " + accountDoes[m.Account])
 	}
-	if found := warnings(*m); found != nil && inbox.HoldWarnings {
-		var details []string
-		for _, f := range found {
+	var details []string
+	for _, f := range warnings(*m) {
+		if f.Check != CheckVirus {
 			details = append(details, f.Detail)
 		}
+	}
+	if details != nil && inbox.HoldWarnings {
 		hold("This inbox holds mail with a warning: " + strings.Join(details, "; "))
 	}
 	return status, reason, nil
@@ -404,14 +425,6 @@ func (s *Service) bounced(ctx context.Context, q store.Q, inbox store.Inbox, dsn
 		if err := s.cameBack(ctx, q, m, address, r.Classify(), r.Diagnostic.Text); err != nil {
 			return nil, err
 		}
-		if m.Status != store.Sent {
-			continue
-		}
-		m.Status = store.Bounced
-		m.Error = clean(fmt.Sprintf("%s: %s", r.FinalRecipient.Address, r.Diagnostic.Text))
-		if err := store.SaveMessage(ctx, q, m); err != nil {
-			return nil, err
-		}
 		reply := store.Reply{Recipient: r.FinalRecipient.Address, Text: clean(r.Diagnostic.Text)}
 		if !r.Status.IsZero() {
 			reply.Enhanced = r.Status.String()
@@ -419,14 +432,10 @@ func (s *Service) bounced(ctx context.Context, q store.Q, inbox store.Inbox, dsn
 		if said := r.Diagnostic.Reply; said != nil {
 			reply.Code, reply.Text = said.Code, clean(said.Text())
 		}
-		e := store.Evidence{Status: m.Status, Reason: m.Error, Through: clean(dsn.ReportingMTA.Name), Replies: []store.Reply{reply}, Notification: notice}
-		if err := s.happened(ctx, q, m, store.KindBounced, itself, e); err != nil {
+		e := store.Evidence{Through: clean(dsn.ReportingMTA.Name), Replies: []store.Reply{reply}, Notification: notice}
+		if err := s.turned(ctx, q, &m, itself, clean(fmt.Sprintf("%s: %s", r.FinalRecipient.Address, r.Diagnostic.Text)), e); err != nil {
 			return nil, err
 		}
-		if err := s.emit(ctx, q, EventBounced, m); err != nil {
-			return nil, err
-		}
-		s.Counts.Returned.Add("")
 	}
 	if !about {
 		return nil, nil

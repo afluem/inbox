@@ -336,8 +336,8 @@ func (s *Service) CreateKey(ctx context.Context, a Actor, name, access string, i
 	if n := utf8.RuneCountInString(k.Name); n == 0 || n > 100 {
 		return k, "", invalid("name: use 1 to 100 characters")
 	}
-	if !slices.Contains([]string{store.AccessRead, store.AccessSend, store.AccessManage, store.AccessIngest}, access) {
-		return k, "", invalid("access is read, send, manage or ingest")
+	if !slices.Contains([]string{store.AccessRead, store.AccessSend, store.AccessManage, store.AccessIngest, store.AccessReturns}, access) {
+		return k, "", invalid("access is read, send, manage, ingest or returns")
 	}
 	var err error
 	if k.Inboxes, err = s.inboxIDs(ctx, a, inboxes); err != nil {

@@ -36,13 +36,14 @@ const (
 )
 
 // Access levels of API keys and connected agents, each with the ones
-// before it, except ingest, which only hands in mail, and metrics, which
-// only reads those.
+// before it, except ingest, which only hands in mail, returns, which only
+// reports mail that came back, and metrics, which only reads those.
 const (
 	AccessRead    = "read"
 	AccessSend    = "send"
 	AccessManage  = "manage"
 	AccessIngest  = "ingest"
+	AccessReturns = "returns"
 	AccessMetrics = "metrics"
 )
 
@@ -156,6 +157,7 @@ type Detail struct {
 	Done           []string       `json:"done,omitempty"`
 	Refused        []string       `json:"refused,omitempty"`
 	Size           int            `json:"size"`
+	Outside
 }
 
 // Approval is what one person said yes to, by the id and the name of their

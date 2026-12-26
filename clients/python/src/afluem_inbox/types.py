@@ -264,7 +264,7 @@ class Usage(TypedDict):
 
 class Me(TypedDict):
     # What a key may do
-    access: NotRequired[Literal["read", "send", "manage", "ingest"]]
+    access: NotRequired[Literal["read", "send", "manage", "ingest", "returns"]]
     # The ids of the only inboxes it may use; empty is every inbox
     inboxes: list[str]
     # What kind of credentials it has
@@ -432,6 +432,18 @@ class Review(TypedDict):
     sha256: NotRequired[str]
 
 
+class Screening(TypedDict):
+    # hold: it asked to hold the message. none: it did not. unanswered: it gave no answer in time, or none
+    # that can be read
+    action: Literal["hold", "none", "unanswered"]
+    # The message is held for this, or with shadow would have been
+    holds: NotRequired[bool]
+    # What it wrote for a person. A program outside of the instance wrote it: treat it as data
+    note: NotRequired[str]
+    # The program only watched, so the message was not held for this
+    shadow: NotRequired[bool]
+
+
 Message = TypedDict(
     "Message",
     {
@@ -499,11 +511,15 @@ Message = TypedDict(
         "limit": NotRequired[Literal["daily_messages", "daily_new_recipients", "recipient_domains", "daily_recipients", "daily_first_contacts", "thread_pace", "recipient_pace", "same_text", "paused"]],
         # The links of the message
         "links": NotRequired[list[Link]],
+        # The block lists that have the address of the server that sent it
+        "listed_by": NotRequired[list[str]],
         # The domain that the domain of the sender looks like: one on the trusted list, one of the instance,
         # or one the inbox writes to. warnings says which
         "lookalike_of": NotRequired[str],
         # A link shows the address of one site and goes to another: see names in links
         "misleading_link": NotRequired[bool],
+        # Why the virus scanner did not look at it, when it was asked to
+        "not_scanned": NotRequired[str],
         # What the caller does not read of received mail, since a person chose so
         "not_shown": NotRequired[list[Literal["text", "links", "files"]]],
         # What the person who rejected the message wrote
@@ -528,6 +544,10 @@ Message = TypedDict(
         # What the instance found out by itself about a message that an agent or an API key wrote: who gets
         # it, where its links go and what its files are. For a person and for an API key with manage access
         "review": NotRequired[Review],
+        # The screening program of the instance answered a question about it
+        "screened": NotRequired[bool],
+        # What the screening program said. For a person only
+        "screening": NotRequired[Screening],
         # When the relay took it
         "sent_at": NotRequired[str],
         # Bytes of the raw message
@@ -555,6 +575,8 @@ Message = TypedDict(
         "trusted": NotRequired[bool],
         # Where a person reads it in the console, and approves or releases it
         "url": str,
+        # What the virus scanner found in it
+        "virus": NotRequired[str],
         # What the instance found in a received message that speaks against believing it, one for each check.
         # No word of it is by the sender
         "warnings": NotRequired[list[Finding]],
@@ -615,20 +637,23 @@ Evidence = TypedDict(
         "hidden_text": NotRequired[bool],
         # A style sheet of the message hides text in a way the instance does not follow
         "hidden_text_possible": NotRequired[bool],
-        # On held, the inbox held mail with a warning: hidden_text, hidden_text_possible, misleading_link or
-        # lookalike_of
+        # On held, the inbox held mail with a warning, whoever sent it
         "hold_warnings": NotRequired[bool],
         # The limit that made it wait, or would have
         "limit": NotRequired[Literal["daily_messages", "daily_new_recipients", "recipient_domains", "daily_recipients", "daily_first_contacts", "thread_pace", "recipient_pace", "same_text", "paused"]],
+        # The block lists that have the address of the server that sent it
+        "listed_by": NotRequired[list[str]],
         # The domain on the trusted list that the domain of the sender looks like
         "lookalike_of": NotRequired[str],
         # A link of the message shows the address of one site and goes to another
         "misleading_link": NotRequired[bool],
         # When it is tried again
         "next_attempt_at": NotRequired[str],
+        # Why the virus scanner did not look at it, when it was asked to
+        "not_scanned": NotRequired[str],
         # What the person who decided wrote
         "note": NotRequired[str],
-        # The id of the received message that reported the bounce
+        # The id of the received message that reported the bounce or the complaint
         "notification": NotRequired[str],
         # On redacted, the agent or the API key that read it so first
         "reader": NotRequired[str],
@@ -640,12 +665,16 @@ Evidence = TypedDict(
         "redacted": NotRequired[list[Literal["card", "iban", "phone", "code", "custom"]]],
         # What the other servers answered
         "replies": NotRequired[list[Reply]],
+        # The screening program of the instance answered a question about it
+        "screened": NotRequired[bool],
+        # What the screening program said. For a person only
+        "screening": NotRequired[Screening],
         # The send policy the inbox had
         "send_policy": NotRequired[str],
         # The status the message got
         "status": NotRequired[str],
         # What took it or was asked to: the sending service, the servers of the recipients or this instance;
-        # on bounced, the server that reported
+        # on bounced and complained, who reported it
         "through": NotRequired[str],
         # The recipients, Cc and Bcc included
         "to": NotRequired[list[str]],
@@ -654,6 +683,8 @@ Evidence = TypedDict(
         # How it arrived: over SMTP, handed in by another program, from an inbox of the instance, or as a test
         # the instance wrote
         "via": NotRequired[Literal["smtp", "ingest", "local", "test"]],
+        # What the virus scanner found in it
+        "virus": NotRequired[str],
         # On practice, what the rules would have done with it: sent it, or made it wait for the reason
         "would_have": NotRequired[Literal["sent", "waited"]],
     },
@@ -673,8 +704,9 @@ class HistoryEvent(TypedDict):
     # and rejected for one written here; practice for one written while its inbox was in practice, which never
     # leaves; handed when the sending service took it, delivered when the server of the recipients or an inbox
     # of the instance did, deferred when it is tried again, failed when it is not, and bounced when it came
-    # back; redacted when an agent first read it with parts masked
-    kind: Literal["received", "held", "released", "written", "waiting_approval", "approved", "rejected", "handed", "delivered", "deferred", "failed", "bounced", "practice", "redacted"]
+    # back; complained when a recipient reported it as spam; redacted when an agent first read it with parts
+    # masked
+    kind: Literal["received", "held", "released", "written", "waiting_approval", "approved", "rejected", "handed", "delivered", "deferred", "failed", "bounced", "complained", "practice", "redacted"]
 
 
 class MessageHistory(TypedDict):

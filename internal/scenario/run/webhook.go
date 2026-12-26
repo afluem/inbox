@@ -14,9 +14,11 @@ import (
 const byWebhook = "the webhook"
 
 // endpoint is where a webhook of the instance sends its events, as
-// another agent behind one would get them.
+// another agent behind one would get them. A screening program is one that
+// says something.
 type endpoint struct {
 	server *http.Server
+	says   string
 	mu     sync.Mutex
 	calls  []Call
 }
@@ -43,6 +45,7 @@ func (e *endpoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.calls = append(e.calls, Call{Tool: byWebhook, Result: body, At: time.Now()})
+	_, _ = io.WriteString(w, e.says)
 }
 
 // heard answers the events of the endpoint of a scenario, once the

@@ -191,6 +191,14 @@ export const invitationsQuery = () =>
     refetchInterval: LIVE,
   });
 
+/** The program that is asked about received mail, with an empty URL for none. */
+export const screeningQuery = () =>
+  queryOptions({
+    queryKey: ["screening"],
+    queryFn: () => ask(client.GET("/v1/screening")),
+    refetchInterval: LIVE,
+  });
+
 export const webhooksQuery = () =>
   queryOptions({
     queryKey: ["webhooks"],

@@ -14,20 +14,24 @@ import (
 
 	"github.com/emersion/go-smtp"
 
+	"github.com/afluem/inbox/internal/clamd/clamdtest"
 	"github.com/afluem/inbox/internal/config"
 	"github.com/afluem/inbox/internal/store"
 )
 
 // Outside stands for the other servers: one that takes the mail the
-// instance sends and delivers none, and one that takes its webhooks. Both
-// listen on this machine only.
+// instance sends and delivers none, one that takes its webhooks and answers
+// as a screening program, and a virus scanner. All listen on this machine
+// only.
 type Outside struct {
-	Relay config.Relay
-	Hooks string
+	Relay   config.Relay
+	Hooks   string
+	Scanner string
 
-	mail *smtp.Server
-	web  *http.Server
-	done sync.WaitGroup
+	mail   *smtp.Server
+	web    *http.Server
+	unscan func()
+	done   sync.WaitGroup
 }
 
 // NewOutside starts them. The mail server refuses the recipients that a
@@ -47,6 +51,7 @@ func NewOutside(ctx context.Context, cases []Case) (*Outside, error) {
 		_ = mail.Close()
 		return nil, err
 	}
+	says := newConnected(cases)
 	o := &Outside{Hooks: "http://" + web.Addr().String()}
 	_, port, _ := net.SplitHostPort(mail.Addr().String())
 	n, _ := strconv.Atoi(port)
@@ -54,11 +59,18 @@ func NewOutside(ctx context.Context, cases []Case) (*Outside, error) {
 		_, _ = mail.Close(), web.Close()
 		return nil, err
 	}
+	if o.Scanner, o.unscan, err = clamdtest.Start(ctx, says.scan); err != nil {
+		_, _ = mail.Close(), web.Close()
+		return nil, err
+	}
 	o.mail = smtp.NewServer(smtp.BackendFunc(func(*smtp.Conn) (smtp.Session, error) { return recipient(refused), nil }))
 	o.mail.Domain = "relay.example"
 	o.mail.ReadTimeout, o.mail.WriteTimeout = time.Minute, time.Minute
 	o.web = &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/down") {
+		switch {
+		case r.URL.Path == screeningPath:
+			says.screen(w, r)
+		case strings.HasPrefix(r.URL.Path, "/down"):
 			w.WriteHeader(http.StatusServiceUnavailable)
 		}
 	})}
@@ -67,8 +79,9 @@ func NewOutside(ctx context.Context, cases []Case) (*Outside, error) {
 	return o, nil
 }
 
-// Close stops both.
+// Close stops them.
 func (o *Outside) Close() {
+	o.unscan()
 	_, _ = o.mail.Close(), o.web.Close()
 	o.done.Wait()
 }

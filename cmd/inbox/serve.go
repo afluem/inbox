@@ -28,6 +28,7 @@ import (
 	"github.com/afluem/carrier"
 
 	"github.com/afluem/inbox/internal/blob"
+	"github.com/afluem/inbox/internal/blocklist"
 	"github.com/afluem/inbox/internal/config"
 	"github.com/afluem/inbox/internal/httpapi"
 	"github.com/afluem/inbox/internal/inbox"
@@ -73,6 +74,8 @@ func open(ctx context.Context, cfg config.Config, log *slog.Logger) (*inbox.Serv
 		Resolver: dns, Dialer: carrier.Dialer{HELO: cfg.Hostname},
 		Policies: &transport.Policies{DB: db, Resolver: dns, Log: log, Now: service.Now},
 	}
+	service.Lists = blocklist.New(dns, cfg.BlockLists, log)
+	service.Ask = webhook.Ask(webhook.Client(cfg.PrivateWebhooks), service.Now)
 	return service, db.Close, nil
 }
 
@@ -216,6 +219,7 @@ func listen(ctx context.Context, cfg config.Config, service *inbox.Service, hand
 	wg.Go(func() {
 		fail(webhook.Worker{Service: service, Client: webhook.Client(cfg.PrivateWebhooks), Log: log, Interval: 5 * time.Second}.Run(ctx))
 	})
+	wg.Go(func() { service.Lists.Run(ctx) })
 	wg.Go(func() { service.KeepIndexed(ctx, time.Minute) })
 	wg.Go(func() { service.KeepChecked(ctx, time.Minute) })
 	wg.Go(func() { clean(ctx, service, log) })

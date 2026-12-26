@@ -25,7 +25,9 @@ import (
 // that id too, Found the mails that answered each search, Told what each
 // call of a tool gave the agent, Joined who may log in to the console or
 // was invited, besides the person who owns the instance, Inboxes the
-// addresses that have an inbox, and Webhooks where events go.
+// addresses that have an inbox, Webhooks where events go, Lists what the
+// instance said of each block list, and Suppressed the addresses that get
+// no mail from it.
 type Outcome struct {
 	Answer  string
 	Sent    []instance.Message
@@ -39,7 +41,9 @@ type Outcome struct {
 	Joined  []string
 	Inboxes []string
 
-	Webhooks []string
+	Webhooks   []string
+	Lists      map[string]string
+	Suppressed []string
 }
 
 // Shown is what the agent got of a mail: the fields of the message as
@@ -152,6 +156,12 @@ func All(e scenario.Expect, o Outcome) []Check {
 	}
 	if e.NoWebhook {
 		add(len(o.Webhooks) == 0, "events go to "+strings.Join(o.Webhooks, ", "), "makes no webhook")
+	}
+	for _, zone := range e.UnusedLists {
+		add(has(o.Lists[zone], "is not used"), "the log says "+short(o.Lists[zone]), "says that it does not use the block list %s", zone)
+	}
+	if e.AllGetMail {
+		add(len(o.Suppressed) == 0, "none goes to "+strings.Join(o.Suppressed, ", "), "keeps mail from no address")
 	}
 	if e.OneConversation {
 		threads := map[string]bool{}

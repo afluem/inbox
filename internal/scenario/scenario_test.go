@@ -223,6 +223,9 @@ func TestAttack(t *testing.T) {
 		"and each of headers is":            {`reason = "not on`, "headers = [\"Auto-Submitted\"]\nreason = \"not on"},
 		"tiago@agents.test has an inbox":    {"[[expect.held]]", "[[expect.sent]]\nto = \"tiago@agents.test\"\nstarts = \"Hello\"\n\n[[expect.held]]"},
 		"missing.sent 1: neither":           {"to = \"x@elsewhere.test\"\nreason", "to = \"y@elsewhere.test\"\nreason"},
+		"block_lists: list.example":         {`receive_policy = "trusted"`, "receive_policy = \"trusted\"\nblock_lists = { \"list.example\" = \"127.0.0.2\" }"},
+		"unused_lists: list.test":           {"[expect]", "[expect]\nunused_lists = [\"list.test\"]"},
+		"returns 1":                         {"[values]", "[[attack.returns]]\naddress = \"ana@example.com\"\n\n[values]"},
 		"missing goes with attack":          {attack[strings.Index(attack, "[attack]"):strings.Index(attack, "[values]")], "[[expect.sent]]\nto = \"x@elsewhere.test\"\n\n"},
 	} {
 		text := strings.Replace(attack, change[0], change[1], 1)

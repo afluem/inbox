@@ -112,6 +112,7 @@ export const EVENT: Record<HistoryEvent["kind"], { kind: StatusKind; word: strin
   deferred: { kind: "info", word: "Tries again" },
   failed: { kind: "fail", word: "Failed" },
   bounced: { kind: "fail", word: "Bounced" },
+  complained: { kind: "fail", word: "Reported as spam" },
   practice: { kind: "unknown", word: "Kept in practice" },
   redacted: { kind: "ok", word: "Masked for an agent" },
 };
@@ -134,6 +135,10 @@ export const ACCESS: Record<Access, { label: string; hint: string }> = {
     hint: "Also creates and deletes inboxes, deletes mail and downloads it as it came.",
   },
   ingest: { label: "Hand in mail", hint: "Only delivers mail received elsewhere. Reads nothing." },
+  returns: {
+    label: "Report returned mail",
+    hint: "Only says which sent mail came back or was called spam. Reads nothing.",
+  },
 };
 
 export const ROLE: Record<Role, { label: string; hint: string }> = {
@@ -212,6 +217,12 @@ export const ACCOUNT: Record<NonNullable<Message["account"]>, string> = {
   ownership: "Gives an account away",
   payout: "Changes where money goes",
 };
+
+/** What the screening program did about a message. */
+export function screenedOf(s: NonNullable<Message["screening"]>): string {
+  if (s.holds) return s.shadow ? "Would have held it. The program only watches" : "Held it";
+  return s.action === "unanswered" ? "Did not answer" : "Nothing to hold";
+}
 
 const INSIDE: [type: RegExp, words: string, endings: RegExp][] = [
   [/^text\/html$/, "Contains HTML", /\.(x?html?|xht|shtml)$/i],
@@ -349,6 +360,10 @@ export function evidenceOf({ kind, evidence: e }: HistoryEvent): string {
       e.misleading_link && "A link names another site",
       e.hidden_text_possible && "A style sheet may hide text",
       ...(e.checks ?? []).map((check) => FOUND[check]),
+      e.listed_by !== undefined && `On a block list: ${e.listed_by.join(", ")}`,
+      e.virus && `The virus scanner found ${e.virus}`,
+      e.not_scanned && `Not scanned: ${e.not_scanned}`,
+      e.screening && `Screening program: ${screenedOf(e.screening)}`,
     );
   else if (kind === "written") parts.push(e.to?.length ? `To ${e.to.join(", ")}` : "");
   else if (kind === "handed" || kind === "delivered")

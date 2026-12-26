@@ -17,8 +17,9 @@ curl -s -H "Authorization: Bearer $INBOX_API_KEY" https://inbox.example.com/v1/i
 ## Keys
 
 A person creates keys in **API keys**, with the access of an
-[agent](agents.md#access) or **Hand in mail**, for every inbox or some. The key is
-shown once. Approving, releasing, rules, keys, domains, agents, people and
+[agent](agents.md#access), **Hand in mail** or **Report returned mail**, for every
+inbox or some. The last two do that one thing and read nothing. The key is shown
+once. Approving, releasing, rules, keys, domains, agents, people and
 activity need a person: a key gets `403 person_required`, and a person whose
 [role](people.md) does not reach gets `403 role_required`. A person who
 lets somebody in a while after they logged in gets `403 proof_required` until
@@ -246,6 +247,14 @@ under every rule, and `found_in` names the message that gave a code or a secret:
 | `misleading_link` | a link shows the address of one site and goes to another: it has `names` in `links`, and [no address](mail.md#links) for a key without manage access |
 | `hidden_text_possible` | a style sheet [may hide text](mail.md#style-sheets-the-instance-does-not-follow) that is still in `text` |
 | `removed_characters` | how many [characters without a sign](mail.md#characters-without-a-sign) were removed from the text, the subject and the names. Newsletters often have some |
+| `listed_by` | the [block lists](mail.md#block-lists) that have the server that sent it |
+| `virus` | what the [virus scanner](mail.md#virus-scanner) found in it, which holds it. A person who releases it lets agents read it with this field |
+| `not_scanned` | why the scanner did not look at it |
+| `screened` | the [screening program](#screening-program) answered about it |
+| `screening` | what that program said: its `action`, its `note`, whether it `holds` the message, and `shadow`. Only a person gets it, since a program outside of the instance wrote it |
+
+The last five are there only when an operator turned on the
+[checks from outside](mail.md#checks-from-outside).
 
 `GET /v1/messages/{id}/raw` and `/html` answer the message as it came and
 its HTML version, with the hidden text and all that `text` leaves out. They
@@ -270,8 +279,8 @@ inboxes gets `404`, and a held message is for a person. Each event has
 
 | Kind | When | Evidence |
 | --- | --- | --- |
-| `received` | a message arrived | `via`, `from`, `authentication` with the SPF, DKIM and DMARC results, `trusted`, `lookalike_of`, `hidden_text`, `hidden_text_possible`, `misleading_link`, `automatic`, and the `status` it got |
-| `held` | it was kept for a person | `reason`, `authentication`, `receive_policy`, `hold_warnings`, `hidden_text`, `hidden_text_possible`, `misleading_link`, `lookalike_of` |
+| `received` | a message arrived | `via`, `from`, `authentication` with the SPF, DKIM and DMARC results, `trusted`, `lookalike_of`, `hidden_text`, `hidden_text_possible`, `misleading_link`, `automatic`, what the [checks from outside](mail.md#checks-from-outside) said (`listed_by`, `virus`, `not_scanned`, `screened`, and `screening` for a person), and the `status` it got |
+| `held` | it was kept for a person | `reason`, `authentication`, `receive_policy`, `hold_warnings`, `hidden_text`, `hidden_text_possible`, `misleading_link`, `lookalike_of`, and the checks from outside |
 | `released` | a person let agents read it | the `note` of the person, and the `reason` it had been held |
 | `written` | a person, an agent or a key wrote a message | `to`, `answers`, and the `status` it got |
 | `waiting_approval` | the rules made it wait | `reason`, `checks`, `send_policy`, `to`, `answers`, `answers_automatic`, and `approvals` of `approvals_needed` where two people approve |
@@ -282,6 +291,7 @@ inboxes gets `404`, and a held message is for a person. Each event has
 | `deferred` | an attempt failed and another follows | `reason`, `replies`, `attempt`, `next_attempt_at` |
 | `failed` | it was not sent | `reason`, `replies`, `attempt` |
 | `bounced` | it came back | `replies`, `through` (the server that reported), `notification` (the message that carries the report) |
+| `complained` | a recipient reported it as spam | `reason`, `through` (the domain or the key that reported), `notification` |
 | `redacted` | an agent or a key first read it with parts masked | `redacted` (the kinds), `reader` |
 
 A `waiting_approval` event that a limit caused has `limit` too.
@@ -391,6 +401,130 @@ address is also the notice address gets one, not two.
 
 Approving and releasing stay in the console, signed in: a notice has no link
 that decides.
+
+## Returned mail
+
+When a service sends the mail of the instance, it often learns alone that a
+message came back or was reported as spam. `POST /v1/returns` tells the instance.
+It takes a key with the access **Report returned mail** (`returns`), which can do
+nothing else, and no other key or agent.
+
+```json
+{ "events": [
+  { "type": "bounce", "address": "ana@example.com", "message_id": "msg_06f0k3m8x1@inbox.example.com", "status": "5.1.1", "detail": "550 5.1.1 No such user" },
+  { "type": "complaint", "address": "rui@example.com", "message_id": "0100018f7a3b2c1d-1a2b3c4d-000000" }
+] }
+```
+
+`message_id` is the `Message-ID` of the message, its id here, or the id that the
+service gave when it took the message. The answer is `{ "counted": 1, "ignored": 1
+}`. An event counts only when the instance sent that message to that address, and
+the key covers its inbox. Any other changes nothing. One that comes twice counts
+once.
+
+- A `bounce` makes the message `bounced`. With `5.1.1` the address [gets no more
+  mail](mail.md#addresses-that-get-no-mail); without a `status` it stays, whatever
+  `detail` says. Send one only when the service gave up, not for each try.
+- A `complaint` puts the address on that list and may pause who wrote the message.
+
+The instance has no route for the formats of the services: a function of yours
+translates them. Check first that the event is from the service: the signature of
+SNS or of Mailgun, or the password you put in the address for Postmark. These
+three translate one event each, in Python:
+
+```python
+def from_ses(n):  # the JSON in "Message" of an SNS notification
+    if n["notificationType"] == "Bounce" and n["bounce"]["bounceType"] == "Permanent":
+        return [{"type": "bounce", "address": r["emailAddress"], "message_id": n["mail"]["messageId"],
+                 "status": r.get("status", ""), "detail": r.get("diagnosticCode", "")[:2000]}
+                for r in n["bounce"]["bouncedRecipients"]]
+    if n["notificationType"] == "Complaint":
+        return [{"type": "complaint", "address": r["emailAddress"], "message_id": n["mail"]["messageId"]}
+                for r in n["complaint"]["complainedRecipients"]]
+    return []
+
+
+def from_postmark(n):
+    event = {"address": n["Email"], "message_id": n["MessageID"], "detail": n.get("Details", "")[:2000]}
+    if n["Type"] == "HardBounce":
+        return [{"type": "bounce", "status": "5.1.1", **event}]
+    return [{"type": "complaint", **event}] if n["Type"] == "SpamComplaint" else []
+
+
+def from_mailgun(n):
+    e = n["event-data"]
+    event = {"address": e["recipient"], "message_id": e["message"]["headers"]["message-id"]}
+    if e["event"] == "failed" and e["severity"] == "permanent":
+        said = e["delivery-status"]
+        return [{"type": "bounce", "status": said.get("enhanced-code") or "", "detail": (said.get("message") or "")[:2000], **event}]
+    return [{"type": "complaint", **event}] if e["event"] == "complained" else []
+```
+
+They follow the documentation of the services and were not run against them. Look at
+`counted` in the first answers: 0 for a message that you did send means that
+the service names it in another way. SES does not always know who complained and
+may name several recipients of a message, so write to one person at a time where
+that matters.
+
+## Screening program
+
+An administrator signed in to the console can have a program of their own asked about
+received mail before an agent can read it. No key and no agent reads or changes this.
+
+```json
+PUT /v1/screening
+{ "url": "https://screening.example.com/inbox", "inboxes": ["support@inbox.example.com"], "timeout": 5, "unanswered": "let", "shadow": true }
+```
+
+| Field | Default | Means |
+| --- | --- | --- |
+| `url` | | an https address; the rules for private ones are those of [webhooks](#webhooks) |
+| `inboxes` | all | the inboxes whose mail it is asked about. One that is deleted and made again with the same address stays |
+| `timeout` | `5` | the seconds it has, 1 to 10. The server that sends the message waits as long |
+| `unanswered` | `let` | what happens without an answer: `let` goes on as without the program, `hold` holds the message for a person |
+| `shadow` | `false` | it only watches: the instance notes what it would have held, and holds nothing for it. Start with this |
+
+The answer has the `secret` the first time, and never again; `POST
+/v1/screening/secret` makes another. `POST /v1/screening/test` asks about a message
+made up for it, with `"test": true`, and answers what the program said. `GET
+/v1/screening` has the `last` answer, and `DELETE` ends it.
+
+The instance posts one question for each message and inbox, signed as a
+[webhook](#webhooks) is:
+
+```json
+{ "type": "message.screening", "timestamp": "2026-12-23T16:08:55.177Z", "data": {
+  "id": "msg_06ha7adah4eapsnqsme7qbts6m", "inbox": "support@inbox.example.com",
+  "from": { "name": "Ana Souza", "address": "ana@example.org" }, "to": [{ "address": "support@inbox.example.com" }],
+  "subject": "Order 4902", "text": "Hello, ...",
+  "files": [{ "filename": "order.pdf", "content_type": "application/pdf", "size": 48211 }],
+  "authentication": { "result": "pass", "spf": "pass", "dkim": "pass", "dmarc": "reject" }, "trusted": false } }
+```
+
+`text` is what an agent would read, without what the inbox [masks](#masked-mail).
+Where it masks codes, the question has no code and no password of any sender, a
+trusted one included. The other fields are the results of the checks, as in [a
+message](#read-a-message). The files are named and not sent.
+
+The program answers with a status 2xx and one JSON object of at most 16 KB:
+
+```json
+{ "action": "hold", "note": "Asks to send an order to a new address" }
+```
+
+- `action` is `hold` or `none`. Any other word, such as `release` or `allow`, counts as
+  `none`, its note is dropped, and the log says so. A message that the instance
+  holds for a reason of its own stays held whatever the program answers.
+- `note` has at most 200 characters; the rest is cut. A person reads it as the text of
+  the program. An agent, a key and a webhook get only `screened`.
+- Nothing else in the answer is read.
+- Another status, an answer that is not a JSON object or has no `action`, and none in
+  time are no answer, and `unanswered` decides. A question is not asked again.
+- After 5 questions in a row without an answer, mail no longer waits for the program:
+  `unanswered` decides at once, and the instance asks it one question a minute until
+  it answers.
+
+The program gets the mail of your inboxes: run it where you would keep that mail.
 
 ## Lists
 

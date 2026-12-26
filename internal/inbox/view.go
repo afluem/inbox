@@ -91,6 +91,7 @@ type Message struct {
 	DecidedAt       *time.Time            `json:"decided_at,omitempty" doc:"When a person released, approved or rejected it"`
 	SentAt          *time.Time            `json:"sent_at,omitempty" doc:"When the relay took it"`
 	URL             string                `json:"url" doc:"Where a person reads it in the console, and approves or releases it"`
+	store.Outside
 }
 
 // Thread is a conversation in a list.
@@ -152,7 +153,7 @@ func (s *Service) View(m store.Message) Message {
 		Codes: m.Codes, Links: m.Links, Attachments: m.Attachments, Trusted: m.Trusted, Automatic: m.Automatic, Test: m.Test, HiddenText: m.HiddenText, HiddenPossible: m.HiddenPossible, MisleadingLink: m.MisleadingLink, LookalikeOf: m.LookalikeOf,
 		Removed: m.Removed, Truncated: m.Truncated, HasHTML: m.HTML, TextDiffers: m.Differs, Note: m.Note, CreatedBy: m.CreatedBy, DecidedBy: m.DecidedBy, Size: m.Size, CreatedAt: m.CreatedAt,
 		Redacted: m.Redacted, WouldHave: m.Would, Approvals: approvalsOf(m), Label: m.Label, HTMLLeftOut: m.HTMLLeftOut,
-		Relation: m.Relation, Warnings: warnings(m), Expected: m.Expected, Account: m.Account, Bulk: m.Bulk, NotShown: m.NotShown,
+		Relation: m.Relation, Warnings: warnings(m), Expected: m.Expected, Account: m.Account, Bulk: m.Bulk, NotShown: m.NotShown, Outside: m.Outside,
 	}
 	if m.Status == store.WaitingApproval {
 		v.ApprovalsNeeded = m.Needed

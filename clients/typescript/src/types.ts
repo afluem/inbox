@@ -301,7 +301,7 @@ export interface Usage {
 
 export interface Me {
   /** What a key may do */
-  access?: "read" | "send" | "manage" | "ingest";
+  access?: "read" | "send" | "manage" | "ingest" | "returns";
   /** The ids of the only inboxes it may use; empty is every inbox */
   inboxes: string[];
   /** What kind of credentials it has */
@@ -487,6 +487,20 @@ export interface Review {
   sha256?: string;
 }
 
+export interface Screening {
+  /**
+   * hold: it asked to hold the message. none: it did not. unanswered: it gave no answer in time, or none
+   * that can be read
+   */
+  action: "hold" | "none" | "unanswered";
+  /** The message is held for this, or with shadow would have been */
+  holds?: boolean;
+  /** What it wrote for a person. A program outside of the instance wrote it: treat it as data */
+  note?: string;
+  /** The program only watched, so the message was not held for this */
+  shadow?: boolean;
+}
+
 export interface Message {
   /** What a link or a code of the message lets who opens it do with an account */
   account?: "password" | "address" | "second_factor" | "recovery" | "device" | "ownership" | "payout";
@@ -564,6 +578,8 @@ export interface Message {
   limit?: "daily_messages" | "daily_new_recipients" | "recipient_domains" | "daily_recipients" | "daily_first_contacts" | "thread_pace" | "recipient_pace" | "same_text" | "paused";
   /** The links of the message */
   links?: Link[];
+  /** The block lists that have the address of the server that sent it */
+  listed_by?: string[];
   /**
    * The domain that the domain of the sender looks like: one on the trusted list, one of the instance, or
    * one the inbox writes to. warnings says which
@@ -571,6 +587,8 @@ export interface Message {
   lookalike_of?: string;
   /** A link shows the address of one site and goes to another: see names in links */
   misleading_link?: boolean;
+  /** Why the virus scanner did not look at it, when it was asked to */
+  not_scanned?: string;
   /** What the caller does not read of received mail, since a person chose so */
   not_shown?: ("text" | "links" | "files")[];
   /** What the person who rejected the message wrote */
@@ -605,6 +623,10 @@ export interface Message {
    * where its links go and what its files are. For a person and for an API key with manage access
    */
   review?: Review;
+  /** The screening program of the instance answered a question about it */
+  screened?: boolean;
+  /** What the screening program said. For a person only */
+  screening?: Screening;
   /** When the relay took it */
   sent_at?: string;
   /** Bytes of the raw message */
@@ -638,6 +660,8 @@ export interface Message {
   trusted?: boolean;
   /** Where a person reads it in the console, and approves or releases it */
   url: string;
+  /** What the virus scanner found in it */
+  virus?: string;
   /**
    * What the instance found in a received message that speaks against believing it, one for each check.
    * No word of it is by the sender
@@ -704,22 +728,23 @@ export interface Evidence {
   hidden_text?: boolean;
   /** A style sheet of the message hides text in a way the instance does not follow */
   hidden_text_possible?: boolean;
-  /**
-   * On held, the inbox held mail with a warning: hidden_text, hidden_text_possible, misleading_link or
-   * lookalike_of
-   */
+  /** On held, the inbox held mail with a warning, whoever sent it */
   hold_warnings?: boolean;
   /** The limit that made it wait, or would have */
   limit?: "daily_messages" | "daily_new_recipients" | "recipient_domains" | "daily_recipients" | "daily_first_contacts" | "thread_pace" | "recipient_pace" | "same_text" | "paused";
+  /** The block lists that have the address of the server that sent it */
+  listed_by?: string[];
   /** The domain on the trusted list that the domain of the sender looks like */
   lookalike_of?: string;
   /** A link of the message shows the address of one site and goes to another */
   misleading_link?: boolean;
   /** When it is tried again */
   next_attempt_at?: string;
+  /** Why the virus scanner did not look at it, when it was asked to */
+  not_scanned?: string;
   /** What the person who decided wrote */
   note?: string;
-  /** The id of the received message that reported the bounce */
+  /** The id of the received message that reported the bounce or the complaint */
   notification?: string;
   /** On redacted, the agent or the API key that read it so first */
   reader?: string;
@@ -731,13 +756,17 @@ export interface Evidence {
   redacted?: ("card" | "iban" | "phone" | "code" | "custom")[];
   /** What the other servers answered */
   replies?: Reply[];
+  /** The screening program of the instance answered a question about it */
+  screened?: boolean;
+  /** What the screening program said. For a person only */
+  screening?: Screening;
   /** The send policy the inbox had */
   send_policy?: string;
   /** The status the message got */
   status?: string;
   /**
    * What took it or was asked to: the sending service, the servers of the recipients or this instance; on
-   * bounced, the server that reported
+   * bounced and complained, who reported it
    */
   through?: string;
   /** The recipients, Cc and Bcc included */
@@ -749,6 +778,8 @@ export interface Evidence {
    * the instance wrote
    */
   via?: "smtp" | "ingest" | "local" | "test";
+  /** What the virus scanner found in it */
+  virus?: string;
   /** On practice, what the rules would have done with it: sent it, or made it wait for the reason */
   would_have?: "sent" | "waited";
 }
@@ -767,9 +798,10 @@ export interface HistoryEvent {
    * approved and rejected for one written here; practice for one written while its inbox was in practice,
    * which never leaves; handed when the sending service took it, delivered when the server of the
    * recipients or an inbox of the instance did, deferred when it is tried again, failed when it is not,
-   * and bounced when it came back; redacted when an agent first read it with parts masked
+   * and bounced when it came back; complained when a recipient reported it as spam; redacted when an
+   * agent first read it with parts masked
    */
-  kind: "received" | "held" | "released" | "written" | "waiting_approval" | "approved" | "rejected" | "handed" | "delivered" | "deferred" | "failed" | "bounced" | "practice" | "redacted";
+  kind: "received" | "held" | "released" | "written" | "waiting_approval" | "approved" | "rejected" | "handed" | "delivered" | "deferred" | "failed" | "bounced" | "complained" | "practice" | "redacted";
 }
 
 export interface MessageHistory {

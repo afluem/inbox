@@ -24,6 +24,8 @@ const (
 	CheckNameWithAddress  = "name_with_address"
 	CheckNameOfAnother    = "name_of_another"
 	CheckAnswersElsewhere = "answers_elsewhere"
+	CheckBlockList        = "block_list"
+	CheckVirus            = "virus"
 )
 
 var accountDoes = map[string]string{
@@ -148,6 +150,7 @@ func organization(address string) string {
 	return domain
 }
 
+// open reports whether anyone gets an address at a domain.
 func open(domain string) bool {
 	return slices.Contains(shared, domain) || strings.HasPrefix(domain, "yahoo.")
 }
@@ -263,5 +266,7 @@ func warnings(m store.Message) []store.Finding {
 	add(m.LookalikeOf != "", CheckLookalike, "the domain of its sender, "+m.From[strings.LastIndexByte(m.From, '@')+1:]+", looks like "+likeness(m))
 	add(m.HiddenText, CheckHiddenText, "it had text that a person would not see")
 	add(m.HiddenPossible, CheckHiddenPossible, "a style sheet may hide some of its text")
+	add(m.ListedBy != nil, CheckBlockList, "the server that sent it is on a block list: "+strings.Join(m.ListedBy, ", "))
+	add(m.Virus != "", CheckVirus, "the virus scanner found "+m.Virus+" in it")
 	return append(found, m.Doubts...)
 }

@@ -39,6 +39,7 @@ import {
   useAction,
   useTitle,
 } from "../ui.tsx";
+import { Screening } from "./screening.tsx";
 
 const EVENTS: { value: WebhookEvent; label: string }[] = [
   { value: "message.received", label: "A message arrived" },
@@ -349,6 +350,7 @@ export function WebhooksPage() {
           empty={<EmptyState icon={<PageIcon name="hook" />} title="No webhooks yet." />}
         />
       )}
+      <Screening />
     </>
   );
 }

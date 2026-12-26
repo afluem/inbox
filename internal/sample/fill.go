@@ -58,10 +58,13 @@ func Fill(ctx context.Context, dir string, key []byte, account Account, cases []
 	dns := &zone{domains: map[string]string{Hostname: "all"}}
 	log := slog.New(slog.DiscardHandler)
 	f := &filler{outside: outside, dns: dns, clock: now, password: account.Password}
-	f.service = inbox.New(db, blobs, config.Config{
+	cfg := config.Config{
 		Hostname: Hostname, Relay: &outside.Relay, MaxMessageBytes: 25 << 20, PrivateWebhooks: true, DefaultSendPolicy: store.SendApproval,
-	}, mailauth.Checker{DNS: dns, Timeout: patience}, key, log)
+		BlockLists: []string{blockList}, Clamd: outside.Scanner,
+	}
+	f.service = inbox.New(db, blobs, cfg, mailauth.Checker{DNS: dns, Timeout: patience}, key, log)
 	f.service.Now = f.now
+	f.service.Lists, f.service.Ask = lists(ctx, f, cfg), webhook.Ask(webhook.Client(true), f.now)
 
 	for _, c := range cases {
 		f.plan(c, now)
@@ -216,6 +219,9 @@ func (f *filler) plan(c Case, now time.Time) {
 		if s.Status == store.Bounced {
 			add(at.Add(returned), s.ID, func(ctx context.Context) error { return p.bounce(ctx, s) })
 		}
+		if s.Complained > 0 {
+			add(at.Add(time.Duration(s.Complained)), s.ID, func(ctx context.Context) error { return p.complain(ctx, s) })
+		}
 	}
 	for _, who := range c.People {
 		if who.Invited > 0 {
@@ -322,7 +328,7 @@ func (p *playing) setUp(ctx context.Context) error {
 			return err
 		}
 	}
-	return nil
+	return p.connectScreening(ctx)
 }
 
 func addresses(refs []string) []string {
@@ -438,7 +444,9 @@ func (p *playing) receive(ctx context.Context, m Mail) error {
 	if err != nil {
 		return err
 	}
+	p.dns.list(m.Listed)
 	got, err := p.arrive(ctx, from.Address, address(m.To), cmp.Or(m.Sender, Verified), raw)
+	p.dns.list(false)
 	if err != nil {
 		return err
 	}
@@ -448,6 +456,9 @@ func (p *playing) receive(ctx context.Context, m Mail) error {
 	}
 	if got.Status != want {
 		return fmt.Errorf("it is %s, not %s; %s", got.Status, want, got.HeldReason)
+	}
+	if got.Virus != m.Virus || (got.ListedBy != nil) != m.Listed {
+		return fmt.Errorf("the scanner found %q and the lists %v", got.Virus, got.ListedBy)
 	}
 	p.messages[m.ID] = got
 	if m.ReadBy == "" {
@@ -618,6 +629,7 @@ var (
 type zone struct {
 	mu      sync.Mutex
 	sender  string
+	listed  bool
 	domains map[string]string
 }
 
@@ -631,6 +643,12 @@ func (z *zone) expect(sender string) {
 	z.mu.Lock()
 	defer z.mu.Unlock()
 	z.sender = sender
+}
+
+func (z *zone) list(listed bool) {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	z.listed = listed
 }
 
 func (z *zone) ip() netip.Addr {

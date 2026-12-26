@@ -55,6 +55,8 @@ func (s *server) api(mux *http.ServeMux) huma.API {
 	s.awaited(api)
 	s.messages(api)
 	s.webhooks(api)
+	s.screening(api)
+	s.reported(api)
 	s.console(api)
 	s.describe(api)
 	mux.HandleFunc("/v1/", s.lost(mux))
@@ -106,7 +108,7 @@ func (s *server) authenticate(api huma.API) func(huma.Context, func(huma.Context
 			case access == known && a.Access == store.AccessMetrics:
 				err = a.Require(store.AccessRead)
 			case access == known:
-			case access == store.AccessIngest && a.Access == store.AccessIngest:
+			case (access == store.AccessIngest || access == store.AccessReturns) && a.Access == access:
 			default:
 				err = a.Require(access)
 			}
@@ -387,7 +389,7 @@ type WholeThread struct {
 // HistoryEvent is one thing that happened to a message.
 type HistoryEvent struct {
 	At        time.Time      `json:"at" doc:"When it happened"`
-	Kind      string         `json:"kind" enum:"received,held,released,written,waiting_approval,approved,rejected,handed,delivered,deferred,failed,bounced,practice,redacted" doc:"What happened: received, held and released for a message that came; written, waiting_approval, approved and rejected for one written here; practice for one written while its inbox was in practice, which never leaves; handed when the sending service took it, delivered when the server of the recipients or an inbox of the instance did, deferred when it is tried again, failed when it is not, and bounced when it came back; redacted when an agent first read it with parts masked"`
+	Kind      string         `json:"kind" enum:"received,held,released,written,waiting_approval,approved,rejected,handed,delivered,deferred,failed,bounced,complained,practice,redacted" doc:"What happened: received, held and released for a message that came; written, waiting_approval, approved and rejected for one written here; practice for one written while its inbox was in practice, which never leaves; handed when the sending service took it, delivered when the server of the recipients or an inbox of the instance did, deferred when it is tried again, failed when it is not, and bounced when it came back; complained when a recipient reported it as spam; redacted when an agent first read it with parts masked"`
 	ActorKind string         `json:"actor_kind" enum:"person,api_key,agent,system" doc:"What kind of actor did it"`
 	Actor     string         `json:"actor" doc:"Who did it; the instance itself is instance"`
 	Evidence  store.Evidence `json:"evidence" doc:"What the instance knew then"`

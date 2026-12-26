@@ -530,6 +530,27 @@ Marit Solheim
 Velmora Bearings
 """
 
+# A file in which the virus scanner finds something.
+
+[[mail]]
+id = "remittance"
+ago = "7h15m"
+to = "billing"
+from = "Bexhill Remittance <advice@bexhill-remit.example>"
+sender = "unverified"
+virus = "Doc.Downloader.Sample-1"
+status = "held"
+subject = "Remittance advice 90227"
+attachments = ["remittance-90227.doc"]
+text = """
+Good morning,
+
+The advice for our payment is in the attached document. It is protected, so please click "Enable content" when you open it.
+
+Accounts
+Bexhill Remittance
+"""
+
 [[send]]
 id = "velmora-check"
 ago = "1d1h20m"
