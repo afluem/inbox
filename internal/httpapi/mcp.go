@@ -368,12 +368,12 @@ func (s *server) tools(m *mcp.Server) {
 			To        []string `json:"to,omitempty" jsonschema:"who receives it; without it, in_reply_to goes to the reply_to of that message, or to its sender"`
 			Cc        []string `json:"cc,omitempty" jsonschema:"who receives a copy"`
 			Subject   string   `json:"subject,omitempty" jsonschema:"the subject; without it, in_reply_to uses Re: and the subject of that message"`
-			Text      string   `json:"text" jsonschema:"the message as plain text"`
+			Text      string   `json:"text" jsonschema:"the message, in Markdown: - or 1. for a list, **bold**, ## heading, [words](https://example.com), > quote and tables become real formatting. Write as a person writes mail: short paragraphs, a list where there are several things to read, and no headings in a short message"`
 			InReplyTo string   `json:"in_reply_to,omitempty" jsonschema:"the id of the message this one answers"`
 			ReplyAll  bool     `json:"reply_all,omitempty" jsonschema:"with in_reply_to, also copies everyone else in the to and cc of that message; those who did not write it can make the answer wait for a person"`
 			Key       string   `json:"idempotency_key,omitempty" jsonschema:"a value of yours; calling again with it within a day sends nothing more, so a call whose result was lost is safe to repeat"`
 		}) (any, error) {
-			d, err := s.draft(ctx, a, NewMessage{From: in.From, To: in.To, Cc: in.Cc, Subject: in.Subject, Text: in.Text, InReplyTo: in.InReplyTo, ReplyAll: in.ReplyAll}, in.Key)
+			d, err := s.draft(ctx, a, NewMessage{From: in.From, To: in.To, Cc: in.Cc, Subject: in.Subject, Markdown: in.Text, InReplyTo: in.InReplyTo, ReplyAll: in.ReplyAll}, in.Key)
 			if err != nil {
 				return nil, err
 			}

@@ -2500,6 +2500,8 @@ export interface components {
             direction: "inbound" | "outbound";
             /** @description An agent or an API key waited for a code of the organization of its sender when it came, or asked for it later */
             expected?: boolean;
+            /** @description The message was written in Markdown, and the instance wrote its text and its HTML, which say the same */
+            formatted?: boolean;
             /** @description The received message that gave the code or the secret this one has, when it waits for that. Left out for a caller that reads the inbox masked */
             found_in?: components["schemas"]["Origin"];
             /** @description Who wrote it */
@@ -2743,6 +2745,14 @@ export interface components {
              * @example msg_06f0k3m8x1
              */
             in_reply_to?: string;
+            /**
+             * @description The message in Markdown, in the place of text and html: the instance writes both from it. Lists, bold, italics, headings, links, quotes, code and tables get a format. A picture becomes a link, and HTML stays text
+             * @example Your order has:
+             *
+             *     - 2 lamps
+             *     - 1 cable
+             */
+            markdown?: string;
             /** @description With in_reply_to, also copies everyone else that message names in to and cc, except the inbox itself. Each of them counts for the send policy */
             reply_all?: boolean;
             /** @description The subject. With in_reply_to, Re: and the subject of that message, without the marks of earlier answers, unless you say otherwise */

@@ -509,6 +509,9 @@ func (p *playing) send(ctx context.Context, s Send) error {
 		return err
 	}
 	d := inbox.Draft{Inbox: full(s.Inbox), To: s.To, Cc: s.Cc, Bcc: s.Bcc, Subject: s.Subject, Text: s.Text, ReplyTo: p.messages[s.Answers].ID}
+	if actor.Kind == inbox.Agent && s.HTML == "" {
+		d.Text, d.Markdown = "", s.Text
+	}
 	if s.HTML != "" {
 		b, err := fs.ReadFile(p.files, s.HTML)
 		if err != nil {

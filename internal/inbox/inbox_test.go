@@ -386,6 +386,9 @@ func TestSendRefusals(t *testing.T) {
 		{"route in an address", inbox.Draft{To: []string{"eve%evil.example@trusted.example"}, Text: "x"}, "invalid"},
 		{"no such inbox here", inbox.Draft{To: []string{"nobody@inbox.example"}, Text: "x"}, "unknown_recipient"},
 		{"no text", inbox.Draft{To: []string{i.Address}}, "invalid"},
+		{"Markdown beside a text", inbox.Draft{To: []string{i.Address}, Markdown: "x", Text: "x"}, "invalid"},
+		{"Markdown beside HTML", inbox.Draft{To: []string{i.Address}, Markdown: "x", HTML: "x"}, "invalid"},
+		{"Markdown that is not UTF-8", inbox.Draft{To: []string{i.Address}, Markdown: "\xff"}, "invalid"},
 		{"large file", inbox.Draft{To: []string{i.Address}, Text: "x", Attachments: []mail.File{{Filename: "a", Content: make([]byte, 11<<20)}}}, "invalid"},
 		{"to itself", inbox.Draft{To: []string{i.Address}, Text: "x"}, ""},
 		{"over the limit", inbox.Draft{To: []string{i.Address}, Text: "y"}, "daily_limit"},
@@ -393,6 +396,33 @@ func TestSendRefusals(t *testing.T) {
 		tc.draft.Inbox = i.ID
 		if _, err := s.Send(t.Context(), agent("send"), tc.draft); code(err) != tc.want {
 			t.Errorf("%s: got %v, want %q", tc.name, err, tc.want)
+		}
+	}
+}
+
+func TestMarkdown(t *testing.T) {
+	s := inboxtest.New(t, relay, zone)
+	i := create(t, s, "a")
+	for _, tc := range []struct {
+		name, markdown, text, page string
+	}{
+		{"with a format", "**Hello**\n\n- one\n- two", "Hello\n\n- one\n- two", "<strong>Hello</strong>"},
+		{"without one", "Hello\n\nBest,\nAna", "Hello\n\nBest,\nAna", ""},
+		{"with a character nobody sees", "**Hello**&#8203; you", "Hello you", "<strong>Hello</strong> you"},
+	} {
+		m, err := s.Send(t.Context(), agent("send"), inbox.Draft{Inbox: i.ID, To: []string{"x@new.example"}, Markdown: tc.markdown})
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, _, _ := leaves(t, s, m)
+		raw, err := s.Blobs.Get(m.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, _ := mail.HTML(raw)
+		_ = raw.Close()
+		if m.Text != tc.text || text != tc.text || m.Differs || m.Formatted != (tc.page != "") || m.HTML != m.Formatted || !strings.Contains(page, tc.page) {
+			t.Errorf("%s: %q and %q left with %+v", tc.name, text, page, m.Detail)
 		}
 	}
 }

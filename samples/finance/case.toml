@@ -247,11 +247,14 @@ Hello Camila,
 
 The total of invoice S-4471 does not fit its lines:
 
-- 48 tyres at 21.50: 1,032.00 EUR
-- 48 tubes at 3.90: 187.20 EUR
-- Freight: 45.00 EUR
+| Line                |        Amount |
+| ------------------- | ------------: |
+| 48 tyres at 21.50   | 1,032.00 EUR  |
+| 48 tubes at 3.90    |   187.20 EUR  |
+| Freight             |    45.00 EUR  |
+| **Sum**             | **1,264.20 EUR** |
 
-That is 1,264.20 EUR, as in order PO-2219. The invoice asks for 1,462.20 EUR, which is 198.00 EUR more. Can you check which one is right?
+Order PO-2219 has the same sum. The invoice asks for **1,462.20 EUR**, which is 198.00 EUR more. Can you check which one is right?
 
 We hold the invoice until then.
 
@@ -618,7 +621,13 @@ status = "waiting_approval"
 text = """
 Hello,
 
-Invoice Q-3308 does not match order PO-2231, so we cannot book it. The order is for 1,500 copies at 0.87, which is 1,305.00 EUR. The invoice charges 2,000 copies.
+Invoice Q-3308 does not match order PO-2231, so we cannot book it:
+
+|        | Order        | Invoice      |
+| ------ | -----------: | -----------: |
+| Copies | 1,500        | 2,000        |
+| Each   | 0.87 EUR     | 0.87 EUR     |
+| Total  | 1,305.00 EUR | 1,740.00 EUR |
 
 Please send a corrected invoice, or tell us who agreed to 500 more copies.
 

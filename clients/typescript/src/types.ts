@@ -540,6 +540,8 @@ export interface Message {
    * it later
    */
   expected?: boolean;
+  /** The message was written in Markdown, and the instance wrote its text and its HTML, which say the same */
+  formatted?: boolean;
   /**
    * The received message that gave the code or the secret this one has, when it waits for that. Left out
    * for a caller that reads the inbox masked
@@ -892,6 +894,12 @@ export interface NewMessage {
   html?: string;
   /** The id of the message this one answers, which keeps the thread */
   in_reply_to?: string;
+  /**
+   * The message in Markdown, in the place of text and html: the instance writes both from it. Lists,
+   * bold, italics, headings, links, quotes, code and tables get a format. A picture becomes a link, and
+   * HTML stays text
+   */
+  markdown?: string;
   /**
    * With in_reply_to, also copies everyone else that message names in to and cc, except the inbox itself.
    * Each of them counts for the send policy

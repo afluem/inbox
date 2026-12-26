@@ -691,6 +691,10 @@ func TestAnswerEveryone(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
+	list, _ := call(t, c, "send_message", map[string]any{"in_reply_to": id, "text": "We have:\n\n- **2** lamps\n- 1 cable"})
+	if m, err := i.s.Get(t.Context(), inboxtest.Person, fmt.Sprint(list["id"])); err != nil || !m.Formatted || !strings.HasSuffix(m.Text, "\n\nWe have:\n\n- 2 lamps\n- 1 cable") {
+		t.Errorf("a list: %+v, %v", m, err)
+	}
 	if v, _ := call(t, c, "send_message", map[string]any{"in_reply_to": id, "text": "Thanks"}); v["status"] != "queued" || fmt.Sprint(v["to"]) != "[ana@example.com]" || v["cc"] != nil {
 		t.Errorf("an answer: %v", v)
 	}

@@ -421,12 +421,13 @@ type NewMessage struct {
 	Subject     string          `json:"subject,omitempty" doc:"The subject. With in_reply_to, Re: and the subject of that message, without the marks of earlier answers, unless you say otherwise"`
 	Text        string          `json:"text,omitempty" doc:"The message as text"`
 	HTML        string          `json:"html,omitempty" doc:"The message as HTML. Without text, its text is taken from here"`
+	Markdown    string          `json:"markdown,omitempty" example:"Your order has:\n\n- 2 lamps\n- 1 cable" doc:"The message in Markdown, in the place of text and html: the instance writes both from it. Lists, bold, italics, headings, links, quotes, code and tables get a format. A picture becomes a link, and HTML stays text"`
 	InReplyTo   string          `json:"in_reply_to,omitempty" example:"msg_06f0k3m8x1" doc:"The id of the message this one answers, which keeps the thread"`
 	Attachments []NewAttachment `json:"attachments,omitempty" doc:"Files, 10 MB together"`
 }
 
 func (s *server) draft(ctx context.Context, a inbox.Actor, m NewMessage, key string) (inbox.Draft, error) {
-	d := inbox.Draft{Inbox: m.From, To: m.To, Cc: m.Cc, Bcc: m.Bcc, Subject: m.Subject, Text: m.Text, HTML: m.HTML, ReplyTo: m.InReplyTo, ReplyAll: m.ReplyAll, Key: key}
+	d := inbox.Draft{Inbox: m.From, To: m.To, Cc: m.Cc, Bcc: m.Bcc, Subject: m.Subject, Text: m.Text, HTML: m.HTML, Markdown: m.Markdown, ReplyTo: m.InReplyTo, ReplyAll: m.ReplyAll, Key: key}
 	for _, f := range m.Attachments {
 		if f.ContentType == "" {
 			f.ContentType = "application/octet-stream"

@@ -2221,6 +2221,10 @@
             "description": "An agent or an API key waited for a code of the organization of its sender when it came, or asked for it later",
             "type": "boolean"
           },
+          "formatted": {
+            "description": "The message was written in Markdown, and the instance wrote its text and its HTML, which say the same",
+            "type": "boolean"
+          },
           "found_in": {
             "$ref": "#/components/schemas/Origin",
             "description": "The received message that gave the code or the secret this one has, when it waits for that. Left out for a caller that reads the inbox masked"
@@ -2766,6 +2770,13 @@
             "description": "The id of the message this one answers, which keeps the thread",
             "examples": [
               "msg_06f0k3m8x1"
+            ],
+            "type": "string"
+          },
+          "markdown": {
+            "description": "The message in Markdown, in the place of text and html: the instance writes both from it. Lists, bold, italics, headings, links, quotes, code and tables get a format. A picture becomes a link, and HTML stays text",
+            "examples": [
+              "Your order has:\n\n- 2 lamps\n- 1 cable"
             ],
             "type": "string"
           },

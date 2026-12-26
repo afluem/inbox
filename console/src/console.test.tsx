@@ -512,6 +512,43 @@ test("a message to approve opens on the HTML, and says when the text differs", a
   expect(await screen.findByText("I sent two new ones.")).toBeTruthy();
 });
 
+const drawsPage = (html: string) => {
+  const message = {
+    ...waiting,
+    has_html: true,
+    formatted: true,
+    text: "The order (https://shop.example/a):\n\n- 2 lamps\n- 1 cable",
+  };
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [message] };
+  replies["GET /v1/messages/msg_2/html"] = () =>
+    new Response(html, { headers: { "Content-Type": "text/html" } });
+  open("/threads/thr_1");
+};
+
+test("a message that the instance formatted shows its lists, words and links as they leave", async () => {
+  drawsPage(
+    `<html><body><div style="color:red"><span>An AI agent wrote this.</span></div><div><div dir="ltr"><p><strong>The</strong> <a href="https://shop.example/a">order</a>:</p><ul><li>2 lamps</li><li>1 cable</li></ul><table><tr><th>Item</th></tr><tr><td style="text-align:right">12</td></tr></table></div></div></body></html>`,
+  );
+  expect((await screen.findByText("2 lamps")).tagName).toBe("LI");
+  expect(screen.getByText("1 cable").tagName).toBe("LI");
+  expect(screen.getByText("The").tagName).toBe("STRONG");
+  expect(screen.getByRole("link", { name: "order" }).getAttribute("href")).toBe(
+    "https://shop.example/a",
+  );
+  expect(screen.getByRole("cell", { name: "12" })).toBeTruthy();
+  expect(screen.getByText("An AI agent wrote this.").closest("article [style]")).toBeNull();
+  expect(screen.queryByText("HTML")).toBeNull();
+});
+
+test.each([
+  ["an element that Markdown does not write", "<p>Hello</p><img src='https://t.example/a.png'>"],
+  ["a link that runs code", "<p><a href='javascript:alert(1)'>Hello</a></p>"],
+])("a page with %s stays in its frame", async (_, html) => {
+  drawsPage(html);
+  expect(await screen.findByTitle("HTML of Order 4821")).toBeTruthy();
+  expect(screen.queryByText("Hello")).toBeNull();
+});
+
 test("a thread starts at its end and goes back", async () => {
   replies["GET /v1/threads/thr_1"] = (request: Request) =>
     new URL(request.url).searchParams.get("cursor")

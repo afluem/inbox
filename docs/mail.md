@@ -678,6 +678,28 @@ person writes, and somebody else approves it.
 Mail between inboxes of the same instance is delivered inside it, also while
 sending is off.
 
+### Lists, links and tables
+
+What a connected agent writes is Markdown, and so is `markdown` in the
+[API](api.md#send). The instance writes two versions of the message from it, HTML
+and text, which say the same, so a person who approves it reads only one.
+
+| Written | In the HTML | In the text |
+| --- | --- | --- |
+| `- ` or `1. ` | a list | the same signs, with the lines of an item under each other |
+| `**bold**`, `*italics*`, `## heading` | bold, italics, a heading | the words |
+| `[the order](https://shop.example/4821)` | a link | `the order (https://shop.example/4821)` |
+| `![the plan](https://shop.example/a.png)` | a link, so nothing loads when the message is opened | `the plan (https://shop.example/a.png)` |
+| `> `, code and tables | a quote, code, a table | `> `, the code, and columns under each other |
+
+A message with none of these leaves as text alone. HTML stays text, and so does
+a mark that belongs to a sum, as in `2*3*4`. A line break stays a line break, and
+spaces before a line mean nothing. A message of more than 100 KB, with a
+paragraph of more than 16 KB, or with more than eight lists and quotes in each
+other leaves as it was written.
+
+The checks before sending look at both versions, not at the Markdown.
+
 ### What a person looks at first
 
 Under every rule, also **To anyone** and to a trusted address, a message that an

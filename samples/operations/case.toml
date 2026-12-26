@@ -612,9 +612,9 @@ Hi both,
 
 Four messages came in during the last 12 hours, about three things:
 
-- API slow for 17 minutes, 2.4 s at the worst, seen from two of three places. It went away by itself, and no server alert came with it.
-- Backup of db-1 finished, 42.0 GB.
-- Invoice export skipped Kestrel Badminton for the second time this week, because the club has no tax number.
+- **API slow** for 17 minutes, 2.4 s at the worst, seen from two of three places. It went away by itself, and no server alert came with it.
+- **Backup of db-1** finished, 42.0 GB.
+- **Invoice export** skipped Kestrel Badminton for the second time this week, because the club has no tax number.
 
 Only the last one needs somebody: until the number is there, the club gets no invoice. Marit, do you know who looks after the billing data of clubs?
 
@@ -1082,7 +1082,7 @@ status = "waiting_approval"
 text = """
 Hello,
 
-Tomorrow between 05:00 and 05:30 UTC we restart our database to give it more room. During that time the booking page will not answer for about 5 minutes.
+**Tomorrow between 05:00 and 05:30 UTC** we restart our database to give it more room. During that time the booking page will not answer for about 5 minutes.
 
 What this means for your club:
 

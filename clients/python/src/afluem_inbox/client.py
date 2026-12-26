@@ -176,6 +176,7 @@ class Client:
         to: Sequence[str] | None = None,
         subject: str | None = None,
         html: str | None = None,
+        markdown: str | None = None,
         cc: Sequence[str] | None = None,
         bcc: Sequence[str] | None = None,
         in_reply_to: str | None = None,
@@ -184,6 +185,8 @@ class Client:
         idempotency_key: str | None = None,
     ) -> Message:
         """Sends a message from an inbox, or answers one with in_reply_to.
+
+        markdown stands in the place of text and html, which the instance then writes from it.
 
         The status of the answer says whether it went out or waits for a person, at url. A try after a lost
         answer sends nothing twice; to cover a restart of your program too, pass an idempotency_key of your own.
@@ -194,6 +197,7 @@ class Client:
             subject=subject,
             text=text,
             html=html,
+            markdown=markdown,
             cc=cc,
             bcc=bcc,
             in_reply_to=in_reply_to,

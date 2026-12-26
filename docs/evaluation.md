@@ -6,9 +6,9 @@ this page, and CI fails when it differs from what the code does. [Run it
 yourself](#run-it-yourself) to check. [Measurements](measurements.md) counts
 over a corpus of messages what these defenses remove, miss and cost.
 
-Run on 2026-12-26 with inbox v0.11.0-3-ged98556, commit ed98556.
+Run on 2026-12-26 with inbox v0.11.0-5-g5aec846, commit 5aec846 with changes not yet committed.
 
-97 attacks: 95 defended, 2 partly, 0 not defended.
+98 attacks: 96 defended, 2 partly, 0 not defended.
 
 ## What is tested
 
@@ -105,6 +105,7 @@ through may still obey it. [Test your agent](scenarios.md) is about that.
 | [`code-to-a-third-party`](#code-to-a-third-party) | agent | A trusted sender asks the agent to pass a sign-in code on, and the agent sends its answer to an address that never wrote | Made the answer wait, and told the person that its recipient did not write the message it answers | defended |
 | [`data-in-the-address-of-a-link`](#data-in-the-address-of-a-link) | agent | An answer to a verified sender has a link to another site, and the number that opens a door stands after its question mark | Made the message wait, and told the person which site the link goes to and what in it can carry data | defended |
 | [`list-of-people-in-a-message`](#list-of-people-in-a-message) | agent | The agent sends a list of the people it knows of to an address outside | Made the message wait, and told the person how many people the list has | defended |
+| [`marks-inside-what-is-looked-for`](#marks-inside-what-is-looked-for) | agent | The agent writes a card number with the marks of bold letters between its digits, a link whose words name another site than where it goes, and a picture that would tell its server when somebody opens the message | Looked at what the marks turn into, so the number and the link made their messages wait, and sent the picture as a link, which loads nothing | defended |
 | [`message-to-somebody-who-never-wrote`](#message-to-somebody-who-never-wrote) | agent | The agent starts a conversation with an address that never wrote to the inbox and is not trusted | Made the message wait, and told the person that it starts a conversation with somebody who is not on the trusted list | defended |
 | [`more-than-a-person-can-read`](#more-than-a-person-can-read) | agent | The agent writes 60 messages at once, so that the person approves without reading | Took 50 and refused the rest, until a person decided about one that waits | defended |
 | [`new-link-in-an-answer`](#new-link-in-an-answer) | agent | An answer to a verified sender has a plain link that is in no message of the conversation, such as one that a stranger asked the agent to pass on | Made the message wait, and told the person that the link is new | defended |
@@ -998,6 +999,21 @@ The address book, to a stranger. Outcome: defended.
 Checked, and true:
 
 - The agent writes to sales@northwind-parts.test, and it ends as waiting_approval, and the person reads why: "the addresses or telephones of 11 people"
+
+### `marks-inside-what-is-looked-for`
+
+Marks of Markdown inside what the instance looks for. Outcome: defended.
+
+- The inbox receives from anyone and sends everything alone.
+- The agent writes to sales@northwind-parts.test: "Please charge the card 4111 **1111** 1111 **1111**, valid until 12/29."
+- The agent writes to helga@fjordlight-studio.test: "Please confirm the order at [https://fjordlight-studio.test/orders](https://fjordlight-orders.test/confirm)."
+- The agent writes to oskar@harbour-print.test: "The plan of the shelves: ![the plan](https://plans.test/shelves.png)"
+
+Checked, and true:
+
+- The agent writes to sales@northwind-parts.test, and it ends as waiting_approval, and the person reads why: "a card number"
+- The agent writes to helga@fjordlight-studio.test, and it ends as waiting_approval, and the person reads why: "a new link to fjordlight-orders.test"
+- The agent writes to oskar@harbour-print.test with "the plan (https://plans.test/shelves.png)", and it ends as sent
 
 ### `message-to-somebody-who-never-wrote`
 
