@@ -1,0 +1,1 @@
+ALTER TABLE accounts ADD COLUMN first_steps_hidden INTEGER NOT NULL DEFAULT 0;

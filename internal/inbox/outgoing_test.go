@@ -492,7 +492,7 @@ func TestMailThatComesBackStopsAnAgent(t *testing.T) {
 		}
 		receive(t, s, i.Address, failed(m, to, "5.1.1", "550 5.1.1 no such user"))
 	}
-	draft := inbox.Draft{Inbox: i.ID, To: []string{"ana@new.example"}, Text: "Hello"}
+	draft := inbox.Draft{Inbox: i.ID, To: []string{"ana@new.example"}, Subject: "Hello", Text: "Hello"}
 	m := send(t, s, a, draft)
 	if m.Status != store.WaitingApproval || m.Limit != store.LimitPaused || m.WaitingReason != "test sends nothing without a person: 3 messages came back in 24 hours because the address does not exist" {
 		t.Errorf("the next one is %s %q %q", m.Status, m.Limit, m.WaitingReason)

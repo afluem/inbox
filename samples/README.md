@@ -10,7 +10,7 @@ all.
 | [assistant](assistant/case.toml) | An agent arranges the days of a person: time zones, copies, invitations, and a line in every message, sent or waiting, that says that an AI assistant wrote it |
 | [finance](finance/case.toml) | Invoices checked against orders, a forged change of bank details, instructions hidden for agents, payment advice that leaves after two people approve it, a second administrator, an open invitation and a file in which the virus scanner finds something |
 | [hiring](hiring/case.toml) | Candidates, interviews, a second domain with DNS records missing, a person who approves and one who only reads |
-| [hotel](hotel/case.toml) | Seven languages, text from right to left, long names, no subject, many files |
+| [hotel](hotel/case.toml) | Seven languages, text from right to left, long names, no subject, also on a message that waits for approval, many files |
 | [operations](operations/case.toml) | A long list of alerts, an incident, reports of security problems |
 | [pilot](pilot/case.toml) | An agent on trial: an inbox in practice, limits per agent and per key, an agent that reads only facts, card numbers and codes masked for the agent, a form it cannot open, a webhook that gets originals, mail held for a link that names another site |
 | [partners](partners/case.toml) | Mail that goes out first: refused, returned and queued messages, a recipient who called one spam, addresses that get no more mail, a key that may not send alone since three came back, a webhook that is down |

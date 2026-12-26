@@ -491,7 +491,7 @@ func (s *Service) Release(ctx context.Context, a Actor, ref, note string) (store
 	var m store.Message
 	err = s.write(ctx, a, func(q store.Q) error {
 		var err error
-		if m, err = a.message(store.GetMessage(ctx, q, ref)); err != nil {
+		if m, err = a.message(ctx, q, ref); err != nil {
 			return err
 		}
 		if m.Status != store.Held {
@@ -674,19 +674,24 @@ func (s *Service) start(ctx context.Context, a Actor, inboxID string, w Waited) 
 	return store.NewestBefore(ctx, s.DB.Read(), inboxID, w.Since)
 }
 
+// Moving reports whether a person or the relay still has something to do
+// about a message with a status.
+func Moving(status string) bool {
+	return slices.Contains([]string{store.WaitingApproval, store.Queued, store.Sending}, status)
+}
+
 // Settled answers a message once neither a person nor the relay has
 // anything left to do about it, or as it is after the timeout.
 func (s *Service) Settled(ctx context.Context, a Actor, ref string, timeout time.Duration) (store.Message, error) {
-	moving := []string{store.WaitingApproval, store.Queued, store.Sending}
 	m, err := s.Get(ctx, a, ref)
-	if err != nil || timeout <= 0 || !slices.Contains(moving, m.Status) {
+	if err != nil || timeout <= 0 || !Moving(m.Status) {
 		return m, err
 	}
 	end := time.NewTimer(timeout)
 	defer end.Stop()
 	for {
 		changed := s.watch(m.ID)
-		if m, err = s.Get(ctx, a, ref); err != nil || !slices.Contains(moving, m.Status) {
+		if m, err = s.Get(ctx, a, ref); err != nil || !Moving(m.Status) {
 			return m, err
 		}
 		select {

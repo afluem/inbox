@@ -282,6 +282,8 @@ type Check struct {
 	Status   string `json:"status" enum:"ok,warn,fail,unknown" doc:"ok, warn when mail still arrives without it, fail when mail does not arrive, unknown when DNS did not answer or no test says"`
 	Detail   string `json:"detail,omitempty" doc:"What is wrong"`
 	Missing  bool   `json:"missing,omitempty" doc:"DNS answers that there is no such record"`
+	IPv4     string `json:"ipv4,omitempty" example:"203.0.113.7" doc:"On the Server record, the public IPv4 address the instance saw for its hostname, in DNS or else on this machine: the value of its A record. Absent when it knows none"`
+	IPv6     string `json:"ipv6,omitempty" example:"2001:db8::7" doc:"On the Server record, the public IPv6 address the instance saw for its hostname, in DNS or else on this machine: the value of its AAAA record. Absent when it knows none"`
 }
 
 // Domain is a domain the instance receives mail for.

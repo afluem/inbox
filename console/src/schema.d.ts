@@ -22,7 +22,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Turn your own notices on or off
+         * Change your own notices and what the console shows you
          * @description For a person logged in to the console; an API key gets 403 person_required.
          */
         patch: operations["updateAccount"];
@@ -267,7 +267,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get a domain and its DNS records
+         * @description Needs an API key with read access, or a reader logged in to the console.
+         */
+        get: operations["getDomain"];
         put?: never;
         post?: never;
         /**
@@ -1505,6 +1509,8 @@ export interface components {
             elsewhere: number;
             /** @description The email address they log in with */
             email: string;
+            /** @description They hid the first steps of the console, which then stay hidden in every browser */
+            first_steps_hidden?: boolean;
             /** @description The instance writes to them when a message starts to wait for approval or is held in an inbox they see, at most once per inbox every 10 minutes */
             notices: boolean;
             /** @description The passkeys they log in with. With one, the password alone does not log them in */
@@ -1516,6 +1522,8 @@ export interface components {
             role: "reader" | "approver" | "admin";
         };
         AccountChanges: {
+            /** @description Whether the console hides its first steps from them */
+            first_steps_hidden?: boolean;
             /** @description Whether the instance writes to them when mail waits. A reader, who does not decide about mail, gets role_required */
             notices?: boolean;
         };
@@ -1626,6 +1634,16 @@ export interface components {
             hint?: boolean;
             /** @description The type and host of the record */
             host: string;
+            /**
+             * @description On the Server record, the public IPv4 address the instance saw for its hostname, in DNS or else on this machine: the value of its A record. Absent when it knows none
+             * @example 203.0.113.7
+             */
+            ipv4?: string;
+            /**
+             * @description On the Server record, the public IPv6 address the instance saw for its hostname, in DNS or else on this machine: the value of its AAAA record. Absent when it knows none
+             * @example 2001:db8::7
+             */
+            ipv6?: string;
             /** @description DNS answers that there is no such record */
             missing?: boolean;
             /** @description What the record is for */
@@ -1812,7 +1830,7 @@ export interface components {
             limits: components["schemas"]["Limits"];
             /** @description What it is for */
             name: string;
-            /** @description The key, shown once */
+            /** @description The API key itself, which a program sends as Authorization: Bearer. It comes here once, and nothing shows it again */
             secret: string;
             /** @description What it wrote in the last 24 hours */
             usage: components["schemas"]["Usage"];
@@ -2230,6 +2248,11 @@ export interface components {
              * @enum {string}
              */
             default_send_policy: "approval" | "replies" | "anyone";
+            /**
+             * @description Where the documentation of the version that runs is; a page is this, a slash and its name, such as agents.md
+             * @example https://github.com/afluem/inbox/blob/v0.11.0/docs
+             */
+            docs_url?: string;
             /** @description Who is logged in */
             email: string;
             /**
@@ -2266,6 +2289,11 @@ export interface components {
              * @description How many messages wait for approval in the inboxes the person sees
              */
             waiting_approval: number;
+            /**
+             * Format: int64
+             * @description How many of the messages that wait for approval in those inboxes the person has not approved yet. A message they approved, which waits for a second person, counts in waiting_approval and not here
+             */
+            waiting_for_you?: number;
         };
         InstanceChanges: {
             /** @description Where the instance writes when a message starts to wait for approval or is held; empty stops the notices */
@@ -2604,6 +2632,8 @@ export interface components {
             text_differs?: boolean;
             /** @description The conversation it belongs to */
             thread_id: string;
+            /** @description Only on GET /v1/messages/{id} with wait: the wait ended, and the message is still waiting_approval, queued or sending. Ask again to keep waiting */
+            timed_out?: boolean;
             /** @description The To addresses */
             to: components["schemas"]["Address"][];
             /** @description text holds only the start of the message; the raw message has all of it */
@@ -3537,6 +3567,8 @@ export interface components {
             not_shown?: ("text" | "links" | "files")[];
             /** @description The first characters of the text */
             preview: string;
+            /** @description Why it is held or waits for approval, in the words a person reads above the message. Absent on any other status */
+            reason?: string;
             /** @description The kinds of content masked in the subject and the preview for the caller */
             redacted?: ("card" | "iban" | "phone" | "code" | "custom")[];
             /**
@@ -4952,6 +4984,74 @@ export interface operations {
             };
             /** @description Unsupported Media Type */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The domain */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Domain"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7262,6 +7362,7 @@ export interface operations {
             /** @description Created */
             201: {
                 headers: {
+                    "Idempotent-Replayed"?: string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -7461,7 +7562,7 @@ export interface operations {
     getMessage: {
         parameters: {
             query?: {
-                /** @description Seconds to wait while the message is waiting_approval, queued or sending; it is returned as it is after that */
+                /** @description Seconds to wait while the message is waiting_approval, queued or sending; it is returned as it is after that, with timed_out */
                 wait?: number;
             };
             header?: never;

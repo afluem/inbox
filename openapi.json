@@ -13,6 +13,10 @@
             "description": "The email address they log in with",
             "type": "string"
           },
+          "first_steps_hidden": {
+            "description": "They hid the first steps of the console, which then stay hidden in every browser",
+            "type": "boolean"
+          },
           "notices": {
             "description": "The instance writes to them when a message starts to wait for approval or is held in an inbox they see, at most once per inbox every 10 minutes",
             "type": "boolean"
@@ -46,6 +50,10 @@
       "AccountChanges": {
         "additionalProperties": false,
         "properties": {
+          "first_steps_hidden": {
+            "description": "Whether the console hides its first steps from them",
+            "type": "boolean"
+          },
           "notices": {
             "description": "Whether the instance writes to them when mail waits. A reader, who does not decide about mail, gets role_required",
             "type": "boolean"
@@ -295,6 +303,20 @@
           },
           "host": {
             "description": "The type and host of the record",
+            "type": "string"
+          },
+          "ipv4": {
+            "description": "On the Server record, the public IPv4 address the instance saw for its hostname, in DNS or else on this machine: the value of its A record. Absent when it knows none",
+            "examples": [
+              "203.0.113.7"
+            ],
+            "type": "string"
+          },
+          "ipv6": {
+            "description": "On the Server record, the public IPv6 address the instance saw for its hostname, in DNS or else on this machine: the value of its AAAA record. Absent when it knows none",
+            "examples": [
+              "2001:db8::7"
+            ],
             "type": "string"
           },
           "missing": {
@@ -721,7 +743,7 @@
             "type": "string"
           },
           "secret": {
-            "description": "The key, shown once",
+            "description": "The API key itself, which a program sends as Authorization: Bearer. It comes here once, and nothing shows it again",
             "type": "string"
           },
           "usage": {
@@ -1616,6 +1638,13 @@
             ],
             "type": "string"
           },
+          "docs_url": {
+            "description": "Where the documentation of the version that runs is; a page is this, a slash and its name, such as agents.md",
+            "examples": [
+              "https://github.com/afluem/inbox/blob/v0.11.0/docs"
+            ],
+            "type": "string"
+          },
           "email": {
             "description": "Who is logged in",
             "type": "string"
@@ -1673,6 +1702,11 @@
           },
           "waiting_approval": {
             "description": "How many messages wait for approval in the inboxes the person sees",
+            "format": "int64",
+            "type": "integer"
+          },
+          "waiting_for_you": {
+            "description": "How many of the messages that wait for approval in those inboxes the person has not approved yet. A message they approved, which waits for a second person, counts in waiting_approval and not here",
             "format": "int64",
             "type": "integer"
           }
@@ -2437,6 +2471,10 @@
           "thread_id": {
             "description": "The conversation it belongs to",
             "type": "string"
+          },
+          "timed_out": {
+            "description": "Only on GET /v1/messages/{id} with wait: the wait ended, and the message is still waiting_approval, queued or sending. Ask again to keep waiting",
+            "type": "boolean"
           },
           "to": {
             "description": "The To addresses",
@@ -4617,6 +4655,10 @@
             "description": "The first characters of the text",
             "type": "string"
           },
+          "reason": {
+            "description": "Why it is held or waits for approval, in the words a person reads above the message. Absent on any other status",
+            "type": "string"
+          },
           "redacted": {
             "description": "The kinds of content masked in the subject and the preview for the caller",
             "items": {
@@ -5097,6 +5139,10 @@
   },
   "info": {
     "description": "Email inboxes for agents. Send an API key as Authorization: Bearer ibx_...",
+    "license": {
+      "identifier": "Apache-2.0",
+      "name": "Apache-2.0"
+    },
     "title": "Inbox",
     "version": "v1"
   },
@@ -5268,7 +5314,7 @@
             "session": []
           }
         ],
-        "summary": "Turn your own notices on or off",
+        "summary": "Change your own notices and what the console shows you",
         "tags": [
           "Console"
         ]
@@ -6750,6 +6796,96 @@
         "summary": "Delete a domain without inboxes",
         "tags": [
           "Console"
+        ]
+      },
+      "get": {
+        "description": "Needs an API key with read access, or a reader logged in to the console.",
+        "operationId": "getDomain",
+        "parameters": [
+          {
+            "description": "The domain",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "The domain",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Domain"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "summary": "Get a domain and its DNS records",
+        "tags": [
+          "Inboxes"
         ]
       }
     },
@@ -9712,7 +9848,15 @@
                 }
               }
             },
-            "description": "Created"
+            "description": "Created",
+            "headers": {
+              "Idempotent-Replayed": {
+                "schema": {
+                  "description": "true when an earlier request with the same Idempotency-Key wrote the message, and this one wrote nothing; absent otherwise",
+                  "type": "string"
+                }
+              }
+            }
           },
           "400": {
             "content": {
@@ -10063,12 +10207,12 @@
             }
           },
           {
-            "description": "Seconds to wait while the message is waiting_approval, queued or sending; it is returned as it is after that",
+            "description": "Seconds to wait while the message is waiting_approval, queued or sending; it is returned as it is after that, with timed_out",
             "explode": false,
             "in": "query",
             "name": "wait",
             "schema": {
-              "description": "Seconds to wait while the message is waiting_approval, queued or sending; it is returned as it is after that",
+              "description": "Seconds to wait while the message is waiting_approval, queued or sending; it is returned as it is after that, with timed_out",
               "format": "int64",
               "maximum": 300,
               "minimum": 0,

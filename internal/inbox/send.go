@@ -81,6 +81,9 @@ func (s *Service) ready(ctx context.Context, a Actor, inbox store.Inbox, d Draft
 		if r.InboxID != inbox.ID {
 			return v, invalid("in_reply_to names a message of another inbox")
 		}
+		if r.Test && len(d.To) == 0 {
+			return v, refuse(http.StatusUnprocessableEntity, "unknown_recipient", "this is the test message of the instance, and nobody reads an answer to it; write to another address to try sending")
+		}
 		if v.replied, titled = &r, d.Subject != ""; a.masked() {
 			seen, _ = withhold(r, "")
 		} else {
@@ -91,6 +94,7 @@ func (s *Service) ready(ctx context.Context, a Actor, inbox store.Inbox, d Draft
 		return v, invalid("reply_all: name the message to answer with in_reply_to")
 	}
 	if v.to, v.cc, v.bcc, err = s.check(ctx, &d); err != nil {
+		v.Draft = d
 		return v, err
 	}
 	if !titled && a.masked() {
@@ -135,25 +139,38 @@ func (s *Service) Precheck(ctx context.Context, a Actor, d Draft) ([]store.Findi
 // leave without a person, or as they do after one approved them. A request
 // with a Key already used by the actor answers the message of the first one.
 func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, error) {
-	var m store.Message
+	m, _, err := s.SendOnce(ctx, a, d)
+	return m, err
+}
+
+// SendOnce is Send, and also reports whether the Key of the draft was used
+// before, so that the answer is the message of that request and nothing
+// was written now.
+func (s *Service) SendOnce(ctx context.Context, a Actor, d Draft) (m store.Message, repeated bool, err error) {
 	if err := a.Require(store.AccessSend); err != nil {
-		return m, err
+		return m, false, err
 	}
 	inbox, err := s.Inbox(ctx, a, d.Inbox)
 	if err != nil {
-		return m, err
+		return m, false, err
 	}
 	body, err := json.Marshal(d)
 	if err != nil {
-		return m, err
+		return m, false, err
 	}
 	hash := sha256.Sum256(body)
 	if first, err := s.repeated(ctx, s.DB.Read(), a, d.Key, hash[:]); err != nil || first != "" {
-		return s.again(ctx, a, first, err)
+		m, err = s.again(ctx, a, first, err)
+		return m, err == nil, err
 	}
 	ready, err := s.ready(ctx, a, inbox, d)
+	if errors.Is(err, errNoRelay) {
+		return m, false, errors.Join(err, s.write(ctx, a, func(q store.Q) error {
+			return s.log(ctx, q, a, "message.refused", "", "to "+strings.Join(slices.Concat(ready.To, ready.Cc, ready.Bcc), ", ")+" from "+inbox.Address+", sending is off")
+		}))
+	}
 	if err != nil {
-		return m, err
+		return m, false, err
 	}
 	d, to, cc, bcc, replied, exam := ready.Draft, ready.to, ready.cc, ready.bcc, ready.replied, ready.examined
 	now := s.Now()
@@ -181,10 +198,10 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 	}
 	said, err := marksOf(ctx, s.DB.Read(), a, ready.inbox, expected, replied)
 	if err != nil {
-		return m, err
+		return m, false, err
 	}
 	if exam.review.SHA256, err = s.freeze(&m, d, ready.inbox, said); err != nil {
-		return m, err
+		return m, false, err
 	}
 	first := ""
 	err = s.write(ctx, a, func(q store.Q) error {
@@ -228,6 +245,11 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 		if err := s.control(ctx, q, a, inbox, &m, d.Text, list); err != nil {
 			return err
 		}
+		if m.WaitingReason != "" && m.Subject == "" && replied == nil {
+			if m.WaitingReason = sentences(m.WaitingReason, noSubject); m.Review != nil {
+				m.Review.Findings = append(m.Review.Findings, store.Finding{Check: CheckSubject, Detail: noSubject})
+			}
+		}
 		if final, err := marksOf(ctx, q, a, inbox, m, replied); err != nil {
 			return err
 		} else if final != said {
@@ -261,11 +283,13 @@ func (s *Service) Send(ctx context.Context, a Actor, d Draft) (store.Message, er
 		return nil
 	})
 	if err != nil || first != "" {
-		return s.again(ctx, a, first, errors.Join(err, s.Blobs.Remove(m.ID)))
+		m, err = s.again(ctx, a, first, errors.Join(err, s.Blobs.Remove(m.ID)))
+		return m, err == nil, err
 	}
 	wake(s.Outbox)
 	wake(s.Hooks)
-	return s.Get(ctx, a, m.ID)
+	m, err = s.Get(ctx, a, m.ID)
+	return m, false, err
 }
 
 // repeated answers the id of the message that an earlier request with a
@@ -553,7 +577,7 @@ func (s *Service) decide(ctx context.Context, a Actor, ref, action, kind, note s
 	}
 	err := s.write(ctx, a, func(q store.Q) error {
 		var err error
-		if m, err = a.message(store.GetMessage(ctx, q, ref)); err != nil {
+		if m, err = a.message(ctx, q, ref); err != nil {
 			return err
 		}
 		if m.Status != store.WaitingApproval {

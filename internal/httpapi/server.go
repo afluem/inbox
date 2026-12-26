@@ -13,6 +13,7 @@ import (
 	"math"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,7 +47,10 @@ func New(s *inbox.Service, version string, log *slog.Logger) (http.Handler, erro
 	mux := http.NewServeMux()
 	v1 := http.NewServeMux()
 	api := srv.api(v1)
-	document, err := api.OpenAPI().MarshalJSON()
+	doc := api.OpenAPI()
+	doc.Servers = []*huma.Server{{URL: s.Config.PublicURL}}
+	doc.Info.Extensions = map[string]any{"x-inbox-version": version}
+	document, err := doc.MarshalJSON()
 	if err != nil {
 		return nil, err
 	}
@@ -247,10 +251,31 @@ func init() {
 			}
 		}
 		if len(p.Errors) == 1 {
-			p.Detail = strings.TrimPrefix(p.Errors[0].Location, "body.") + ": " + p.Errors[0].Message
+			where := strings.TrimPrefix(strings.TrimPrefix(p.Errors[0].Location, "body."), "query.")
+			p.Detail = where + ": " + plainly(where, p.Errors[0].Message)
 		}
 		return p
 	}
+}
+
+// plainly says what to send in the place of a value that the schema of a
+// request does not take, for the mistakes that callers make most.
+func plainly(where, message string) string {
+	if most, ok := strings.CutPrefix(message, "expected number <= "); ok {
+		return "use at most " + most
+	}
+	if least, ok := strings.CutPrefix(message, "expected number >= "); ok {
+		return "use at least " + least
+	}
+	switch {
+	case message == "expected array" && slices.Contains([]string{"to", "cc", "bcc"}, where):
+		return "use a list, such as [\"ana@example.com\"]"
+	case message == "expected array":
+		return "use a list, in square brackets"
+	case strings.HasPrefix(message, "unknown content type"):
+		return message + "; send Content-Type: application/json"
+	}
+	return message
 }
 
 // explain answers the problem of an error. The log has what the caller

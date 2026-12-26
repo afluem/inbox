@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 )
 
@@ -27,7 +28,7 @@ GET URL/v1/inboxes/signup@HOST/wait?from=example.com&timeout=60 waits for any me
 
     curl -sH "Authorization: Bearer $INBOX_API_KEY" -d '{"in_reply_to":"msg_...","text":"Thank you."}' -H 'Content-Type: application/json' URL/v1/messages
 
-It goes to the sender alone; "reply_all": true also copies the others in to and cc. The status says what happened: queued goes out now, waiting_approval waits for a person at its url, rejected has a note, and practice means the inbox is in practice, where the message is kept and never leaves. GET URL/v1/messages/{id}?wait=300 waits for the decision. An Idempotency-Key header makes a request safe to repeat.
+It goes to the sender alone; "reply_all": true also copies the others in to and cc. The status says what happened: queued goes out now, waiting_approval waits for a person at its url, rejected has a note, and practice means the inbox is in practice, where the message is kept and never leaves. GET URL/v1/messages/{id}?wait=300 waits for the decision. An Idempotency-Key header makes this request safe to repeat.
 
 ## Rules
 
@@ -36,9 +37,29 @@ It goes to the sender alone; "reply_all": true also copies the others in to and 
 - An error is JSON with code and detail (RFC 9457), and Retry-After when waiting helps.
 - GET URL/v1/me says what your key may do, the limits a person gave it and what is left of them. Past a limit a message waits for a person.
 - Words such as [card number removed] stand for parts an inbox masks before you read. A search does not find them, and a file marked withheld is for a person: its download answers file_withheld. not_shown names what a person chose that you do not read.
+
+## Docs
+
+The pages of the version that runs here:
+
+- [Agents](DOCS/agents.md): connect a client, the tools, the refusals and what to do about each.
+- [API](DOCS/api.md): keys, errors, lists, waiting, sending and webhooks.
+- [Mail](DOCS/mail.md): what is held, what waits for a person and why.
+- [Configuration](DOCS/configuration.md): the settings and the commands.
 `
+
+var released = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
+
+// Docs answers where the documentation of a version is: the pages of its
+// tag, or those of the main branch for a build that is not a release.
+func Docs(version string) string {
+	if !released.MatchString(version) {
+		version = "main"
+	}
+	return "https://github.com/afluem/inbox/blob/" + version + "/docs"
+}
 
 func (s *server) guide(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	_, _ = w.Write([]byte(strings.NewReplacer("URL", s.Config.PublicURL, "HOST", s.Config.Hostname).Replace(guideText)))
+	_, _ = w.Write([]byte(strings.NewReplacer("URL", s.Config.PublicURL, "HOST", s.Config.Hostname, "DOCS", Docs(s.version)).Replace(guideText)))
 }

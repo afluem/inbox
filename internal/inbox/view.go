@@ -1,6 +1,8 @@
 package inbox
 
 import (
+	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -33,6 +35,7 @@ type Summary struct {
 	WouldHave       string        `json:"would_have,omitempty" enum:"sent,waited" doc:"What the rules would have done with a message written in practice"`
 	Approvals       []Approval    `json:"approvals,omitempty" doc:"Who approved it so far, while it waits"`
 	ApprovalsNeeded int           `json:"approvals_needed,omitempty" doc:"How many people have to approve it, while it waits"`
+	Reason          string        `json:"reason,omitempty" doc:"Why it is held or waits for approval, in the words a person reads above the message. Absent on any other status"`
 	CreatedAt       time.Time     `json:"created_at" doc:"When it was received or written"`
 }
 
@@ -92,6 +95,7 @@ type Message struct {
 	DecidedAt       *time.Time            `json:"decided_at,omitempty" doc:"When a person released, approved or rejected it"`
 	SentAt          *time.Time            `json:"sent_at,omitempty" doc:"When the relay took it"`
 	URL             string                `json:"url" doc:"Where a person reads it in the console, and approves or releases it"`
+	TimedOut        bool                  `json:"timed_out,omitempty" doc:"Only on GET /v1/messages/{id} with wait: the wait ended, and the message is still waiting_approval, queued or sending. Ask again to keep waiting"`
 	store.Outside
 }
 
@@ -130,7 +134,35 @@ func Summarize(m store.Message) Summary {
 	if m.Status == store.WaitingApproval {
 		s.Approvals, s.ApprovalsNeeded = approvalsOf(m), m.Needed
 	}
+	s.Reason = why(m)
 	return s
+}
+
+// marked are the checks whose findings a person reads beside the link or
+// the file they are about, so a list does not repeat them.
+var marked = []string{CheckCalendar, CheckForward, CheckLink, CheckRemote, CheckFile}
+
+// why answers in one line why a message is held or waits for approval, ""
+// for any other.
+func why(m store.Message) string {
+	switch {
+	case m.Status == store.Held:
+		return m.HeldReason
+	case m.Status != store.WaitingApproval:
+		return ""
+	case m.Review == nil || len(m.Review.Findings) == 0:
+		return m.WaitingReason
+	}
+	var said []string
+	for _, f := range m.Review.Findings {
+		if !slices.Contains(marked, f.Check) {
+			said = append(said, f.Detail)
+		}
+	}
+	if len(said) == 0 {
+		return "Look at what is marked in the message"
+	}
+	return strings.Join(said, ". ")
 }
 
 func approvalsOf(m store.Message) []Approval {

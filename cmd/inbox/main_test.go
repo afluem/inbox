@@ -214,8 +214,9 @@ func TestServeSaysWhichAddressIsTaken(t *testing.T) {
 			go func() { done <- serve(t.Context(), cfg) }()
 			select {
 			case err := <-done:
-				if err == nil || !strings.Contains(err.Error(), taken) {
-					t.Errorf("got %v, want the address %s", err, taken)
+				setting := map[string]string{"mail": "INBOX_SMTP_ADDR", "web": "INBOX_HTTP_ADDR"}[name]
+				if want := taken + " is in use by another program; set " + setting + " to another address"; err == nil || err.Error() != want {
+					t.Errorf("got %v, want %s", err, want)
 				}
 			case <-time.After(10 * time.Second):
 				t.Fatal("the instance hangs")
@@ -225,9 +226,41 @@ func TestServeSaysWhichAddressIsTaken(t *testing.T) {
 }
 
 func TestRunRefuses(t *testing.T) {
-	for _, args := range [][]string{{"backup"}, {"reset-password"}, {"version", "now"}, {"remove"}} {
-		if err := run(args); err == nil {
-			t.Errorf("inbox %s is no error", strings.Join(args, " "))
+	for args, want := range map[string]string{
+		"backup":         "backup takes a file: inbox backup FILE",
+		"reset-password": "reset-password takes the email address of an account: inbox reset-password EMAIL",
+		"version now":    "version takes no arguments: inbox version",
+		"remove":         "no such command: remove; inbox help lists them",
+	} {
+		if err := run(strings.Fields(args)); err == nil || err.Error() != want {
+			t.Errorf("inbox %s answers %v, want %s", args, err, want)
 		}
+	}
+}
+
+func TestRunHelps(t *testing.T) {
+	for _, args := range []string{"help", "-h", "--help", "demo --help", "demo -h", "serve help", "backup --help", "-v", "--version", "version"} {
+		if err := run(strings.Fields(args)); err != nil {
+			t.Errorf("inbox %s: %v", args, err)
+		}
+	}
+	for _, want := range []string{"inbox demo [USE CASE ...]", "use cases: assistant, finance,", "; all when none is named", "inbox backup FILE", "https://github.com/afluem/inbox/blob/main/docs/configuration.md lists the others."} {
+		if !strings.Contains(usage(), want) {
+			t.Errorf("the usage has no %q:\n%s", want, usage())
+		}
+	}
+}
+
+func TestHealthcheckSaysThatNothingAnswers(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0") //nolint:noctx // a port that nothing has afterwards
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, port, _ := net.SplitHostPort(l.Addr().String())
+	_ = l.Close()
+	cfg := settings(t, t.TempDir())
+	cfg.HTTPAddr = "127.0.0.1:" + port
+	if err := healthcheck(t.Context(), cfg); err == nil || err.Error() != "nothing answers at localhost:"+port+"; is the instance running with the same INBOX_HTTP_ADDR?" {
+		t.Errorf("got %v", err)
 	}
 }

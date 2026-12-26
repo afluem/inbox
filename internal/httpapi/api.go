@@ -43,6 +43,7 @@ type actorKey struct{}
 func (s *server) api(mux *http.ServeMux) huma.API {
 	cfg := huma.DefaultConfig("Inbox", s.version)
 	cfg.Info.Description = "Email inboxes for agents. Send an API key as Authorization: Bearer ibx_..."
+	cfg.Info.License = &huma.License{Name: "Apache-2.0", Identifier: "Apache-2.0"}
 	cfg.OpenAPIPath, cfg.DocsPath, cfg.SchemasPath, cfg.CreateHooks = "", "", "", nil
 	cfg.RejectUnknownQueryParameters = true
 	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
@@ -78,7 +79,10 @@ func (s *server) actor(r *http.Request) (inbox.Actor, error) {
 		if !strings.EqualFold(scheme, "bearer") {
 			key = ""
 		}
-		return s.ByKey(r.Context(), strings.TrimSpace(key))
+		if key = strings.TrimSpace(key); strings.HasPrefix(key, "ibx_at_") {
+			return inbox.Actor{}, &inbox.Error{Status: http.StatusUnauthorized, Code: "unauthorized", Detail: "this is the token of a connected agent, which works at /mcp; the REST API takes an API key from the console"}
+		}
+		return s.ByKey(r.Context(), key)
 	}
 	c, err := r.Cookie(s.cookieName())
 	if err != nil {
@@ -447,6 +451,12 @@ func (s *server) draft(ctx context.Context, a inbox.Actor, m NewMessage, key str
 	return d, nil
 }
 
+// Sent is the answer to a message to send.
+type Sent struct {
+	Replayed string `header:"Idempotent-Replayed" doc:"true when an earlier request with the same Idempotency-Key wrote the message, and this one wrote nothing; absent otherwise"`
+	Body     inbox.Message
+}
+
 type listing struct {
 	Paging
 	Inbox  string `query:"inbox" doc:"The id or the address of an inbox"`
@@ -485,20 +495,29 @@ func (s *server) messages(api huma.API) {
 	add(s, api, route{"POST", "/v1/messages", "sendMessage", store.AccessSend, tagMessages, "Send or answer a message", 201, sendLimit, []int{404, 409, 429}}, func(ctx context.Context, a inbox.Actor, r *struct {
 		Key  string `header:"Idempotency-Key" doc:"A value of yours, up to 255 characters. Repeating the request with it within a day sends nothing more"`
 		Body NewMessage
-	}) (*out[inbox.Message], error) {
+	}) (*Sent, error) {
 		d, err := s.draft(ctx, a, r.Body, r.Key)
 		if err != nil {
 			return nil, err
 		}
-		m, err := s.Send(ctx, a, d)
-		return answer(s.View(m), err)
+		m, repeated, err := s.SendOnce(ctx, a, d)
+		if err != nil {
+			return nil, err
+		}
+		out := &Sent{Body: s.View(m)}
+		if repeated {
+			out.Replayed = "true"
+		}
+		return out, nil
 	})
 	add(s, api, route{"GET", "/v1/messages/{id}", "getMessage", store.AccessRead, tagMessages, "Get a message", 200, 0, nil}, func(ctx context.Context, a inbox.Actor, r *struct {
 		ByID
-		Wait int `query:"wait" minimum:"0" maximum:"300" doc:"Seconds to wait while the message is waiting_approval, queued or sending; it is returned as it is after that"`
+		Wait int `query:"wait" minimum:"0" maximum:"300" doc:"Seconds to wait while the message is waiting_approval, queued or sending; it is returned as it is after that, with timed_out"`
 	}) (*out[inbox.Message], error) {
 		m, err := s.Settled(ctx, a, r.ID, seconds(ctx, r.Wait))
-		return answer(s.View(m), err)
+		v := s.View(m)
+		v.TimedOut = err == nil && r.Wait > 0 && inbox.Moving(m.Status)
+		return answer(v, err)
 	})
 	add(s, api, route{"DELETE", "/v1/messages/{id}", "deleteMessage", discard, tagMessages, "Delete a message", 204, 0, []int{409}}, func(ctx context.Context, a inbox.Actor, r *ByID) (*nothing, error) {
 		return nil, s.DeleteMessage(ctx, a, r.ID)

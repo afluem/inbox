@@ -173,6 +173,7 @@ class Client:
         text: str | None = None,
         *,
         inbox: str | None = None,
+        from_: str | None = None,
         to: Sequence[str] | None = None,
         subject: str | None = None,
         html: str | None = None,
@@ -186,13 +187,15 @@ class Client:
     ) -> Message:
         """Sends a message from an inbox, or answers one with in_reply_to.
 
+        from_ is another name of inbox, the one the API has: the address of the inbox that sends.
+
         markdown stands in the place of text and html, which the instance then writes from it.
 
         The status of the answer says whether it went out or waits for a person, at url. A try after a lost
         answer sends nothing twice; to cover a restart of your program too, pass an idempotency_key of your own.
         """
         body = _given(
-            **{"from": inbox},
+            **{"from": inbox if inbox is not None else from_},
             to=to,
             subject=subject,
             text=text,
