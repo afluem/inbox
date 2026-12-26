@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.12.0](https://github.com/afluem/inbox/compare/v0.11.0...v0.12.0) (2026-12-26)
+
+
+### Added
+
+* confirm a decision before the next message comes ([#57](https://github.com/afluem/inbox/issues/57)) ([8056e9a](https://github.com/afluem/inbox/commit/8056e9aa29556c2dbb0b60e9af77ad6dacfd0bfa))
+* connect block lists, screening, returns and a scanner ([#52](https://github.com/afluem/inbox/issues/52)) ([e8c2f15](https://github.com/afluem/inbox/commit/e8c2f158c3e94b6082e17c394998e5703f8936ac))
+* format what agents write as lists and tables ([#58](https://github.com/afluem/inbox/issues/58)) ([f763cf9](https://github.com/afluem/inbox/commit/f763cf90e32fcdd2bce74d346c5f2e105768b334))
+* measure reading and writing over a corpus ([#53](https://github.com/afluem/inbox/issues/53)) ([08844ac](https://github.com/afluem/inbox/commit/08844acf84883edbcfa0a15b91a3557e65458345))
+* say in a message that an AI agent wrote it ([#51](https://github.com/afluem/inbox/issues/51)) ([4dafc52](https://github.com/afluem/inbox/commit/4dafc528ee587d146c5c52ae7db95b99c74395ab))
+* show less on every page of the console ([#55](https://github.com/afluem/inbox/issues/55)) ([38e3b89](https://github.com/afluem/inbox/commit/38e3b899b702488b4e197d0233591fc14a7a9ff7))
+
+
+### Fixed
+
+* apply the UX audit to the console ([#60](https://github.com/afluem/inbox/issues/60)) ([79f81c7](https://github.com/afluem/inbox/commit/79f81c73dc75c8b2befdfb75676825ed6796bd17))
+* never draw a marker that reads as a number ([#61](https://github.com/afluem/inbox/issues/61)) ([1b7e69a](https://github.com/afluem/inbox/commit/1b7e69aff476a9df8d3de0ac0716cce8d516b2c5))
+* say what to do next in every tool answer ([#59](https://github.com/afluem/inbox/issues/59)) ([4251aa2](https://github.com/afluem/inbox/commit/4251aa2561ac5d7fd2f8f90f05aaf291fd311311))
+
 ## [0.11.0](https://github.com/afluem/inbox/compare/v0.10.0...v0.11.0) (2026-12-26)
 
 
