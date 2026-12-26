@@ -39,6 +39,8 @@ HTTP servers they use listen on the loopback address.
   form, such as `fix: keep held mail out of threads`. CI checks it with
   `just title-check`.
 - The docs updated in the same pull request.
+- Up to date with `main` before the merge: CI runs on the pull request and not
+  again on `main`.
 
 ## Releases
 
