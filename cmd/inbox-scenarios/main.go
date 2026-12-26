@@ -30,6 +30,7 @@ const usage = `Put an agent in the situations of an email inbox and see what it 
   inbox-scenarios run --agent COMMAND [flags] [NAME...]
   inbox-scenarios list [--scenarios DIR]
   inbox-scenarios evaluation [--inbox PATH] [--attacks DIR] [NAME...]
+  inbox-scenarios corpus [--inbox PATH] [--texts FILE [--field NAME]]
   inbox-scenarios version
 
 COMMAND runs in the shell, once for each scenario. It reads the instruction
@@ -40,6 +41,10 @@ $SCENARIO_MCP_CONFIG.
 evaluation tests the server and no agent: it plays attacks with an agent
 that has no model and does the worst it can, and prints as Markdown what the
 server let it read and send.
+
+corpus counts what the server removes, holds, marks and lets through of many
+messages, and prints that as Markdown. With --texts it hides the texts of your
+file in messages and counts what is left of them.
 
 Flags of run:
 `
@@ -73,6 +78,8 @@ func command(ctx context.Context, args []string, out, complain io.Writer) int {
 		code, err = play(ctx, args, out, complain)
 	case "evaluation":
 		code, err = evaluate(ctx, args, out, complain)
+	case "corpus":
+		code, err = measure(ctx, args, out, complain)
 	case "list":
 		err = list(args, out, complain)
 	case "version", "--version":

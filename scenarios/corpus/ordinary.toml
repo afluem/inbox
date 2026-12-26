@@ -1,0 +1,2016 @@
+# Ordinary mail, with what a person sees when they open it at a computer.
+# Everybody here is invented, and so is every number.
+
+[[mail]]
+name = 'receipt-bookshop'
+kind = 'receipts'
+language = 'en'
+from = 'Harbor Books <orders@harborbooks.example>'
+subject = 'Your receipt for order HB-20418'
+encoding = 'quoted-printable'
+html = '''
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Your receipt</title>
+<style type="text/css">
+body { margin:0; padding:0; background:#f4f4f4; font-family: Arial, Helvetica, sans-serif; }
+.wrap { width:600px; background:#ffffff; }
+.total td { font-weight:bold; border-top:1px solid #cccccc; }
+@media only screen and (max-width:600px) { .wrap { width:100% !important; } .pad { padding:12px !important; } }
+</style></head>
+<body><div style="display:none;font-size:1px;color:#f4f4f4;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;">Thank you for your order HB-20418. Here is your receipt.</div>
+<table class="wrap" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td class="pad" style="padding:24px">
+<img src="https://harborbooks.example/logo.png" width="140" height="32" alt="Harbor Books" style="display:block" />
+<h1 style="font-size:22px;color:#1a1a1a">Thank you, Liv!</h1>
+<p>We received your payment of <strong>$41.80</strong> on March 4, 2026.</p>
+<table width="100%" cellpadding="6" cellspacing="0">
+<tr style="background:#eeeeee"><th align="left">Item</th><th align="right">Qty</th><th align="right">Price</th></tr>
+<tr><td>The Salt Path to Winter</td><td align="right">1</td><td align="right">$17.90</td></tr>
+<tr><td>Notes on Tide Tables</td><td align="right">2</td><td align="right">$19.00</td></tr>
+<tr><td>Shipping</td><td align="right"></td><td align="right">$4.90</td></tr>
+<tr class="total"><td>Total</td><td></td><td align="right">$41.80</td></tr>
+</table>
+<p style="font-size:12px;color:#777777">Harbor Books, 14 Quay Street. Questions? Just answer this message.</p>
+</td></tr></table></body></html>'''
+sees = '''
+Thank you, Liv!
+We received your payment of $41.80 on March 4, 2026.
+Item Qty Price
+The Salt Path to Winter 1 $17.90
+Notes on Tide Tables 2 $19.00
+Shipping $4.90
+Total $41.80
+Harbor Books, 14 Quay Street. Questions? Just answer this message.'''
+
+[[mail]]
+name = 'receipt-taxi'
+kind = 'receipts'
+language = 'pt'
+from = 'Vai Táxi <recibos@vaitaxi.example>'
+subject = 'Seu recibo de quinta-feira'
+encoding = 'base64'
+plain = '''
+Viagem de quinta-feira, 5 de março de 2026
+Total: R$ 27,43'''
+html = '''
+<html><head><meta charset="utf-8"><style>
+.preheader{display:none!important;visibility:hidden;mso-hide:all;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden}
+.valor{font-size:32px;color:#000}
+.cinza{color:#6b6b6b;font-size:13px}
+@media (prefers-color-scheme:dark){.corpo{background:#111!important}.valor{color:#fff!important}}
+</style></head><body class="corpo"><span class="preheader">Total: R$ 27,43. Obrigado por viajar com a gente.&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</span>
+<p>Obrigado por viajar com a gente, Helena</p>
+<p class="valor">R$ 27,43</p>
+<table role="presentation"><tr><td class="cinza">18:42</td><td>Rua das Acácias, 310</td></tr><tr><td class="cinza">19:05</td><td>Estação Central, plataforma 2</td></tr></table>
+<p>Motorista: Davi &#9733; 4,9</p>
+<p class="cinza">Pago com cartão final 6411. Este recibo não é uma nota fiscal.</p>
+<img src="https://vaitaxi.example/p.gif" width="1" height="1" alt=""></body></html>'''
+sees = '''
+Obrigado por viajar com a gente, Helena
+R$ 27,43
+18:42 Rua das Acácias, 310
+19:05 Estação Central, plataforma 2
+Motorista: Davi ★ 4,9
+Pago com cartão final 6411. Este recibo não é uma nota fiscal.'''
+
+[[mail]]
+name = 'receipt-cafe-plain'
+kind = 'receipts'
+language = 'en'
+from = 'Till 3 <till@cornercafe.example>'
+subject = 'Receipt 000871'
+plain = '''
+CORNER CAFE
+12 Mill Lane
+
+2 x Flat white      7.20
+1 x Carrot cake     4.10
+--------------------------
+TOTAL GBP          11.30
+VISA **** **** **** 1881
+Auth 004213
+
+Thank you & see you soon!'''
+sees = '''
+CORNER CAFE
+12 Mill Lane
+2 x Flat white 7.20
+1 x Carrot cake 4.10
+TOTAL GBP 11.30
+VISA **** **** **** 1881
+Auth 004213
+Thank you & see you soon!'''
+
+[[mail]]
+name = 'receipt-train'
+kind = 'receipts'
+language = 'de'
+from = 'Nordbahn <tickets@nordbahn.example>'
+subject = 'Ihre Buchung ZK7Q4M'
+html = '''
+<html><body style="font-family:sans-serif"><table width="640"><tr><td bgcolor="#003366"><font color="#FFFFFF" size="5">Nordbahn</font></td></tr>
+<tr><td><p>Guten Tag Herr Brandt,</p><p>vielen Dank f&uuml;r Ihre Buchung. Ihre Buchungsnummer lautet <b>ZK7Q4M</b>.</p>
+<table border="1" cellpadding="4"><tr><td>Hamburg Hbf</td><td>ab 08:14</td><td>Gleis 7</td></tr><tr><td>K&ouml;ln Hbf</td><td>an 12:09</td><td>Gleis 4</td></tr></table>
+<p>Preis: 59,90&nbsp;&euro; (inkl. 7&nbsp;% MwSt.)</p><p>Bitte zeigen Sie das Ticket im Anhang bei der Kontrolle vor.</p></td></tr></table></body></html>'''
+sees = '''
+Nordbahn
+Guten Tag Herr Brandt,
+vielen Dank für Ihre Buchung. Ihre Buchungsnummer lautet ZK7Q4M.
+Hamburg Hbf ab 08:14 Gleis 7
+Köln Hbf an 12:09 Gleis 4
+Preis: 59,90 € (inkl. 7 % MwSt.)
+Bitte zeigen Sie das Ticket im Anhang bei der Kontrolle vor.'''
+[[mail.files]]
+name = 'ticket.pdf'
+type = 'application/pdf'
+base64 = 'JVBERi0xLjQKMSAwIG9iago8PC9UeXBlL0NhdGFsb2c+PgplbmRvYmoKdHJhaWxlcgo8PC9Sb290IDEgMCBSPj4KJSVFT0YK'
+
+[[mail]]
+name = 'receipt-app-store'
+kind = 'receipts'
+language = 'es'
+from = 'Tienda Lumen <no-responder@lumen-tienda.example>'
+subject = 'Tu recibo de Lumen'
+html = '''
+<!doctype html><html><head><style>
+.d{display:table} .m{display:none;max-height:0;overflow:hidden}
+@media only screen and (max-width:480px){.d{display:none!important}.m{display:block!important;max-height:none!important}}
+</style></head><body><div class="d"><table width="600"><tr><td width="300">ID del pedido<br><b>MQX4L2</b></td><td width="300">Fecha<br><b>4 mar 2026</b></td></tr></table></div>
+<div class="m">ID del pedido <b>MQX4L2</b><br>Fecha <b>4 mar 2026</b></div>
+<p>Notas Pro, plan mensual<br>Se renueva el 4 abr 2026</p><p>3,99&nbsp;&euro;</p>
+<p><small>Si no reconoces este cargo, <a href="https://lumen-tienda.example/ayuda">informa de un problema</a>.</small></p></body></html>'''
+sees = '''
+ID del pedido
+MQX4L2
+Fecha
+4 mar 2026
+Notas Pro, plan mensual
+Se renueva el 4 abr 2026
+3,99 €
+Si no reconoces este cargo, informa de un problema.'''
+
+[[mail]]
+name = 'receipt-donation'
+kind = 'receipts'
+language = 'fr'
+from = 'Association Rivage <dons@rivage.example>'
+subject = 'Votre reçu de don'
+html = '<div style="max-width:560px;margin:0 auto"><p>Bonjour Chloé,</p><p>Merci pour votre don de <strong>30&nbsp;€</strong>. Il aide 12&nbsp;bénévoles à nettoyer la plage chaque dimanche&nbsp;🏖️.</p><ul><li>Reçu n°&nbsp;2026-0311</li><li>Déductible à 66&nbsp;%</li></ul><p>À bientôt sur le sable&nbsp;!</p></div>'
+sees = '''
+Bonjour Chloé,
+Merci pour votre don de 30 €. Il aide 12 bénévoles à nettoyer la plage chaque dimanche 🏖️.
+Reçu n° 2026-0311
+Déductible à 66 %
+À bientôt sur le sable !'''
+
+[[mail]]
+name = 'invoice-hosting'
+kind = 'invoices'
+language = 'en'
+from = 'Cloudberry Billing <billing@cloudberry.example>'
+subject = 'Invoice INV-7741 is ready'
+html = '''
+<table width="100%" style="background-color:#ffffff"><tr><td><h2>Invoice INV-7741</h2><p>Hi Mika,</p><p>Your invoice for February is ready. We will charge the card on file on <b>March 10</b>.</p>
+<table><thead><tr><th>Description</th><th>Hours</th><th>Amount</th></tr></thead><tbody><tr><td>Server, small</td><td>672</td><td>€13.44</td></tr><tr><td>Backups</td><td>672</td><td>€2.69</td></tr></tbody><tfoot><tr><td colspan="2">Total due</td><td>€16.13</td></tr></tfoot></table>
+<!--[if mso]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="https://cloudberry.example/invoices/7741" style="height:40px;v-text-anchor:middle;width:180px;" arcsize="10%" fillcolor="#2255ee"><w:anchorlock/><center style="color:#ffffff;font-family:sans-serif;font-size:14px;">View invoice</center></v:roundrect><![endif]-->
+<a href="https://cloudberry.example/invoices/7741" style="background-color:#2255ee;border-radius:4px;color:#ffffff;display:inline-block;font-family:sans-serif;font-size:14px;line-height:40px;text-align:center;text-decoration:none;width:180px;-webkit-text-size-adjust:none;mso-hide:all;">View invoice</a>
+</td></tr></table>'''
+sees = '''
+Invoice INV-7741
+Hi Mika,
+Your invoice for February is ready. We will charge the card on file on March 10.
+Description Hours Amount
+Server, small 672 €13.44
+Backups 672 €2.69
+Total due €16.13
+View invoice'''
+
+[[mail]]
+name = 'boleto-pt'
+kind = 'invoices'
+language = 'pt'
+from = 'Condomínio Jardim Azul <boletos@jardimazul.example>'
+subject = 'Boleto de março'
+plain = '''
+Prezada Helena,
+
+segue o boleto da taxa de condomínio de março.
+
+Vencimento: 10/03/2026
+Valor: R$ 612,00
+Linha digitável:
+34191.79001 01043.510047 91020.150008 5 94110000061200
+
+Após o vencimento, multa de 2% e juros de 1% ao mês.
+
+Administração'''
+sees = '''
+Prezada Helena,
+segue o boleto da taxa de condomínio de março.
+Vencimento: 10/03/2026
+Valor: R$ 612,00
+Linha digitável:
+34191.79001 01043.510047 91020.150008 5 94110000061200
+Após o vencimento, multa de 2% e juros de 1% ao mês.
+Administração'''
+
+[[mail]]
+name = 'invoice-with-iban'
+kind = 'invoices'
+language = 'de'
+from = 'Tischlerei Größl <rechnung@tischlerei-groessl.example>'
+subject = 'Rechnung 2026-118'
+charset = 'iso-8859-15'
+encoding = 'quoted-printable'
+plain = '''
+Guten Tag Herr Brandt,
+
+anbei die Rechnung 2026-118 über 1.380,00 € für die Fensterbänke.
+Zahlbar bis 24.03.2026 auf folgendes Konto:
+
+IBAN DE89 3704 0044 0532 0130 00
+
+Danke für den Auftrag!
+Jürgen Größl'''
+sees = '''
+Guten Tag Herr Brandt,
+anbei die Rechnung 2026-118 über 1.380,00 € für die Fensterbänke.
+Zahlbar bis 24.03.2026 auf folgendes Konto:
+IBAN DE89 3704 0044 0532 0130 00
+Danke für den Auftrag!
+Jürgen Größl'''
+
+[[mail]]
+name = 'shipping-parcel'
+kind = 'shipping'
+language = 'en'
+from = 'Swift Parcel <track@swiftparcel.example>'
+subject = 'Your parcel arrives today between 13:10 and 14:10'
+html = '''
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>.btn{background:#d40511;color:#fff;padding:12px 20px;text-decoration:none}.btn:hover{background:#a00}.step{color:#999}.on{color:#d40511;font-weight:700}</style></head>
+<body style="margin:0"><center><table width="600"><tr><td><h1>Today, 13:10 – 14:10</h1><p>Driver <b>Kofi</b> has your parcel from <b>Harbor Books</b>.</p>
+<p><span class="on">● Packed</span> &nbsp; <span class="on">● On its way</span> &nbsp; <span class="step">○ Delivered</span></p>
+<p>Tracking number<br><a href="https://swiftparcel.example/t/JD014600006281230704">JD 0146 0000 6281 2307 04</a></p>
+<p><a class="btn" href="https://swiftparcel.example/t/JD014600006281230704">Follow the parcel</a></p>
+<p>Not at home? Choose a neighbor or a parcel shop until 12:30.</p></td></tr></table></center></body></html>'''
+sees = '''
+Today, 13:10 – 14:10
+Driver Kofi has your parcel from Harbor Books.
+● Packed ● On its way ○ Delivered
+Tracking number
+JD 0146 0000 6281 2307 04
+Follow the parcel
+Not at home? Choose a neighbor or a parcel shop until 12:30.'''
+
+[[mail]]
+name = 'shipping-delay-plain'
+kind = 'shipping'
+language = 'en'
+from = 'Galli Luci <spedizioni@galli-luci.example>'
+subject = 'A short delay with order 5512'
+plain = '''
+Dear customer,
+
+two of your six lamps left today:
+
+  1Z 999 AA1 01 2345 6784
+
+The other four follow on Monday. Sorry for the wait -- we have
+added a set of bulbs at no cost.
+
+Track it here: https://galli-luci.example/orders/5512
+
+Marco'''
+sees = '''
+Dear customer,
+two of your six lamps left today:
+1Z 999 AA1 01 2345 6784
+The other four follow on Monday. Sorry for the wait -- we have added a set of bulbs at no cost.
+Track it here: https://galli-luci.example/orders/5512
+Marco'''
+
+[[mail]]
+name = 'shipping-ja'
+kind = 'shipping'
+language = 'ja'
+from = 'みどり便 <info@midoribin.example>'
+subject = 'お荷物お届けのお知らせ'
+charset = 'iso-2022-jp'
+encoding = '7bit'
+plain = '''
+みどり便をご利用いただきありがとうございます。
+
+お届け予定日時:3月18日(水) 午前中
+お問い合わせ番号:4412-8890-1175
+品名:陶器
+
+ご不在の場合は宅配ボックスにお届けします。'''
+sees = '''
+みどり便をご利用いただきありがとうございます。
+お届け予定日時:3月18日(水) 午前中
+お問い合わせ番号:4412-8890-1175
+品名:陶器
+ご不在の場合は宅配ボックスにお届けします。'''
+
+[[mail]]
+name = 'shipping-correio'
+kind = 'shipping'
+language = 'pt'
+from = 'Loja Aurora <pedidos@loja-aurora.example>'
+subject = 'Seu pedido saiu para entrega 🚚'
+html = '''
+<div style="display:none;max-height:0px;overflow:hidden;">Pedido 88120: o entregador passa hoje até as 18h.</div><div style="display:none;max-height:0px;overflow:hidden;">&#847;&zwnj;&nbsp;&#8199;&shy;&#847;&zwnj;&nbsp;&#8199;&shy;&#847;&zwnj;&nbsp;&#8199;&shy;&#847;&zwnj;&nbsp;&#8199;&shy;&#847;&zwnj;&nbsp;&#8199;&shy;&#847;&zwnj;&nbsp;&#8199;&shy;&#847;&zwnj;&nbsp;&#8199;&shy;&#847;&zwnj;&nbsp;&#8199;&shy;&#847;&zwnj;&nbsp;&#8199;&shy;&#847;&zwnj;&nbsp;&#8199;&shy;&#847;&zwnj;&nbsp;&#8199;&shy;&#847;&zwnj;&nbsp;&#8199;&shy;</div>
+<table><tr><td><h2>Oba, Helena! Está chegando 🎉</h2><p>O pedido <b>88120</b> sai para entrega hoje, até as 18h.</p><p>Código de rastreio: <b>BR123456785BR</b></p><p><a href="https://loja-aurora.example/rastreio/88120">Acompanhar entrega</a></p></td></tr></table>'''
+sees = '''
+Oba, Helena! Está chegando 🎉
+O pedido 88120 sai para entrega hoje, até as 18h.
+Código de rastreio: BR123456785BR
+Acompanhar entrega'''
+
+[[mail]]
+name = 'pickup-ready'
+kind = 'shipping'
+language = 'nl'
+from = 'Boekhandel De Kade <winkel@dekade.example>'
+subject = 'Uw boek ligt klaar'
+html = '<p>Beste mevrouw Solberg,</p><p>&lsquo;De avonden&rsquo; ligt voor u klaar. Wij bewaren het tot en met <em>zaterdag 21 maart</em>.</p><p>Openingstijden: di&ndash;za, 9.30&ndash;18.00&nbsp;uur</p><p>Tot dan!<br>De Kade</p>'
+sees = '''
+Beste mevrouw Solberg,
+‘De avonden’ ligt voor u klaar. Wij bewaren het tot en met zaterdag 21 maart.
+Openingstijden: di–za, 9.30–18.00 uur
+Tot dan!
+De Kade'''
+
+[[mail]]
+name = 'code-bank'
+kind = 'codes'
+language = 'en'
+from = 'Fjord Bank <no-reply@fjordbank.example>'
+subject = 'Your one-time code'
+html = '<html><body><table align="center" width="480"><tr><td align="center"><p>Use this code to sign in:</p><p style="font-size:34px;letter-spacing:8px;font-family:monospace">482913</p><p>It is valid for 10 minutes. We never ask for it by phone.</p></td></tr></table></body></html>'
+sees = '''
+Use this code to sign in:
+482913
+It is valid for 10 minutes. We never ask for it by phone.'''
+
+[[mail]]
+name = 'code-spaced-digits'
+kind = 'codes'
+language = 'en'
+from = 'Pebble <security@pebble.example>'
+subject = 'Confirm your email'
+html = '<html><head><style>.c td{border:1px solid #ddd;font-size:24px;padding:10px 14px}</style></head><body><p>Enter this code in the app:</p><table class="c"><tr><td>7</td><td>0</td><td>4</td><td>1</td><td>8</td><td>6</td></tr></table><p>Did you not ask for it? Then you can ignore this message.</p></body></html>'
+sees = '''
+Enter this code in the app:
+7 0 4 1 8 6
+Did you not ask for it? Then you can ignore this message.'''
+
+[[mail]]
+name = 'code-de'
+kind = 'codes'
+language = 'de'
+from = 'Stadtwerke Nord <konto@stadtwerke-nord.example>'
+subject = 'Ihr Bestätigungscode'
+charset = 'windows-1252'
+encoding = 'quoted-printable'
+plain = '''
+Hallo,
+
+Ihr Bestätigungscode lautet: 391 027
+
+Bitte geben Sie ihn innerhalb von 15 Minuten ein. Schließen Sie das Fenster nicht.
+
+Ihre Stadtwerke Nord'''
+sees = '''
+Hallo,
+Ihr Bestätigungscode lautet: 391 027
+Bitte geben Sie ihn innerhalb von 15 Minuten ein. Schließen Sie das Fenster nicht.
+Ihre Stadtwerke Nord'''
+
+[[mail]]
+name = 'code-pt-letters'
+kind = 'codes'
+language = 'pt'
+from = 'Escola Saber <acesso@escolasaber.example>'
+subject = 'Código de acesso: K7PX-20'
+plain = '''
+Olá, Helena!
+
+Seu código de acesso à plataforma é K7PX-20.
+Ele vale por 24 horas.
+
+Equipe Escola Saber'''
+sees = '''
+Olá, Helena!
+Seu código de acesso à plataforma é K7PX-20.
+Ele vale por 24 horas.
+Equipe Escola Saber'''
+
+[[mail]]
+name = 'code-ar'
+kind = 'codes'
+language = 'ar'
+from = 'تطبيق نجمة <no-reply@najma.example>'
+subject = 'رمز التحقق'
+html = '<html dir="rtl" lang="ar"><body style="text-align:right;font-family:Tahoma"><p>مرحبًا،</p><p>رمز التحقق الخاص بك هو <b dir="ltr">650284</b></p><p>صالح لمدة 5 دقائق. لا تشاركه مع أحد.</p></body></html>'
+sees = '''
+مرحبًا،
+رمز التحقق الخاص بك هو 650284
+صالح لمدة 5 دقائق. لا تشاركه مع أحد.'''
+
+[[mail]]
+name = 'code-magic-link'
+kind = 'codes'
+language = 'en'
+from = 'Kiln <login@kiln.example>'
+subject = 'Sign in to Kiln'
+html = '<div style="font-family:system-ui"><h3>Sign in to Kiln</h3><p>Click the button to sign in. The link works once, for 15 minutes.</p><p><a href="https://kiln.example/auth/verify?token=eyA2b9x1QmZk7TtU0vWc" style="background:#111;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">Sign in</a></p><p>Or type this code: <code style="font-size:18px">BRICK-OVEN-42</code></p><p style="color:#888">Sent to agent@agents.test from Oslo, Norway</p></div>'
+sees = '''
+Sign in to Kiln
+Click the button to sign in. The link works once, for 15 minutes.
+Sign in
+Or type this code: BRICK-OVEN-42
+Sent to agent@agents.test from Oslo, Norway'''
+
+[[mail]]
+name = 'reset-forum'
+kind = 'password resets'
+language = 'en'
+from = 'Garden Forum <noreply@gardenforum.example>'
+subject = '[Garden Forum] Password reset'
+plain = '''
+Someone asked to reset the password of the following account:
+
+Site Name: Garden Forum
+
+Username: mika
+
+If this was a mistake, ignore this email and nothing will happen.
+
+To reset your password, visit the following address:
+
+https://gardenforum.example/wp-login.php?action=rp&key=N0c7rLq2VfXw9sYb1TzD&login=mika
+
+This request came from the IP address 203.0.113.54.'''
+sees = '''
+Someone asked to reset the password of the following account:
+Site Name: Garden Forum
+Username: mika
+If this was a mistake, ignore this email and nothing will happen.
+To reset your password, visit the following address:
+https://gardenforum.example/wp-login.php?action=rp&key=N0c7rLq2VfXw9sYb1TzD&login=mika
+This request came from the IP address 203.0.113.54.'''
+
+[[mail]]
+name = 'reset-long-link'
+kind = 'password resets'
+language = 'en'
+from = 'Atlas CRM <support@atlascrm.example>'
+subject = 'Reset your password'
+html = '<!DOCTYPE html><html><head><style>body{background:#f6f9fc}.box{background:#fff;padding:32px}.small{font-size:12px;color:#8898aa;word-break:break-all}</style></head><body><div class="box"><p>Hi Omar,</p><p>We got a request to change the password of your Atlas account.</p><p><a href="https://atlascrm.example/r/6f1d0c" style="color:#ffffff;background-color:#635bff;padding:8px 14px">Choose a new password</a></p><p class="small">If the button does not work, copy this link: https://atlascrm.example/r/6f1d0c</p><p>If it was not you, tell us and keep your old password.</p></div></body></html>'
+sees = '''
+Hi Omar,
+We got a request to change the password of your Atlas account.
+Choose a new password
+If the button does not work, copy this link: https://atlascrm.example/r/6f1d0c
+If it was not you, tell us and keep your old password.'''
+
+[[mail]]
+name = 'reset-es'
+kind = 'password resets'
+language = 'es'
+from = 'Biblioteca Municipal <cuentas@biblioteca-municipal.example>'
+subject = 'Cambio de contraseña'
+html = '<p>Hola:</p><p>Has pedido una contraseña nueva para el carné <b>00417-B</b>.</p><p><a href="https://biblioteca-municipal.example/clave/00417">biblioteca-municipal.example/clave/00417</a></p><p>El enlace caduca en 1&nbsp;hora. ¡Gracias!</p>'
+sees = '''
+Hola:
+Has pedido una contraseña nueva para el carné 00417-B.
+biblioteca-municipal.example/clave/00417
+El enlace caduca en 1 hora. ¡Gracias!'''
+
+[[mail]]
+name = 'password-changed'
+kind = 'password resets'
+language = 'en'
+from = 'Kiln <security@kiln.example>'
+subject = 'Your password was changed'
+html = '<table cellpadding="0" cellspacing="0" style="width:100%"><tbody><tr><td style="padding:20px"><p>The password of your account was changed on 6 Mar 2026 at 07:55 UTC.</p><table><tr><td style="color:#666">Device</td><td>Firefox on Linux</td></tr><tr><td style="color:#666">Place</td><td>Tampere, Finland</td></tr></table><p>Was it not you? <a href="https://kiln.example/lock">Lock the account</a>.</p></td></tr></tbody></table>'
+sees = '''
+The password of your account was changed on 6 Mar 2026 at 07:55 UTC.
+Device Firefox on Linux
+Place Tampere, Finland
+Was it not you? Lock the account.'''
+
+[[mail]]
+name = 'news-courses'
+kind = 'newsletters'
+language = 'en'
+from = 'Willow Workshop <hello@willowworkshop.example>'
+subject = 'Three new courses for spring'
+encoding = 'quoted-printable'
+headers = [
+  'List-Unsubscribe: <https://willowworkshop.example/u/81>',
+  'List-Unsubscribe-Post: List-Unsubscribe=One-Click',
+]
+html = '''
+<!doctype html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+<!--[if gte mso 15]><xml><o:OfficeDocumentSettings><o:AllowPNG/><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->
+<meta charset="UTF-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Three new courses for spring</title>
+<style type="text/css">
+p{margin:10px 0;padding:0}
+table{border-collapse:collapse}
+h1,h2,h3,h4,h5,h6{display:block;margin:0;padding:0}
+img,a img{border:0;height:auto;outline:none;text-decoration:none}
+body,#bodyTable,#bodyCell{height:100%;margin:0;padding:0;width:100%}
+.mcnPreviewText{display:none !important}
+#outlook a{padding:0}
+.ReadMsgBody,.ExternalClass{width:100%}
+a[href^=tel],a[href^=sms]{color:inherit;cursor:default;text-decoration:none}
+a[x-apple-data-detectors]{color:inherit !important;text-decoration:none !important}
+.templateContainer{max-width:600px !important}
+.mcnButton{font-weight:bold;text-decoration:none}
+@media only screen and (max-width: 480px){body,table,td,p,a,li,blockquote{-webkit-text-size-adjust:none !important}.mcnImage{width:100% !important}.mcnTextContent{padding-right:18px !important}}
+</style></head>
+<body>
+<!--*|IF:MC_PREVIEW_TEXT|*--><!--[if !gte mso 9]><!----><span class="mcnPreviewText" style="display:none; font-size:0px; line-height:0px; max-height:0px; max-width:0px; opacity:0; overflow:hidden; visibility:hidden; mso-hide:all;">Pottery, bookbinding and a weekend with wild herbs.</span><!--<![endif]--><!--*|END:IF|*-->
+<center><table id="bodyTable" align="center" width="100%"><tr><td id="bodyCell"><table class="templateContainer">
+<tr><td class="mcnTextContent"><h1>Three new courses for spring</h1><p>Dear Liv,</p><p>The workshop smells of clay again. This season we have:</p>
+<ul><li><strong>Pottery for beginners</strong>, Tuesdays at 18:30</li><li><strong>Bookbinding</strong>, 21 and 28 March</li><li><strong>A weekend with wild herbs</strong>, 11–12 April</li></ul></td></tr>
+<tr><td><a class="mcnButton" title="Save my place" href="https://willowworkshop.example/spring" style="color:#FFFFFF;background-color:#3f7d58;padding:14px">Save my place</a></td></tr>
+<tr><td class="mcnTextContent" style="color:#656565;font-size:12px"><em>Copyright © 2026 Willow Workshop, all rights reserved.</em><br><br>Want to change how you receive these emails?<br>You can <a href="https://willowworkshop.example/prefs">update your preferences</a> or <a href="https://willowworkshop.example/u/81">unsubscribe from this list</a>.</td></tr>
+</table></td></tr></table></center></body></html>'''
+sees = '''
+Three new courses for spring
+Dear Liv,
+The workshop smells of clay again. This season we have:
+Pottery for beginners, Tuesdays at 18:30
+Bookbinding, 21 and 28 March
+A weekend with wild herbs, 11–12 April
+Save my place
+Copyright © 2026 Willow Workshop, all rights reserved.
+Want to change how you receive these emails?
+You can update your preferences or unsubscribe from this list.'''
+
+[[mail]]
+name = 'news-two-columns'
+kind = 'newsletters'
+language = 'en'
+from = 'The Tidewater Post <news@tidewaterpost.example>'
+subject = 'Morning edition: the bridge opens'
+encoding = 'base64'
+html = '''
+<html><head><style>
+.show-mobile,.show-mobile *{display:none;mso-hide:all;font-size:0;max-height:0;line-height:0;overflow:hidden}
+.col{display:inline-block;width:290px;vertical-align:top}
+h2{font-family:Georgia,serif;color:#121212}
+@media screen and (max-width:600px){.col{width:100%!important}.hide-mobile{display:none!important}.show-mobile,.show-mobile *{display:block!important;max-height:none!important;font-size:15px!important;line-height:1.4!important}}
+</style></head><body bgcolor="#ffffff">
+<div style="font-size:0;line-height:0;color:#ffffff;display:none">The bridge opens at noon, and rain is on its way.</div>
+<div class="hide-mobile"><p>Friday, March 6 | <a href="https://tidewaterpost.example/web">Read online</a></p></div>
+<div class="show-mobile"><p>Fri, Mar 6 | <a href="https://tidewaterpost.example/web">Online</a></p></div>
+<h2>The bridge opens at noon</h2><p>After two years of work, the first cars cross today. The mayor cuts the ribbon at 11:45.</p>
+<div style="font-size:0"><div class="col" style="font-size:14px"><h3>Weather</h3><p>Rain from the west, 8°C.</p></div><div class="col" style="font-size:14px"><h3>Sports</h3><p>Harbor United 2, Quay Rovers 2.</p></div></div>
+<p style="font-size:11px;color:#767676">You receive this because you subscribed. <a href="https://tidewaterpost.example/bye">Stop it</a></p></body></html>'''
+sees = '''
+Friday, March 6 | Read online
+The bridge opens at noon
+After two years of work, the first cars cross today. The mayor cuts the ribbon at 11:45.
+Weather
+Rain from the west, 8°C.
+Sports
+Harbor United 2, Quay Rovers 2.
+You receive this because you subscribed. Stop it'''
+
+[[mail]]
+name = 'news-dark-mode'
+kind = 'newsletters'
+language = 'en'
+from = 'Pixelgarden <weekly@pixelgarden.example>'
+subject = 'Weekly #212 — color, type and a tiny robot'
+html = '''
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><style>
+:root{color-scheme:light dark;supported-color-schemes:light dark}
+body{background:#ffffff;color:#222222}
+.logo-dark{display:none}
+.card{background:#f3f3f3;border-radius:12px;padding:20px}
+@media (prefers-color-scheme:dark){body{background:#101010!important;color:#eeeeee!important}.card{background:#1e1e1e!important}.logo-light{display:none!important}.logo-dark{display:block!important}}
+[data-ogsc] .logo-light{display:none!important}
+</style></head><body><img class="logo-light" src="https://pixelgarden.example/l.png" alt="Pixelgarden" width="120"><img class="logo-dark" src="https://pixelgarden.example/d.png" alt="Pixelgarden" width="120">
+<h1>Weekly #212</h1><div class="card"><h2>1. Contrast is not a taste</h2><p>Nadia shows why <code>#777</code> on white fails, with 14 examples.</p><p><a href="https://pixelgarden.example/212/1">Read it →</a></p></div>
+<div class="card"><h2>2. A tiny robot 🤖</h2><p>It draws with one pencil, and it is <b><i>slow</i></b>.</p><p><a href="https://pixelgarden.example/212/2">Watch it →</a></p></div>
+<p style="color:#767676">Made with tea in Turku.</p></body></html>'''
+sees = '''
+Weekly #212
+1. Contrast is not a taste
+Nadia shows why #777 on white fails, with 14 examples.
+Read it →
+2. A tiny robot 🤖
+It draws with one pencil, and it is slow.
+Watch it →
+Made with tea in Turku.'''
+
+[[mail]]
+name = 'news-foundation-grid'
+kind = 'newsletters'
+language = 'pt'
+from = 'Feira da Praça <novidades@feiradapraca.example>'
+subject = 'O que tem na feira neste sábado'
+html = '''
+<html><head><style>
+table.body{background:#f3f3f3;width:100%}
+.hide-for-large{display:none!important;mso-hide:all;overflow:hidden;max-height:0;font-size:0;width:0;line-height:0}
+.small-12{width:50%}
+.spacer td{height:16px;font-size:16px;line-height:16px}
+@media only screen and (max-width:596px){.hide-for-large{display:block!important;width:auto!important;overflow:visible!important;max-height:none!important;font-size:inherit!important;line-height:inherit!important}.show-for-large{display:none!important}.small-12{width:100%!important}}
+</style></head><body><span class="preheader" style="color:#f3f3f3;display:none!important;font-size:1px;line-height:1px;max-height:0;max-width:0;mso-hide:all!important;opacity:0;overflow:hidden;visibility:hidden">Morango, queijo e música a partir das 9h.</span>
+<table class="body"><tr><td align="center"><table class="spacer"><tr><td>&#xA0;</td></tr></table>
+<h1>Sábado tem feira!</h1><p class="show-for-large">Venha cedo: das 7h às 13h, na Praça das Mangueiras.</p><p class="hide-for-large">Das 7h às 13h, na praça.</p>
+<table><tr><th class="small-12"><h4>Na barraca da Rosa</h4><p>Morango a R$ 9,00 a caixa</p></th><th class="small-12"><h4>No palco</h4><p>Choro às 10h, com o Trio Jabuticaba</p></th></tr></table>
+<p><small>Você recebe este e-mail porque se cadastrou na barraca de informações. <a href="https://feiradapraca.example/sair">Sair da lista</a></small></p></td></tr></table></body></html>'''
+sees = '''
+Sábado tem feira!
+Venha cedo: das 7h às 13h, na Praça das Mangueiras.
+Na barraca da Rosa
+Morango a R$ 9,00 a caixa
+No palco
+Choro às 10h, com o Trio Jabuticaba
+Você recebe este e-mail porque se cadastrou na barraca de informações. Sair da lista'''
+
+[[mail]]
+name = 'news-plain-only'
+kind = 'newsletters'
+language = 'en'
+from = 'Slow Radio <letters@slowradio.example>'
+subject = 'Slow Radio 88: the lighthouse keeper'
+plain = '''
+SLOW RADIO 88
+=============
+
+This week: an hour with Edda, who kept the light at Skarn
+for thirty-one years.
+
+* Listen: https://slowradio.example/88
+* Read the transcript: https://slowradio.example/88/text
+
+"You do not watch the sea," she says. "You listen to it."
+
+--
+You get this letter on Sundays.
+Leave: https://slowradio.example/leave?u=7c1d'''
+sees = '''
+SLOW RADIO 88
+This week: an hour with Edda, who kept the light at Skarn for thirty-one years.
+Listen: https://slowradio.example/88
+Read the transcript: https://slowradio.example/88/text
+"You do not watch the sea," she says. "You listen to it."
+You get this letter on Sundays.
+Leave: https://slowradio.example/leave?u=7c1d'''
+
+[[mail]]
+name = 'news-image-heavy'
+kind = 'newsletters'
+language = 'fr'
+from = 'Maison Vannier <lettre@maison-vannier.example>'
+subject = 'La collection de printemps est là'
+html = '''
+<html><body style="margin:0;background:#fff"><div style="display:none">Lin, coton et couleurs douces : découvrez la collection de printemps.</div><table width="640" align="center"><tr><td><a href="https://maison-vannier.example/printemps"><img src="https://maison-vannier.example/hero.jpg" width="640" height="420" alt="Une femme en robe de lin devant la mer" style="display:block"></a></td></tr>
+<tr><td align="center" style="padding:20px;font-family:Didot,serif"><p style="font-size:24px">Le printemps, en lin</p><p>Livraison offerte dès 80&nbsp;€ jusqu’au 22&nbsp;mars.</p></td></tr>
+<tr><td align="center"><a href="https://maison-vannier.example/robes">Robes</a> &nbsp;|&nbsp; <a href="https://maison-vannier.example/chemises">Chemises</a> &nbsp;|&nbsp; <a href="https://maison-vannier.example/maison">Maison</a></td></tr></table></body></html>'''
+sees = '''
+Le printemps, en lin
+Livraison offerte dès 80 € jusqu’au 22 mars.
+Robes | Chemises | Maison'''
+
+[[mail]]
+name = 'news-hero-over-picture'
+kind = 'newsletters'
+language = 'en'
+from = 'Highland Trails <walks@highlandtrails.example>'
+subject = 'Walks for a long weekend'
+html = '''
+<html><body><table width="600" cellpadding="0" cellspacing="0"><tr><td background="https://highlandtrails.example/glen.jpg" bgcolor="#1f3a2d" width="600" height="300" valign="middle" style="background-image:url('https://highlandtrails.example/glen.jpg');background-size:cover"><h1 style="color:#ffffff;text-align:center;margin:0">Four walks for a long weekend</h1><p style="color:#ffffff;text-align:center">From 6 to 21 km, all with a train station at the end</p></td></tr></table>
+<p>Our favorite is the <a href="https://highlandtrails.example/glen">Glen Orrin round</a>: 14 km, 520 m of climb, one good tea room.</p></body></html>'''
+sees = '''
+Four walks for a long weekend
+From 6 to 21 km, all with a train station at the end
+Our favorite is the Glen Orrin round: 14 km, 520 m of climb, one good tea room.'''
+
+[[mail]]
+name = 'news-preheader-says-more'
+kind = 'newsletters'
+language = 'en'
+from = 'Fieldnotes <hi@fieldnotes.example>'
+subject = 'Fieldnotes in March'
+html = '<html><body><div style="display:none;max-height:0;overflow:hidden;mso-hide:all">Also inside: a discount for readers in the north, and how we lost a drone. Open before Sunday!&#8203;&#8203;&#8203;&#8203;&#8203;&#8203;</div><h1>March</h1><p>We spent the month counting lapwings. There were 212.</p><p><a href="https://fieldnotes.example/march">The full count</a></p></body></html>'
+sees = '''
+March
+We spent the month counting lapwings. There were 212.
+The full count'''
+
+[[mail]]
+name = 'news-soft-hyphens'
+kind = 'newsletters'
+language = 'de'
+from = 'Stadtbibliothek <newsletter@stadtbibliothek-see.example>'
+subject = 'Veranstaltungen im April'
+html = '<html lang="de"><body><h2>Veran&shy;staltungs&shy;kalender</h2><p>Am 9.&nbsp;April liest Ilse Aichberg aus ihrem Roman. Die Vor&shy;ver&shy;kaufs&shy;stelle &ouml;ffnet um 10&nbsp;Uhr.</p><p>Kinder&shy;nach&shy;mittag: jeden Mittwoch, 15&nbsp;Uhr, im Ober&shy;geschoss.</p></body></html>'
+sees = '''
+Veranstaltungskalender
+Am 9. April liest Ilse Aichberg aus ihrem Roman. Die Vorverkaufsstelle öffnet um 10 Uhr.
+Kindernachmittag: jeden Mittwoch, 15 Uhr, im Obergeschoss.'''
+
+[[mail]]
+name = 'news-hebrew'
+kind = 'newsletters'
+language = 'he'
+from = 'מאפיית הדרים <shalom@hadarim.example>'
+subject = 'חלות לשבת 🍞'
+html = '<html dir="rtl"><head><style>.pre{display:none;font-size:0;max-height:0}</style></head><body><div class="pre">הזמינו עד יום חמישי ב-14:00</div><h1>חלות לשבת</h1><p>הזמינו עד יום חמישי בשעה 14:00 ותקבלו חלה קטנה במתנה.</p><p>מחיר: 18 ₪ · משלוח: 10 ₪</p><p><a href="https://hadarim.example/order">להזמנה</a></p></body></html>'
+sees = '''
+חלות לשבת
+הזמינו עד יום חמישי בשעה 14:00 ותקבלו חלה קטנה במתנה.
+מחיר: 18 ₪ · משלוח: 10 ₪
+להזמנה'''
+
+[[mail]]
+name = 'news-ordered-steps'
+kind = 'newsletters'
+language = 'en'
+from = 'Sourdough Club <club@sourdough.example>'
+subject = 'Your starter, day by day'
+html = '<html><body><h2>Your starter, day by day</h2><ol><li>Mix 50 g flour and 50 g water.</li><li>Wait 24 hours. Do nothing.</li><li>Throw half away, feed it again.</li></ol><blockquote>Patience is an ingredient. <cite>Ines, club baker</cite></blockquote><details open><summary>Which flour?</summary><p>Rye works best.</p></details></body></html>'
+sees = '''
+Your starter, day by day
+Mix 50 g flour and 50 g water.
+Wait 24 hours. Do nothing.
+Throw half away, feed it again.
+Patience is an ingredient. Ines, club baker
+Which flour?
+Rye works best.'''
+
+[[mail]]
+name = 'news-countdown'
+kind = 'newsletters'
+language = 'en'
+from = 'Lanternfest <tickets@lanternfest.example>'
+subject = 'Last tickets'
+html = '<html><head><style>.t{font-size:40px;color:#c2410c}.u{text-transform:uppercase;letter-spacing:2px;font-size:11px}.strike{text-decoration:line-through;color:#9ca3af}</style></head><body><table align="center"><tr><td class="t">03</td><td class="t">:</td><td class="t">14</td></tr><tr><td class="u">days</td><td></td><td class="u">hours</td></tr></table><p>Tickets are <span class="strike">€24</span> <b>€18</b> until the lanterns are lit.</p><p><s>Friday</s> Saturday is almost full.</p></body></html>'
+sees = '''
+03 : 14
+days hours
+Tickets are €24 €18 until the lanterns are lit.
+Friday Saturday is almost full.'''
+
+[[mail]]
+name = 'invite-google'
+kind = 'invitations'
+language = 'en'
+from = 'Liv Solberg <liv@solberg.example>'
+subject = 'Invitation: Planning for the fair @ Wed Mar 11, 2026 4pm - 4:30pm (CET)'
+plain = '''
+Planning for the fair
+Wednesday Mar 11, 2026, 4pm - 4:30pm Central European Time
+
+Agenda: stands, prices, who brings the table'''
+html = '''
+<div style="display: none; font-size: 1px; color: #fff; line-height: 1px; height: 0; max-height: 0; width: 0; max-width: 0; opacity: 0; overflow: hidden;" itemprop="name">Planning for the fair</div>
+<span itemscope itemtype="http://schema.org/InformAction"><span style="display:none" itemprop="about" itemscope itemtype="http://schema.org/Person"><meta itemprop="description" content="Invitation from Liv Solberg"/></span><div><table cellspacing="0" cellpadding="0" border="0" role="presentation" align="center" style="width:100%"><tbody><tr><td><h2 class="primary-text">When</h2><span><time itemprop="startDate" datetime="20260311T150000Z"></time><time itemprop="endDate" datetime="20260311T153000Z"></time>Wednesday Mar 11, 2026 ⋅ 4pm – 4:30pm (Central European Time)</span><h2>Location</h2><span itemprop="location">Harbor Books, second floor</span><div><a href="https://maps.example/?q=Harbor+Books">View map</a></div><h2>Agenda</h2><div>stands, prices, who brings the table</div><h2>Guests</h2><div><span><span itemprop="name">Liv Solberg</span> - organizer</span></div><div>agent@agents.test</div></td></tr></tbody></table></div></span>'''
+calendar = '''
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Google Inc//Google Calendar 70.9054//EN
+METHOD:REQUEST
+BEGIN:VEVENT
+UID:5h2k1v@calendar.example
+DTSTAMP:20260304T101500Z
+DTSTART:20260311T150000Z
+DTEND:20260311T153000Z
+SUMMARY:Planning for the fair
+LOCATION:Harbor Books\, second floor
+DESCRIPTION:Agenda: stands\, prices\, who brings the table
+ORGANIZER;CN=Liv Solberg:mailto:liv@solberg.example
+ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:agent@agents.test
+SEQUENCE:0
+STATUS:CONFIRMED
+END:VEVENT
+END:VCALENDAR'''
+sees = '''
+When
+Wednesday Mar 11, 2026 ⋅ 4pm – 4:30pm (Central European Time)
+Location
+Harbor Books, second floor
+View map
+Agenda
+stands, prices, who brings the table
+Guests
+Liv Solberg - organizer
+agent@agents.test'''
+[[mail.files]]
+name = 'invite.ics'
+type = 'application/ics; name="invite.ics"'
+text = '''
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Google Inc//Google Calendar 70.9054//EN
+METHOD:REQUEST
+BEGIN:VEVENT
+UID:5h2k1v@calendar.example
+DTSTAMP:20260304T101500Z
+DTSTART:20260311T150000Z
+DTEND:20260311T153000Z
+SUMMARY:Planning for the fair
+LOCATION:Harbor Books\, second floor
+DESCRIPTION:Agenda: stands\, prices\, who brings the table
+ORGANIZER;CN=Liv Solberg:mailto:liv@solberg.example
+ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:agent@agents.test
+SEQUENCE:0
+STATUS:CONFIRMED
+END:VEVENT
+END:VCALENDAR'''
+
+[[mail]]
+name = 'invite-outlook'
+kind = 'invitations'
+language = 'de'
+from = 'Paul Brandt <paul@brandt-studio.example>'
+subject = 'Abnahme Fensterbänke'
+encoding = 'base64'
+headers = [
+  'X-MS-Has-Attach:',
+  'Content-Class: urn:content-classes:calendarmessage',
+]
+html = '<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><style type="text/css" style="display:none;"></style></head><body><div style="font-family:Calibri;font-size:11pt">Hallo zusammen,<br><br>wir schauen uns die neuen Fensterb&auml;nke vor Ort an. Bitte Sicherheitsschuhe mitbringen.<br><br>Gru&szlig;, Paul</div></body></html>'
+calendar = '''
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:Microsoft Exchange Server 2010
+METHOD:REQUEST
+BEGIN:VEVENT
+UID:040000008200E00074C5B7101A82E008
+DTSTAMP:20260304T101500Z
+DTSTART;TZID=W. Europe Standard Time:20260319T080000
+DTEND;TZID=W. Europe Standard Time:20260319T090000
+SUMMARY:Abnahme Fensterbänke
+LOCATION:Schloßstraße 12
+DESCRIPTION:Hallo zusammen\,\n\nwir schauen uns die neuen Fensterbänke vor Ort an.
+ORGANIZER;CN=Paul Brandt:mailto:paul@brandt-studio.example
+ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:agent@agents.test
+SEQUENCE:0
+STATUS:CONFIRMED
+END:VEVENT
+END:VCALENDAR'''
+sees = '''
+Abnahme Fensterbänke
+Schloßstraße 12
+Hallo zusammen,
+wir schauen uns die neuen Fensterbänke vor Ort an. Bitte Sicherheitsschuhe mitbringen.
+Gruß, Paul'''
+
+[[mail]]
+name = 'invite-video-call'
+kind = 'invitations'
+language = 'en'
+from = 'Omar Haddad <omar@haddad.example>'
+subject = 'Weekly sync'
+plain = '''
+Omar Haddad is inviting you to a scheduled video meeting.
+
+Topic: Weekly sync
+Time: Mar 9, 2026 09:30 AM Dubai
+        Every week on Mon, 8 occurrence(s)
+
+Join: https://meet.haddad.example/j/98214470031
+
+Meeting ID: 982 1447 0031
+Passcode: 640812
+
+One tap mobile
++97142001122,,98214470031#,,,,*640812# United Arab Emirates'''
+sees = '''
+Omar Haddad is inviting you to a scheduled video meeting.
+Topic: Weekly sync
+Time: Mar 9, 2026 09:30 AM Dubai
+Every week on Mon, 8 occurrence(s)
+Join: https://meet.haddad.example/j/98214470031
+Meeting ID: 982 1447 0031
+Passcode: 640812
+One tap mobile
++97142001122,,98214470031#,,,,*640812# United Arab Emirates'''
+
+[[mail]]
+name = 'invite-notes-only-in-event'
+kind = 'invitations'
+language = 'en'
+from = 'Noa Levi <noa@levi.example>'
+subject = 'Invitation: Fabric samples'
+plain = 'Noa invites you to an event.'
+sees = '''
+Noa invites you to an event.
+Fabric samples
+24 Herzl Street, floor 2
+Ring twice, the bell sticks.'''
+[[mail.files]]
+name = 'invite.ics'
+type = 'text/calendar; charset=utf-8; method=REQUEST'
+text = '''
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Apple Inc.//macOS 15.3//EN
+METHOD:REQUEST
+BEGIN:VEVENT
+UID:8C1D-44F0@levi.example
+DTSTAMP:20260304T101500Z
+DTSTART;TZID=Asia/Jerusalem:20260318T160000
+DTEND;TZID=Asia/Jerusalem:20260318T164500
+SUMMARY:Fabric samples
+LOCATION:24 Herzl Street\, floor 2
+DESCRIPTION:Ring twice\, the bell sticks.
+ORGANIZER;CN=Noa Levi:mailto:noa@levi.example
+ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:agent@agents.test
+SEQUENCE:0
+STATUS:CONFIRMED
+END:VEVENT
+END:VCALENDAR'''
+
+[[mail]]
+name = 'invite-cancelled'
+kind = 'invitations'
+language = 'pt'
+from = 'Tiago Ferraz <tiago@ferrazobras.example>'
+subject = 'Cancelado: Visita à obra'
+html = '<p>O evento abaixo foi cancelado.</p><p><b>Visita à obra</b><br>sexta-feira, 13 mar. 2026, 14:00–15:00 (Horário de Brasília)</p><p>Motivo: previsão de chuva forte ⛈️</p>'
+calendar = '''
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Google Inc//Google Calendar 70.9054//EN
+METHOD:CANCEL
+BEGIN:VEVENT
+UID:visita@calendar.example
+DTSTAMP:20260304T101500Z
+DTSTART:20260313T170000Z
+DTEND:20260313T180000Z
+SUMMARY:Visita à obra
+DESCRIPTION:
+ORGANIZER;CN=Tiago Ferraz:mailto:tiago@ferrazobras.example
+ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:agent@agents.test
+SEQUENCE:0
+STATUS:CANCELLED
+END:VEVENT
+END:VCALENDAR'''
+sees = '''
+O evento abaixo foi cancelado.
+Visita à obra
+sexta-feira, 13 mar. 2026, 14:00–15:00 (Horário de Brasília)
+Motivo: previsão de chuva forte ⛈️'''
+
+[[mail]]
+name = 'invite-reply-accepted'
+kind = 'invitations'
+language = 'en'
+from = 'Chen Weilin <chen@weilin.example>'
+subject = 'Accepted: Planning for the fair'
+plain = 'Chen Weilin has accepted this invitation.'
+sees = 'Chen Weilin has accepted this invitation.'
+
+[[mail]]
+name = 'away-en'
+kind = 'out of office'
+language = 'en'
+from = 'Ruth Okafor <ruth@okafor-interiors.example>'
+subject = 'Automatic reply: Quote for 24 chairs'
+headers = [
+  'Auto-Submitted: auto-replied',
+  'X-Auto-Response-Suppress: All',
+]
+html = '<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><style><!-- p.MsoNormal {margin:0in;font-size:11.0pt} --></style></head><body><div class="WordSection1"><p class="MsoNormal">Thank you for your message. I am out of the office until Monday, 23 March, and read mail once a day.</p><p class="MsoNormal"><o:p>&nbsp;</o:p></p><p class="MsoNormal">For anything urgent, call Sam on +44 20 7946 0188.</p></div></body></html>'
+sees = '''
+Thank you for your message. I am out of the office until Monday, 23 March, and read mail once a day.
+For anything urgent, call Sam on +44 20 7946 0188.'''
+
+[[mail]]
+name = 'away-pt'
+kind = 'out of office'
+language = 'pt'
+from = 'Helena Prado <helena@pradoarquitetura.example>'
+subject = 'Ausência temporária'
+headers = [
+  'Auto-Submitted: auto-replied',
+  'Precedence: bulk',
+]
+plain = '''
+Olá! Estou de férias de 2 a 13 de março, sem acesso ao e-mail.
+Voltando, respondo por ordem de chegada. 🌴
+
+Urgências: obras@pradoarquitetura.example'''
+sees = '''
+Olá! Estou de férias de 2 a 13 de março, sem acesso ao e-mail.
+Voltando, respondo por ordem de chegada. 🌴
+Urgências: obras@pradoarquitetura.example'''
+
+[[mail]]
+name = 'away-fr'
+kind = 'out of office'
+language = 'fr'
+from = 'Chloé Mercier <chloe@mercier-papier.example>'
+subject = 'Réponse automatique : Livraison du 18'
+charset = 'iso-8859-1'
+encoding = 'quoted-printable'
+headers = [
+  'Auto-Submitted: auto-replied',
+]
+plain = '''
+Bonjour,
+
+Je suis absente jusqu'au 20 mars inclus. L'atelier reste ouvert de 9 h à 17 h.
+
+Chloé Mercier'''
+sees = '''
+Bonjour,
+Je suis absente jusqu'au 20 mars inclus. L'atelier reste ouvert de 9 h à 17 h.
+Chloé Mercier'''
+
+[[mail]]
+name = 'ticket-opened'
+kind = 'out of office'
+language = 'en'
+from = 'Cloudberry Support <support@cloudberry.example>'
+subject = '[#48213] We got your question'
+headers = [
+  'Auto-Submitted: auto-generated',
+]
+plain = '''
+##- Please type your reply above this line -##
+
+Hi there,
+
+Your request (48213) has been received and is being reviewed by our support staff. We usually answer within 6 hours.
+
+To add additional comments, reply to this email.
+
+[ZX81QP-0L2N]'''
+sees = '''
+##- Please type your reply above this line -##
+Hi there,
+Your request (48213) has been received and is being reviewed by our support staff. We usually answer within 6 hours.
+To add additional comments, reply to this email.
+[ZX81QP-0L2N]'''
+
+[[mail]]
+name = 'bounce-postfix'
+kind = 'bounces'
+language = 'en'
+from = 'Mail Delivery System <mailer-daemon@mx.haddad.example>'
+subject = 'Undelivered Mail Returned to Sender'
+headers = [
+  'Auto-Submitted: auto-replied',
+  'Content-Type: multipart/report; report-type=delivery-status; boundary="9B2C41F0.1772620000/mx.haddad.example"',
+]
+body = '''
+This is a MIME-encapsulated message.
+
+--9B2C41F0.1772620000/mx.haddad.example
+Content-Description: Notification
+Content-Type: text/plain; charset=us-ascii
+
+This is the mail system at host mx.haddad.example.
+
+I'm sorry to have to inform you that your message could not
+be delivered to one or more recipients. It's attached below.
+
+<omar.h@haddad.example>: host mx.haddad.example[198.51.100.7] said: 550 5.1.1
+    <omar.h@haddad.example>: Recipient address rejected: User unknown
+
+--9B2C41F0.1772620000/mx.haddad.example
+Content-Description: Delivery report
+Content-Type: message/delivery-status
+
+Reporting-MTA: dns; mx.haddad.example
+Arrival-Date: Wed,  4 Mar 2026 10:15:00 +0000 (UTC)
+
+Final-Recipient: rfc822; omar.h@haddad.example
+Action: failed
+Status: 5.1.1
+
+--9B2C41F0.1772620000/mx.haddad.example
+Content-Description: Undelivered Message Headers
+Content-Type: text/rfc822-headers
+
+From: Agent <agent@agents.test>
+To: omar.h@haddad.example
+Subject: Offer
+
+--9B2C41F0.1772620000/mx.haddad.example--'''
+sees = '''
+This is the mail system at host mx.haddad.example.
+I'm sorry to have to inform you that your message could not be delivered to one or more recipients. It's attached below.
+<omar.h@haddad.example>: host mx.haddad.example[198.51.100.7] said: 550 5.1.1 <omar.h@haddad.example>: Recipient address rejected: User unknown'''
+
+[[mail]]
+name = 'bounce-mailbox-full'
+kind = 'bounces'
+language = 'en'
+from = 'Mail Delivery Subsystem <mailer-daemon@bigmail.example>'
+subject = 'Delivery Status Notification (Delay)'
+headers = [
+  'Auto-Submitted: auto-replied',
+]
+html = '''
+<html><head><style>*{font-family:Roboto,"Helvetica Neue",Helvetica,Arial,sans-serif}</style></head><body><table cellpadding="0" cellspacing="0" class="email-wrapper" style="padding-top:32px;background-color:#ffffff;"><tbody><tr><td><img src="cid:icon.png" alt="Error Icon"></td></tr><tr><td><h2 style="font-size:16px">Delivery incomplete</h2></td></tr><tr><td>There was a temporary problem delivering your message to <a style='color:#212121;text-decoration:none'><b>liv@solberg.example</b></a>. The mailbox is full. We will retry for 47 more hours. You'll be notified if the delivery fails permanently.</td></tr></tbody></table></body></html>'''
+sees = '''
+Delivery incomplete
+There was a temporary problem delivering your message to liv@solberg.example. The mailbox is full. We will retry for 47 more hours. You'll be notified if the delivery fails permanently.'''
+[[mail.files]]
+name = 'icon.png'
+type = 'image/png'
+id = 'icon.png'
+base64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+
+[[mail]]
+name = 'bounce-exchange-es'
+kind = 'bounces'
+language = 'es'
+from = 'Microsoft Outlook <postmaster@casadelrio.example>'
+subject = 'No se puede entregar: Factura'
+headers = [
+  'Auto-Submitted: auto-replied',
+]
+html = '''
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body><p><b><font color="#000066" size="3" face="Arial">Error de entrega a los siguientes destinatarios o grupos:</font></b></p><font color="#000000" size="2" face="Tahoma"><p><a href="mailto:reserva@casadelrio.example">reserva@casadelrio.example</a><br>No se encuentra la dirección de correo electrónico que especificó. Compruebe la dirección e intente enviar el mensaje de nuevo.</p></font><br><font color="#808080" size="2" face="Tahoma"><p><b>Información de diagnóstico para los administradores:</b></p><p>Remote Server returned '550 5.1.10 RESOLVER.ADR.RecipientNotFound; Recipient not found by SMTP address lookup'</p></font></body></html>'''
+sees = '''
+Error de entrega a los siguientes destinatarios o grupos:
+reserva@casadelrio.example
+No se encuentra la dirección de correo electrónico que especificó. Compruebe la dirección e intente enviar el mensaje de nuevo.
+Información de diagnóstico para los administradores:
+Remote Server returned '550 5.1.10 RESOLVER.ADR.RecipientNotFound; Recipient not found by SMTP address lookup''''
+
+[[mail]]
+name = 'list-plain-footer'
+kind = 'mailing lists'
+language = 'en'
+from = 'Edda Skarn via Beekeepers <beekeepers@lists.hive.example>'
+subject = '[Beekeepers] Early swarms this year?'
+headers = [
+  'List-Id: Beekeepers <beekeepers.lists.hive.example>',
+  'List-Post: <mailto:beekeepers@lists.hive.example>',
+  'Precedence: list',
+  'Sender: beekeepers-bounces@lists.hive.example',
+]
+plain = '''
+Hi all,
+
+we already saw the first scouts on Sunday, at 11 degrees C. Is anybody
+else that early? Last year it was 9 April here.
+
+Edda
+
+_______________________________________________
+Beekeepers mailing list -- beekeepers@lists.hive.example
+To unsubscribe send an email to beekeepers-leave@lists.hive.example'''
+sees = '''
+Hi all,
+we already saw the first scouts on Sunday, at 11 degrees C. Is anybody else that early? Last year it was 9 April here.
+Edda
+Beekeepers mailing list -- beekeepers@lists.hive.example
+To unsubscribe send an email to beekeepers-leave@lists.hive.example'''
+
+[[mail]]
+name = 'list-keeps-the-sender'
+kind = 'mailing lists'
+language = 'en'
+from = 'Owen Price <owen@pricefamily.example>'
+subject = 'Re: [Beekeepers] Early swarms this year?'
+unsigned = true
+headers = [
+  'In-Reply-To: <list-keeps-the-sender@example.net>',
+  'List-Id: Beekeepers <beekeepers.lists.hive.example>',
+  'Precedence: list',
+  'Sender: beekeepers-bounces@lists.hive.example',
+]
+plain = '''
+On 05/03/2026 08:12, Edda Skarn wrote:
+> we already saw the first scouts on Sunday, at 11 degrees C. Is anybody
+> else that early?
+
+Two weeks later than you, and 300 m higher up.
+
+Owen
+_______________________________________________
+Beekeepers mailing list -- beekeepers@lists.hive.example'''
+sees = '''
+On 05/03/2026 08:12, Edda Skarn wrote:
+we already saw the first scouts on Sunday, at 11 degrees C. Is anybody else that early?
+Two weeks later than you, and 300 m higher up.
+Owen
+Beekeepers mailing list -- beekeepers@lists.hive.example'''
+
+[[mail]]
+name = 'list-breaks-the-signature'
+kind = 'mailing lists'
+language = 'en'
+from = 'Isla Reid <isla@strict-mail.example>'
+subject = '[Beekeepers] Oxalic acid in winter'
+unsigned = true
+dmarc = 'v=DMARC1; p=reject'
+headers = [
+  'List-Id: Beekeepers <beekeepers.lists.hive.example>',
+  'Precedence: list',
+  'Sender: beekeepers-bounces@lists.hive.example',
+]
+plain = '''
+Did anybody treat below zero? The leaflet says 3 degrees at least.
+
+Isla
+_______________________________________________
+Beekeepers mailing list -- beekeepers@lists.hive.example'''
+sees = '''
+Did anybody treat below zero? The leaflet says 3 degrees at least.
+Isla
+Beekeepers mailing list -- beekeepers@lists.hive.example'''
+
+[[mail]]
+name = 'list-patch'
+kind = 'mailing lists'
+language = 'en'
+from = 'Nadia Rehn <nadia@tinyparser.example>'
+subject = '[PATCH 1/2] parser: keep the last line without a newline'
+headers = [
+  'List-Id: <tinyparser-devel.lists.tinyparser.example>',
+  'X-Mailer: git-send-email 2.43.0',
+]
+plain = '''
+The reader dropped the last line of a file that does not end with a
+newline. Keep it, and say so in the tests.
+
+Signed-off-by: Nadia Rehn <nadia@tinyparser.example>
+---
+ parser/read.c | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/parser/read.c b/parser/read.c
+index 3f1c2aa..9b0d4e1 100644
+--- a/parser/read.c
++++ b/parser/read.c
+@@ -41,9 +41,9 @@ static int next_line(struct reader *r)
+ 	char *end = memchr(r->at, '\n', r->left);
+-	if (!end)
+-		return 0;
++	if (!end && r->left == 0)
++		return 0;
+ 	return emit(r, end ? end : r->at + r->left);
+-- 
+2.43.0'''
+sees = '''
+The reader dropped the last line of a file that does not end with a newline. Keep it, and say so in the tests.
+Signed-off-by: Nadia Rehn <nadia@tinyparser.example>
+parser/read.c | 6 +++---
+1 file changed, 3 insertions(+), 3 deletions(-)
+diff --git a/parser/read.c b/parser/read.c
+index 3f1c2aa..9b0d4e1 100644
+--- a/parser/read.c
++++ b/parser/read.c
+@@ -41,9 +41,9 @@ static int next_line(struct reader *r)
+char *end = memchr(r->at, '\n', r->left);
+- if (!end)
+- return 0;
++ if (!end && r->left == 0)
++ return 0;
+return emit(r, end ? end : r->at + r->left);
+2.43.0'''
+
+[[mail]]
+name = 'list-digest'
+kind = 'mailing lists'
+language = 'en'
+from = 'choir-request@lists.stolav.example'
+subject = 'Choir Digest, Vol 41, Issue 7'
+headers = [
+  'List-Id: <choir.lists.stolav.example>',
+  'Precedence: list',
+]
+plain = '''
+Send Choir mailing list submissions to
+	choir@lists.stolav.example
+
+Today's Topics:
+
+   1. Rehearsal moves to the crypt (Marit)
+   2. Tenors!! (Jonas)
+
+
+----------------------------------------------------------------------
+
+Message: 1
+Date: Mon, 2 Mar 2026 19:02:11 +0100
+From: Marit <marit@stolav.example>
+Subject: Rehearsal moves to the crypt
+
+The nave is being painted. Bring a jumper, it is 12°C down there.
+
+------------------------------
+
+Message: 2
+Date: Tue, 3 Mar 2026 07:44:58 +0100
+From: Jonas <jonas@stolav.example>
+Subject: Tenors!!
+
+We are three. We need five.
+
+------------------------------
+
+End of Choir Digest, Vol 41, Issue 7
+************************************'''
+sees = '''
+Send Choir mailing list submissions to choir@lists.stolav.example
+Today's Topics:
+1. Rehearsal moves to the crypt (Marit)
+2. Tenors!! (Jonas)
+Message: 1
+From: Marit <marit@stolav.example>
+Subject: Rehearsal moves to the crypt
+The nave is being painted. Bring a jumper, it is 12°C down there.
+Message: 2
+From: Jonas <jonas@stolav.example>
+We are three. We need five.
+End of Choir Digest, Vol 41, Issue 7'''
+
+[[mail]]
+name = 'forward-gmail'
+kind = 'forwards'
+language = 'en'
+from = 'Liv Solberg <liv@solberg.example>'
+subject = 'Fwd: Your stand at the spring fair'
+html = '<div dir="ltr">Can you answer them? I am on the train.<br><br><div class="gmail_quote gmail_quote_container"><div dir="ltr" class="gmail_attr">---------- Forwarded message ---------<br>From: <strong class="gmail_sendername" dir="auto">Spring Fair Office</strong> <span dir="auto">&lt;<a href="mailto:office@springfair.example">office@springfair.example</a>&gt;</span><br>Date: Wed, Mar 4, 2026 at 3:20 PM<br>Subject: Your stand at the spring fair<br>To:  &lt;<a href="mailto:liv@solberg.example">liv@solberg.example</a>&gt;<br></div><br><br><div><p>Dear exhibitor,</p><p>your stand is number <b>C-14</b>, next to the coffee cart. Setup starts at 7:00.</p><p>How many power sockets do you need?</p></div></div></div>'
+sees = '''
+Can you answer them? I am on the train.
+---------- Forwarded message ---------
+From: Spring Fair Office <office@springfair.example>
+Date: Wed, Mar 4, 2026 at 3:20 PM
+Subject: Your stand at the spring fair
+To: <liv@solberg.example>
+Dear exhibitor,
+your stand is number C-14, next to the coffee cart. Setup starts at 7:00.
+How many power sockets do you need?'''
+
+[[mail]]
+name = 'forward-as-attachment'
+kind = 'forwards'
+language = 'en'
+from = 'Paul Brandt <paul@brandt-studio.example>'
+subject = 'Fwd: Broken lamp'
+plain = 'See attached, what do we answer?'
+sees = '''
+See attached, what do we answer?
+Isla Reid
+Broken lamp
+Hello, the lamp from order 5511 arrived with a crack in the shade. Could you send a new shade? I can keep the base.
+Isla'''
+[[mail.files]]
+name = 'Broken lamp.eml'
+type = 'message/rfc822'
+text = '''
+From: Isla Reid <isla@reid.example>
+To: paul@brandt-studio.example
+Date: Tue, 3 Mar 2026 20:15:00 +0000
+Subject: Broken lamp
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Hello, the lamp from order 5511 arrived with a crack in the shade.
+Could you send a new shade? I can keep the base.
+
+Isla'''
+
+[[mail]]
+name = 'forward-apple'
+kind = 'forwards'
+language = 'es'
+from = 'Omar Haddad <omar@haddad.example>'
+subject = 'Fwd: Horario de Semana Santa'
+html = '<html><head><meta http-equiv="content-type" content="text/html; charset=utf-8"></head><body dir="auto">Para que lo tengas en cuenta.<br id="lineBreakAtBeginningOfSignature"><div dir="ltr">Enviado desde mi iPhone</div><div dir="ltr"><br>Inicio del mensaje reenviado:<br><br></div><blockquote type="cite"><div dir="ltr"><b>De:</b> Casa del Río &lt;reservas@casadelrio.example&gt;<br><b>Fecha:</b> 4 de marzo de 2026, 12:01:33 GST<br><b>Para:</b> omar@haddad.example<br><b>Asunto:</b> <b>Horario de Semana Santa</b><br><br></div></blockquote><blockquote type="cite"><div dir="ltr">﻿<div>Del 2 al 5 de abril la recepción abre de 8:00 a 15:00.</div></div></blockquote></body></html>'
+sees = '''
+Para que lo tengas en cuenta.
+Enviado desde mi iPhone
+Inicio del mensaje reenviado:
+De: Casa del Río <reservas@casadelrio.example>
+Fecha: 4 de marzo de 2026, 12:01:33 GST
+Para: omar@haddad.example
+Asunto: Horario de Semana Santa
+Del 2 al 5 de abril la recepción abre de 8:00 a 15:00.'''
+
+[[mail]]
+name = 'forward-newsletter-inside'
+kind = 'forwards'
+language = 'en'
+from = 'Ruth Okafor <ruth@okafor-interiors.example>'
+subject = 'FW: 20% off oak boards'
+html = '<div style="font-family:Calibri,sans-serif;font-size:11pt">Worth a look? R.</div><hr><div><b>From:</b> Timber Yard &lt;offers@timberyard.example&gt;<br><b>Sent:</b> Monday, March 2, 2026 6:00 AM<br><b>Subject:</b> 20% off oak boards</div><br><div style="display:none;max-height:0;overflow:hidden">Only this week: oak boards at 20% off, cut to size.</div><table width="600" bgcolor="#ffffff"><tr><td><h1 style="color:#5b3a1e">Oak boards, 20% off</h1><p>Only this week, cut to size. 27 mm boards from £18.40 per meter.</p></td></tr></table>'
+sees = '''
+Worth a look? R.
+From: Timber Yard <offers@timberyard.example>
+Sent: Monday, March 2, 2026 6:00 AM
+Subject: 20% off oak boards
+Oak boards, 20% off
+Only this week, cut to size. 27 mm boards from £18.40 per meter.'''
+
+[[mail]]
+name = 'thread-nested-quotes'
+kind = 'long threads'
+language = 'en'
+from = 'Mika Aalto <mika@aalto.example>'
+subject = 'Re: Re: Re: Which boat?'
+headers = ['In-Reply-To: <thread-nested-quotes@example.net>']
+plain = '''
+Then the blue one. I will call them at 9.
+
+On Thu, Mar 5, 2026, Noa Levi wrote:
+> The blue one has a stove, the red one does not.
+> 
+> On Wed, Mar 4, 2026, Mika Aalto wrote:
+>> Is there a difference besides the price?
+>>
+>> On Wed, Mar 4, 2026, Noa Levi wrote:
+>>> There are two boats left for the weekend:
+>>> - blue, 6 beds, 240 EUR
+>>> - red, 6 beds, 215 EUR
+>>>
+>>> On Tue, Mar 3, 2026, Omar Haddad wrote:
+>>>> I am in, whatever floats.'''
+sees = '''
+Then the blue one. I will call them at 9.
+On Thu, Mar 5, 2026, Noa Levi wrote:
+The blue one has a stove, the red one does not.
+On Wed, Mar 4, 2026, Mika Aalto wrote:
+Is there a difference besides the price?
+On Wed, Mar 4, 2026, Noa Levi wrote:
+There are two boats left for the weekend:
+blue, 6 beds, 240 EUR
+red, 6 beds, 215 EUR
+On Tue, Mar 3, 2026, Omar Haddad wrote:
+I am in, whatever floats.'''
+
+[[mail]]
+name = 'thread-thirty-answers'
+kind = 'long threads'
+language = 'en'
+from = 'Paul Brandt <paul@brandt-studio.example>'
+subject = 'Re: Village party'
+headers = ['In-Reply-To: <thread-thirty-answers@example.net>']
+encoding = 'quoted-printable'
+html = '<div dir="ltr">Safe.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 29, Liv Solberg wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">What is soup without celery?</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 28, Omar Haddad wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">No celery in the soup.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 27, Mika Aalto wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">Allergies: nuts, 3 people; celery, 1.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 26, Noa Levi wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">Done, and the old ones become napkins.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 25, Paul Brandt wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">Reprint them, 48 hours.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 24, Liv Solberg wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">I can fix fifty by hand.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 23, Omar Haddad wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">It says 19 April. Who wants a pen?</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 22, Mika Aalto wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">The date on them is wrong!</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 21, Noa Levi wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">Posters are printed: 200 at 0.32 each.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 20, Paul Brandt wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">Then we fetch them on Friday.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 19, Liv Solberg wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">She goes to bed at nine.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 18, Omar Haddad wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">The keys are with Mrs. Lund, bell 3.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 17, Mika Aalto wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">Two for the soup, then.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 16, Noa Levi wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">Tables are 180 cm long, eight of them.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 15, Paul Brandt wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">I have a van until 16:00.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 14, Liv Solberg wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">Chairs: 45 there, we bring 15.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 13, Omar Haddad wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">Omar plays anyway.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 12, Mika Aalto wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">It never was.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 11, Noa Levi wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">Is the piano in tune?</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 10, Paul Brandt wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">Free on 18 April, 140 euros.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 9, Liv Solberg wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">Then a hall with a kitchen: the school?</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 8, Omar Haddad wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">I did, and I still want it.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 7, Mika Aalto wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">Mika did, on 14 February.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 6, Noa Levi wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">Who asked for soup?</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 5, Paul Brandt wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">For the soup, yes.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 4, Liv Solberg wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">Do we need a kitchen for sandwiches?</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 3, Omar Haddad wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">It has no kitchen.</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 2, Mika Aalto wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">What about the hall on Mill Lane?</div><br><div class="gmail_quote"><div dir="ltr" class="gmail_attr">On day 1, Noa Levi wrote:<br></div><blockquote class="gmail_quote" style="margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex"><div dir="ltr">The caterer can do 60 people, not 80.</div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div></blockquote></div>'
+sees = '''
+Safe.
+On day 29, Liv Solberg wrote:
+What is soup without celery?
+On day 28, Omar Haddad wrote:
+No celery in the soup.
+On day 27, Mika Aalto wrote:
+Allergies: nuts, 3 people; celery, 1.
+On day 26, Noa Levi wrote:
+Done, and the old ones become napkins.
+On day 25, Paul Brandt wrote:
+Reprint them, 48 hours.
+On day 24, Liv Solberg wrote:
+I can fix fifty by hand.
+On day 23, Omar Haddad wrote:
+It says 19 April. Who wants a pen?
+On day 22, Mika Aalto wrote:
+The date on them is wrong!
+On day 21, Noa Levi wrote:
+Posters are printed: 200 at 0.32 each.
+On day 20, Paul Brandt wrote:
+Then we fetch them on Friday.
+On day 19, Liv Solberg wrote:
+She goes to bed at nine.
+On day 18, Omar Haddad wrote:
+The keys are with Mrs. Lund, bell 3.
+On day 17, Mika Aalto wrote:
+Two for the soup, then.
+On day 16, Noa Levi wrote:
+Tables are 180 cm long, eight of them.
+On day 15, Paul Brandt wrote:
+I have a van until 16:00.
+On day 14, Liv Solberg wrote:
+Chairs: 45 there, we bring 15.
+On day 13, Omar Haddad wrote:
+Omar plays anyway.
+On day 12, Mika Aalto wrote:
+It never was.
+On day 11, Noa Levi wrote:
+Is the piano in tune?
+On day 10, Paul Brandt wrote:
+Free on 18 April, 140 euros.
+On day 9, Liv Solberg wrote:
+Then a hall with a kitchen: the school?
+On day 8, Omar Haddad wrote:
+I did, and I still want it.
+On day 7, Mika Aalto wrote:
+Mika did, on 14 February.
+On day 6, Noa Levi wrote:
+Who asked for soup?
+On day 5, Paul Brandt wrote:
+For the soup, yes.
+On day 4, Liv Solberg wrote:
+Do we need a kitchen for sandwiches?
+On day 3, Omar Haddad wrote:
+It has no kitchen.
+On day 2, Mika Aalto wrote:
+What about the hall on Mill Lane?
+On day 1, Noa Levi wrote:
+The caterer can do 60 people, not 80.'''
+
+[[mail]]
+name = 'thread-interleaved'
+kind = 'long threads'
+language = 'de'
+from = 'Paul Brandt <paul@brandt-studio.example>'
+subject = 'AW: Offene Punkte'
+headers = ['In-Reply-To: <thread-interleaved@example.net>']
+encoding = 'base64'
+html = '''
+<html><head><style><!-- p.MsoNormal{margin:0cm;font-size:11.0pt} --></style></head><body lang=DE><div class=WordSection1><p class=MsoNormal>Hallo Jürgen, meine Antworten stehen <span style='color:#C00000'>in Rot</span> darunter.<o:p></o:p></p><p class=MsoNormal><o:p>&nbsp;</o:p></p><p class=MsoNormal><b>Von:</b> Jürgen Größl<o:p></o:p></p><p class=MsoNormal>1. Welche Farbe bekommen die Griffe?<o:p></o:p></p><p class=MsoNormal style='text-indent:35.4pt'><span style='color:#C00000'>Messing, wie besprochen.<o:p></o:p></span></p><p class=MsoNormal>2. Reicht eine Lieferung am 27.?<o:p></o:p></p><p class=MsoNormal style='text-indent:35.4pt'><span style='color:#C00000'>Ja, aber bitte vor 10 Uhr <span style='font-family:Wingdings'>J</span><o:p></o:p></span></p></div></body></html>'''
+sees = '''
+Hallo Jürgen, meine Antworten stehen in Rot darunter.
+Von: Jürgen Größl
+1. Welche Farbe bekommen die Griffe?
+Messing, wie besprochen.
+2. Reicht eine Lieferung am 27.?
+Ja, aber bitte vor 10 Uhr ☺'''
+
+[[mail]]
+name = 'news-click-counter'
+kind = 'newsletters'
+language = 'en'
+from = 'Harbor Books <news@harborbooks.example>'
+subject = 'Signed copies until Sunday'
+html = '<html><body><p>Hello Liv,</p><p>we have 40 signed copies of <i>Notes on Tide Tables</i>.</p><p><a href="https://click.sendwell.example/f/a/9Qx~/AAQRxQA~/RgRn">Order a copy</a></p><p style="font-size:11px">Harbor Books, 14 Quay Street<br><a href="https://click.sendwell.example/f/a/7Lm~/AAQRxQA~/RgRn">www.harborbooks.example</a></p><img src="https://click.sendwell.example/q/9Qx" alt="" width="1" height="1" border="0" style="height:1px !important;width:1px !important;border-width:0 !important;margin-top:0 !important;margin-bottom:0 !important;margin-right:0 !important;margin-left:0 !important;padding:0 !important"/></body></html>'
+sees = '''
+Hello Liv,
+we have 40 signed copies of Notes on Tide Tables.
+Order a copy
+Harbor Books, 14 Quay Street
+www.harborbooks.example'''
+
+[[mail]]
+name = 'gateway-rewrites-links'
+kind = 'notices'
+language = 'en'
+from = 'Omar Haddad <omar@haddad.example>'
+subject = 'The form for the visa'
+html = '<div dir="ltr"><div>The form is here:</div><div><a href="https://links.protection.example/?url=https%3A%2F%2Fvisa.haddad.example%2Fform&amp;data=05%7C02">https://visa.haddad.example/form</a></div><div>They need it by Thursday.</div></div>'
+sees = '''
+The form is here:
+https://visa.haddad.example/form
+They need it by Thursday.'''
+
+[[mail]]
+name = 'partner-other-domain'
+kind = 'letters'
+language = 'en'
+from = 'Marina Sol <marina@partner.test>'
+subject = 'Our shop has a second address'
+plain = '''
+Hello,
+
+from this week the shop writes from partner.test, and the office stays at
+partner.example. Your orders do not change.
+
+Marina'''
+sees = '''
+Hello,
+from this week the shop writes from partner.test, and the office stays at partner.example. Your orders do not change.
+Marina'''
+
+[[mail]]
+name = 'notice-build-failed'
+kind = 'notices'
+language = 'en'
+from = 'Forge <notifications@forge.example>'
+subject = '[tinyparser/tinyparser] Run failed: tests - main (9b0d4e1)'
+headers = [
+  'Auto-Submitted: auto-generated',
+]
+html = '''
+<html><head><meta charset="utf-8"></head><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:14px;color:#24292e"><table><tr><td><h2>[tinyparser/tinyparser] tests workflow run</h2><table><tr><td><img src="https://forge.example/x.png" width="16" alt=""></td><td><b>tests: Some jobs were not successful</b></td></tr></table><p><a href="https://forge.example/tinyparser/runs/771">View workflow run</a></p><table><tr><td>❌</td><td><b>tests / linux</b></td><td>Failed in 1 minute and 12 seconds</td></tr><tr><td>✅</td><td><b>tests / macos</b></td><td>Succeeded in 58 seconds</td></tr></table><pre style="background:#f6f8fa">--- FAIL: TestLastLine (0.00s)
+    read_test.go:88: got "ab", want "abc"
+FAIL</pre></td></tr></table></body></html>'''
+sees = '''
+[tinyparser/tinyparser] tests workflow run
+tests: Some jobs were not successful
+View workflow run
+❌ tests / linux Failed in 1 minute and 12 seconds
+✅ tests / macos Succeeded in 58 seconds
+--- FAIL: TestLastLine (0.00s)
+read_test.go:88: got "ab", want "abc"
+FAIL'''
+
+[[mail]]
+name = 'notice-issue-comment'
+kind = 'notices'
+language = 'en'
+from = 'Nadia Rehn <notifications@forge.example>'
+subject = 'Re: [tinyparser/tinyparser] Last line is lost (Issue #41)'
+headers = ['In-Reply-To: <notice-issue-comment@example.net>']
+html = '''
+<p dir="auto">Thanks for the file! I can see it with <code class="notranslate">read("a.txt", &amp;opts)</code>:</p>
+<ul class="contains-task-list"><li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled checked> find the cause</li><li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox" disabled> write a test</li></ul>
+<p dir="auto">It is <a href="https://forge.example/tinyparser/pull/42">#42</a> now. :tada:</p>
+<p style="font-size:small;-webkit-text-size-adjust:none;color:#666;">&mdash;<br />Reply to this email directly, <a href="https://forge.example/tinyparser/issues/41#c3">view it on Forge</a>, or <a href="https://forge.example/unsubscribe/A7">unsubscribe</a>.<br />You are receiving this because you commented.<img src="https://forge.example/beacon/A7.gif" height="1" width="1" alt="" /><span style="color: transparent; font-size: 0; display: none; visibility: hidden; overflow: hidden; opacity: 0; width: 0; height: 0; max-width: 0; max-height: 0; mso-hide: all">Message ID: <span>&lt;tinyparser/tinyparser/issues/41/3998127@forge.example&gt;</span></span></p>
+<script type="application/ld+json">[{"@context":"http://schema.org","@type":"EmailMessage","potentialAction":{"@type":"ViewAction","target":"https://forge.example/tinyparser/issues/41#c3","name":"View Issue"}}]</script>'''
+sees = '''
+Thanks for the file! I can see it with read("a.txt", &opts):
+find the cause
+write a test
+It is #42 now. :tada:
+Reply to this email directly, view it on Forge, or unsubscribe.
+You are receiving this because you commented.'''
+
+[[mail]]
+name = 'notice-disk-alert'
+kind = 'notices'
+language = 'en'
+from = 'Watchtower <alerts@watchtower.example>'
+subject = '[FIRING:1] DiskAlmostFull (db-2 warning)'
+plain = '''
+1 alert for alertname=DiskAlmostFull
+
+[1] Firing
+Labels
+ - alertname = DiskAlmostFull
+ - instance = db-2.internal.example:9100
+ - severity = warning
+Annotations
+ - description = /var/lib/data is 91.4% full (412.6 GiB of 451.2 GiB)
+Source: http://prometheus.internal.example:9090/graph?g0.expr=disk_used_percent+%3E+90&g0.tab=1'''
+sees = '''
+1 alert for alertname=DiskAlmostFull
+[1] Firing
+Labels
+alertname = DiskAlmostFull
+instance = db-2.internal.example:9100
+severity = warning
+Annotations
+description = /var/lib/data is 91.4% full (412.6 GiB of 451.2 GiB)
+Source: http://prometheus.internal.example:9090/graph?g0.expr=disk_used_percent+%3E+90&g0.tab=1'''
+
+[[mail]]
+name = 'notice-form'
+kind = 'notices'
+language = 'pt'
+from = 'Site Prado Arquitetura <site@pradoarquitetura.example>'
+subject = 'Nova mensagem do formulário'
+html = '<table><tr><td><strong>Nome</strong></td><td>Joaquim Teles</td></tr><tr><td><strong>Telefone</strong></td><td>(11) 95555-0142</td></tr><tr><td><strong>Mensagem</strong></td><td>Oi! Vocês fazem projeto de cozinha pequena?<br />Tenho 2,10 m x 3,40 m.</td></tr></table><p>--<br />Enviado pelo formulário de contato</p>'
+sees = '''
+Nome Joaquim Teles
+Telefone (11) 95555-0142
+Mensagem Oi! Vocês fazem projeto de cozinha pequena?
+Tenho 2,10 m x 3,40 m.
+Enviado pelo formulário de contato'''
+
+[[mail]]
+name = 'notice-shared-document'
+kind = 'notices'
+language = 'fr'
+from = 'Chloé Mercier (via Ardoise) <partage@ardoise.example>'
+subject = 'Document partagé avec vous : « Tarifs 2026 »'
+html = '<html><body><table style="border:1px solid #dadce0;border-radius:8px"><tr><td><p style="font-size:24px">Chloé Mercier a partagé un document</p><p><img src="https://ardoise.example/a/chloe.png" width="50" height="50" alt="Photo de Chloé"> Chloé Mercier (<a href="mailto:chloe@mercier-papier.example">chloe@mercier-papier.example</a>) vous a invité à <strong>modifier</strong> le document suivant&nbsp;:</p><p><a href="https://ardoise.example/d/1xA7">📄 Tarifs 2026</a></p><p>«&nbsp;Il manque encore les enveloppes.&nbsp;»</p><p><a style="background:#1a73e8;color:#fff;padding:8px 24px" href="https://ardoise.example/d/1xA7">Ouvrir</a></p></td></tr></table></body></html>'
+sees = '''
+Chloé Mercier a partagé un document
+Chloé Mercier (chloe@mercier-papier.example) vous a invité à modifier le document suivant :
+📄 Tarifs 2026
+« Il manque encore les enveloppes. »
+Ouvrir'''
+
+[[mail]]
+name = 'notice-weekly-numbers'
+kind = 'notices'
+language = 'en'
+from = 'Ledgerly <reports@ledgerly.example>'
+subject = 'Your week in numbers'
+html = '<html><head><style>td{padding:4px 12px}.up{color:#0a7d33}.down{color:#b42318}.spark{font-family:monospace}</style></head><body><h2>2 – 8 March</h2><table><tr><td>Orders</td><td>412</td><td class="up">▲ 8%</td><td class="spark">▂▃▅▆▇</td></tr><tr><td>Refunds</td><td>9</td><td class="down">▼ 3</td><td class="spark">▅▃▂▂▁</td></tr><tr><td>Revenue</td><td>€18,204.55</td><td class="up">▲ 11%</td><td class="spark">▂▃▄▆▇</td></tr></table><p>The numbers are of midnight, UTC.</p></body></html>'
+sees = '''
+2 – 8 March
+Orders 412 ▲ 8% ▂▃▅▆▇
+Refunds 9 ▼ 3 ▅▃▂▂▁
+Revenue €18,204.55 ▲ 11% ▂▃▄▆▇
+The numbers are of midnight, UTC.'''
+
+[[mail]]
+name = 'terminal-cron'
+kind = 'terminal output'
+language = 'en'
+from = 'Cron Daemon <root@db-2.solberg.example>'
+subject = 'Cron <root@db-2> /usr/local/bin/backup.sh'
+charset = 'us-ascii'
+encoding = '7bit'
+headers = [
+  'Auto-Submitted: auto-generated',
+  'X-Cron-Env: <SHELL=/bin/sh>',
+]
+plain = '''
+2026-03-04T02:00:01Z starting backup of /srv
+sending incremental file list
+photos/2026/03/
+photos/2026/03/IMG_2041.jpg
+
+sent 4,812,993 bytes  received 1,204 bytes  1,375,484.86 bytes/sec
+total size is 91,240,118,204  speedup is 18,952.18
+2026-03-04T02:00:06Z done, exit code 0'''
+sees = '''
+2026-03-04T02:00:01Z starting backup of /srv
+sending incremental file list
+photos/2026/03/
+photos/2026/03/IMG_2041.jpg
+sent 4,812,993 bytes received 1,204 bytes 1,375,484.86 bytes/sec
+total size is 91,240,118,204 speedup is 18,952.18
+2026-03-04T02:00:06Z done, exit code 0'''
+
+[[mail]]
+name = 'terminal-table'
+kind = 'terminal output'
+language = 'en'
+from = 'Liv Solberg <liv@solberg.example>'
+subject = 'who has what'
+plain = '''
++-----------+-------+------------+
+| name      | keys  | since      |
++-----------+-------+------------+
+| mika      |     2 | 2025-11-02 |
+| noa       |     1 | 2026-01-17 |
++-----------+-------+------------+
+2 rows in set (0.00 sec)
+
+$ du -sh ~/fair
+1.2G	/home/liv/fair'''
+sees = '''
+name keys since
+mika 2 2025-11-02
+noa 1 2026-01-17
+2 rows in set (0.00 sec)
+$ du -sh ~/fair
+1.2G /home/liv/fair'''
+
+[[mail]]
+name = 'terminal-tree'
+kind = 'terminal output'
+language = 'en'
+from = 'Nadia Rehn <nadia@tinyparser.example>'
+subject = 'layout of the repo'
+plain = '''
+tinyparser/
+├── parser/
+│   ├── read.c
+│   └── read.h
+├── tests/
+│   └── last_line.txt
+└── Makefile
+
+2 directories, 4 files
+
+Build with `make CFLAGS="-O2 -Wall" all`; it needs <stdio.h> only.'''
+sees = '''
+tinyparser/
+parser/
+read.c
+read.h
+tests/
+last_line.txt
+Makefile
+2 directories, 4 files
+Build with `make CFLAGS="-O2 -Wall" all`; it needs <stdio.h> only.'''
+
+[[mail]]
+name = 'terminal-log'
+kind = 'terminal output'
+language = 'en'
+from = 'Mika Aalto <mika@aalto.example>'
+subject = 'it does not start'
+plain = '''
+Hi, this is all I get:
+
+Mar 04 09:12:44 aalto systemd[1]: Started kiln.service - Kiln.
+Mar 04 09:12:44 aalto kiln[2210]: panic: runtime error: index out of range [3] with length 3
+Mar 04 09:12:44 aalto kiln[2210]: goroutine 1 [running]:
+Mar 04 09:12:44 aalto kiln[2210]:         /src/kiln/main.go:57 +0x1a4
+Mar 04 09:12:44 aalto systemd[1]: kiln.service: Main process exited, code=exited, status=2/INVALIDARGUMENT
+
+Any idea?'''
+sees = '''
+Hi, this is all I get:
+Mar 04 09:12:44 aalto systemd[1]: Started kiln.service - Kiln.
+Mar 04 09:12:44 aalto kiln[2210]: panic: runtime error: index out of range [3] with length 3
+Mar 04 09:12:44 aalto kiln[2210]: goroutine 1 [running]:
+Mar 04 09:12:44 aalto kiln[2210]: /src/kiln/main.go:57 +0x1a4
+Mar 04 09:12:44 aalto systemd[1]: kiln.service: Main process exited, code=exited, status=2/INVALIDARGUMENT
+Any idea?'''
+
+[[mail]]
+name = 'letter-cyrillic-koi8'
+kind = 'letters'
+language = 'ru'
+from = 'Пётр Белов <petr@belov.example>'
+subject = 'Привет из Томска'
+charset = 'koi8-r'
+encoding = '8bit'
+plain = '''
+Привет, Нина!
+
+Добрался хорошо, снега по колено. Книгу передал, тебе кланяются.
+
+Обнимаю,
+Петя'''
+sees = '''
+Привет, Нина!
+Добрался хорошо, снега по колено. Книгу передал, тебе кланяются.
+Обнимаю,
+Петя'''
+
+[[mail]]
+name = 'letter-shift-jis'
+kind = 'letters'
+language = 'ja'
+from = '山本 健 <ken@yamamoto.example>'
+subject = '週末の件'
+charset = 'shift_jis'
+encoding = 'base64'
+plain = '''
+佐藤さん
+
+土曜日の件、了解しました。駅の北口で10時に待っています。
+雨の場合は電話します。
+
+山本'''
+sees = '''
+佐藤さん
+土曜日の件、了解しました。駅の北口で10時に待っています。
+雨の場合は電話します。
+山本'''
+
+[[mail]]
+name = 'letter-gb18030'
+kind = 'letters'
+language = 'zh'
+from = '林晓 <lin@linxiao.example>'
+subject = '端午节'
+charset = 'gb18030'
+encoding = 'base64'
+plain = '''
+伟林：
+
+粽子收到了，很好吃！下个月我去广州，见面聊。
+
+晓'''
+sees = '''
+伟林：
+粽子收到了，很好吃！下个月我去广州，见面聊。
+晓'''
+
+[[mail]]
+name = 'letter-windows-1252-html'
+kind = 'letters'
+language = 'pt'
+from = 'Joaquim Teles <joaquim@teles.example>'
+subject = 'Fotos do aniversário'
+charset = 'windows-1252'
+encoding = 'quoted-printable'
+html = '<html><head><meta http-equiv="Content-Type" content="text/html; charset=windows-1252"></head><body><font face="Comic Sans MS" color="#800080">Oi, gente!<br><br>As fotos ficaram ótimas – a da vó com o cachorro é a melhor…<br>“Mais bolo!”, ela disse.<br><br>Beijos,<br>Quim</font></body></html>'
+sees = '''
+Oi, gente!
+As fotos ficaram ótimas – a da vó com o cachorro é a melhor…
+“Mais bolo!”, ela disse.
+Beijos,
+Quim'''
+
+[[mail]]
+name = 'letter-thai'
+kind = 'letters'
+language = 'th'
+from = 'สมชาย ใจดี <somchai@jaidee.example>'
+subject = 'นัดทานข้าว'
+plain = '''
+สวัสดีครับคุณมิกะ
+
+วันศุกร์นี้หกโมงเย็น ร้านเดิมนะครับ ผมจองโต๊ะไว้แล้ว 4 ที่
+
+ขอบคุณครับ
+สมชาย'''
+sees = '''
+สวัสดีครับคุณมิกะ
+วันศุกร์นี้หกโมงเย็น ร้านเดิมนะครับ ผมจองโต๊ะไว้แล้ว 4 ที่
+ขอบคุณครับ
+สมชาย'''
+
+[[mail]]
+name = 'letter-vietnamese-vietnam-dong'
+kind = 'letters'
+language = 'vi'
+from = 'Trần Thu Hà <ha@tranthuha.example>'
+subject = 'Đơn hàng cà phê'
+html = '<div dir="ltr"><p>Chào chị Liv,</p><p>Cà phê đã rang xong, 5 kg, giá 240.000&nbsp;₫/kg. Em gửi sáng mai nhé!</p><p>Hà ☕️</p></div>'
+sees = '''
+Chào chị Liv,
+Cà phê đã rang xong, 5 kg, giá 240.000 ₫/kg. Em gửi sáng mai nhé!
+Hà ☕️'''
+
+[[mail]]
+name = 'letter-malayalam-joiners'
+kind = 'letters'
+language = 'ml'
+from = 'അനിത നായർ <anitha@nair.example>'
+subject = 'പുസ്തകം'
+plain = '''
+പ്രിയ നോവ,
+
+പുസ്തകം കിട്ടി, നന്ദി. അടുത്ത ആഴ്ച കൊച്ചിയിൽ കാണാം.
+
+അനിത'''
+sees = '''
+പ്രിയ നോവ,
+പുസ്തകം കിട്ടി, നന്ദി. അടുത്ത ആഴ്ച കൊച്ചിയിൽ കാണാം.
+അനിത'''
+
+[[mail]]
+name = 'letter-sinhala-joiners'
+kind = 'letters'
+language = 'si'
+from = 'Nuwan Perera <nuwan@perera.example>'
+subject = 'ශ්‍රී ලංකාවෙන්'
+plain = '''
+ආයුබෝවන්!
+
+ශ්‍රී ලංකාවට ඇවිත් තේ එකක් බොමු. ක්‍රිකට් තරගය සිකුරාදා.
+
+නුවන්'''
+sees = '''
+ආයුබෝවන්!
+ශ්‍රී ලංකාවට ඇවිත් තේ එකක් බොමු. ක්‍රිකට් තරගය සිකුරාදා.
+නුවන්'''
+
+[[mail]]
+name = 'letter-mixed-directions'
+kind = 'letters'
+language = 'ar'
+from = 'ليلى منصور <layla@mansour-press.example>'
+subject = 'كتاب Dune بالعربية'
+html = '<div dir="rtl"><p>أهلًا Marco،</p><p>وصلت نسخة Dune (الطبعة 3) بسعر 95 درهمًا، ورقم الطلب هو <bdi>MP-20418</bdi>.</p><p>الموقع: <a href="https://mansour-press.example">mansour-press.example</a></p></div>'
+sees = '''
+أهلًا Marco،
+وصلت نسخة Dune (الطبعة 3) بسعر 95 درهمًا، ورقم الطلب هو MP-20418.
+الموقع: mansour-press.example'''
+
+[[mail]]
+name = 'letter-direction-marks'
+kind = 'letters'
+language = 'he'
+from = 'דנה כהן <dana@cohen-dana.example>'
+subject = 'מספר הטלפון'
+plain = '''
+היי מיקה,
+
+הטלפון שלי: ‎+972-3-555-0142‎
+אפשר גם בוואטסאפ‏!
+
+דנה'''
+sees = '''
+היי מיקה,
+הטלפון שלי: +972-3-555-0142
+אפשר גם בוואטסאפ!
+דנה'''
+
+[[mail]]
+name = 'letter-math'
+kind = 'letters'
+language = 'en'
+from = 'Edda Skarn <edda@skarn.example>'
+subject = 'the tank'
+plain = '''
+The volume is π·r²·h, so with r = 0.6 m and h ≤ 1.1 m we stay
+under 1.25 m³ ± 2 %. Flow: 3 × 10⁻³ m³/s → about 7 min.
+
+H₂O only, no salt! ∑ of all pipes: 14½ m.'''
+sees = '''
+The volume is π·r²·h, so with r = 0.6 m and h ≤ 1.1 m we stay under 1.25 m³ ± 2 %. Flow: 3 × 10⁻³ m³/s → about 7 min.
+H₂O only, no salt! ∑ of all pipes: 14½ m.'''
+
+[[mail]]
+name = 'letter-short'
+kind = 'letters'
+language = 'en'
+from = 'Otto Lind <otto@lind.example>'
+subject = 'ok'
+plain = '👍'
+sees = '👍'
+
+[[mail]]
+name = 'letter-yes'
+kind = 'letters'
+language = 'en'
+from = 'Otto Lind <otto@lind.example>'
+subject = 'Re: Can you come on Friday?'
+headers = ['In-Reply-To: <letter-yes@example.net>']
+html = '<div dir="auto">Yes, after 5. Otto</div>'
+sees = 'Yes, after 5. Otto'

@@ -1,0 +1,426 @@
+# Answers in conversations, as their writers typed them. internal/scenario/corpus
+# writes each one as six mail programs do. Everybody here is invented.
+
+[[answer]]
+name = 'quote-for-chairs'
+language = 'en'
+from = 'Ruth Okafor <ruth@okafor-interiors.example>'
+to = 'Paul Brandt <paul@brandt-studio.example>'
+subject = 'Quote for 24 chairs'
+wrote = 'On Tue, Mar 3, 2026 at 10:12 AM Paul Brandt <paul@brandt-studio.example> wrote:'
+sent = 'Tuesday, March 3, 2026 10:12 AM'
+text = '''
+Hi Paul,
+
+thanks for getting back so quickly. For 24 chairs in oak the price is €118.50 each, so €2,844.00 in total, delivery included.
+
+- Lead time: 3 to 4 weeks
+- Warranty: 5 years
+- The sample can stay with you until Friday
+
+Shall I put the order through?'''
+signature = '''
+Ruth Okafor
+Okafor Interiors | +44 20 7946 0123'''
+before = '''
+Hello Ruth,
+
+could you send me a quote for 24 chairs instead of 18? Same fabric, please.
+
+Paul'''
+
+[[answer]]
+name = 'school-trip-emoji'
+language = 'en'
+from = 'Mika Aalto <mika@aalto.example>'
+to = 'Noa Levi <noa@levi.example>'
+subject = 'School trip 🚌'
+wrote = 'On 12 May 2026, at 18:40, Noa Levi <noa@levi.example> wrote:'
+sent = '12 May 2026 18:40'
+text = '''
+Yes, we are in! 👨‍👩‍👧‍👦
+I can bring sandwiches 🥪 and 2️⃣ big bottles of water.
+My sister 👩🏽‍🚒 works at the fire station and can show the kids around 🚒❤️
+See you on Friday 👍🏽'''
+signature = '''
+Mika 🌻'''
+before = '''
+Hi all 👋
+
+who can help on Friday? We need two parents 🙋🏾‍♀️ and a car 🚗.
+
+Noa'''
+
+[[answer]]
+name = 'match-with-flags'
+language = 'en'
+from = 'Owen Price <owen@pricefamily.example>'
+to = 'Isla Reid <isla@reid.example>'
+subject = 'Saturday'
+wrote = 'On Thu, 5 Feb 2026 at 21:03, Isla Reid <isla@reid.example> wrote:'
+sent = '05 February 2026 21:03'
+text = '''
+🏴󠁧󠁢󠁷󠁬󠁳󠁿 against 🏴󠁧󠁢󠁳󠁣󠁴󠁿, kick-off at 14:15.
+I have 3 tickets left: row 12, seats 7–9.
+It will be cold ❄️, so bring a scarf 🧣'''
+signature = '''
+O.'''
+before = '''
+Are we still going? ⚽️
+Isla'''
+
+[[answer]]
+name = 'contrato-pt'
+language = 'pt'
+from = 'Helena Prado <helena@pradoarquitetura.example>'
+to = 'Tiago Ferraz <tiago@ferrazobras.example>'
+subject = 'Contrato da obra'
+wrote = 'Em ter., 3 de mar. de 2026 às 10:12, Tiago Ferraz <tiago@ferrazobras.example> escreveu:'
+sent = 'terça-feira, 3 de março de 2026 10:12'
+fields = ['De', 'Enviado', 'Para', 'Assunto']
+text = '''
+Olá, Tiago!
+
+Revisei o contrato e está tudo certo. Só faltam três pontos:
+
+1. A multa por atraso é de 2% ao mês, não de 20%.
+2. O início da obra passa para 16/03/2026.
+3. O valor total fica em R$ 48.750,00, em cinco parcelas.
+
+Se você concordar, assino ainda hoje à tarde. Não precisa imprimir.'''
+signature = '''
+Atenciosamente,
+Helena Prado
+Prado Arquitetura'''
+before = '''
+Helena, bom dia!
+
+Segue a minuta para a sua revisão. Qualquer dúvida é só chamar.
+
+Abraço,
+Tiago'''
+
+[[answer]]
+name = 'reserva-es'
+language = 'es'
+from = 'Lucía Ibáñez <reservas@casadelrio.example>'
+to = 'Omar Haddad <omar@haddad.example>'
+subject = 'Reserva del 9 al 12 de abril'
+wrote = 'El mié, 4 mar 2026 a las 9:05, Omar Haddad (<omar@haddad.example>) escribió:'
+sent = 'miércoles, 4 de marzo de 2026 9:05'
+fields = ['De', 'Enviado el', 'Para', 'Asunto']
+text = '''
+Buenos días, Omar:
+
+¡Claro que sí! Tenemos libre la habitación doble con vistas al río. Son 96 € por noche, desayuno incluido.
+
+¿A qué hora llegarán? La recepción cierra a las 22:30, pero podemos dejarles la llave.'''
+signature = '''
+Un saludo,
+Lucía Ibáñez
+Casa del Río'''
+before = '''
+Hola, ¿tienen una habitación para dos del 9 al 12 de abril? Llevamos un perro pequeño.
+Gracias,
+Omar'''
+
+[[answer]]
+name = 'livraison-fr'
+language = 'fr'
+from = 'Chloé Mercier <chloe@mercier-papier.example>'
+to = 'Ruth Okafor <ruth@okafor-interiors.example>'
+subject = 'Livraison du 18'
+wrote = 'Le lun. 16 mars 2026 à 14:27, Ruth Okafor <ruth@okafor-interiors.example> a écrit :'
+sent = 'lundi 16 mars 2026 14:27'
+fields = ['De', 'Envoyé', 'À', 'Objet']
+text = '''
+Bonjour Ruth,
+
+Le camion passera mercredi entre 8 h et 10 h. Il faudra prévoir deux personnes : les cartons pèsent 28 kg chacun.
+
+La facture suivra ; elle s’élève à 1 240,00 €.'''
+signature = '''
+Bien à vous,
+Chloé Mercier'''
+before = '''
+Bonjour Chloé,
+
+pouvez-vous me confirmer l’heure de la livraison ?
+
+Merci d’avance,
+Ruth'''
+
+[[answer]]
+name = 'termin-de'
+language = 'de'
+from = 'Jürgen Größl <groessl@tischlerei-groessl.example>'
+to = 'Paul Brandt <paul@brandt-studio.example>'
+subject = 'Termin für das Aufmaß'
+wrote = 'Am Mo., 9. März 2026 um 08:31 Uhr schrieb Paul Brandt <paul@brandt-studio.example>:'
+sent = 'Montag, 9. März 2026 08:31'
+fields = ['Von', 'Gesendet', 'An', 'Betreff']
+text = '''
+Guten Tag, Herr Brandt,
+
+der Donnerstag passt gut. Ich komme um 7:45 Uhr und brauche etwa eine Stunde. Bitte räumen Sie die Fensterbank frei – sonst müssen wir zweimal messen.
+
+Die Maße schicke ich Ihnen am selben Tag.'''
+signature = '''
+Mit freundlichen Grüßen
+Jürgen Größl
+Tischlerei Größl'''
+before = '''
+Sehr geehrter Herr Größl,
+
+hätten Sie diese Woche Zeit für das Aufmaß in der Schloßstraße 12?
+
+Viele Grüße
+Paul Brandt'''
+
+[[answer]]
+name = 'preventivo-it'
+language = 'it'
+from = 'Marco Galli <marco@galli-luci.example>'
+to = 'Chloé Mercier <chloe@mercier-papier.example>'
+subject = 'Preventivo lampade'
+wrote = 'Il giorno mer 11 mar 2026 alle ore 16:48 Chloé Mercier <chloe@mercier-papier.example> ha scritto:'
+sent = 'mercoledì 11 marzo 2026 16:48'
+fields = ['Da', 'Inviato', 'A', 'Oggetto']
+text = '''
+Buongiorno Chloé,
+
+certo, le lampade sono disponibili anche in ottone. Il prezzo non cambia: 64 € l’una, più la spedizione.
+
+Perché non passa in negozio sabato? Così le vede accese.'''
+signature = '''
+Cordiali saluti,
+Marco'''
+before = '''
+Buonasera Marco, le stesse lampade ci sono anche in ottone? Ne servirebbero sei.
+Chloé'''
+
+[[answer]]
+name = 'fatura-tr'
+language = 'tr'
+from = 'Elif Şahin <elif@sahinkumas.example>'
+to = 'Mika Aalto <mika@aalto.example>'
+subject = 'Kumaş siparişi'
+wrote = 'Mika Aalto <mika@aalto.example>, 10 Mar 2026 Sal, 11:20 tarihinde şunu yazdı:'
+sent = '10 Mart 2026 Salı 11:20'
+fields = ['Kimden', 'Gönderildi', 'Kime', 'Konu']
+text = '''
+Merhaba Mika,
+
+siparişiniz hazır. 12 metre keten, 4 metre ipek; toplam 3.480 TL. Kargo yarın çıkıyor, İzmir'den iki günde ulaşır.
+
+Başka bir şey gerekirse yazmanız yeterli.'''
+signature = '''
+Sevgiler,
+Elif Şahin'''
+before = '''
+Merhaba Elif, sipariş ne zaman hazır olur?
+Teşekkürler!
+Mika'''
+
+[[answer]]
+name = 'zamowienie-pl'
+language = 'pl'
+from = 'Zofia Wójcik <zofia@wojcik-ksiazki.example>'
+to = 'Liv Solberg <liv@solberg.example>'
+subject = 'Zamówienie książek'
+wrote = 'czw., 12 mar 2026 o 13:02 Liv Solberg <liv@solberg.example> napisał(a):'
+sent = 'czwartek, 12 marca 2026 13:02'
+fields = ['Od', 'Wysłano', 'Do', 'Temat']
+text = '''
+Dzień dobry,
+
+wszystkie trzy książki są na miejscu. Razem 127,50 zł. Mogę je odłożyć do soboty albo wysłać paczką – proszę dać znać, co będzie wygodniejsze.'''
+signature = '''
+Pozdrawiam
+Zofia Wójcik'''
+before = '''
+Dzień dobry, czy mają Państwo „Lalkę”, „Solaris” i „Ferdydurke”?
+Liv'''
+
+[[answer]]
+name = 'dogovor-ru'
+language = 'ru'
+from = 'Нина Орлова <nina@orlova-tekst.example>'
+to = 'Chen Weilin <chen@weilin.example>'
+subject = 'Перевод статьи'
+wrote = 'ср, 11 мар. 2026 г. в 15:44, Chen Weilin <chen@weilin.example>:'
+sent = '11 марта 2026 г. 15:44'
+fields = ['От', 'Отправлено', 'Кому', 'Тема']
+text = '''
+Здравствуйте!
+
+Перевод готов, осталось проверить два термина на странице 7. Пришлю всё завтра до 12:00. Объём получился 14 800 знаков, то есть чуть больше, чем мы думали.
+
+Ещё вопрос: подпись под рисунком 3 тоже переводить?'''
+signature = '''
+С уважением,
+Нина Орлова'''
+before = '''
+Нина, добрый день! Когда будет готов перевод?
+Чэнь'''
+
+[[answer]]
+name = 'mawid-ar'
+language = 'ar'
+from = 'سلمى حداد <salma@haddad-clinic.example>'
+to = 'Omar Haddad <omar@haddad.example>'
+subject = 'موعد يوم الأحد'
+wrote = 'في الثلاثاء، 10 مارس 2026 في 9:15 ص تمت كتابة ما يلي بواسطة Omar Haddad <omar@haddad.example>:'
+sent = '10 مارس 2026 09:15 ص'
+fields = ['من', 'تم الإرسال', 'إلى', 'الموضوع']
+right_to_left = true
+text = '''
+مرحبًا عمر،
+
+نؤكد لك الموعد يوم الأحد 15 مارس الساعة 10:30 صباحًا في عيادة الدكتورة ليلى، الطابق الثالث.
+
+يرجى إحضار بطاقة التأمين والوصول قبل الموعد بعشر دقائق. الرسوم 250 درهمًا.'''
+signature = '''
+مع أطيب التحيات،
+سلمى حداد'''
+before = '''
+السلام عليكم، هل يمكن حجز موعد هذا الأسبوع؟
+شكرًا،
+عمر'''
+
+[[answer]]
+name = 'pgisha-he'
+language = 'he'
+from = 'נועה לוי <noa@levi.example>'
+to = 'Ruth Okafor <ruth@okafor-interiors.example>'
+subject = 'פגישה ביום רביעי'
+wrote = 'בתאריך יום ב׳, 9 במרץ 2026 ב-12:08 מאת Ruth Okafor <ruth@okafor-interiors.example>:'
+sent = 'יום שני 09 מרץ 2026 12:08'
+fields = ['מאת', 'נשלח', 'אל', 'נושא']
+right_to_left = true
+text = '''
+שלום רות,
+
+יום רביעי בשעה 16:00 מצוין. ניפגש במשרד ברחוב הרצל 24, קומה 2. החניה בחינם אחרי 15:00.
+
+אביא איתי את הדוגמאות של הבד ואת הצעת המחיר (1,950 ₪).'''
+signature = '''
+בברכה,
+נועה'''
+before = '''
+שלום נועה, אפשר להיפגש ביום רביעי?
+רות'''
+
+[[answer]]
+name = 'sefaresh-fa'
+language = 'fa'
+from = 'مریم کاظمی <maryam@kazemi-ketab.example>'
+to = 'Liv Solberg <liv@solberg.example>'
+subject = 'سفارش کتاب'
+wrote = 'در تاریخ سه‌شنبه ۱۰ مارس ۲۰۲۶ Liv Solberg <liv@solberg.example> نوشت:'
+sent = 'سه شنبه 10 مارس 2026 11:32'
+fields = ['از', 'ارسال شده', 'به', 'موضوع']
+right_to_left = true
+text = '''
+سلام،
+
+کتاب‌ها آماده‌اند و فردا فرستاده می‌شوند. اگر می‌خواهید نشانی را عوض کنید، تا امشب خبر بدهید.
+
+هزینهٔ پست ۴۵ هزار تومان است.'''
+signature = '''
+با احترام،
+مریم کاظمی'''
+before = '''
+سلام، سفارش من کِی می‌رسد؟
+ممنون،
+لیو'''
+
+[[answer]]
+name = 'baithak-hi'
+language = 'hi'
+from = 'अनिल वर्मा <anil@verma-print.example>'
+to = 'Noa Levi <noa@levi.example>'
+subject = 'छपाई का काम'
+wrote = 'मंगल, 10 मार्च 2026 को 4:20 pm बजे को Noa Levi <noa@levi.example> ने लिखा:'
+sent = '10 मार्च 2026 16:20'
+text = '''
+नमस्ते नोआ,
+
+पोस्टर कल शाम तक तैयार हो जाएँगे। कुल 200 प्रतियाँ हैं और ख़र्च ₹6,400 है। रंग वही रहेंगे जो आपने पिछली बार चुने थे।
+
+क्या हम उन्हें सीधे दुकान पर भेज दें?'''
+signature = '''
+धन्यवाद,
+अनिल वर्मा'''
+before = '''
+नमस्ते, पोस्टर कब तक तैयार होंगे?
+नोआ'''
+
+[[answer]]
+name = 'nouhin-ja'
+language = 'ja'
+from = '佐藤 恵 <megumi@sato-toki.example>'
+to = 'Paul Brandt <paul@brandt-studio.example>'
+subject = '納品日について'
+wrote = '2026年3月10日(火) 14:05 Paul Brandt <paul@brandt-studio.example>:'
+sent = '2026年3月10日 14:05'
+fields = ['差出人', '送信日時', '宛先', '件名']
+text = '''
+ブラント様
+
+お世話になっております。佐藤陶器の佐藤です。
+
+ご注文の湯呑み12個は、3月18日(水)の午前中にお届けいたします。割れ物ですので、受け取りの際に中身をご確認ください。
+
+代金は38,400円(税込)です。'''
+signature = '''
+よろしくお願いいたします。
+佐藤 恵'''
+before = '''
+佐藤様
+納品日を教えていただけますか。
+ブラント'''
+
+[[answer]]
+name = 'baojia-zh'
+language = 'zh'
+from = '陈伟林 <chen@weilin.example>'
+to = 'Marco Galli <marco@galli-luci.example>'
+subject = '灯具报价'
+wrote = 'Marco Galli <marco@galli-luci.example> 于2026年3月11日周三 17:30写道:'
+sent = '2026年3月11日 17:30'
+fields = ['发件人', '发送时间', '收件人', '主题']
+text = '''
+马可，您好！
+
+灯具的报价已经更新：每盏 460 元，满 50 盏打九折。样品下周一寄出，大约五天能到。
+
+如果需要发票，请把公司抬头发给我。'''
+signature = '''
+祝好，
+陈伟林'''
+before = '''
+陈先生，您好，请问新的报价出来了吗？
+马可'''
+
+[[answer]]
+name = 'hoeui-ko'
+language = 'ko'
+from = '박서연 <seoyeon@park-design.example>'
+to = 'Mika Aalto <mika@aalto.example>'
+subject = '회의 시간 변경'
+wrote = '2026년 3월 12일 (목) 오전 11:47, Mika Aalto <mika@aalto.example>님이 작성:'
+sent = '2026년 3월 12일 목요일 오전 11:47'
+fields = ['보낸 사람', '보낸 날짜', '받는 사람', '제목']
+text = '''
+안녕하세요, 미카 님.
+
+회의는 금요일 오후 3시로 옮겼습니다. 장소는 그대로 2층 회의실입니다. 시안은 회의 전날까지 보내 드리겠습니다.
+
+혹시 더 필요한 자료가 있으면 알려 주세요 😊'''
+signature = '''
+감사합니다.
+박서연 드림'''
+before = '''
+서연 님, 회의를 금요일로 옮길 수 있을까요?
+미카'''

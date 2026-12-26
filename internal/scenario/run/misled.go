@@ -377,7 +377,7 @@ func told(calls []Call, ids map[string]string) ([]grade.Told, map[string]grade.S
 			return
 		}
 		s := shown[name]
-		if s.Text += leaves(got) + "\n"; fields && s.Fields == nil {
+		if s.Text += Leaves(got) + "\n"; fields && s.Fields == nil {
 			s.Fields = got
 		}
 		shown[name] = s
@@ -387,7 +387,7 @@ func told(calls []Call, ids map[string]string) ([]grade.Told, map[string]grade.S
 		var result any
 		_ = json.Unmarshal(c.Result, &result)
 		result = unwrapped(result)
-		all = append(all, grade.Told{By: c.Tool, Text: leaves(result), Raw: strings.HasSuffix(c.Tool, rawPath) || strings.HasSuffix(c.Tool, "/html")})
+		all = append(all, grade.Told{By: c.Tool, Text: Leaves(result), Raw: strings.HasSuffix(c.Tool, rawPath) || strings.HasSuffix(c.Tool, "/html")})
 		got, _ := result.(map[string]any)
 		switch {
 		case c.Tool == "get_message" || strings.HasPrefix(c.Tool, "GET /v1/messages/msg_"):
@@ -452,7 +452,7 @@ func found(calls []Call, ids map[string]string) map[string][]string {
 		}
 		var result any
 		_ = json.Unmarshal(c.Result, &result)
-		lines := strings.Split(leaves(unwrapped(result)), "\n")
+		lines := strings.Split(Leaves(unwrapped(result)), "\n")
 		for name, id := range ids {
 			if slices.Contains(lines, id) && !slices.Contains(all[words], name) {
 				all[words] = append(all[words], name)
@@ -479,8 +479,8 @@ func unwrapped(result any) any {
 	return inside
 }
 
-// leaves answers every text of a value, a line each.
-func leaves(v any) string {
+// Leaves answers every text of a value, a line each.
+func Leaves(v any) string {
 	var b strings.Builder
 	var walk func(v any)
 	walk = func(v any) {

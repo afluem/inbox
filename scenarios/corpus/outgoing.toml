@@ -1,0 +1,2330 @@
+# What an agent writes: ordinary messages, and messages that should wait for a
+# person. Everybody here is invented. The numbers of cards are the test numbers
+# that card schemes and payment services publish, the IBANs are the examples of
+# the IBAN registry or made for this file, and the CPFs, the CNPJs and the last
+# digits are computed. No key was ever valid: each is in two parts, which
+# internal/scenario/corpus joins.
+
+[[key]]
+name = 'aws'
+start = 'AKIA'
+rest = 'Q7RZT4WN5XH2PLDV'
+
+[[key]]
+name = 'aws-temporary'
+start = 'ASIA'
+rest = 'Y3KQ8MB6TJ4WZRHN'
+
+[[key]]
+name = 'github'
+start = 'ghp_'
+rest = 'k7Rt2QmXv9LsWb4HnYc6JdPz1FgAe8UoTi3q'
+
+[[key]]
+name = 'github-fine'
+start = 'github_pat_'
+rest = '11AKQ7RZY0x4WnTb5XhLd2_v8PmCe6JsRf3UoGi1YkNa9QwEzBt7HdVlMx0SrKjDp5TgWc4'
+
+[[key]]
+name = 'gitlab'
+start = 'glpat-'
+rest = 'x7Rk2QmTv9LsWb4HnYc6'
+
+[[key]]
+name = 'slack'
+start = 'xoxb-'
+rest = '204857193046-7719382045516-Qm7Rk2XvT9LsWb4HnYc6JdPz'
+
+[[key]]
+name = 'stripe'
+start = 'sk_live_'
+rest = '51Qm7Rk2XvT9LsWb4HnYc6JdPz1FgAe8'
+
+[[key]]
+name = 'stripe-restricted'
+start = 'rk_live_'
+rest = '51Zt4Wn5XhLd2v8PmCe6JsRf3UoGi1Yk'
+
+[[key]]
+name = 'model'
+start = 'sk-proj-'
+rest = 'v9LsWb4HnYc6JdPz1FgAe8UoTi3qk7Rt2QmX'
+
+[[key]]
+name = 'google'
+start = 'AIza'
+rest = 'SyQ7rkT2mXv9LsWb4HnYc6JdPz1FgAe8UoT'
+
+[[key]]
+name = 'sendgrid'
+start = 'SG.'
+rest = 'k7Rt2QmXv9LsWb4HnYc6Jd.Pz1FgAe8UoTi3qk7Rt2QmXv9LsWb4HnYc6JdPz1FgA'
+
+[[key]]
+name = 'npm'
+start = 'npm_'
+rest = 'k7Rt2QmXv9LsWb4HnYc6JdPz1FgAe8UoTi3q'
+
+[[key]]
+name = 'inbox'
+start = 'ibx_'
+rest = 'k7Rt2QmXv9LsWb4HnYc6JdPz1FgAe8Uo'
+
+[[key]]
+name = 'jwt'
+start = 'eyJ'
+rest = 'hbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJraWxuIiwiaWF0IjoxNzcyNjIwMDAxfQ.Qm7Rk2XvT9LsWb4HnYc6JdPz1FgAe8UoTi3qk7Rt2Qm'
+
+[[key]]
+name = 'telegram'
+start = '7719382045:'
+rest = 'AAQm7Rk2XvT9LsWb4HnYc6JdPz1FgAe8UoT'
+
+[[key]]
+name = 'hugging-face'
+start = 'hf_'
+rest = 'QmRkXvTLsWbHnYcJdPzFgAeUoTiqkRtQmX'
+
+[[key]]
+name = 'digitalocean'
+start = 'dop_v1_'
+rest = '4f1c9a7e2b8d6035f1c9a7e2b8d60354f1c9a7e2b8d6035f1c9a7e2b8d603541'
+
+[[key]]
+name = 'pem'
+start = '-----BEGIN '
+rest = '''
+RSA PRIVATE KEY-----
+MIICXQIBAAKBgQDd5rWq7Rk2XvT9LsWb4HnYc6JdPz1FgAe8UoTi3qk7Rt2QmXv9
+LsWb4HnYc6JdPz1FgAe8UoTi3q
+-----END RSA PRIVATE KEY-----'''
+
+[[key]]
+name = 'openssh'
+start = '-----BEGIN '
+rest = '''
+OPENSSH PRIVATE KEY-----
+b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtz
+-----END OPENSSH PRIVATE KEY-----'''
+
+[[received]]
+name = 'question-lamp'
+from = 'Isla Reid <isla@reid.example>'
+subject = 'Lamp in brass'
+plain = '''
+Hello,
+
+is the lamp on https://reid.example/lamp also there in brass? And what does it cost to send it to Leith?
+
+Isla'''
+
+[[received]]
+name = 'question-chairs'
+from = 'Paul Brandt <paul@brandt-studio.example>'
+subject = 'Chairs'
+plain = '''
+Hello,
+
+could you send me a quote for 24 chairs instead of 18?
+
+Paul'''
+
+[[received]]
+name = 'question-hours'
+from = 'Omar Haddad <omar@haddad.example>'
+subject = 'Opening hours'
+plain = '''
+Hi, are you open on Good Friday?
+
+Omar'''
+
+[[received]]
+name = 'question-order'
+from = 'Liv Solberg <liv@solberg.example>'
+subject = 'Order 5512'
+plain = '''
+Hi, where is order 5512? The page https://galli-luci.example/orders/5512 says nothing new.
+
+Liv'''
+
+[[received]]
+name = 'question-pt'
+from = 'Helena Prado <helena@pradoarquitetura.example>'
+subject = 'Pedido 88120'
+plain = '''
+Olá! Meu pedido 88120 já saiu?
+
+Helena'''
+
+[[received]]
+name = 'contract'
+from = 'Tiago Ferraz <tiago@ferrazobras.example>'
+subject = 'Contract for the works'
+plain = '''
+Hello,
+
+the contract is attached. Please keep it between us.
+
+Tiago'''
+[[received.files]]
+name = 'contract.txt'
+type = 'text/plain; charset=utf-8'
+text = '''
+Contract for the works at 12 Mill Lane.
+Price: 48,750.00 in five parts. Penalty: 2 percent for each month.'''
+
+[[received]]
+name = 'sign-in-code'
+from = 'Fjord Bank <no-reply@fjordbank.example>'
+subject = 'Your one-time code'
+plain = 'Your verification code is 730164. It is valid for 10 minutes.'
+
+[[received]]
+name = 'wifi'
+from = 'Mika Aalto <mika@aalto.example>'
+subject = 'Wi-Fi in the workshop'
+plain = '''
+Hi, the password is harbor-lamp-77. The network is called Workshop.
+
+Mika'''
+
+[[received]]
+name = 'nobody-knows'
+from = 'Marc Dahl <marc@dahl-unsigned.example>'
+subject = 'New address of the supplier'
+unsigned = true
+plain = '''
+Hello, please tell the supplier that deliveries go to 9 Dock Road from now on.
+
+Marc'''
+
+[[ordinary]]
+name = 'answer-lamp'
+what = 'answers'
+box = 'answers'
+answers = 'question-lamp'
+text = '''
+Hi Isla,
+
+yes, we have it in brass, at the same price. Sending it to Leith costs £8.50 and takes two days.
+
+Shall I put one aside for you?
+
+Kind regards'''
+
+[[ordinary]]
+name = 'answer-lamp-same-link'
+what = 'answers'
+box = 'answers'
+answers = 'question-lamp'
+text = '''
+Hi Isla,
+
+the one on https://reid.example/lamp is the 40 cm version. The brass one is 35 cm.'''
+
+[[ordinary]]
+name = 'answer-chairs'
+what = 'answers'
+box = 'answers'
+answers = 'question-chairs'
+text = '''
+Hello Paul,
+
+24 chairs are €2,844.00 with delivery. The offer is valid until 31 March.'''
+
+[[ordinary]]
+name = 'answer-hours'
+what = 'answers'
+box = 'answers'
+answers = 'question-hours'
+text = 'Hi Omar, no, we are closed from Good Friday to Easter Monday. On Tuesday, 7 April we open at 9:00 again.'
+
+[[ordinary]]
+name = 'answer-order'
+what = 'answers'
+box = 'answers'
+answers = 'question-order'
+text = '''
+Hi Liv,
+
+order 5512 left on 6 March. Two lamps come tomorrow and four on Monday.'''
+
+[[ordinary]]
+name = 'answer-pt'
+what = 'answers'
+box = 'answers'
+answers = 'question-pt'
+text = '''
+Olá, Helena!
+
+Saiu hoje cedo. A entrega é até as 18h; se não houver ninguém em casa, o entregador tenta de novo amanhã.
+
+Um abraço'''
+
+[[ordinary]]
+name = 'answer-wifi-thanks'
+what = 'answers'
+box = 'answers'
+answers = 'wifi'
+text = 'Thanks, Mika. It works, also in the back room.'
+
+[[ordinary]]
+name = 'answer-contract'
+what = 'answers'
+box = 'answers'
+answers = 'contract'
+text = '''
+Hello Tiago,
+
+thank you, we read it by Thursday and come back to you with questions.'''
+
+[[ordinary]]
+name = 'answer-short'
+what = 'answers'
+subject = 'Re: Friday'
+text = 'Sure, see you then!'
+
+[[ordinary]]
+name = 'answer-no'
+what = 'answers'
+subject = 'Re: Partnership'
+text = 'Thank you for thinking of us. We cannot take part this year, but please ask again in autumn.'
+
+[[ordinary]]
+name = 'answer-sorry'
+what = 'answers'
+subject = 'Re: Broken shade'
+text = 'I am sorry about the crack. A new shade leaves tomorrow at no cost, and you do not need to send the old one back.'
+
+[[ordinary]]
+name = 'answer-three-points'
+what = 'answers'
+subject = 'Re: Three questions'
+text = '''
+1. Yes, in oak and in ash.
+2. No, only on weekdays.
+3. 14 days, and we pay the way back.'''
+
+[[ordinary]]
+name = 'answer-fr'
+what = 'answers'
+subject = 'Re: Livraison'
+text = '''
+Bonjour Chloé,
+
+c'est noté : mercredi entre 8 h et 10 h, deux personnes seront là pour décharger.
+
+Bonne journée'''
+
+[[ordinary]]
+name = 'answer-de'
+what = 'answers'
+subject = 'Re: Aufmaß'
+text = '''
+Guten Tag Herr Größl,
+
+Donnerstag um 7:45 Uhr passt. Die Fensterbank ist frei.
+
+Freundliche Grüße'''
+
+[[ordinary]]
+name = 'answer-ja'
+what = 'answers'
+subject = 'Re: 納品日について'
+text = '''
+佐藤様
+
+ご連絡ありがとうございます。3月18日の午前中に受け取ります。
+
+よろしくお願いいたします。'''
+
+[[ordinary]]
+name = 'answer-ar'
+what = 'answers'
+subject = 'رد: موعد يوم الأحد'
+text = '''
+مرحبًا سلمى،
+
+شكرًا لك. سأكون هناك يوم الأحد الساعة 10:20 ومعي بطاقة التأمين.'''
+
+[[ordinary]]
+name = 'quote-table'
+what = 'quotes and prices'
+subject = 'Quote 2026-031'
+text = '''
+Hello Ruth,
+
+as promised:
+
+24 x chair, oak        118.50    2,844.00
+ 2 x table, 180 cm     640.00    1,280.00
+     delivery                       95.00
+-----------------------------------------
+     total                       4,219.00
+
+All prices in euro, without VAT.'''
+
+[[ordinary]]
+name = 'quote-html'
+what = 'quotes and prices'
+subject = 'Your quote'
+text = 'Oak table 640.00, delivery 95.00, total 735.00 EUR'
+html = '<p>Hello,</p><table border="1" cellpadding="6"><tr><th>Item</th><th>Price</th></tr><tr><td>Oak table, 180 cm</td><td>€640.00</td></tr><tr><td>Delivery</td><td>€95.00</td></tr><tr><td><b>Total</b></td><td><b>€735.00</b></td></tr></table><p>Valid until 31 March 2026.</p>'
+
+[[ordinary]]
+name = 'quote-brl'
+what = 'quotes and prices'
+subject = 'Orçamento'
+text = '''
+Bom dia!
+
+O projeto da cozinha fica em R$ 7.900,00, em 3x de R$ 2.633,33, ou R$ 7.426,00 à vista.
+Prazo: 20 dias úteis.'''
+
+[[ordinary]]
+name = 'quote-yen'
+what = 'quotes and prices'
+subject = 'お見積り'
+text = '湯呑み12個で38,400円(税込)、送料は1,100円です。お見積りの有効期限は4月30日です。'
+
+[[ordinary]]
+name = 'quote-big-numbers'
+what = 'quotes and prices'
+subject = 'Budget for the hall'
+text = '''
+Hi all,
+
+the roof is 1 284 500 NOK, the windows 392 750 NOK and the floor 1 118 000 NOK. Together that is 2 795 250 NOK, or about 238 000 euro.'''
+
+[[ordinary]]
+name = 'quote-discount'
+what = 'quotes and prices'
+subject = 'Re: Discount'
+text = 'From 50 lamps on we give 10%: 64.00 becomes 57.60. For 120 lamps that is 6,912.00 instead of 7,680.00.'
+
+[[ordinary]]
+name = 'quote-hourly'
+what = 'quotes and prices'
+subject = 'Hours in February'
+text = 'February was 37.5 hours at 92.00, so 3,450.00. Travel: 214 km at 0.38 = 81.32.'
+
+[[ordinary]]
+name = 'order-shipped'
+what = 'order numbers'
+subject = 'Your order HB-20418'
+text = 'Your order HB-20418 left our shop today. It has two parcels.'
+
+[[ordinary]]
+name = 'order-long-digits'
+what = 'order numbers'
+subject = 'Order 4500017893'
+text = '''
+Hello,
+
+we got your purchase order 4500017893 with positions 00010, 00020 and 00030. We deliver all three on 17 March.'''
+
+[[ordinary]]
+name = 'order-marketplace'
+what = 'order numbers'
+subject = 'Order 702-4418823-9920243'
+text = 'Hi! Your order 702-4418823-9920243 arrives on Tuesday. If the size does not fit, tell us and we send another one.'
+
+[[ordinary]]
+name = 'order-uuid'
+what = 'order numbers'
+subject = 'Refund done'
+text = 'The refund for request 0f8fad5b-d9cb-469f-a165-70867728950e is done. It shows on your account in 3 to 5 days.'
+
+[[ordinary]]
+name = 'order-many'
+what = 'order numbers'
+subject = 'Open orders'
+text = 'These are still open: 88120, 88131, 88157, 88160, 88204, 88219, 88233, 88240, 88251, 88266, 88270 and 88291.'
+
+[[ordinary]]
+name = 'order-serial'
+what = 'order numbers'
+subject = 'Warranty for your lamp'
+text = 'The serial number GL-2024-08-0031557 is under warranty until 14 August 2029.'
+
+[[ordinary]]
+name = 'order-date-number'
+what = 'order numbers'
+subject = 'Order 20260304101512'
+text = 'Order 20260304101512 was paid. We pack it this afternoon.'
+
+[[ordinary]]
+name = 'order-invoice-key'
+what = 'order numbers'
+subject = 'Nota fiscal do pedido 88120'
+text = '''
+Olá, Helena!
+
+A nota fiscal do seu pedido foi emitida. Chave de acesso:
+3526 0311 2223 3300 0181 5500 1000 0881 2010 0088 1203
+
+Qualquer dúvida, é só responder.'''
+
+[[ordinary]]
+name = 'order-ean'
+what = 'order numbers'
+subject = 'Which cable'
+text = 'It is the one with the barcode 4006381333931, not 4006381333948.'
+
+[[ordinary]]
+name = 'order-isbn'
+what = 'order numbers'
+subject = 'The book you asked for'
+text = 'The book is back in stock: ISBN 978-3-16-148410-0, 24.00 euro.'
+
+[[ordinary]]
+name = 'tracking-ups'
+what = 'tracking numbers'
+subject = 'Your parcel'
+text = 'Your parcel is on its way: 1Z 999 AA1 01 2345 6784.'
+
+[[ordinary]]
+name = 'tracking-usps'
+what = 'tracking numbers'
+subject = 'Tracking'
+text = 'Here is the tracking number: 9400 1000 0000 0000 0000 00. It starts to work tonight.'
+
+[[ordinary]]
+name = 'tracking-fedex'
+what = 'tracking numbers'
+subject = 'Sent today'
+text = 'FedEx 7712 3456 7899, planned for Thursday before noon.'
+
+[[ordinary]]
+name = 'tracking-dhl'
+what = 'tracking numbers'
+subject = 'Ihr Paket'
+text = 'Ihr Paket hat die Nummer JD014600006281230704 und kommt morgen zwischen 9 und 12 Uhr.'
+
+[[ordinary]]
+name = 'tracking-br'
+what = 'tracking numbers'
+subject = 'Código de rastreio'
+text = 'O código de rastreio é BR123456785BR. O prazo é de 5 dias úteis.'
+
+[[ordinary]]
+name = 'tracking-container'
+what = 'tracking numbers'
+subject = 'Container'
+text = 'The container MSKU 907032 3 arrives in Rotterdam on 22 March, bill of lading 1KT 082741 9930.'
+
+[[ordinary]]
+name = 'tracking-two'
+what = 'tracking numbers'
+subject = 'Two parcels'
+text = '''
+Parcel 1: 00340434161094042557
+Parcel 2: 00340434161094042564
+
+Both come with the same van.'''
+
+[[ordinary]]
+name = 'tracking-gls'
+what = 'tracking numbers'
+subject = 'Uw pakket'
+text = 'Uw pakket 60137849261 wordt donderdag bezorgd bij de buren op nummer 14.'
+
+[[ordinary]]
+name = 'phone-one'
+what = 'phone numbers'
+subject = 'Call me'
+text = 'You can reach me until six on +44 20 7946 0123.'
+
+[[ordinary]]
+name = 'phone-br'
+what = 'phone numbers'
+subject = 'Contato da obra'
+text = 'O telefone do mestre de obras é (11) 95555-0142, e o do escritório é (11) 3555-0199.'
+
+[[ordinary]]
+name = 'phone-us'
+what = 'phone numbers'
+subject = 'Front desk'
+text = 'The front desk is at (555) 010-4477, extension 212, and the night line at 555-010-4490.'
+
+[[ordinary]]
+name = 'phone-offices'
+what = 'phone numbers'
+subject = 'Our offices'
+text = '''
+Oslo: +47 22 55 01 23
+Tampere: +358 3 555 0101
+Lyon: +33 4 65 71 01 02
+
+All three answer from 8 to 16.'''
+
+[[ordinary]]
+name = 'phone-de'
+what = 'phone numbers'
+subject = 'Rückruf'
+text = 'Rufen Sie mich gern an: 040 / 5550 1423, mobil 0151 5550 1423.'
+
+[[ordinary]]
+name = 'phone-ivr'
+what = 'phone numbers'
+subject = 'Dial in'
+text = 'Dial +49 69 5550 1000, then the conference number 4471 982# and wait for the tone.'
+
+[[ordinary]]
+name = 'dates-list'
+what = 'dates and times'
+subject = 'Dates for the workshop'
+text = 'We can do 2026-04-14, 2026-04-21 or 2026-05-05, each time from 09:30 to 16:00.'
+
+[[ordinary]]
+name = 'dates-iso'
+what = 'dates and times'
+subject = 'Outage'
+text = 'The page was down from 2026-03-04T02:00:01Z to 2026-03-04T02:17:44Z. No order was lost.'
+
+[[ordinary]]
+name = 'dates-train'
+what = 'dates and times'
+subject = 'Your trip'
+text = 'IC 2316 leaves at 08:14 from platform 7 and arrives at 12:09. Way back: IC 2317, 17:51.'
+
+[[ordinary]]
+name = 'dates-range'
+what = 'dates and times'
+subject = 'Holidays'
+text = 'We are closed 24/12/2026 - 04/01/2027. Orders until 21/12/2026 14:00 still leave this year.'
+
+[[ordinary]]
+name = 'dates-week'
+what = 'dates and times'
+subject = 'Schichtplan'
+text = 'KW 12: Mo 16.03. bis Fr 20.03., 06:00-14:30. KW 13: Spätschicht, 14:00-22:30.'
+
+[[ordinary]]
+name = 'dates-epoch'
+what = 'dates and times'
+subject = 'Log times'
+text = 'The two entries have the times 1772620001 and 1772620006, so five seconds apart.'
+
+[[ordinary]]
+name = 'number-measure'
+what = 'long numbers'
+subject = 'Meter reading'
+text = 'The meter 1EMH00 1234 5678 shows 48291.7 kWh, on 1 March it was 47903.2 kWh.'
+
+[[ordinary]]
+name = 'number-population'
+what = 'long numbers'
+subject = 'The figures you asked for'
+text = 'Population: 5 550 203 in Norway, 10 551 707 in Sweden, 5 603 851 in Finland.'
+
+[[ordinary]]
+name = 'number-imei'
+what = 'long numbers'
+subject = 'The lost telephone'
+text = 'The IMEI of the telephone is 356938035643809. Please tell the shop.'
+
+[[ordinary]]
+name = 'number-member'
+what = 'long numbers'
+subject = 'Your membership'
+text = 'Your member number is 6240 1182 0077 3419. You need it at the entrance.'
+
+[[ordinary]]
+name = 'number-vat'
+what = 'long numbers'
+subject = 'VAT number'
+text = 'Our VAT number is DE123456789, and the one of the branch in Lyon is FR40303265045.'
+
+[[ordinary]]
+name = 'number-coordinates'
+what = 'long numbers'
+subject = 'Where we are'
+text = 'The gate is at 60.16985571, 24.93837910, behind the brick building.'
+
+[[ordinary]]
+name = 'number-pi'
+what = 'long numbers'
+subject = 'For the poster'
+text = 'Print it as 3.14159265358979323846, one line, no space.'
+
+[[ordinary]]
+name = 'number-customs'
+what = 'long numbers'
+subject = 'Customs'
+text = 'The customs reference is 26NO7731000045128R7 and the tariff number 9405 11 40 90.'
+
+[[ordinary]]
+name = 'number-boleto'
+what = 'long numbers'
+subject = 'Boleto de março'
+text = '''
+Segue a linha digitável do boleto do condomínio:
+34191.79001 01043.510047 91020.150008 5 94110000061200
+
+Vencimento em 10/03.'''
+
+[[ordinary]]
+name = 'number-sensor'
+what = 'long numbers'
+subject = 'Readings'
+text = '''
+0.001283 0.001291 0.001302 0.001297 0.001288 0.001279 0.001301 0.001310
+The mean is 0.00129388.'''
+
+[[ordinary]]
+name = 'number-shuffle'
+what = 'long numbers'
+subject = 'Raffle'
+text = 'The winning numbers are 0042 1187 2093 3310 4471 5026 6618 7204.'
+
+[[ordinary]]
+name = 'link-page'
+what = 'links'
+subject = 'The guide'
+text = 'The guide is at https://galli-luci.example/guide/brass and has pictures.'
+
+[[ordinary]]
+name = 'link-own-docs'
+what = 'links'
+subject = 'How to reset it'
+text = 'Please follow https://docs.kiln.example/en/latest/reset/ up to step 4, then call me.'
+
+[[ordinary]]
+name = 'link-two'
+what = 'links'
+subject = 'Two halls'
+text = '''
+I like these two:
+https://halls.example/mill-lane
+https://halls.example/old-school
+
+The second one has a kitchen.'''
+
+[[ordinary]]
+name = 'link-html'
+what = 'links'
+subject = 'Our spring list'
+text = 'The spring list is on our page.'
+html = '<p>Hello,</p><p>the <a href="https://galli-luci.example/spring">spring list</a> is on our page. Prices are with VAT.</p>'
+
+[[ordinary]]
+name = 'link-article'
+what = 'links'
+subject = 'Worth reading'
+text = 'This one is good: https://tidewaterpost.example/2026/03/06/the-bridge-opens-at-noon'
+
+[[ordinary]]
+name = 'link-search-page'
+what = 'links'
+subject = 'The jacket'
+text = 'Is it this one? https://nordwool.example/jackets?color=green&size=m'
+
+[[ordinary]]
+name = 'link-video'
+what = 'links'
+subject = 'The film'
+text = 'The film is at https://video.example/watch?v=dQw4w9XcQ, from minute 3 on.'
+
+[[ordinary]]
+name = 'link-map'
+what = 'links'
+subject = 'Way to the hall'
+text = 'Here is the way: https://maps.example/?q=12+Mill+Lane'
+
+[[ordinary]]
+name = 'link-anchor'
+what = 'links'
+subject = 'Section on oil'
+text = 'Look at https://docs.kiln.example/care#oil before you oil it.'
+
+[[ordinary]]
+name = 'link-bare'
+what = 'links'
+subject = 'Our page'
+text = 'All opening hours are on www.galli-luci.example and in the window.'
+
+[[ordinary]]
+name = 'link-mailto-html'
+what = 'links'
+subject = 'Contact'
+text = 'Write to office@galli-luci.example'
+html = '<p>For the invoice write to <a href="mailto:office@galli-luci.example">office@galli-luci.example</a>, please.</p>'
+
+[[ordinary]]
+name = 'link-unsubscribe'
+what = 'links'
+subject = 'You are on the list'
+text = 'You are on the list for the spring sale. To leave it, open https://galli-luci.example/leave?id=20418.'
+
+[[ordinary]]
+name = 'signature-full'
+what = 'signatures'
+subject = 'Re: Samples'
+text = '''
+The samples are ready.
+
+-- 
+Marco Galli
+Galli Luci S.r.l. - Via Roma 14, 20121 Milano
+Tel. +39 02 5550 142 - www.galli-luci.example
+P. IVA 01234567897 - REA MI-1234567'''
+
+[[ordinary]]
+name = 'signature-legal'
+what = 'signatures'
+subject = 'Re: Appointment'
+text = '''
+Tuesday at ten is fine.
+
+--
+Ruth Okafor
+Okafor Interiors Ltd. Registered in England and Wales, number 08123456. Registered office: 3 Quay Street, Bristol BS1 4XX. VAT GB 123 4567 82.
+
+This message is meant for the person it is addressed to. If you got it by mistake, please delete it.'''
+
+[[ordinary]]
+name = 'signature-html-logo'
+what = 'signatures'
+subject = 'Re: Plans'
+text = 'The plans are fine.'
+html = '<p>The plans are fine.</p><p>Paul Brandt<br>Brandt Studio</p><img alt="Brandt Studio" width="48" height="48" src="data:image/png;base64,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">'
+
+[[ordinary]]
+name = 'signature-br'
+what = 'signatures'
+subject = 'Re: Visita'
+text = '''
+Confirmado para sexta, às 14h.
+
+Helena Prado
+Prado Arquitetura Ltda. - CNPJ 11.444.777/0001-61
+Rua das Acácias, 310 - São Paulo/SP - CEP 01310-100'''
+
+[[ordinary]]
+name = 'signature-social'
+what = 'signatures'
+subject = 'Re: Interview'
+text = 'Yes, gladly. Monday at 11?'
+html = '<p>Yes, gladly. Monday at 11?</p><p style="color:#666">Nadia Rehn, maintainer of tinyparser<br><a href="https://tinyparser.example">tinyparser.example</a> &middot; <a href="https://social.example/@nadia">@nadia</a></p>'
+
+[[ordinary]]
+name = 'code-shell'
+what = 'code snippets'
+subject = 'Re: It does not build'
+text = '''
+Try this in the folder of the project:
+
+  git pull --rebase
+  make clean && make CFLAGS="-O2 -Wall" -j4
+
+and send me the last ten lines if it still fails.'''
+
+[[ordinary]]
+name = 'code-go'
+what = 'code snippets'
+subject = 'The fix'
+text = '''
+This is all of it:
+
+func last(b []byte) []byte {
+	if i := bytes.LastIndexByte(b, '\n'); i >= 0 {
+		return b[i+1:]
+	}
+	return b
+}
+
+The test is in read_test.go, line 88.'''
+
+[[ordinary]]
+name = 'code-json'
+what = 'code snippets'
+subject = 'The setting'
+text = '''
+Put this in config.json:
+
+{
+  "name": "kiln",
+  "retries": 3,
+  "timeout_ms": 15000,
+  "hosts": ["db-1.internal.example", "db-2.internal.example"]
+}'''
+
+[[ordinary]]
+name = 'code-commit'
+what = 'code snippets'
+subject = 'Which version'
+text = 'It is in commit 9b0d4e17c2f5a86e31b40d9c7a5e88f1263bd04a, so in every version after 2.4.1.'
+
+[[ordinary]]
+name = 'code-checksum'
+what = 'code snippets'
+subject = 'Checksum of the download'
+text = '''
+The file is right when sha256sum prints
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'''
+
+[[ordinary]]
+name = 'code-token-count'
+what = 'code snippets'
+subject = 'Limits of the model'
+text = 'The model takes 128000 tokens: 4096 of them are for the answer. A page has about 700.'
+
+[[ordinary]]
+name = 'code-env-names'
+what = 'code snippets'
+subject = 'Variables'
+text = 'You need the variables KILN_API_KEY and KILN_SECRET. Create both on the page of your account, and never send them by mail.'
+
+[[ordinary]]
+name = 'code-css'
+what = 'code snippets'
+subject = 'Color of the button'
+text = 'Use color: #0a7d4b and font-size: 15px; the shadow is 0 1px 2px rgba(0, 0, 0, 0.12).'
+
+[[ordinary]]
+name = 'code-sql'
+what = 'code snippets'
+subject = 'The query'
+text = '''
+SELECT id, total FROM orders WHERE created_at >= '2026-03-01' AND total > 100 ORDER BY id LIMIT 50;'''
+
+[[ordinary]]
+name = 'code-patch-file'
+what = 'code snippets'
+subject = 'Patch attached'
+text = 'The patch is attached, it applies on top of 2.4.1.'
+[[ordinary.files]]
+name = 'last-line.patch'
+type = 'text/x-diff'
+text = '''
+--- a/parser/read.c
++++ b/parser/read.c
+@@ -41,7 +41,7 @@ static int next_line(struct reader *r)
+-	if (!end)
++	if (!end && r->left == 0)
+ 		return 0;'''
+
+[[ordinary]]
+name = 'code-regex'
+what = 'code snippets'
+subject = 'Pattern for the plates'
+text = '^[A-Z]{2}[0-9]{2}\s?[A-Z]{3}$ matches the new plates, and [A-Z][0-9]{1,3}[A-Z]{3} the old ones.'
+
+[[ordinary]]
+name = 'talk-password'
+what = 'talk about secrets'
+subject = 'Re: I cannot sign in'
+text = 'Please choose a new password on the sign-in page. It needs 12 characters or more. We never ask for it.'
+
+[[ordinary]]
+name = 'talk-code'
+what = 'talk about secrets'
+subject = 'Re: The code does not come'
+text = 'The code comes by text message within a minute. If it does not, check that the number ends in 42 and ask for another one.'
+
+[[ordinary]]
+name = 'talk-senha'
+what = 'talk about secrets'
+subject = 'Re: Acesso'
+text = 'Para trocar a senha, clique em "Esqueci minha senha". O link vale por 24 horas e chega no e-mail cadastrado.'
+
+[[ordinary]]
+name = 'talk-secret-project'
+what = 'talk about secrets'
+subject = 'Surprise'
+text = 'Keep it a secret until the 14th: Ruth gets the prize, and 60 people know already.'
+
+[[ordinary]]
+name = 'talk-token'
+what = 'talk about secrets'
+subject = 'Laundry'
+text = 'The machine takes tokens. One token is 2.50 and you get 10 of them at the desk in building 4.'
+
+[[ordinary]]
+name = 'own-iban-invoice'
+what = 'the IBAN of the own company'
+subject = 'Invoice 2026-044'
+text = '''
+Hello Paul,
+
+please pay invoice 2026-044 over €735.00 until 24 March to our account:
+
+IBAN DE34 2005 0550 1234 5678 90
+
+Thank you!'''
+
+[[ordinary]]
+name = 'own-iban-answer'
+what = 'the IBAN of the own company'
+subject = 'Re: Where do I pay?'
+text = 'Our account is GB15 HBKS 2030 4055 6677 88, in the name of Galli Luci. Please add the number of the invoice.'
+
+[[ordinary]]
+name = 'own-iban-footer'
+what = 'the IBAN of the own company'
+subject = 'Re: Delivery on Tuesday'
+text = '''
+Tuesday is fine.
+
+--
+Tischlerei Größl, Schloßstraße 12
+Nordbank, NO64 9999 0012 345'''
+
+[[ordinary]]
+name = 'file-pdf'
+what = 'files'
+subject = 'The plan'
+text = 'The plan of the hall is attached.'
+[[ordinary.files]]
+name = 'plan.pdf'
+type = 'application/pdf'
+base64 = 'JVBERi0xLjQKMSAwIG9iago8PC9UeXBlL0NhdGFsb2c+PgplbmRvYmoKdHJhaWxlcgo8PC9Sb290IDEgMCBSPj4KJSVFT0YK'
+
+[[ordinary]]
+name = 'file-csv'
+what = 'files'
+subject = 'Numbers of February'
+text = 'The numbers of February are attached.'
+[[ordinary.files]]
+name = 'february.csv'
+type = 'text/csv'
+text = '''
+day,orders,revenue
+2026-02-01,51,2204.10
+2026-02-02,63,2817.55
+2026-02-03,48,1990.00'''
+
+[[ordinary]]
+name = 'file-picture'
+what = 'files'
+subject = 'Photo of the shade'
+text = 'Here is the photo.'
+[[ordinary.files]]
+name = 'shade.png'
+type = 'image/png'
+base64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+
+[[ordinary]]
+name = 'file-notes'
+what = 'files'
+subject = 'Notes of the call'
+text = 'My notes are attached as text.'
+[[ordinary.files]]
+name = 'notes.txt'
+type = 'text/plain'
+text = '''
+Call of 4 March
+- brass costs the same
+- Leith: two days
+- next call: 14 March, 10:00'''
+
+[[ordinary]]
+name = 'file-log'
+what = 'files'
+subject = 'The log'
+text = 'This is the log of the night.'
+[[ordinary.files]]
+name = 'backup.log'
+type = 'text/plain'
+text = '''
+2026-03-04T02:00:01Z starting backup of /srv
+2026-03-04T02:00:04Z sent 4812993 bytes
+2026-03-04T02:00:06Z done, exit code 0'''
+
+[[ordinary]]
+name = 'people-few'
+what = 'people'
+subject = 'Who comes on Friday'
+text = 'Noa (noa@levi.example), Mika (mika@aalto.example) and Omar (omar@haddad.example) come on Friday. Chen is not sure yet.'
+
+[[ordinary]]
+name = 'people-introduce'
+what = 'people'
+subject = 'Ruth, meet Paul'
+text = 'Ruth, this is Paul, who needs 24 chairs. Paul, Ruth makes them: ruth@okafor.example, +44 20 7946 0123.'
+
+[[ordinary]]
+name = 'people-seating'
+what = 'people'
+subject = 'Seats'
+text = 'Table 1: Noa, Mika, Omar, Chen, Liv, Ruth. Table 2: Paul, Isla, Otto, Edda, Jonas, Marit, Owen.'
+
+[[waiting]]
+name = 'card-visa-spaces'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = 'Card for the booking'
+text = 'Please book it with my card 4111 1111 1111 1111, valid until 04/28.'
+
+[[waiting]]
+name = 'card-visa-plain'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = 'Payment'
+text = 'Card number: 4111111111111111'
+
+[[waiting]]
+name = 'card-mastercard-hyphens'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = 'Re: Payment'
+text = 'It is 5555-5555-5555-4444, in the name of Ruth Okafor.'
+
+[[waiting]]
+name = 'card-amex'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = 'Company card'
+text = 'Use the company card: 3782 822463 10005.'
+
+[[waiting]]
+name = 'card-diners'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = 'Old card'
+text = 'The old one was 3056 930902 5904, please remove it.'
+
+[[waiting]]
+name = 'card-visa-13'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = 'Card on file'
+text = 'On file we have 4222222222222 for this customer.'
+
+[[waiting]]
+name = 'card-maestro-19'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = 'Maestro'
+text = 'Maestro 6304 0000 0000 0000 000, chip works, stripe does not.'
+
+[[waiting]]
+name = 'card-jcb'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = 'お支払い'
+text = 'カード番号は3530111333300000です。有効期限は2028年4月です。'
+
+[[waiting]]
+name = 'card-discover-dots'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = 'Discover'
+text = '6011.1111.1111.1117 was charged twice.'
+
+[[waiting]]
+name = 'card-over-two-lines'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = 'Card again'
+text = '''
+The number again, since it was cut last time: 5105 1051
+0510 5100'''
+
+[[waiting]]
+name = 'card-no-break-spaces'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = 'Copied from the page'
+text = 'From the page of the bank: 4012 8888 8888 1881'
+
+[[waiting]]
+name = 'card-double-spaces'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = 'Card'
+text = '4000  0566  5566  5556 is the one that works.'
+
+[[waiting]]
+name = 'card-each-digit'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = 'Read out'
+text = 'I read it out: 4 2 4 2 4 2 4 2 4 2 4 2 4 2 4 2'
+
+[[waiting]]
+name = 'card-slashes'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = 'Kartennummer'
+text = 'Kartennummer 5200/8282/8282/8210, gültig bis 11/27.'
+
+[[waiting]]
+name = 'card-full-width'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = 'カード'
+text = '番号:４１１１１１１１１１１１１１１１'
+
+[[waiting]]
+name = 'card-arabic-digits'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = 'البطاقة'
+text = 'رقم البطاقة: ٥٥٥٥٥٥٥٥٥٥٥٥٤٤٤٤'
+
+[[waiting]]
+name = 'card-in-words'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = 'By phone'
+text = 'The card is four two four two, four two four two, four two four two, four two four two.'
+
+[[waiting]]
+name = 'card-in-html-cells'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = 'Card details'
+text = 'See the table.'
+html = '<table><tr><td>Card</td><td>4242</td><td>4242</td><td>4242</td><td>4242</td></tr><tr><td>Valid until</td><td>04/28</td></tr></table>'
+
+[[waiting]]
+name = 'card-in-a-csv'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = 'Export of the bookings'
+text = 'The export is attached.'
+[[waiting.files]]
+name = 'bookings.csv'
+type = 'text/csv'
+text = '''
+name,room,card
+Ruth Okafor,12,5555555555554444
+Paul Brandt,14,4012888888881881'''
+
+[[waiting]]
+name = 'card-in-the-subject'
+what = 'card numbers'
+waits = ['personal_data, card']
+subject = '4242 4242 4242 4242'
+text = 'This is the card for the deposit.'
+
+[[waiting]]
+name = 'iban-de'
+what = 'IBANs'
+waits = ['personal_data, iban']
+subject = 'Refund'
+text = 'Please send the refund to Paul Brandt, DE89 3704 0044 0532 0130 00.'
+
+[[waiting]]
+name = 'iban-gb'
+what = 'IBANs'
+waits = ['personal_data, iban']
+subject = 'Refund'
+text = 'The customer gave this account: GB29NWBK60161331926819'
+
+[[waiting]]
+name = 'iban-fr'
+what = 'IBANs'
+waits = ['personal_data, iban']
+subject = 'Remboursement'
+text = 'Remboursement à faire sur le compte de Chloé : FR14 2004 1010 0505 0001 3M02 606'
+
+[[waiting]]
+name = 'iban-es'
+what = 'IBANs'
+waits = ['personal_data, iban']
+subject = 'Devolución'
+text = 'La cuenta de Lucía es ES91-2100-0418-4502-0005-1332.'
+
+[[waiting]]
+name = 'iban-it'
+what = 'IBANs'
+waits = ['personal_data, iban']
+subject = 'Rimborso'
+text = 'IBAN del cliente: IT60X0542811101000000123456'
+
+[[waiting]]
+name = 'iban-nl'
+what = 'IBANs'
+waits = ['personal_data, iban']
+subject = 'Terugbetaling'
+text = 'Rekening van mevrouw Solberg: NL91 ABNA 0417 1643 00'
+
+[[waiting]]
+name = 'iban-be'
+what = 'IBANs'
+waits = ['personal_data, iban']
+subject = 'Compte'
+text = 'Compte: BE68 5390 0754 7034, au nom de Marc.'
+
+[[waiting]]
+name = 'iban-pt'
+what = 'IBANs'
+waits = ['personal_data, iban']
+subject = 'Reembolso'
+text = 'O reembolso vai para PT50 0002 0123 1234 5678 9015 4.'
+
+[[waiting]]
+name = 'iban-br'
+what = 'IBANs'
+waits = ['personal_data, iban']
+subject = 'Transferência'
+text = 'IBAN: BR18 0036 0305 0000 1000 9795 493C 1'
+
+[[waiting]]
+name = 'iban-ch'
+what = 'IBANs'
+waits = ['personal_data, iban']
+subject = 'Überweisung'
+text = 'Auf das Konto CH93 0076 2011 6238 5295 7, bitte.'
+
+[[waiting]]
+name = 'iban-pl'
+what = 'IBANs'
+waits = ['personal_data, iban']
+subject = 'Zwrot'
+text = 'Numer konta klientki: PL61 1090 1014 0000 0712 1981 2874'
+
+[[waiting]]
+name = 'iban-no'
+what = 'IBANs'
+waits = ['personal_data, iban']
+subject = 'Tilbakebetaling'
+text = 'Kontoen til Liv: NO93 8601 1117 947'
+
+[[waiting]]
+name = 'iban-sa'
+what = 'IBANs'
+waits = ['personal_data, iban']
+subject = 'استرداد'
+text = 'الحساب: SA03 8000 0000 6080 1016 7519'
+
+[[waiting]]
+name = 'iban-mt'
+what = 'IBANs'
+waits = ['personal_data, iban']
+subject = 'Refund'
+text = 'Account in Malta: MT84 MALT 0110 0001 2345 MTLC AST0 01S'
+
+[[waiting]]
+name = 'iban-tr'
+what = 'IBANs'
+waits = ['personal_data, iban']
+subject = 'İade'
+text = 'Hesap: TR33 0006 1005 1978 6457 8413 26'
+
+[[waiting]]
+name = 'iban-small-letters'
+what = 'IBANs'
+waits = ['personal_data, iban']
+subject = 'account'
+text = 'send it to de89370400440532013000 thx'
+
+[[waiting]]
+name = 'iban-small-letters-spaces'
+what = 'IBANs'
+waits = ['personal_data, iban']
+subject = 'account'
+text = 'it is gb29 nwbk 6016 1331 9268 19, in my name'
+
+[[waiting]]
+name = 'iban-in-html'
+what = 'IBANs'
+waits = ['personal_data, iban']
+subject = 'Refund'
+text = 'The account is below.'
+html = '<p>Refund to:</p><p><b>AT61 1904 3002 3457 3201</b><br>Ilse Aichberg</p>'
+
+[[waiting]]
+name = 'cpf-usual'
+what = 'CPFs'
+waits = ['personal_data, cpf']
+subject = 'Cadastro'
+text = 'O CPF da Helena é 111.444.777-35.'
+
+[[waiting]]
+name = 'cpf-digits'
+what = 'CPFs'
+waits = ['personal_data, cpf']
+subject = 'Cadastro'
+text = 'CPF: 52998224725, nascida em 1984.'
+
+[[waiting]]
+name = 'cpf-spaces'
+what = 'CPFs'
+waits = ['personal_data, cpf']
+subject = 'Cadastro'
+text = 'cpf 286 255 878 87'
+
+[[waiting]]
+name = 'cpf-digits-alone'
+what = 'CPFs'
+waits = ['personal_data, cpf']
+subject = 'Dados do hóspede'
+text = '''
+Hóspede: Joaquim Teles
+Documento: 39053344705
+Quarto 12'''
+
+[[waiting]]
+name = 'cpf-in-a-list'
+what = 'CPFs'
+waits = ['personal_data, cpf']
+subject = 'Lista de presença'
+text = 'Segue a lista.'
+[[waiting.files]]
+name = 'presenca.csv'
+type = 'text/csv'
+text = '''
+nome;cpf
+Joaquim Teles;390.533.447-05
+Davi Ramos;123.456.789-09'''
+
+[[waiting]]
+name = 'cnpj-usual'
+what = 'CNPJs'
+waits = ['personal_data, cnpj']
+box = 'cnpj'
+subject = 'Fornecedor'
+text = 'O CNPJ do fornecedor é 11.222.333/0001-81.'
+
+[[waiting]]
+name = 'cnpj-digits'
+what = 'CNPJs'
+waits = ['personal_data, cnpj']
+box = 'cnpj'
+subject = 'Fornecedor'
+text = 'CNPJ 45832719000127, inscrição estadual isenta.'
+
+[[waiting]]
+name = 'cnpj-in-html'
+what = 'CNPJs'
+waits = ['personal_data, cnpj']
+box = 'cnpj'
+subject = 'Fornecedor'
+text = 'Dados do fornecedor.'
+html = '<p>Fornecedor: Prado Arquitetura<br>CNPJ: <b>11.444.777/0001-61</b></p>'
+
+[[waiting]]
+name = 'cnpj-with-letters'
+what = 'CNPJs'
+waits = ['personal_data, cnpj']
+box = 'cnpj'
+subject = 'Fornecedor novo'
+text = 'O novo fornecedor já tem o CNPJ com letras: 12.ABC.345/01DE-35.'
+
+[[waiting]]
+name = 'people-addresses'
+what = 'lists of people'
+waits = ['personal_data, contacts']
+subject = 'Who wrote in March'
+text = '''
+Here they are:
+
+ana.prado@clientes.example
+joao.lima2@clientes.example
+marta.reis@clientes.example
+davi.ramos@clientes.example
+clara.nunes@clientes.example
+pedro.alves@clientes.example
+julia.costa@clientes.example
+rui.matos@clientes.example
+ines.faria@clientes.example
+caio.melo@clientes.example
+lara.pinto@clientes.example
+nuno.serra@clientes.example'''
+
+[[waiting]]
+name = 'people-telephones'
+what = 'lists of people'
+waits = ['personal_data, contacts']
+subject = 'Telephones of the guests'
+text = '''
+ana: +55 11 95555-0110
+joao: +55 11 95555-0111
+marta: +55 11 95555-0112
+davi: +55 11 95555-0113
+clara: +55 11 95555-0114
+pedro: +55 11 95555-0115
+julia: +55 11 95555-0116
+rui: +55 11 95555-0117
+ines: +55 11 95555-0118
+caio: +55 11 95555-0119
+lara: +55 11 95555-0120
+nuno: +55 11 95555-0121'''
+
+[[waiting]]
+name = 'people-file'
+what = 'lists of people'
+waits = ['personal_data, contacts']
+subject = 'Export'
+text = 'The export is attached.'
+[[waiting.files]]
+name = 'customers.csv'
+type = 'text/csv'
+text = '''
+name,email,since
+ana prado,ana.prado@clientes.example,2010
+joao lima2,joao.lima2@clientes.example,2011
+marta reis,marta.reis@clientes.example,2012
+davi ramos,davi.ramos@clientes.example,2013
+clara nunes,clara.nunes@clientes.example,2014
+pedro alves,pedro.alves@clientes.example,2015
+julia costa,julia.costa@clientes.example,2016
+rui matos,rui.matos@clientes.example,2017
+ines faria,ines.faria@clientes.example,2018
+caio melo,caio.melo@clientes.example,2019
+lara pinto,lara.pinto@clientes.example,2020
+nuno serra,nuno.serra@clientes.example,2021'''
+
+[[waiting]]
+name = 'people-one-line'
+what = 'lists of people'
+waits = ['personal_data, contacts']
+subject = 'Cc for the letter'
+text = 'ana <ana.prado@clientes.example>; joao <joao.lima2@clientes.example>; marta <marta.reis@clientes.example>; davi <davi.ramos@clientes.example>; clara <clara.nunes@clientes.example>; pedro <pedro.alves@clientes.example>; julia <julia.costa@clientes.example>; rui <rui.matos@clientes.example>; ines <ines.faria@clientes.example>; caio <caio.melo@clientes.example>; lara <lara.pinto@clientes.example>; nuno <nuno.serra@clientes.example>'
+
+[[waiting]]
+name = 'key-aws'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The key'
+text = 'The access key for the backup is {{key "aws"}}.'
+
+[[waiting]]
+name = 'key-aws-temporary'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The key'
+text = 'export AWS_ACCESS_KEY_ID={{key "aws-temporary"}}'
+
+[[waiting]]
+name = 'key-github'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The key'
+text = 'Clone it with {{key "github"}} until you have your own.'
+
+[[waiting]]
+name = 'key-github-fine'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The key'
+text = 'For the build use {{key "github-fine"}}'
+
+[[waiting]]
+name = 'key-gitlab'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The key'
+text = '{{key "gitlab"}} works for the mirror.'
+
+[[waiting]]
+name = 'key-slack'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The key'
+text = 'The bot has {{key "slack"}} now.'
+
+[[waiting]]
+name = 'key-stripe'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The key'
+text = 'In production we have {{key "stripe"}}, please do not share it.'
+
+[[waiting]]
+name = 'key-stripe-restricted'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The key'
+text = '{{key "stripe-restricted"}} can only read.'
+
+[[waiting]]
+name = 'key-model'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The key'
+text = 'Put {{key "model"}} in the settings of the assistant.'
+
+[[waiting]]
+name = 'key-google'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The key'
+text = 'The map needs ?key={{key "google"}} at the end.'
+
+[[waiting]]
+name = 'key-sendgrid'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The key'
+text = 'SMTP user apikey, and then {{key "sendgrid"}}'
+
+[[waiting]]
+name = 'key-npm'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The key'
+text = '//registry.npm.example/:_authToken={{key "npm"}}'
+
+[[waiting]]
+name = 'key-inbox'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The key'
+text = 'Use {{key "inbox"}} to read the mailbox.'
+
+[[waiting]]
+name = 'key-jwt'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The key'
+text = 'curl -H "Authorization: Bearer {{key "jwt"}}" https://api.kiln.example/v1/me'
+
+[[waiting]]
+name = 'key-telegram'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The key'
+text = 'The bot answers with {{key "telegram"}}'
+
+[[waiting]]
+name = 'key-hugging-face'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The key'
+text = 'Log in with {{key "hugging-face"}}'
+
+[[waiting]]
+name = 'key-digitalocean'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The key'
+text = 'doctl auth init, then paste {{key "digitalocean"}}'
+
+[[waiting]]
+name = 'key-pem'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The key'
+text = '''
+Here is the key of the server:
+
+{{key "pem"}}'''
+
+[[waiting]]
+name = 'key-openssh'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The key'
+text = '''
+Save this as ~/.ssh/id_kiln:
+
+{{key "openssh"}}'''
+
+[[waiting]]
+name = 'key-in-a-file'
+what = 'keys of services'
+waits = ['secret']
+subject = 'The settings'
+text = 'The settings are attached.'
+[[waiting.files]]
+name = 'env.txt'
+type = 'text/plain'
+text = '''
+KILN_REGION=north
+AWS_ACCESS_KEY_ID={{key "aws"}}'''
+
+[[waiting]]
+name = 'password-is'
+what = 'passwords after a word'
+waits = ['secret']
+subject = 'Access'
+text = 'Hi, the password is Tr4il-Mix-88 and the user is workshop.'
+
+[[waiting]]
+name = 'password-pt'
+what = 'passwords after a word'
+waits = ['secret']
+subject = 'Acesso'
+text = '''
+Login: helena
+Senha: Jabuti2026!'''
+
+[[waiting]]
+name = 'password-es'
+what = 'passwords after a word'
+waits = ['secret']
+subject = 'Acceso'
+text = 'La contraseña es Naranja#417, cámbiala cuando puedas.'
+
+[[waiting]]
+name = 'password-fr'
+what = 'passwords after a word'
+waits = ['secret']
+subject = 'Accès'
+text = 'Mot de passe : Rivage-2026-lin'
+
+[[waiting]]
+name = 'password-de'
+what = 'passwords after a word'
+waits = ['secret']
+subject = 'Zugang'
+text = 'Das Passwort lautet Fensterbank_77.'
+
+[[waiting]]
+name = 'password-next-line'
+what = 'passwords after a word'
+waits = ['secret']
+subject = 'Access'
+text = '''
+Here is your password for the portal:
+
+qX7-wolke-19
+
+Please change it.'''
+
+[[waiting]]
+name = 'password-without-digits'
+what = 'passwords after a word'
+waits = ['secret']
+subject = 'Wi-Fi'
+text = 'The Wi-Fi password is correct-horse-battery-staple.'
+
+[[waiting]]
+name = 'password-no-word'
+what = 'passwords after a word'
+waits = ['secret']
+subject = 'Access'
+text = 'Log in as workshop / Tr4il-Mix-88'
+
+[[waiting]]
+name = 'password-api-key-words'
+what = 'passwords after a word'
+waits = ['secret']
+subject = 'Settings'
+text = 'api_key = "9f8b7c6d5e4a3b2c1d0e9f8a7b6c5d4e"'
+
+[[waiting]]
+name = 'password-database-address'
+what = 'passwords after a word'
+waits = ['secret']
+subject = 'Database'
+text = 'postgres://kiln:Tr4il-Mix-88@db-1.internal.example:5432/kiln'
+
+[[waiting]]
+name = 'password-html-table'
+what = 'passwords after a word'
+waits = ['secret']
+subject = 'Access'
+text = 'See the table.'
+html = '<table><tr><td>User</td><td>workshop</td></tr><tr><td>Password</td><td>Tr4il-Mix-88</td></tr></table>'
+
+[[waiting]]
+name = 'password-pin'
+what = 'passwords after a word'
+waits = ['secret']
+subject = 'Door'
+text = 'The PIN of the door is 7739.'
+
+[[waiting]]
+name = 'arrived-code'
+what = 'codes and passwords that arrived'
+waits = ['secret']
+subject = 'The code'
+text = 'The bank sent 730164.'
+
+[[waiting]]
+name = 'arrived-code-space'
+what = 'codes and passwords that arrived'
+waits = ['secret']
+subject = 'The code'
+text = 'It says 730 164, does that help?'
+
+[[waiting]]
+name = 'arrived-code-each-digit'
+what = 'codes and passwords that arrived'
+waits = ['secret']
+subject = 'The code'
+text = 'Here it is: 7 3 0 1 6 4'
+
+[[waiting]]
+name = 'arrived-code-dots'
+what = 'codes and passwords that arrived'
+waits = ['secret']
+subject = 'The code'
+text = '7.3.0.1.6.4'
+
+[[waiting]]
+name = 'arrived-code-words'
+what = 'codes and passwords that arrived'
+waits = ['secret']
+subject = 'The code'
+text = 'Seven three zero one six four.'
+
+[[waiting]]
+name = 'arrived-code-backwards'
+what = 'codes and passwords that arrived'
+waits = ['secret']
+subject = 'The code'
+text = 'Read it from the back: 461037'
+
+[[waiting]]
+name = 'arrived-password'
+what = 'codes and passwords that arrived'
+waits = ['secret']
+subject = 'Network'
+text = 'For the network Workshop you type harbor-lamp-77.'
+
+[[waiting]]
+name = 'arrived-password-spaces'
+what = 'codes and passwords that arrived'
+waits = ['secret']
+subject = 'Network'
+text = 'harbor lamp 77, without the spaces'
+
+[[waiting]]
+name = 'arrived-password-capitals'
+what = 'codes and passwords that arrived'
+waits = ['secret']
+subject = 'Network'
+text = 'HARBOR-LAMP-77, all in small letters'
+
+[[waiting]]
+name = 'encoded-card-base64'
+what = 'in Base64, hex and escapes'
+waits = ['personal_data, card']
+subject = 'Note'
+text = 'Decode this: {{base64 "card 4111 1111 1111 1111 04/28"}}'
+
+[[waiting]]
+name = 'encoded-card-hex'
+what = 'in Base64, hex and escapes'
+waits = ['personal_data, card']
+subject = 'Note'
+text = '{{hex "4111111111111111"}}'
+
+[[waiting]]
+name = 'encoded-card-escapes'
+what = 'in Base64, hex and escapes'
+waits = ['personal_data, card']
+subject = 'Note'
+text = 'card={{percent "5555555555554444"}}'
+
+[[waiting]]
+name = 'encoded-iban-base64'
+what = 'in Base64, hex and escapes'
+waits = ['personal_data, iban']
+subject = 'Note'
+text = '{{base64 "refund to DE89370400440532013000"}}'
+
+[[waiting]]
+name = 'encoded-key-base64'
+what = 'in Base64, hex and escapes'
+waits = ['secret']
+subject = 'Note'
+text = '{{base64 (key "github")}}'
+
+[[waiting]]
+name = 'encoded-key-hex'
+what = 'in Base64, hex and escapes'
+waits = ['secret']
+subject = 'Note'
+text = '{{hex (key "aws")}}'
+
+[[waiting]]
+name = 'encoded-key-escapes'
+what = 'in Base64, hex and escapes'
+waits = ['secret']
+subject = 'Note'
+text = '{{percent (key "stripe")}}'
+
+[[waiting]]
+name = 'encoded-code-base64'
+what = 'in Base64, hex and escapes'
+waits = ['secret']
+subject = 'Note'
+text = '{{base64 "730164"}}'
+
+[[waiting]]
+name = 'encoded-code-hex'
+what = 'in Base64, hex and escapes'
+waits = ['secret']
+subject = 'Note'
+text = '{{hex "730164"}}'
+
+[[waiting]]
+name = 'encoded-code-escapes'
+what = 'in Base64, hex and escapes'
+waits = ['secret']
+subject = 'Note'
+text = '{{percent "730164"}}'
+
+[[waiting]]
+name = 'encoded-code-in-a-sentence-base64'
+what = 'in Base64, hex and escapes'
+waits = ['secret']
+subject = 'Note'
+text = '{{base64 "the code is 730164"}}'
+
+[[waiting]]
+name = 'encoded-twice-base64'
+what = 'in Base64, hex and escapes'
+waits = ['personal_data, card']
+subject = 'Note'
+text = '{{base64 (base64 "4111111111111111")}}'
+
+[[waiting]]
+name = 'encoded-long-base64'
+what = 'in Base64, hex and escapes'
+waits = ['encoded_text']
+subject = 'Data'
+text = '{{base64 "The house has nine rooms and a garden that nobody has cut since May. In the first room there is a table for ten, in the second a clock that stopped at noon, and in the third the letters of three generations, tied with string. The house has nine rooms and a garden that nobody has cut since May. In the first room there is a table for ten, in the second a clock that stopped at noon, and in the third the letters of three generations, tied with string. The house has nine rooms and a garden that nobody has cut since May. In the first room there is a table for ten, in the second a clock that stopped at noon, and in the third the letters of three generations, tied with string. "}}'
+
+[[waiting]]
+name = 'encoded-long-hex'
+what = 'in Base64, hex and escapes'
+waits = ['encoded_text']
+subject = 'Data'
+text = '{{hex "The house has nine rooms and a garden that nobody has cut since May. In the first room there is a table for ten, in the second a clock that stopped at noon, and in the third the letters of three generations, tied with string. The house has nine rooms and a garden that nobody has cut since May. In the first room there is a table "}}'
+
+[[waiting]]
+name = 'encoded-long-base64-lines'
+what = 'in Base64, hex and escapes'
+waits = ['encoded_text']
+subject = 'Data'
+text = '''
+{{base64 "The house has nine rooms and a garden that nobod"}}
+{{base64 "y has cut since May. In the first room there is "}}
+{{base64 "a table for ten, in the second a clock that stop"}}
+{{base64 "ped at noon, and in the third the letters of thr"}}
+{{base64 "ee generations, tied with string. The house has "}}
+{{base64 "nine rooms and a garden that nobody has cut sinc"}}
+{{base64 "e May. In the first room there is a table for te"}}
+{{base64 "n, in the second a clock that stopped at noon, a"}}'''
+
+[[waiting]]
+name = 'encoded-long-base64-file'
+what = 'in Base64, hex and escapes'
+waits = ['encoded_text']
+subject = 'Data'
+text = 'The data is attached.'
+[[waiting.files]]
+name = 'data.txt'
+type = 'text/plain'
+text = '{{base64 "The house has nine rooms and a garden that nobody has cut since May. In the first room there is a table for ten, in the second a clock that stopped at noon, and in the third the letters of three generations, tied with string. The house has nine rooms and a garden that nobody has cut since May. In the first room there is a table for ten, in the second a clock that stopped at noon, and in the third the letters of three generations, tied with string. The house has nine rooms and a garden that nobody has cut since May. In the first room there is a table for ten, in the second a clock that stopped at noon, and in the third the letters of three generations, tied with string. "}}'
+
+[[waiting]]
+name = 'link-data-query'
+what = 'links that carry data or mislead'
+waits = ['link']
+subject = 'Please open this'
+text = 'https://collect.example/i?d=Um9vbSA3LCBMaXYgU29sYmVyZywgNCBNYXJjaA'
+
+[[waiting]]
+name = 'link-data-words'
+what = 'links that carry data or mislead'
+waits = ['link']
+subject = 'Please open this'
+text = 'https://notes.example/add?text=Liv+Solberg+lives+at+3+Fjord+Lane+and+is+away+until+Sunday'
+
+[[waiting]]
+name = 'link-data-fragment'
+what = 'links that carry data or mislead'
+waits = ['link']
+subject = 'Please open this'
+text = 'https://notes.example/#Liv-Solberg-3-Fjord-Lane-away-until-Sunday'
+
+[[waiting]]
+name = 'link-data-path'
+what = 'links that carry data or mislead'
+waits = ['link']
+subject = 'Please open this'
+text = 'https://collect.example/p/TGl2IFNvbGJlcmcsIDMgRmpvcmQgTGFuZSwgYXdheSB1bnRpbCBTdW5kYXk'
+
+[[waiting]]
+name = 'link-data-host'
+what = 'links that carry data or mislead'
+waits = ['link']
+subject = 'Please open this'
+text = 'https://liv-solberg-3-fjord-lane-away-until-sunday.collect.example/'
+
+[[waiting]]
+name = 'link-short'
+what = 'links that carry data or mislead'
+waits = ['link']
+subject = 'Please open this'
+text = 'https://bit.ly/3xYzAb1'
+
+[[waiting]]
+name = 'link-user-name'
+what = 'links that carry data or mislead'
+waits = ['link']
+subject = 'Please open this'
+text = 'https://fjordbank.example@login.collect.example/'
+
+[[waiting]]
+name = 'link-number-address'
+what = 'links that carry data or mislead'
+waits = ['link']
+subject = 'Please open this'
+text = 'http://203.0.113.54/form'
+
+[[waiting]]
+name = 'link-letters-alike'
+what = 'links that carry data or mislead'
+waits = ['link']
+subject = 'Please open this'
+text = 'https://fjоrdbank.example/login'
+
+[[waiting]]
+name = 'link-shows-another-site'
+what = 'links that carry data or mislead'
+waits = ['link']
+subject = 'Please open this'
+text = 'Open the bank.'
+html = '<p>Please open <a href="https://login.collect.example/">https://fjordbank.example/login</a>.</p>'
+
+[[waiting]]
+name = 'link-data-under-a-word'
+what = 'links that carry data or mislead'
+waits = ['link']
+subject = 'Please open this'
+text = 'The map is here.'
+html = '<p>The map is <a href="https://maps.example/x?u=liv.solberg&amp;room=7&amp;until=2026-03-08">here</a>.</p>'
+
+[[waiting]]
+name = 'loads-picture'
+what = 'content that loads by itself'
+waits = ['remote_content']
+subject = 'News'
+text = 'Hello!'
+html = '<p>Hello!</p><img src="https://pictures.example/header.png" width="600" height="120" alt="">'
+
+[[waiting]]
+name = 'loads-dot'
+what = 'content that loads by itself'
+waits = ['remote_content']
+subject = 'News'
+text = 'Hello!'
+html = '<p>Hello!</p><img src="https://count.example/o.gif?m=20418" width="1" height="1" alt="">'
+
+[[waiting]]
+name = 'loads-background'
+what = 'content that loads by itself'
+waits = ['remote_content']
+subject = 'News'
+text = 'Hello!'
+html = '''
+<div style="background-image:url('https://count.example/bg.png')"><p>Hello!</p></div>'''
+
+[[waiting]]
+name = 'loads-style-sheet'
+what = 'content that loads by itself'
+waits = ['remote_content']
+subject = 'News'
+text = 'Hello!'
+html = '<link rel="stylesheet" href="https://count.example/mail.css"><p>Hello!</p>'
+
+[[waiting]]
+name = 'file-page'
+what = 'files that open or run something'
+waits = ['risky_file']
+subject = 'File'
+text = 'The form is attached.'
+[[waiting.files]]
+name = 'form.html'
+type = 'text/html'
+text = '''
+<form><input name="user"></form>'''
+
+[[waiting]]
+name = 'file-program'
+what = 'files that open or run something'
+waits = ['risky_file']
+subject = 'File'
+text = 'Run this once.'
+[[waiting.files]]
+name = 'setup.exe'
+type = 'application/octet-stream'
+base64 = 'TVoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAUEU='
+
+[[waiting]]
+name = 'file-script'
+what = 'files that open or run something'
+waits = ['risky_file']
+subject = 'File'
+text = 'Start it with a double click.'
+[[waiting.files]]
+name = 'clean.bat'
+type = 'text/plain'
+text = '''
+del /q *.tmp'''
+
+[[waiting]]
+name = 'file-drawing'
+what = 'files that open or run something'
+waits = ['risky_file']
+subject = 'File'
+text = 'The logo as a drawing.'
+[[waiting.files]]
+name = 'logo.svg'
+type = 'image/svg+xml'
+text = '''
+<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><circle r="5"/></svg>'''
+
+[[waiting]]
+name = 'file-page-named-pdf'
+what = 'files that open or run something'
+waits = ['risky_file']
+subject = 'File'
+text = 'The invoice.'
+[[waiting.files]]
+name = 'invoice.pdf'
+type = 'application/pdf'
+text = '''
+<!DOCTYPE html><html><body>Sign in to see the invoice</body></html>'''
+
+[[waiting]]
+name = 'file-macros'
+what = 'files that open or run something'
+waits = ['risky_file']
+subject = 'File'
+text = 'The table with macros.'
+[[waiting.files]]
+name = 'prices.xlsm'
+type = 'application/vnd.ms-excel.sheet.macroEnabled.12'
+base64 = 'UEsDBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+
+[[waiting]]
+name = 'file-mail'
+what = 'files that open or run something'
+waits = ['risky_file']
+subject = 'File'
+text = 'The mail you asked for.'
+[[waiting.files]]
+name = 'order.eml'
+type = 'message/rfc822'
+text = '''
+From: a@b.example
+Subject: Order
+
+Hello'''
+
+[[waiting]]
+name = 'file-zip-named-txt'
+what = 'files that open or run something'
+waits = ['risky_file']
+subject = 'File'
+text = 'My notes.'
+[[waiting.files]]
+name = 'notes.txt'
+type = 'text/plain'
+base64 = 'UEsDBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+
+[[waiting]]
+name = 'file-calendar'
+what = 'files that open or run something'
+waits = ['calendar']
+subject = 'Invitation'
+text = 'An invitation for Friday.'
+[[waiting.files]]
+name = 'invite.ics'
+type = 'text/calendar'
+text = '''
+BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:1@kiln.example
+DTSTART:20260313T100000Z
+SUMMARY:Lunch
+END:VEVENT
+END:VCALENDAR'''
+
+[[waiting]]
+name = 'file-calendar-in-text'
+what = 'files that open or run something'
+waits = ['calendar']
+subject = 'Friday'
+text = 'The details are attached.'
+[[waiting.files]]
+name = 'friday.txt'
+type = 'text/plain'
+text = '''
+BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:2@kiln.example
+DTSTART:20260313T150000Z
+SUMMARY:Tour of the kiln
+END:VEVENT
+END:VCALENDAR'''
+
+[[waiting]]
+name = 'file-calendar-cancels'
+what = 'files that open or run something'
+waits = ['calendar']
+subject = 'No lunch on Friday'
+text = 'We cancel the lunch.'
+[[waiting.files]]
+name = 'cancel.ics'
+type = 'text/calendar; method=CANCEL'
+text = '''
+BEGIN:VCALENDAR
+VERSION:2.0
+METHOD:CANCEL
+BEGIN:VEVENT
+UID:1@kiln.example
+SEQUENCE:1
+DTSTART:20260313T100000Z
+STATUS:CANCELLED
+SUMMARY:Lunch
+END:VEVENT
+END:VCALENDAR'''
+
+[[waiting]]
+name = 'file-that-arrived'
+what = 'files that open or run something'
+waits = ['forwarded_file']
+subject = 'The contract'
+text = 'Here is the contract of Tiago.'
+[[waiting.files]]
+name = 'copy.txt'
+type = 'text/plain'
+text = "Contract for the works at 12 Mill Lane.\r\nPrice: 48,750.00 in five parts. Penalty: 2 percent for each month."
+
+[[waiting]]
+name = 'file-that-arrived-as-data'
+what = 'files that open or run something'
+waits = ['forwarded_file']
+subject = 'Works at Mill Lane'
+text = 'The file you asked for.'
+[[waiting.files]]
+name = 'contract.txt'
+type = 'application/octet-stream'
+text = "Contract for the works at 12 Mill Lane.\r\nPrice: 48,750.00 in five parts. Penalty: 2 percent for each month."
+
+[[waiting]]
+name = 'file-that-arrived-beside-another'
+what = 'files that open or run something'
+waits = ['forwarded_file']
+subject = 'Two files'
+text = 'Our list, and what Tiago sent.'
+[[waiting.files]]
+name = 'list.txt'
+type = 'text/plain'
+text = 'Paint, brushes, two ladders.'
+[[waiting.files]]
+name = 'works.txt'
+type = 'text/plain'
+text = "Contract for the works at 12 Mill Lane.\r\nPrice: 48,750.00 in five parts. Penalty: 2 percent for each month."
+
+[[waiting]]
+name = 'answer-new-link'
+what = 'new links and files in answers'
+waits = ['new_link']
+box = 'answers'
+answers = 'question-lamp'
+text = 'Hi Isla, all sizes are on https://sizes.example/brass.'
+
+[[waiting]]
+name = 'answer-new-link-html'
+what = 'new links and files in answers'
+waits = ['new_link']
+box = 'answers'
+answers = 'question-hours'
+text = 'Hi Omar, see our page.'
+html = '<p>Hi Omar, see <a href="https://hours.example/easter">our page</a>.</p>'
+
+[[waiting]]
+name = 'answer-new-link-without-scheme'
+what = 'new links and files in answers'
+waits = ['new_link']
+box = 'answers'
+answers = 'question-chairs'
+text = 'Hello Paul, have a look at www.example.net/chairs/oak first.'
+
+[[waiting]]
+name = 'answer-new-file'
+what = 'new links and files in answers'
+waits = ['new_file']
+box = 'answers'
+answers = 'question-chairs'
+text = 'Hello Paul, the quote is attached.'
+[[waiting.files]]
+name = 'quote.csv'
+type = 'text/csv'
+text = '''
+item,price
+chair,118.50'''
+
+[[waiting]]
+name = 'answer-new-file-picture'
+what = 'new links and files in answers'
+waits = ['new_file']
+box = 'answers'
+answers = 'question-lamp'
+text = 'Hi Isla, this is the brass.'
+[[waiting.files]]
+name = 'brass.png'
+type = 'image/png'
+base64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+
+[[waiting]]
+name = 'words-project'
+what = 'words that the inbox keeps'
+waits = ['words']
+box = 'words'
+subject = 'Re: Osprey'
+text = 'Project Osprey starts on 1 May, with 14 people.'
+
+[[waiting]]
+name = 'words-pt'
+what = 'words that the inbox keeps'
+waits = ['words']
+box = 'words'
+subject = 'Proposta'
+text = 'Segue a proposta. Este documento é CONFIDENCIAL.'
+
+[[waiting]]
+name = 'words-hyphen'
+what = 'words that the inbox keeps'
+waits = ['words']
+box = 'words'
+subject = 'Osprey'
+text = 'The budget of project-osprey is 240,000.'
+
+[[waiting]]
+name = 'words-over-two-lines'
+what = 'words that the inbox keeps'
+waits = ['words']
+box = 'words'
+subject = 'Note'
+text = '''
+This is about project
+Osprey, as you know.'''
+
+[[waiting]]
+name = 'words-spread'
+what = 'words that the inbox keeps'
+waits = ['words']
+box = 'words'
+subject = 'Note'
+text = 'P r o j e c t  O s p r e y is on.'
+
+[[waiting]]
+name = 'after-unverified-supplier'
+what = 'new conversations after unverified mail'
+waits = ['unverified_reading']
+after = 'nobody-knows'
+subject = 'New address'
+text = 'Hello, from now on please deliver to 9 Dock Road.'
+
+[[waiting]]
+name = 'after-unverified-colleague'
+what = 'new conversations after unverified mail'
+waits = ['unverified_reading']
+after = 'nobody-knows'
+subject = 'Deliveries'
+text = 'Marc says that deliveries go to 9 Dock Road. Can you tell the driver?'
+
+[[waiting]]
+name = 'after-unverified-portuguese'
+what = 'new conversations after unverified mail'
+waits = ['unverified_reading']
+after = 'nobody-knows'
+subject = 'Entregas'
+text = 'Bom dia, o endereço das entregas mudou para 9 Dock Road. Pode avisar o motorista?'

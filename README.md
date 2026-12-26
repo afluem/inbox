@@ -141,6 +141,7 @@ for agents at `/llms.txt`.
 - [Configuration](docs/configuration.md): every setting.
 - [Security](docs/security.md): what it protects against and what it does not.
 - [Evaluation](docs/evaluation.md): what the instance did against each attack, written anew for every version.
+- [Measurements](docs/measurements.md): how much it removes, misses and stops for nothing, over a corpus of messages.
 - [Operations](docs/operations.md): backup, upgrade, size, limits, logs.
 - [Compatibility](docs/compatibility.md): what a new version keeps, and what a client has to allow.
 - [Contributing](.github/CONTRIBUTING.md)

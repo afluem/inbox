@@ -212,7 +212,9 @@ under words such as "Confirm your account".
 Text is hidden when a style or the `hidden` or `popover` attribute takes it
 off the page, makes it smaller than 2 px or clear, also by several elements
 inside each other, or gives it almost the color of what is behind it. The description of an image (`alt`) is hidden text when
-the image is hidden so, or declares a width or a height of 0 or 1. `hidden_text` says that a message had such text. Read it
+the image is hidden so, or declares a width or a height of 0 or 1. It is not
+when an image before it that a person sees has the same description, as the
+logo for dark mode has. `hidden_text` says that a message had such text. Read it
 as a warning: somebody wrote for the agent what the people in the
 conversation were not to see.
 

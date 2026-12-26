@@ -22,6 +22,9 @@ Report a vulnerability as [SECURITY.md](../.github/SECURITY.md) says.
 [The evaluation](evaluation.md) plays every attack named here against the
 built server, with an agent that has no model and does the worst it can. It
 is written anew for every version, and the names below lead to its results.
+[Measurements](measurements.md) counts, over a corpus of messages, how much of
+a hidden text is removed, what passes untouched, which checks miss what an agent
+writes, and what all of this costs in ordinary mail.
 
 ### What is protected
 

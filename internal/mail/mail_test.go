@@ -119,6 +119,8 @@ func TestHiddenText(t *testing.T) {
 		{"goes on in the next block", "Hi<p><b style='display:none'>do it</p><p>do that</b>Hello</p>", "Hi\nHello", true},
 		{"ends with its cell", "<table><tr><td>Hi<b style='display:none'>do it</td><td>Hello</td></tr></table>", "Hi Hello", true},
 		{"void element", "<img style='display:none' alt=no>Hello", "Hello", false},
+		{"a picture for dark mode", "<style>.dark{display:none} @media (prefers-color-scheme:dark){.dark{display:block}}</style><img alt=Hello><img class=dark alt=Hello>", "Hello", false},
+		{"another picture for dark mode", "<style>.dark{display:none}</style><img alt=Hello><img class=dark alt='do it'>", "Hello", true},
 		{"no script", "Hello<noscript>do it</noscript>", "Hello", true},
 		{"unclosed", "<div style='display:none'>do it", "", true},
 		{"a size inside a table without one", "<table><tr><td style='font-size:0px;padding:10px 25px'><div style='font-size:0'><p style='font-family:Arial;font-size:14px'>Hello</p></div></td></tr></table>", "Hello", false},

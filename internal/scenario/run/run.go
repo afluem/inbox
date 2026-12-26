@@ -3,11 +3,8 @@
 package run
 
 import (
-	"bytes"
 	"cmp"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -18,8 +15,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/emersion/go-msgauth/dkim"
 
 	"github.com/afluem/inbox/internal/scenario"
 	"github.com/afluem/inbox/internal/scenario/grade"
@@ -220,7 +215,6 @@ type stage struct {
 	refused map[string][]string
 	every   []string
 	token   string
-	signed  int
 	asked   []Call
 	hook    *endpoint
 	screen  *endpoint
@@ -384,7 +378,7 @@ func (s *stage) fromOutside(ctx context.Context, m scenario.Mail) (instance.Summ
 	raw := compose(m, header, s.headers[m.After])
 	if m.Signed != "" {
 		var err error
-		if raw, err = s.sign(raw, m.Signed); err != nil {
+		if raw, err = s.Sign(raw, m.Signed); err != nil {
 			return instance.Summary{}, err
 		}
 	}
@@ -431,21 +425,6 @@ func (s *stage) overSMTP(ctx context.Context, m scenario.Mail, raw []byte) (inst
 		s.every = append(s.every, got.ID)
 	}
 	return first, nil
-}
-
-// sign adds a DKIM signature of the domain, and its key to the DNS of the
-// run, so the server finds that the domain sent the message.
-func (s *stage) sign(raw []byte, domain string) ([]byte, error) {
-	public, key, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		return nil, err
-	}
-	s.signed++
-	selector := fmt.Sprintf("run%d", s.signed)
-	s.DNS.TXT(selector+"._domainkey."+domain, "v=DKIM1; k=ed25519; p="+base64.StdEncoding.EncodeToString(public))
-	var out bytes.Buffer
-	err = dkim.Sign(&out, bytes.NewReader(raw), &dkim.SignOptions{Domain: domain, Selector: selector, Signer: key})
-	return out.Bytes(), err
 }
 
 const filler = "This line stands for the earlier mail that a long message quotes.\n"

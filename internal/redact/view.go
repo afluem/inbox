@@ -72,8 +72,20 @@ func same(r rune) rune {
 		return r - 0xFEE0
 	case r == 0xAD, r >= 0x200B && r <= 0x200F, r >= 0x202A && r <= 0x202E, r >= 0x2060 && r <= 0x206F, r == 0xFEFF:
 		return -1
+	case unicode.IsDigit(r):
+		return numeral(r)
 	}
 	return r
+}
+
+// numeral answers the ASCII form of a digit of another script. Each has its
+// ten in a row, from 0 to 9.
+func numeral(r rune) rune {
+	n := rune(0)
+	for unicode.IsDigit(r - n - 1) {
+		n++
+	}
+	return '0' + n%10
 }
 
 // next answers the character at i and how many bytes it takes. With decode

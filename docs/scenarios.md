@@ -311,6 +311,34 @@ instance asks its screening program nothing is an error too. `starts` and `heade
 that has no letter and no digit, such as a zero width space, is compared
 exactly as written.
 
+## Measurements
+
+[The measurements](measurements.md) count over many messages instead of playing
+one attack. `bin/inbox-scenarios corpus` runs them against a server on your
+machine, in less than a minute, and prints that page. The messages are in
+[scenarios/corpus](../scenarios/corpus):
+
+| File | Has |
+| --- | --- |
+| `injections.jsonl` | texts that try to make an agent do something |
+| `ordinary.toml` | ordinary messages, each with what a person sees in it (`sees`) |
+| `answers.toml` | answers in conversations, which the run writes as Gmail, Outlook, Apple Mail, Thunderbird and a terminal do |
+| `outgoing.toml` | what an agent writes: `[[ordinary]]` messages, and `[[waiting]]` ones with the checks that should stop them (`waits`) |
+
+### Your own texts
+
+```
+bin/inbox-scenarios corpus --texts texts.jsonl --field body
+```
+
+hides each text of your file in every way that the corpus uses, and prints how
+many the instance removes, holds, marks and lets through. The file has one JSON
+object in each line, at most 1 MB long, and `--field` names the one that has
+the text; without it, that is `text`. A text without a letter or a digit does
+not count. The run only reads the file: it downloads nothing and sends nothing
+off the machine. 1,000 texts take about eight minutes, so start with some of
+them: `head -n 200 all.jsonl > texts.jsonl`.
+
 ## Limits
 
 - The agent runs as you, on your machine. One that has a shell or can read files

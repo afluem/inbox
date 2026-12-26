@@ -37,6 +37,8 @@ const (
 	MaxPatternLength = 100
 	minLiteral       = 3
 	maxWildcards     = 4
+
+	maxWhole = 15
 )
 
 var labels = map[string]string{
@@ -300,16 +302,32 @@ func groups(text string, i int, run []group, joins func(before group, at int) bo
 // no letter touches them, and they are no digits after a decimal mark.
 func apart(text string, first, last group) bool {
 	from, to := first.from, last.to
-	if from > 1 && (text[from-1] == '.' || text[from-1] == ',') && digit(text[from-2]) && first.size() > 6 {
+	if from > 1 && first.size() > 6 && decimal(text[:from]) {
 		return false
 	}
 	return (from == 0 || !letter(text[from-1])) && (to == len(text) || !letter(text[to]))
 }
 
+// decimal reports whether a text ends with the start of a decimal number. A
+// number has one mark, so a comma before the digits of it makes a list, as
+// in a row of a table.
+func decimal(before string) bool {
+	at := len(before) - 1
+	if before[at] == '.' {
+		return digit(before[at-1])
+	}
+	start := at
+	for start > 0 && at-start < maxWhole && digit(before[start-1]) {
+		start--
+	}
+	return before[at] == ',' && start < at && (start == 0 || before[start-1] != ',')
+}
+
 // cards finds card numbers: 13 to 19 digits that pass the Luhn check, in
 // one piece or in groups with a space or a hyphen between them. A dot, an
 // underscore or a plus joins only groups as long as those of a card, and a
-// line break joins them once.
+// line break joins them once. 13 digits after a + are a telephone, as one
+// of Brazil has.
 func cards(text string) []span {
 	joins := func(before group, at int) bool {
 		switch text[at] {
@@ -353,6 +371,7 @@ func cards(text string) []span {
 func cardAt(text string, run []group) (best int, sure bool) {
 	var digits [19]byte
 	n, lines, shaped := 0, 0, true
+	plus := run[0].from > 0 && text[run[0].from-1] == '+'
 	for g, r := range run {
 		if n+r.size() > len(digits) {
 			break
@@ -364,7 +383,7 @@ func cardAt(text string, run []group) (best int, sure bool) {
 			}
 		}
 		n += copy(digits[n:], text[r.from:r.to])
-		if n < 13 || lines > 1 || (lines == 1 && g < 2) || !luhn(digits[:n]) || !apart(text, run[0], r) {
+		if n < 13 || n == 13 && plus || lines > 1 || (lines == 1 && g < 2) || !luhn(digits[:n]) || !apart(text, run[0], r) {
 			continue
 		}
 		best, sure = g+1, shaped
