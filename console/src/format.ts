@@ -81,6 +81,30 @@ export function approvalOf(
     : { kind: "info", word: `${given.length} of ${m.approvals_needed} approved` };
 }
 
+export type Decision = "approve" | "release" | "reject";
+
+export const DECIDED: Record<Decision, { kind: StatusKind; word: string }> = {
+  approve: { kind: "ok", word: "Approved" },
+  release: { kind: "ok", word: "Released" },
+  reject: { kind: "unknown", word: "Rejected" },
+};
+
+/** What happens to a message now that a person decided about it. */
+export function followsOf(
+  m: Pick<Message, "status" | "to" | "note" | "created_by">,
+  decision: Decision,
+): string {
+  if (decision === "release") return "Released. Agents can read it now";
+  if (decision === "reject")
+    return m.note
+      ? `Rejected, with your note to ${m.created_by ?? "the agent"}`
+      : "Rejected. It does not leave";
+  if (m.status === "waiting_approval") return "Approved. Another person has to approve it too";
+  const [first, ...rest] = m.to.map((a) => a.address);
+  const to = rest.length ? `${first} and ${plural(rest.length, "other")}` : first;
+  return `${m.status === "sent" ? "Sent" : "Sending"} to ${to}`;
+}
+
 /** Why a message is in its state, in one line; for one written in practice, what the rules would have done. */
 export function reasonOf(m: Pick<Message, "status" | "reason" | "would_have">): string {
   if (m.status !== "practice") return m.reason ?? "";

@@ -2,7 +2,18 @@ import { type InfiniteData, useInfiniteQuery, useQueryClient } from "@tanstack/r
 import { Paperclip, Reply } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import type { MessageStatus, Summary, Thread } from "../api.ts";
-import { approvalOf, NOTABLE, nameOf, partyOf, STATUS, subjectOf, WOULD, when } from "../format.ts";
+import {
+  approvalOf,
+  DECIDED,
+  type Decision,
+  NOTABLE,
+  nameOf,
+  partyOf,
+  STATUS,
+  subjectOf,
+  WOULD,
+  when,
+} from "../format.ts";
 import {
   A,
   Button,
@@ -121,66 +132,101 @@ const EMPTY: Record<View, string> = {
 
 const LOADING = ["a", "b", "c", "d", "e", "f"];
 
-function Row({ entry, current, place }: { entry: Entry; current: boolean; place: Place }) {
+/** What a person has just decided about a line, and whether it goes from the list now. */
+export interface Settled {
+  id: string;
+  decision: Decision;
+  gone: boolean;
+}
+
+function Row({
+  entry,
+  current,
+  place,
+  settled,
+}: {
+  entry: Entry;
+  current: boolean;
+  place: Place;
+  settled?: Settled;
+}) {
   const queryClient = useQueryClient();
   const status = STATUS[entry.status];
   const approval = approvalOf(entry, useMe());
   const load = () =>
     void queryClient.prefetchInfiniteQuery({ ...threadQuery(entry.thread), staleTime: 10_000 });
-  return (
-    <li className="border-line border-b">
-      <A
-        data-row
-        href={entry.href}
-        aria-current={current ? "true" : undefined}
-        onPointerEnter={load}
-        onFocus={load}
-        className={cx(
-          "grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-(--gutter) py-3 transition-colors duration-100 focus-visible:-outline-offset-2 @3xl:h-12 @3xl:grid-cols-[210px_minmax(0,1fr)_auto_minmax(52px,auto)] @3xl:items-center @3xl:gap-x-4 @3xl:py-0",
-          current ? "bg-selected" : "hover:bg-hover",
+  const verdict = settled && DECIDED[settled.decision];
+  const line = (
+    <A
+      data-row
+      href={entry.href}
+      aria-current={current ? "true" : undefined}
+      onPointerEnter={load}
+      onFocus={load}
+      className={cx(
+        "grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 px-(--gutter) py-3 transition-colors duration-100 focus-visible:-outline-offset-2 @3xl:h-12 @3xl:grid-cols-[210px_minmax(0,1fr)_auto_minmax(52px,auto)] @3xl:items-center @3xl:gap-x-4 @3xl:py-0",
+        current ? "bg-selected" : "hover:bg-hover",
+      )}
+    >
+      <span className="col-start-1 row-start-1 flex min-w-0 items-baseline gap-1.5">
+        <span dir="auto" className="truncate font-medium">
+          {entry.party}
+        </span>
+        {entry.messages > 1 ? (
+          <span className="text-faint text-sm tabular-nums">
+            {entry.messages}
+            <span className="sr-only"> messages</span>
+          </span>
+        ) : null}
+      </span>
+      <span className="col-start-2 row-start-1 flex items-center justify-end gap-2 text-muted text-sm @3xl:col-start-4">
+        {verdict ? (
+          <span className="arrive">
+            <Status status={verdict.kind}>{verdict.word}</Status>
+          </span>
+        ) : (
+          <>
+            {entry.attachments > 0 ? <Paperclip size={13} aria-label="Has files" /> : null}
+            <Timestamp value={entry.at}>{when(entry.at)}</Timestamp>
+          </>
         )}
-      >
-        <span className="col-start-1 row-start-1 flex min-w-0 items-baseline gap-1.5">
-          <span dir="auto" className="truncate font-medium">
-            {entry.party}
-          </span>
-          {entry.messages > 1 ? (
-            <span className="text-faint text-sm tabular-nums">
-              {entry.messages}
-              <span className="sr-only"> messages</span>
-            </span>
+      </span>
+      <span className="col-span-2 row-start-2 flex min-w-0 flex-col @3xl:col-span-1 @3xl:col-start-2 @3xl:row-start-1 @3xl:flex-row @3xl:items-baseline @3xl:gap-2.5">
+        <span dir="auto" className="truncate text-left @3xl:max-w-[60%] @3xl:shrink-0">
+          {entry.subject}
+        </span>
+        <span className="flex min-w-0 items-baseline gap-1.5 text-muted @max-3xl:text-sm @3xl:flex-1">
+          {entry.own ? (
+            <Reply size={14} aria-label="Answered:" className="shrink-0 self-center text-faint" />
           ) : null}
-        </span>
-        <span className="col-start-2 row-start-1 flex items-center justify-end gap-2 text-muted text-sm @3xl:col-start-4">
-          {entry.attachments > 0 ? <Paperclip size={13} aria-label="Has files" /> : null}
-          <Timestamp value={entry.at}>{when(entry.at)}</Timestamp>
-        </span>
-        <span className="col-span-2 row-start-2 flex min-w-0 flex-col @3xl:col-span-1 @3xl:col-start-2 @3xl:row-start-1 @3xl:flex-row @3xl:items-baseline @3xl:gap-2.5">
-          <span dir="auto" className="truncate text-left @3xl:max-w-[60%] @3xl:shrink-0">
-            {entry.subject}
-          </span>
-          <span className="flex min-w-0 items-baseline gap-1.5 text-muted @max-3xl:text-sm @3xl:flex-1">
-            {entry.own ? (
-              <Reply size={14} aria-label="Answered:" className="shrink-0 self-center text-faint" />
-            ) : null}
-            <span dir="auto" className="truncate text-left">
-              {entry.preview}
-            </span>
+          <span dir="auto" className="truncate text-left">
+            {entry.preview}
           </span>
         </span>
-        <span className="col-span-2 row-start-3 flex min-w-0 items-center gap-3 empty:hidden not-empty:pt-1 @3xl:col-span-1 @3xl:col-start-3 @3xl:row-start-1 @3xl:pt-0!">
-          {place.review ? <span className="truncate text-muted text-sm">{entry.inbox}</span> : null}
-          {place.view === "threads" && NOTABLE.has(entry.status) ? (
-            <Status status={status.kind}>{status.word}</Status>
-          ) : null}
-          {place.view === "approve" && approval ? (
-            <Status status={approval.kind}>{approval.word}</Status>
-          ) : null}
-          {place.view === "practice" && entry.would ? (
-            <Status status={WOULD[entry.would].kind}>{WOULD[entry.would].word}</Status>
-          ) : null}
-        </span>
-      </A>
+      </span>
+      <span className="col-span-2 row-start-3 flex min-w-0 items-center gap-3 empty:hidden not-empty:pt-1 @3xl:col-span-1 @3xl:col-start-3 @3xl:row-start-1 @3xl:pt-0!">
+        {place.review ? <span className="truncate text-muted text-sm">{entry.inbox}</span> : null}
+        {place.view === "threads" && NOTABLE.has(entry.status) ? (
+          <Status status={status.kind}>{status.word}</Status>
+        ) : null}
+        {place.view === "approve" && approval && !verdict ? (
+          <Status status={approval.kind}>{approval.word}</Status>
+        ) : null}
+        {place.view === "practice" && entry.would ? (
+          <Status status={WOULD[entry.would].kind}>{WOULD[entry.would].word}</Status>
+        ) : null}
+      </span>
+    </A>
+  );
+  return (
+    <li
+      inert={settled?.gone}
+      className={cx(
+        "grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows,opacity] duration-200 ease-swift motion-reduce:transition-none",
+        settled?.gone ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] border-line border-b",
+      )}
+    >
+      <div className="min-h-0 overflow-hidden">{line}</div>
     </li>
   );
 }
@@ -226,6 +272,7 @@ export function MailList({
   name,
   mail: { list, entries, more },
   current,
+  settled,
   split,
   action,
   onSearch,
@@ -235,6 +282,7 @@ export function MailList({
   name: string;
   mail: ReturnType<typeof useEntries>;
   current?: string;
+  settled?: Settled;
   split: boolean;
   /** What to do about an inbox without mail. */
   action?: ReactNode;
@@ -305,7 +353,13 @@ export function MailList({
         {entries.length > 0 ? (
           <ul ref={rows} aria-label="Mail" onKeyDown={onRowKeys}>
             {entries.map((entry) => (
-              <Row key={entry.id} entry={entry} current={entry.id === current} place={place} />
+              <Row
+                key={entry.id}
+                entry={entry}
+                current={entry.id === current}
+                place={place}
+                settled={settled?.id === entry.id ? settled : undefined}
+              />
             ))}
           </ul>
         ) : null}

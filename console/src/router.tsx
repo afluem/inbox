@@ -4,6 +4,7 @@ import {
   createRoute,
   createRouter,
   Link,
+  type NavigateOptions,
   Outlet,
   type RouterHistory,
   redirect,
@@ -57,7 +58,7 @@ import {
 } from "./paths.ts";
 import { inboxesQuery, instanceQuery, stateQuery } from "./queries.ts";
 import { GoToKeys, navOf, Shell } from "./shell.tsx";
-import { useRole } from "./ui.tsx";
+import { isStill, useRole } from "./ui.tsx";
 
 const PUBLIC = [SETUP, LOGIN, JOIN, PASSWORD, CONSENT];
 
@@ -104,8 +105,7 @@ function Frame({ instance }: { instance: Instance }) {
   const pages = navOf(instance.role).flatMap((group) => group.pages);
   const current = pages.find(({ href }) => path === href || path.startsWith(`${href}/`))?.href;
   const thread = path.startsWith("/threads/");
-  const review = Boolean(placeOf(match?.search ?? {}).review);
-  const inInbox = (thread && !review) || path.startsWith(`${INBOXES}/`);
+  const inInbox = isInInbox({ pathname: path, search: match?.search ?? {} });
   const [searching, setSearching] = useState(false);
   const inboxes = useQuery({ ...inboxesQuery(), enabled: searching }).data?.data ?? [];
   const commands: Command[] = [
@@ -269,6 +269,23 @@ function Login() {
   return <LoginPage onDone={useEntered()} />;
 }
 
+/** Whether a place has the frame of one inbox around it, and not the one of the instance. */
+function isInInbox({ pathname, search }: { pathname: string; search: Search }): boolean {
+  if (pathname.startsWith("/threads/")) return !placeOf(search).review;
+  return pathname.startsWith(`${INBOXES}/`);
+}
+
+/** How one page gives way to another: `page` for any, `next` for the next message of a queue. */
+const moves = (type: "page" | "next"): Extract<NavigateOptions["viewTransition"], object> => ({
+  types: ({ fromLocation, toLocation, pathChanged }) => {
+    if (!fromLocation || document.hidden || isStill()) return false;
+    const [was, is]: Search[] = [fromLocation.search, toLocation.search];
+    const typed = was?.q !== is?.q;
+    if (!pathChanged && (typed || fromLocation.searchStr === toLocation.searchStr)) return false;
+    return isInInbox(fromLocation) === isInInbox(toLocation) ? [type] : [type, "frame"];
+  },
+});
+
 /** Mail: one component behind three paths, so that a list stays while its threads open. */
 function Mail() {
   const instance = useQuery(instanceQuery()).data;
@@ -288,7 +305,9 @@ function Mail() {
         place: placeOf(inReview ? { review: search.tab === "held" ? "held" : "approve" } : search),
       }}
       instance={instance}
-      go={(href) => void navigate(splitHref(href))}
+      go={(href, type) =>
+        void navigate({ ...splitHref(href), ...(type ? { viewTransition: moves(type) } : {}) })
+      }
       onSearch={(q) =>
         void navigate({
           to: match.pathname,
@@ -366,17 +385,7 @@ export const createConsoleRouter = (history?: RouterHistory) =>
     routeTree: root.addChildren(routes),
     defaultErrorComponent: Broken,
     scrollRestoration: true,
-    defaultViewTransition: {
-      types: ({ fromLocation, toLocation, pathChanged }) => {
-        if (!fromLocation || document.hidden) return false;
-        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
-        const [was, is]: Search[] = [fromLocation.search, toLocation.search];
-        const typed = was?.q !== is?.q;
-        if (!pathChanged && (typed || fromLocation.searchStr === toLocation.searchStr))
-          return false;
-        return ["page"];
-      },
-    },
+    defaultViewTransition: moves("page"),
     scrollToTopSelectors: ["#page"],
     parseSearch: (query) => Object.fromEntries(new URLSearchParams(query)),
     stringifySearch: (search) => {

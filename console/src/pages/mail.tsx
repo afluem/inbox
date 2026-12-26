@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ChevronsUpDown, Ellipsis, Keyboard } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
-import { ask, client, type Inbox, type Instance } from "../api.ts";
-import { approvedBy } from "../format.ts";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ask, client, type Inbox, type Instance, type Message } from "../api.ts";
+import { approvedBy, type Decision } from "../format.ts";
 import {
   A,
   Button,
@@ -19,15 +19,37 @@ import {
   useToast,
 } from "../kit/index.ts";
 import { INBOXES, inboxPath, type Place, reviewPath, threadPath, type View } from "../paths.ts";
-import { inboxesQuery, inboxQuery, messagesQuery } from "../queries.ts";
+import { inboxesQuery, inboxQuery, messagesQuery, threadQuery } from "../queries.ts";
 import { AccountMenu, PANEL } from "../shell.tsx";
 import { Confirm, LoadFailed, useAction, usePhone, useRole, useTitle, useWide } from "../ui.tsx";
-import { MailList, useEntries, waitingFilter } from "./mail-list.tsx";
+import { MailList, type Settled, useEntries, waitingFilter } from "./mail-list.tsx";
 import { Rules, RulesInForce } from "./rules.tsx";
 import { ThreadView, useThread } from "./thread.tsx";
 import { Compose } from "./write.tsx";
 
-type Go = (href: string) => void;
+type Go = (href: string, move?: "next") => void;
+
+/** How long a decision stays on screen before the next message comes, and how long its line takes to leave the list. */
+const SHOWN_MS = 1200;
+const FOLD_MS = 200;
+
+/** Waits while a person stays on a page, and answers whether they did. */
+function useStay(page: string): (ms: number) => Promise<boolean> {
+  const visit = useRef({ page, leave: () => {} });
+  useEffect(() => {
+    const now = { page, leave: () => {} };
+    visit.current = now;
+    return () => now.leave();
+  }, [page]);
+  return (ms) =>
+    new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(true), ms);
+      visit.current.leave = () => {
+        clearTimeout(timer);
+        resolve(false);
+      };
+    });
+}
 
 const VIEWS: { view: View; label: string; icon: PageIconName }[] = [
   { view: "threads", label: "Inbox", icon: "envelope" },
@@ -362,14 +384,31 @@ export function MailPage({
     failed: "The test message was not created.",
   });
 
-  /** From a queue, a decision goes on to the next message that waits. */
-  const advance = async () => {
-    if (place.view === "threads" || place.view === "practice") return;
+  const queue = place.view === "approve" || place.view === "held";
+  const [settled, setSettled] = useState<Settled>();
+  const stay = useStay(`${thread} ${anchor}`);
+
+  /** Goes on to the message of a queue that waits below one, or else to the first. */
+  const advance = async (from?: string) => {
     const list = await queryClient
       .fetchInfiniteQuery({ ...messagesQuery(waitingFilter(place, address)), staleTime: 0 })
       .catch(() => undefined);
-    const next = list?.pages[0]?.data.find((m) => !approvedBy(m, instance.email));
-    go(next ? threadPath(next.thread_id, next.id, place) : listHref);
+    const waits = list?.pages.flatMap((p) => p.data).filter((m) => !approvedBy(m, instance.email));
+    const below = entries.slice(entries.findIndex((e) => e.id === from) + 1).map((e) => e.id);
+    const next = waits?.find((m) => below.includes(m.id)) ?? waits?.[0];
+    if (!next) return go(listHref, "next");
+    await queryClient.prefetchInfiniteQuery({ ...threadQuery(next.thread_id), staleTime: 10_000 });
+    go(threadPath(next.thread_id, next.id, place), "next");
+  };
+
+  /** Shows a decision for a moment. In a queue its line then leaves the list, and the next message comes. */
+  const onDecided = async ({ id, status }: Message, decision: Decision) => {
+    if (!queue) return;
+    const leaves = status !== "waiting_approval";
+    if (leaves) setSettled({ id, decision, gone: false });
+    const stayed = await stay(SHOWN_MS);
+    if (leaves) setSettled({ id, decision, gone: true });
+    if ((await stay(FOLD_MS)) && stayed) await advance(id);
   };
 
   const split = wide && Boolean(thread) && Boolean(address || place.review);
@@ -380,6 +419,7 @@ export function MailPage({
           place={place}
           name={address}
           mail={mail}
+          settled={settled}
           current={thread ? (current?.id ?? "") : undefined}
           split={split}
           onSearch={onSearch}
@@ -401,8 +441,8 @@ export function MailPage({
           back={listHref}
           before={before}
           after={after}
-          onDecided={() => void advance()}
-          onEmpty={() => (place.view === "threads" ? go(listHref) : void advance())}
+          onDecided={onDecided}
+          onEmpty={() => (queue ? void advance() : go(listHref))}
           go={go}
         />
       ) : null}
