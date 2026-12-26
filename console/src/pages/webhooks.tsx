@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Ellipsis, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import {
   ask,
@@ -14,16 +14,15 @@ import {
   Alert,
   Button,
   Checkbox,
+  Choices,
   type Column,
   DataTable,
   Dialog,
   EmptyState,
   Field,
   Input,
-  Legend,
   Menu,
   PageHeader,
-  PageIcon,
   SecretDialog,
   Status,
   Timestamp,
@@ -35,6 +34,7 @@ import {
   InboxScope,
   LoadFailed,
   Proof,
+  RowMenu,
   Scope,
   useAction,
   useTitle,
@@ -103,8 +103,7 @@ function WebhookDialog({
                 onChange={(e) => setURL(e.currentTarget.value)}
               />
             </Field>
-            <fieldset>
-              <Legend>Events</Legend>
+            <Choices label="Events">
               {EVENTS.map(({ value, label }) => (
                 <Checkbox
                   key={value}
@@ -120,17 +119,14 @@ function WebhookDialog({
                   }
                 />
               ))}
-            </fieldset>
+            </Choices>
             <InboxScope value={inboxes} onValueChange={setInboxes} />
-            <fieldset>
-              <Legend>Masked mail</Legend>
-              <Checkbox
-                label="Send originals"
-                hint="The events carry what the rules of an inbox mask. Leave this off when an agent reads them."
-                checked={originals}
-                onChange={(e) => setOriginals(e.currentTarget.checked)}
-              />
-            </fieldset>
+            <Checkbox
+              label="Send what inboxes mask"
+              hint="Leave this off when an agent reads the events."
+              checked={originals}
+              onChange={(e) => setOriginals(e.currentTarget.checked)}
+            />
           </Dialog.Body>
           <Dialog.Footer>
             <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
@@ -170,21 +166,19 @@ function CreateWebhook() {
   );
 }
 
-function LastDelivery({ webhook }: { webhook: Webhook }) {
-  const last = webhook.last_delivery;
-  if (webhook.status === "stopped") return <Status status="fail">Stopped</Status>;
-  if (webhook.disabled_reason) return <Status status="unknown">Off</Status>;
-  if (!last) return <span className="text-muted">None yet</span>;
-  if (last.state === "delivered") return <Status status="ok">Delivered</Status>;
-  if (last.state === "failed") return <Status status="fail">Failed</Status>;
-  return (
-    <Status status={last.error ? "warn" : "info"}>{last.error ? "Retrying" : "Sending"}</Status>
-  );
+/** What is wrong with a webhook; nothing while its events arrive. */
+function troubleOf({ status, disabled_reason, last_delivery: last }: Webhook) {
+  if (status === "stopped") return { kind: "fail", word: "Stopped" } as const;
+  if (disabled_reason) return { kind: "unknown", word: "Off" } as const;
+  if (last?.state === "failed") return { kind: "fail", word: "Failed" } as const;
+  if (last?.error && last.state !== "delivered") return { kind: "warn", word: "Retrying" } as const;
+  return undefined;
 }
 
-/** Whether its events carry what an inbox masks for agents. */
-const Mail = ({ webhook }: { webhook: Webhook }) =>
-  webhook.originals ? <span className="text-ink">Originals</span> : "Stays masked";
+function Trouble({ webhook }: { webhook: Webhook }) {
+  const trouble = troubleOf(webhook);
+  return trouble ? <Status status={trouble.kind}>{trouble.word}</Status> : null;
+}
 
 /** A webhook the instance turned off for failing: why, when, and the way back. */
 function Stopped({ webhook }: { webhook: Webhook }) {
@@ -247,30 +241,15 @@ function Actions({ webhook }: { webhook: Webhook }) {
   const off = Boolean(webhook.disabled_reason);
   return (
     <>
-      <Menu.Root>
-        <Menu.Trigger
-          render={
-            <Button
-              size="sm"
-              variant="ghost"
-              iconOnly
-              aria-label={`Actions for ${webhook.url}`}
-              loading={test.isPending || turn.isPending || remove.isPending}
-            />
-          }
-        >
-          <Ellipsis size={16} aria-hidden />
-        </Menu.Trigger>
-        <Menu.Popup align="end">
-          <Menu.Item onClick={() => setAsked("edit")}>Edit</Menu.Item>
-          {off ? null : <Menu.Item onClick={() => test.mutate()}>Send test event</Menu.Item>}
-          <Menu.Item onClick={() => turn.mutate(off)}>{off ? "Turn on" : "Turn off"}</Menu.Item>
-          <Menu.Separator />
-          <Menu.Item variant="danger" onClick={() => setAsked("delete")}>
-            Delete webhook
-          </Menu.Item>
-        </Menu.Popup>
-      </Menu.Root>
+      <RowMenu of={webhook.url} loading={test.isPending || turn.isPending || remove.isPending}>
+        <Menu.Item onClick={() => setAsked("edit")}>Edit</Menu.Item>
+        {off ? null : <Menu.Item onClick={() => test.mutate()}>Send test event</Menu.Item>}
+        <Menu.Item onClick={() => turn.mutate(off)}>{off ? "Turn on" : "Turn off"}</Menu.Item>
+        <Menu.Separator />
+        <Menu.Item variant="danger" onClick={() => setAsked("delete")}>
+          Delete
+        </Menu.Item>
+      </RowMenu>
       {asked === "edit" ? <WebhookDialog webhook={webhook} open onOpenChange={close} /> : null}
       <Confirm
         open={asked === "delete"}
@@ -293,35 +272,29 @@ export function WebhooksPage() {
       id: "url",
       header: "URL",
       cell: (w) => <span title={w.url}>{w.url}</span>,
-      detail: (w) => w.disabled_reason ?? w.last_delivery?.error ?? w.events.join(", "),
-      brief: (w) => (
-        <span className="flex items-center gap-3">
-          <LastDelivery webhook={w} />
-          {w.originals ? <Mail webhook={w} /> : null}
-        </span>
-      ),
+      detail: (w) =>
+        (w.status === "stopped" ? undefined : w.last_delivery?.error) ??
+        (w.originals ? "Sends what inboxes mask" : undefined),
+      brief: (w) => (troubleOf(w) ? <Trouble webhook={w} /> : <Scope ids={w.inboxes} />),
     },
     {
       id: "inboxes",
       header: "Inboxes",
-      width: 208,
+      width: 216,
       wide: true,
       cell: (w) => <Scope ids={w.inboxes} />,
     },
-    {
-      id: "masked",
-      header: "Masked mail",
-      width: 128,
-      wide: true,
-      cell: (w) => <Mail webhook={w} />,
-    },
-    {
-      id: "last",
-      header: "Last event",
-      width: 120,
-      wide: true,
-      cell: (w) => <LastDelivery webhook={w} />,
-    },
+    ...(list.data?.data.some(troubleOf)
+      ? [
+          {
+            id: "status",
+            header: "Status",
+            width: 112,
+            wide: true,
+            cell: (w: Webhook) => <Trouble webhook={w} />,
+          },
+        ]
+      : []),
     {
       id: "actions",
       header: "",
@@ -333,7 +306,7 @@ export function WebhooksPage() {
   ];
   return (
     <>
-      <PageHeader title="Webhooks" count={list.data?.data.length} actions={<CreateWebhook />} />
+      <PageHeader title="Webhooks" actions={<CreateWebhook />} />
       {list.isError && !list.data ? <LoadFailed what="The webhooks" error={list.error} /> : null}
       {list.data?.data
         .filter((w) => w.status === "stopped")
@@ -347,7 +320,7 @@ export function WebhooksPage() {
           rows={list.data?.data ?? []}
           rowKey={(w) => w.id}
           loading={list.isPending}
-          empty={<EmptyState icon={<PageIcon name="hook" />} title="No webhooks yet." />}
+          empty={<EmptyState title="No webhooks yet." />}
         />
       )}
       <Screening />

@@ -2,6 +2,7 @@ import { Check, Copy } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { CopyButton } from "./button.tsx";
 import { cx } from "./cx.ts";
+import { Hint } from "./hint.tsx";
 import { Tooltip } from "./tooltip.tsx";
 
 /** A value that copies itself on a click. */
@@ -9,11 +10,14 @@ export function CopyValue({
   children,
   value,
   mono,
+  clamp,
 }: {
   children: ReactNode;
   /** What is copied, when it is not what is shown. */
   value?: string;
   mono?: boolean;
+  /** Shows two lines of a long value. It copies the whole. */
+  clamp?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -27,12 +31,15 @@ export function CopyValue({
       type="button"
       title={copied ? "Copied" : "Copy"}
       className={cx(
-        "group -mx-1.5 -my-[3px] inline-flex min-w-0 max-w-full items-baseline gap-2 rounded-sm px-1.5 py-[3px] text-left transition-colors duration-100 hover:bg-hover",
+        "group -mx-1.5 -my-[3px] inline-flex min-w-0 max-w-[calc(100%+12px)] items-baseline gap-2 rounded-sm px-1.5 py-[3px] text-left transition-colors duration-100 hover:bg-hover",
         mono && "font-mono text-sm",
       )}
       onClick={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}
     >
-      <span className="min-w-0 [overflow-wrap:anywhere]" translate="no">
+      <span
+        className={cx("min-w-0 [overflow-wrap:anywhere]", clamp && "line-clamp-2")}
+        translate="no"
+      >
         {children}
       </span>
       {copied ? (
@@ -57,9 +64,19 @@ export interface KeyValueItem {
   mono?: boolean;
   /** Copies the value, which is then a string, on a click. */
   copy?: boolean;
-  /** One quiet word at the end of a line with rules, such as where the value is set. */
-  note?: ReactNode;
+  /** What a person may want to know about the value, such as where it is set. */
+  help?: ReactNode;
 }
+
+const Term = ({ item }: { item: KeyValueItem }) =>
+  item.help ? (
+    <span className="inline-flex items-center gap-1.5 align-top">
+      {item.label}
+      <Hint about={item.label}>{item.help}</Hint>
+    </span>
+  ) : (
+    item.label
+  );
 
 const shown = (item: KeyValueItem) =>
   item.copy ? <CopyValue mono={item.mono}>{item.value}</CopyValue> : item.value;
@@ -77,9 +94,11 @@ export function KeyValue({ items, divided }: { items: KeyValueItem[]; divided?: 
           {items.map((item) => (
             <div
               key={item.label}
-              className="grid min-h-11 @min-[440px]:grid-cols-[160px_minmax(0,1fr)] @min-[600px]:grid-cols-[160px_minmax(0,1fr)_auto] items-baseline gap-x-6 gap-y-0.5 px-4 py-2.5"
+              className="grid min-h-11 @min-[440px]:grid-cols-[160px_minmax(0,1fr)] items-baseline gap-x-6 gap-y-0.5 px-4 py-2.5"
             >
-              <dt className="@max-[439px]:text-sm text-muted">{item.label}</dt>
+              <dt className="@max-[439px]:text-sm text-muted">
+                <Term item={item} />
+              </dt>
               <dd
                 className={cx(
                   "min-w-0 [overflow-wrap:anywhere]",
@@ -88,9 +107,6 @@ export function KeyValue({ items, divided }: { items: KeyValueItem[]; divided?: 
               >
                 {shown(item)}
               </dd>
-              {item.note ? (
-                <dd className="@max-[599px]:hidden text-faint text-sm">{item.note}</dd>
-              ) : null}
             </div>
           ))}
         </dl>
@@ -102,7 +118,7 @@ export function KeyValue({ items, divided }: { items: KeyValueItem[]; divided?: 
         {items.map((item) => (
           <Fragment key={item.label}>
             <dt className="@max-[279px]:mt-2.5 @max-[279px]:text-sm @max-[279px]:first:mt-0 text-muted">
-              {item.label}
+              <Term item={item} />
             </dt>
             <dd
               className={cx(
@@ -119,17 +135,22 @@ export function KeyValue({ items, divided }: { items: KeyValueItem[]; divided?: 
   );
 }
 
-export function CodeBlock({ title, code }: { title: string; code: string }) {
+/** Code to copy, and the name of the file it goes to when it goes to one. */
+export function CodeBlock({ file, code }: { file?: string; code: string }) {
   return (
-    <figure className="w-full min-w-0 max-w-full overflow-hidden rounded-lg border border-line bg-sunken">
-      <figcaption className="flex h-9 items-center justify-between gap-2 border-line border-b pr-1 pl-4 font-medium text-muted text-xs pointer-coarse:h-11">
-        <span className="truncate">{title}</span>
-        <CopyButton value={code} label="Copy" />
-      </figcaption>
-      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a long line scrolls with the arrow keys */}
-      <pre className="scroll-quiet overflow-x-auto px-4 py-3 font-mono text-sm" tabIndex={0}>
-        <code translate="no">{code}</code>
-      </pre>
+    <figure className="flex w-full min-w-0 max-w-full items-start gap-1 rounded-lg bg-sunken p-1 pl-4">
+      <div className="min-w-0 flex-1 py-1.5">
+        {file ? (
+          <figcaption className="pb-1.5 font-mono text-muted text-sm [overflow-wrap:anywhere]">
+            {file}
+          </figcaption>
+        ) : null}
+        {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a long line scrolls with the arrow keys */}
+        <pre className="scroll-quiet overflow-x-auto font-mono text-sm leading-5" tabIndex={0}>
+          <code translate="no">{code}</code>
+        </pre>
+      </div>
+      <CopyButton value={code} label="Copy" />
     </figure>
   );
 }
@@ -153,7 +174,7 @@ export function ago(iso: string, now = Date.now()): string {
 /** A moment as a page shows it. Pointing at it says how long ago it was and the time in UTC. */
 export function Timestamp({ value, children }: { value: string; children: string }) {
   return (
-    <Tooltip label={`${ago(value)} · ${value.replace("T", " ").slice(0, 19)} UTC`}>
+    <Tooltip label={`${ago(value)}, ${value.replace("T", " ").slice(0, 19)} UTC`}>
       <time dateTime={value} className="whitespace-nowrap tabular-nums">
         {children}
       </time>

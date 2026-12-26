@@ -5,6 +5,7 @@ export * from "./cx.ts";
 export * from "./data.tsx";
 export * from "./dialog.tsx";
 export * from "./form.tsx";
+export * from "./hint.tsx";
 export * from "./kbd.tsx";
 export * from "./link.tsx";
 export * from "./list.tsx";

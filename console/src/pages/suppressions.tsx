@@ -1,26 +1,28 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
-import { ask, client, fieldError, type Pause } from "../api.ts";
-import { plural, SUPPRESSED, stamp } from "../format.ts";
+import { ask, client, fieldError, type Pause, type Suppression } from "../api.ts";
+import { plural, SUPPRESSED, when } from "../format.ts";
 import {
   Alert,
   Button,
   Card,
+  type Column,
+  DataTable,
   Dialog,
+  EmptyState,
   Field,
   Input,
-  ItemList,
   KeyValue,
   ListSearch,
   LoadMore,
   Section,
-  StatusIcon,
   Timestamp,
 } from "../kit/index.ts";
 import { healthQuery, suppressionsQuery } from "../queries.ts";
 import { FormError, LoadFailed, rowsOf, useAction } from "../ui.tsx";
 
+/** Something that sends nothing without a person since too much of its mail came back, and the way back. */
 function PausedOne({ pause: p }: { pause: Pause }) {
   const resume = useAction({
     run: () =>
@@ -33,11 +35,24 @@ function PausedOne({ pause: p }: { pause: Pause }) {
     failed: "It still waits for a person.",
   });
   return (
-    <Button size="sm" loading={resume.isPending} onClick={() => resume.mutate()}>
-      Let it send
-    </Button>
+    <Alert
+      tone="warn"
+      title={`${p.name} sends nothing without a person`}
+      action={
+        <Button size="sm" loading={resume.isPending} onClick={() => resume.mutate()}>
+          Let it send
+        </Button>
+      }
+    >
+      {p.reason}
+    </Alert>
   );
 }
+
+export const Paused = () =>
+  useQuery(healthQuery()).data?.pauses.map((p) => (
+    <PausedOne key={`${p.kind} ${p.subject}`} pause={p} />
+  ));
 
 /** The domains that are close to what Google counts as a bulk sender. */
 export function NearBulk() {
@@ -48,46 +63,27 @@ export function NearBulk() {
       tone="warn"
       title={`${d.domain} sent ${plural(d.messages, "message")} to Gmail in 24 hours`}
     >
-      Past about {d.limit.toLocaleString("en-US")} to personal accounts, Google treats a domain as a
-      bulk sender for good. It then asks for SPF, DKIM and DMARC, for one-click unsubscribe in
-      marketing mail, and for few reports of spam.
+      Past about {d.limit.toLocaleString("en-US")}, Google treats it as a bulk sender for good,
+      which needs SPF, DKIM and DMARC, and one-click unsubscribe in marketing mail.
     </Alert>
   ));
 }
 
-/** What came back in the last day, and what sends nothing without a person because of it. */
+/** How many messages came back in the last day, by why they did. */
 export function CameBack() {
   const query = useQuery(healthQuery());
   if (!query.data)
     return query.isError ? <LoadFailed what="What came back" error={query.error} /> : null;
-  const { returns: r, pauses } = query.data;
+  const { hard, disabled, complaints, refusals } = query.data.returns;
   const rows = [
-    { label: "No such address", value: r.hard, note: "Gets no more mail" },
-    { label: "Mailbox is off", value: r.disabled, note: "Gets no more after the second" },
-    { label: "Reported as spam", value: r.complaints, note: "Gets no more mail" },
-    { label: "Refused", value: r.refusals, note: "For what it says or for its domain" },
-  ];
+    { label: "No such address", value: hard, help: "These get no more mail." },
+    { label: "Mailbox is off", value: disabled, help: "These get no more after the second." },
+    { label: "Reported as spam", value: complaints, help: "These get no more mail." },
+    { label: "Refused", value: refusals, help: "For what the mail says, or for its domain." },
+  ].filter((row) => row.value > 0);
+  if (!rows.length) return null;
   return (
     <Section title="Came back in 24 hours">
-      {pauses.length ? (
-        <ItemList
-          items={pauses.map((p) => ({
-            id: `${p.kind} ${p.subject}`,
-            lead: <StatusIcon status="warn" size={16} />,
-            title: (
-              <>
-                <span className="font-medium">{p.name}</span> sends nothing without a person
-              </>
-            ),
-            detail: (
-              <>
-                {p.reason}. <Timestamp value={p.at}>{stamp(p.at)}</Timestamp>
-              </>
-            ),
-            end: <PausedOne pause={p} />,
-          }))}
-        />
-      ) : null}
       <Card flush>
         <KeyValue
           divided
@@ -158,7 +154,7 @@ function AddAddress() {
                 onChange={(e) => setAddress(e.currentTarget.value)}
               />
             </Field>
-            <Field label="Note" optional>
+            <Field label="Note">
               <Input
                 maxLength={1000}
                 placeholder="Asked for no more mail"
@@ -198,6 +194,37 @@ function Allow({ address }: { address: string }) {
   );
 }
 
+/** Why an address gets no mail: what a person noted, or else what the instance saw. Pointing at it says what the other server answered. */
+const Why = ({ of: s }: { of: Suppression }) => (
+  <span title={s.detail}>{(s.reason === "manual" && s.detail) || SUPPRESSED[s.reason]}</span>
+);
+
+const COLUMNS: Column<Suppression>[] = [
+  {
+    id: "address",
+    header: "Address",
+    cell: (s) => s.address,
+    brief: (s) => <Why of={s} />,
+  },
+  { id: "why", header: "Why", width: 248, wide: true, cell: (s) => <Why of={s} /> },
+  {
+    id: "since",
+    header: "Since",
+    width: 96,
+    wide: true,
+    align: "end",
+    cell: (s) => <Timestamp value={s.created_at}>{when(s.created_at)}</Timestamp>,
+  },
+  {
+    id: "actions",
+    header: "",
+    width: 80,
+    align: "end",
+    control: true,
+    cell: (s) => <Allow address={s.address} />,
+  },
+];
+
 /** The addresses that get no mail from any inbox. */
 export function Suppressions() {
   const [q, setQ] = useState("");
@@ -205,37 +232,26 @@ export function Suppressions() {
   const { rows, more } = rowsOf(query);
   return (
     <Section title="Addresses that get no mail" aside={<AddAddress />}>
-      {query.isError && !query.data ? (
-        <LoadFailed what="The list" error={query.error} />
-      ) : (
+      {query.isError && !query.data ? <LoadFailed what="The list" error={query.error} /> : null}
+      {rows.length || q ? (
         <>
-          {rows.length || q ? (
+          <div className="sm:max-w-80">
             <ListSearch label="Search addresses" value={q} onSearch={setQ} />
-          ) : null}
-          {rows.length ? (
-            <ItemList
-              items={rows.map((s) => ({
-                id: s.address,
-                title: s.address,
-                detail: [SUPPRESSED[s.reason], s.detail].filter(Boolean).join(". "),
-                end: (
-                  <span className="flex items-center gap-3 text-muted text-sm">
-                    <Timestamp value={s.created_at}>{stamp(s.created_at)}</Timestamp>
-                    <Allow address={s.address} />
-                  </span>
-                ),
-              }))}
-            />
-          ) : query.data ? (
-            <p className="text-muted">
-              {q
-                ? "No address matches."
-                : "None. An address goes here when a message comes back because it does not exist."}
-            </p>
-          ) : null}
-          {more ? <LoadMore {...more} /> : null}
+          </div>
+          <DataTable
+            label="Addresses that get no mail"
+            columns={COLUMNS}
+            rows={rows}
+            rowKey={(s) => s.address}
+            empty={<EmptyState title={`No address matches "${q}".`} />}
+            footer={more ? <LoadMore {...more} /> : undefined}
+          />
         </>
-      )}
+      ) : query.data ? (
+        <p className="text-muted">
+          None. An address goes here when a message comes back because it does not exist.
+        </p>
+      ) : null}
     </Section>
   );
 }

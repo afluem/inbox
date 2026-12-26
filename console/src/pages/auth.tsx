@@ -45,7 +45,7 @@ export function SetupPage({ code: known, onDone }: { code: string; onDone: () =>
       <form className={FORM} onSubmit={submit}>
         <FormError title="The account was not created." error={setup.error} />
         {asks ? (
-          <Field label="Setup code" help="In the log of the instance, after it starts">
+          <Field label="Setup code" help="In the log of the instance, after it starts.">
             <Input
               required
               mono
@@ -64,10 +64,11 @@ export function SetupPage({ code: known, onDone }: { code: string; onDone: () =>
             onChange={(e) => setEmail(e.currentTarget.value)}
           />
         </Field>
-        <Field label="Password" help="At least 12 characters">
+        <Field label="Password">
           <Input
             required
             type="password"
+            placeholder="At least 12 characters"
             minLength={12}
             autoComplete="new-password"
             value={password}
@@ -124,12 +125,8 @@ export function LinkPage({
             { label: "Invited by", value: created_by },
             {
               label: "Role",
-              value: (
-                <>
-                  {ROLE[role].label}
-                  <span className="block text-muted text-sm">{ROLE[role].hint}</span>
-                </>
-              ),
+              value: ROLE[role].label,
+              help: ROLE[role].hint,
             },
           ]}
         />
@@ -149,11 +146,12 @@ export function LinkPage({
         <Field label="Email">
           <Input readOnly type="email" autoComplete="username" value={email} />
         </Field>
-        <Field label="Password" help="At least 12 characters">
+        <Field label="Password">
           <Input
             required
             autoFocus
             type="password"
+            placeholder="At least 12 characters"
             minLength={12}
             autoComplete="new-password"
             value={password}

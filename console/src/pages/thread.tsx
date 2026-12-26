@@ -1,14 +1,5 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import {
-  ArrowLeft,
-  ChevronDown,
-  ChevronUp,
-  Download,
-  Ellipsis,
-  Link2,
-  Paperclip,
-  X,
-} from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp, Download, Ellipsis, Link2, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ask, client, type HistoryEvent, type Message } from "../api.ts";
 import {
@@ -19,6 +10,7 @@ import {
   EVENT,
   evidenceOf,
   insideOf,
+  markOf,
   nameOf,
   plural,
   reasonOf,
@@ -106,7 +98,7 @@ function Reject({ onReject }: { onReject: (note: string) => void }) {
       <Dialog.Popup>
         <Dialog.Body>
           <Dialog.Title>Reject message?</Dialog.Title>
-          <Field label="Note to the agent" help="Optional">
+          <Field label="Note to the agent">
             <Textarea
               maxLength={1000}
               placeholder="Ask for the invoice number first."
@@ -210,8 +202,11 @@ function facts(m: Message): KeyValueItem[] {
   if (m.sent_at) items.push({ label: "Sent", value: stamp(m.sent_at) });
   const a = inbound ? m.authentication : undefined;
   if (a) items.push({ label: "Checks", value: checksOf(a) });
-  const relation = relationOf(m);
-  if (relation) items.push({ label: "Sender", value: relation });
+  if (inbound)
+    items.push({
+      label: "Sender",
+      value: [senderStatus(m).word, relationOf(m)].filter(Boolean).join(". "),
+    });
   if (m.account) items.push({ label: "Account", value: ACCOUNT[m.account] });
   if (m.codes?.length && m.expected) items.push({ label: "Code", value: "An agent waited for it" });
   if (m.removed_characters)
@@ -410,7 +405,6 @@ function Files({ message: m }: { message: Message }) {
               title={file.detected_type ?? file.content_type}
               className="flex h-9 items-center gap-2.5 rounded-md border border-line-strong px-3 transition-colors duration-100 hover:bg-hover pointer-coarse:h-11"
             >
-              <Paperclip size={14} aria-hidden className="text-muted" />
               <span className="truncate font-medium text-sm">{name}</span>
               <span className="shrink-0 text-muted text-sm">{size(file.size)}</span>
               {inside ? <Status status="warn">{inside}</Status> : null}
@@ -424,7 +418,7 @@ function Files({ message: m }: { message: Message }) {
 }
 
 const Code = ({ children }: { children: string }) => (
-  <div className="flex w-fit items-center gap-3 rounded-lg border border-line bg-sunken px-3.5 py-2">
+  <div className="flex w-fit items-center gap-3 rounded-lg bg-sunken px-3.5 py-2">
     <span className="text-muted text-sm">Code</span>
     <CopyValue mono>{children}</CopyValue>
   </div>
@@ -445,7 +439,8 @@ function MessageView({
   const details = useId();
   const own = m.direction === "outbound";
   const undecided = m.status === "held" || m.status === "waiting_approval";
-  const state = m.status === "received" || m.status === "held" ? senderStatus(m) : STATUS[m.status];
+  const mark = markOf(m);
+  const warnings = warningsOf(m);
   const word = STATUS[m.status];
   const name = nameOf(m.from);
   const copies = (m.cc?.length ?? 0) + (m.bcc?.length ?? 0);
@@ -468,11 +463,18 @@ function MessageView({
               onClick={() => setOpen(!open)}
               className="-mx-1 flex min-h-6 min-w-0 max-w-full items-center gap-1 rounded-sm px-1 text-muted text-sm hover:text-ink pointer-coarse:min-h-7"
             >
-              <span className="truncate">{`to ${addresses(m.to) || "-"}`}</span>
-              {copies ? <span className="shrink-0">{`+${copies} in copy`}</span> : null}
+              {m.review && undecided ? (
+                "Details"
+              ) : (
+                <>
+                  <span className="truncate">{`to ${addresses(m.to) || "-"}`}</span>
+                  {copies ? <span className="shrink-0">{`+${copies} in copy`}</span> : null}
+                  <span className="sr-only">Details</span>
+                </>
+              )}
               <ChevronDown
                 size={14}
-                aria-label="Details"
+                aria-hidden
                 className={cx(
                   "transition-transform duration-200 ease-swift motion-reduce:transition-none",
                   open && "rotate-180",
@@ -482,7 +484,7 @@ function MessageView({
             {own && m.created_by ? (
               <span className="text-muted text-sm">{`by ${m.created_by}`}</span>
             ) : null}
-            {own && undecided ? null : <Status status={state.kind}>{state.word}</Status>}
+            {mark && !(own && undecided) ? <Status status={mark.kind}>{mark.word}</Status> : null}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5 text-muted text-sm">
@@ -492,22 +494,29 @@ function MessageView({
       </header>
       <div className="flex min-w-0 flex-col gap-4 sm:pl-11">
         <Reveal id={details} open={open}>
-          <div className="flex flex-col gap-4 rounded-lg border border-line bg-sunken p-4">
+          <div className="flex flex-col gap-4 rounded-lg bg-sunken p-4">
             <KeyValue items={facts(m)} />
             {m.review && !undecided ? <Review message={m} review={m.review} /> : null}
             <History id={m.id} open={open} />
           </div>
         </Reveal>
         {!undecided && reasonOf(m) ? (
-          <Alert tone={state.kind === "fail" ? "fail" : "info"} title={reasonOf(m)} />
+          <Alert tone={mark?.kind === "fail" ? "fail" : "info"} title={reasonOf(m)} />
         ) : null}
         {m.note ? <Alert title={m.note}>{`Note from ${m.decided_by ?? "a person"}`}</Alert> : null}
         {m.screening?.note ? (
           <Alert title="The screening program wrote:">{m.screening.note}</Alert>
         ) : null}
-        {warningsOf(m).map((warning) => (
-          <Alert key={warning} tone="warn" title={warning} />
-        ))}
+        {warnings.length ? (
+          <Alert
+            tone="warn"
+            title={warnings.map((warning) => (
+              <span key={warning} className="block not-first:mt-1">
+                {warning}
+              </span>
+            ))}
+          />
+        ) : null}
         {(m.status === "held" ? [] : (m.codes ?? [])).map((code) => (
           <Code key={code}>{code}</Code>
         ))}
@@ -527,7 +536,7 @@ function MessageView({
       id={m.id}
       className="my-4 scroll-mt-4 overflow-clip rounded-xl border border-warn-line"
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-warn-line border-b bg-warn-wash px-4 py-2.5 sm:px-5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-warn-wash px-4 py-2.5 sm:px-5">
         <Status status={word.kind}>
           <span className="font-medium text-ink">{word.word}</span>
         </Status>
@@ -542,13 +551,13 @@ function MessageView({
         {approval && !decides ? <Status status={approval.kind}>{approval.word}</Status> : null}
       </div>
       {m.review ? (
-        <div className="border-line border-b px-4 py-1 sm:px-5">
+        <div className="border-line border-b px-4 py-2.5 sm:px-5">
           <Review message={m} review={m.review} />
         </div>
       ) : null}
       <div className="flex flex-col gap-4 p-4 sm:p-5">{message}</div>
       {decides ? (
-        <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-line border-t bg-sunken px-4 py-3 sm:px-5">
+        <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-line border-t bg-surface px-4 py-3 sm:px-5">
           <Decide message={m} onDecided={onDecided} />
         </div>
       ) : null}
@@ -612,8 +621,7 @@ function Reply({ to, primary, go }: { to: Message; primary: boolean; go: (href: 
       </span>
       {others.length ? (
         <Checkbox
-          label="Reply to everyone"
-          hint={`Also to ${others.join(", ")}`}
+          label={`Reply also to ${others.join(", ")}`}
           checked={everyone}
           onChange={(e) => {
             setEveryone(e.currentTarget.checked);

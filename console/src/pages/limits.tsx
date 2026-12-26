@@ -67,27 +67,23 @@ export function withLimits(draft: LimitDraft, writes: boolean): { limits?: Limit
   return Object.keys(limits).length ? { limits } : {};
 }
 
-/** What an agent or a key wrote in the last 24 hours, against its limit where it has one. */
-export function usageOf(limits: Limits | undefined, usage: Usage | undefined): string {
-  const used = usage?.messages ?? 0;
-  if (limits?.daily_messages === undefined) return used ? plural(used, "message") : "None";
-  return `${used.toLocaleString("en-US")} of ${plural(limits.daily_messages, "message")}`;
-}
-
-/** The limits beside the one on messages, in one quiet line; "" when there are none. */
-export function otherLimits(limits: Limits | undefined, usage: Usage | undefined): string {
+/** The limits of an agent or a key and what it used of them in 24 hours, in one line; "" without any. */
+export function limitsText(limits: Limits | undefined, usage: Usage | undefined): string {
   const domains = limits?.recipient_domains ?? [];
-  return [
+  const words = [
+    limits?.daily_messages === undefined
+      ? ""
+      : `${(usage?.messages ?? 0).toLocaleString("en-US")} of ${plural(limits.daily_messages, "message")} in 24 hours`,
     limits?.daily_new_recipients === undefined
       ? ""
       : `${usage?.new_recipients ?? 0} of ${plural(limits.daily_new_recipients, "new recipient")}`,
-    domains.length === 1 ? `Only to ${domains[0]}` : "",
-    domains.length > 1 ? `Only to ${plural(domains.length, "domain")}` : "",
-    limits?.reads === "text" ? "Reads only text" : "",
-    limits?.reads === "facts" ? "Reads only facts" : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+    domains.length === 1 ? `only to ${domains[0]}` : "",
+    domains.length > 1 ? `only to ${plural(domains.length, "domain")}` : "",
+    limits?.reads === "text" ? "reads only text" : "",
+    limits?.reads === "facts" ? "reads only facts" : "",
+  ].filter(Boolean);
+  const line = words.join(", ");
+  return line.charAt(0).toUpperCase() + line.slice(1);
 }
 
 /** The limits on what one agent or key writes. */
@@ -101,30 +97,29 @@ function LimitInputs({
   const set = (next: Partial<LimitDraft>) => onValueChange({ ...value, ...next });
   return (
     <>
-      <Field label="Messages a day" optional>
+      <Field label="Messages a day">
         <Input
           type="number"
           min={0}
           max={100000}
-          suffix="messages"
+          placeholder="No limit"
           value={value.messages}
           onChange={(e) => set({ messages: e.currentTarget.value })}
         />
       </Field>
-      <Field label="New recipients a day" help="Addresses that never wrote to the inbox" optional>
+      <Field label="New recipients a day" help="Addresses that never wrote to the inbox.">
         <Input
           type="number"
           min={0}
           max={100000}
-          suffix="addresses"
+          placeholder="No limit"
           value={value.recipients}
           onChange={(e) => set({ recipients: e.currentTarget.value })}
         />
       </Field>
       <Field
         label="Recipient domains"
-        help="The only domains it writes to, one per line. *.example.com covers subdomains"
-        optional
+        help="The only domains it writes to, one per line. *.example.com covers subdomains."
       >
         <Textarea
           mono
@@ -153,10 +148,10 @@ export function LimitChoice({
   return (
     <div className="flex min-w-0 flex-col">
       {writes ? (
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-3">
           <Checkbox
             label="Limit what it writes"
-            hint="Past a limit a message waits for you. It is never dropped."
+            hint="Past a limit, messages wait for you."
             checked={limited}
             onChange={(e) => {
               setLimited(e.currentTarget.checked);
@@ -170,7 +165,7 @@ export function LimitChoice({
           </Reveal>
         </div>
       ) : null}
-      <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-3">
         <Checkbox
           label="Limit what it reads"
           hint="Less of what a stranger writes reaches it."
@@ -192,67 +187,63 @@ export function LimitChoice({
   );
 }
 
-/** Changes the limits of an agent or a key that exists. */
-export function EditLimits({
-  name,
-  writes,
-  limits,
-  save,
-}: {
+interface Limited {
   name: string;
   writes: boolean;
   limits: Limits;
   save: (limits: Limits) => Promise<unknown>;
-}) {
-  const [open, setOpen] = useState(false);
+}
+
+function LimitsForm({ name, writes, limits, save, onDone }: Limited & { onDone: () => void }) {
   const [draft, setDraft] = useState(draftOf(limits));
   const change = useAction({
     run: () => save(limitsOf(draft, writes)),
     done: () => `Saved the limits of ${name}`,
-    onDone: () => setOpen(false),
+    onDone,
   });
   return (
-    <Dialog.Root
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) setDraft(draftOf(limits));
-        else change.reset();
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        change.mutate();
       }}
     >
-      <Dialog.Trigger render={<Button size="sm" variant="ghost" />}>Limits</Dialog.Trigger>
+      <Dialog.Header>
+        <Dialog.Title>{`Limits of ${name}`}</Dialog.Title>
+        {writes ? (
+          <Dialog.Description>Past a limit, messages wait for you.</Dialog.Description>
+        ) : null}
+      </Dialog.Header>
+      <Dialog.Body>
+        <FormError title="The limits were not saved." error={change.error} />
+        {writes ? <LimitInputs value={draft} onValueChange={setDraft} /> : null}
+        <RadioGroup
+          label="It reads of received mail"
+          value={draft.reads}
+          onValueChange={(reads) => setDraft({ ...draft, reads })}
+          options={READS}
+        />
+      </Dialog.Body>
+      <Dialog.Footer>
+        <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+        <Button variant="primary" type="submit" loading={change.isPending}>
+          Save limits
+        </Button>
+      </Dialog.Footer>
+    </form>
+  );
+}
+
+/** Changes the limits of an agent or a key that exists. Its form starts from them each time it opens. */
+export function EditLimits({
+  open,
+  onOpenChange,
+  ...limited
+}: Limited & { open: boolean; onOpenChange: (open: boolean) => void }) {
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Popup>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            change.mutate();
-          }}
-        >
-          <Dialog.Header>
-            <Dialog.Title>{`Limits of ${name}`}</Dialog.Title>
-            {writes ? (
-              <Dialog.Description>
-                Past a limit a message waits for you. It is never dropped.
-              </Dialog.Description>
-            ) : null}
-          </Dialog.Header>
-          <Dialog.Body>
-            <FormError title="The limits were not saved." error={change.error} />
-            {writes ? <LimitInputs value={draft} onValueChange={setDraft} /> : null}
-            <RadioGroup
-              label="It reads of received mail"
-              value={draft.reads}
-              onValueChange={(reads) => setDraft({ ...draft, reads })}
-              options={READS}
-            />
-          </Dialog.Body>
-          <Dialog.Footer>
-            <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
-            <Button variant="primary" type="submit" loading={change.isPending}>
-              Save limits
-            </Button>
-          </Dialog.Footer>
-        </form>
+        <LimitsForm {...limited} onDone={() => onOpenChange(false)} />
       </Dialog.Popup>
     </Dialog.Root>
   );

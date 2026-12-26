@@ -125,6 +125,10 @@ agent to an instance, see [docs/agents.md](docs/agents.md).
 - In the console: sentence case, one primary action on a page, a status is an
   icon and a word, color only for a status, and no page explains itself with a
   paragraph. Look at a changed page in light and dark, at 320, 768 and 1440 px.
+- The console shows what somebody acts on. A field has a label and no line under
+  it: what needs explaining is a `Hint`. A status that is fine, a count nobody
+  uses and a value left at its default stay out. Two facts are two sentences or
+  joined by a comma, never by a dot or a dash.
 - What opens in the console moves there: a page, a thread, a dialog, a menu,
   a detail. The motion is in `theme.css`, takes under 300 ms and stops when
   the device asks for less motion. Look at it with motion on, by clicking.

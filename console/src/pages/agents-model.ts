@@ -1,19 +1,22 @@
 import { AGENTS } from "../paths.ts";
 
-export type AgentClientId =
-  | "claude-code"
-  | "codex"
-  | "cursor"
-  | "gemini-cli"
-  | "vscode"
-  | "chatgpt"
-  | "claude"
-  | "other";
+const CLIENTS = [
+  "claude-code",
+  "codex",
+  "cursor",
+  "gemini-cli",
+  "vscode",
+  "chatgpt",
+  "claude",
+  "other",
+] as const;
+
+export type AgentClientId = (typeof CLIENTS)[number];
 
 export interface Guide {
   id: AgentClientId;
   label: string;
-  steps: { title: string; detail: string; code?: { title: string; code: string } }[];
+  steps: { title: string; detail?: string; code?: { file?: string; code: string } }[];
 }
 
 const SIGN_IN = "Sign in to this instance in the browser and choose what the agent may do.";
@@ -30,8 +33,7 @@ export function guides(url: string): Guide[] {
       steps: [
         {
           title: "Add the server",
-          detail: "In a terminal.",
-          code: { title: "Terminal", code: `claude mcp add --transport http inbox ${url}` },
+          code: { code: `claude mcp add --transport http inbox ${url}` },
         },
         { title: "Sign in", detail: `Run /mcp, pick inbox and choose Authenticate. ${SIGN_IN}` },
       ],
@@ -42,13 +44,12 @@ export function guides(url: string): Guide[] {
       steps: [
         {
           title: "Add the server",
-          detail: "In a terminal.",
-          code: { title: "Terminal", code: `codex mcp add inbox --url ${url}` },
+          code: { code: `codex mcp add inbox --url ${url}` },
         },
         {
           title: "Sign in",
           detail: SIGN_IN,
-          code: { title: "Terminal", code: "codex mcp login inbox" },
+          code: { code: "codex mcp login inbox" },
         },
       ],
     },
@@ -58,9 +59,8 @@ export function guides(url: string): Guide[] {
       steps: [
         {
           title: "Add the server",
-          detail: "For every project, or in .cursor/mcp.json for one.",
           code: {
-            title: "~/.cursor/mcp.json",
+            file: "~/.cursor/mcp.json",
             code: JSON.stringify({ mcpServers: { inbox: { url } } }, null, 2),
           },
         },
@@ -73,8 +73,7 @@ export function guides(url: string): Guide[] {
       steps: [
         {
           title: "Add the server",
-          detail: "In a terminal.",
-          code: { title: "Terminal", code: `gemini mcp add --transport http inbox ${url}` },
+          code: { code: `gemini mcp add --transport http inbox ${url}` },
         },
         { title: "Sign in", detail: `Run /mcp auth inbox. ${SIGN_IN}` },
       ],
@@ -85,9 +84,8 @@ export function guides(url: string): Guide[] {
       steps: [
         {
           title: "Add the server",
-          detail: "In the workspace.",
           code: {
-            title: ".vscode/mcp.json",
+            file: ".vscode/mcp.json",
             code: JSON.stringify({ servers: { inbox: { type: "http", url } } }, null, 2),
           },
         },
@@ -102,7 +100,7 @@ export function guides(url: string): Guide[] {
           title: "Add a custom MCP server",
           detail:
             "In Plugins, under the plus button. ChatGPT connects from OpenAI's servers, so the URL must be reachable from the internet.",
-          code: { title: "MCP server URL", code: url },
+          code: { code: url },
         },
         {
           title: "Sign in",
@@ -118,7 +116,7 @@ export function guides(url: string): Guide[] {
           title: "Add a custom connector",
           detail:
             "In Settings > Connectors. Claude connects from Anthropic's servers, so the URL must be reachable from the internet.",
-          code: { title: "Remote MCP server URL", code: url },
+          code: { code: url },
         },
         { title: "Sign in", detail: `Choose Connect. ${SIGN_IN}` },
       ],
@@ -130,7 +128,7 @@ export function guides(url: string): Guide[] {
         {
           title: "Add the URL",
           detail: "To any client that speaks Streamable HTTP and OAuth with dynamic registration.",
-          code: { title: "MCP server URL", code: url },
+          code: { code: url },
         },
         { title: "Sign in", detail: SIGN_IN },
       ],
@@ -145,10 +143,9 @@ export const prompts = (address?: string) => [
   `Answer the last message in ${address ?? "signups"} and tell me whether it waits for approval.`,
 ];
 
-export const agentClientOf = (value: unknown): AgentClientId =>
-  (["codex", "cursor", "gemini-cli", "vscode", "chatgpt", "claude", "other"] as const).find(
-    (id) => id === value,
-  ) ?? "claude-code";
+/** The client a URL names, or the first for a name nobody knows; undefined without one. */
+export const agentClientOf = (value: unknown): AgentClientId | undefined =>
+  value === undefined ? undefined : (CLIENTS.find((id) => id === value) ?? "claude-code");
 
-export const agentsPath = (id: AgentClientId) =>
-  id === "claude-code" ? AGENTS : `${AGENTS}?client=${id}`;
+/** Where a client is connected; without one, the agents that are. */
+export const agentsPath = (id?: AgentClientId) => (id ? `${AGENTS}?client=${id}` : AGENTS);

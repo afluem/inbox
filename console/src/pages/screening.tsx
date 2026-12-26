@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { Ellipsis } from "lucide-react";
 import { useRef, useState } from "react";
 import { ask, client, fieldError, type ScreeningAnswer, type ScreeningHook } from "../api.ts";
-import { plural, when } from "../format.ts";
+import { when } from "../format.ts";
 import {
   Alert,
   Button,
@@ -12,7 +11,6 @@ import {
   Field,
   Input,
   KeyValue,
-  Legend,
   Menu,
   RadioGroup,
   SecretDialog,
@@ -21,7 +19,16 @@ import {
   Timestamp,
 } from "../kit/index.ts";
 import { screeningQuery } from "../queries.ts";
-import { Confirm, FormError, InboxScope, LoadFailed, Proof, Scope, useAction } from "../ui.tsx";
+import {
+  Confirm,
+  FormError,
+  InboxScope,
+  LoadFailed,
+  Proof,
+  RowMenu,
+  Scope,
+  useAction,
+} from "../ui.tsx";
 
 /** Connects the program that is asked about received mail, or changes how it is asked. */
 function ScreeningDialog({
@@ -69,7 +76,7 @@ function ScreeningDialog({
             <FormError title="The program was not saved." error={save.error} fields={["url"]} />
             <Field
               label="URL"
-              help="Gets the text, the addresses and the names of the files of each message"
+              help="It gets the text, the addresses and the names of the files of each message."
               error={fieldError(save.error, "url")}
             >
               <Input
@@ -84,17 +91,13 @@ function ScreeningDialog({
               />
             </Field>
             <InboxScope value={inboxes} onValueChange={setInboxes} />
-            <Field
-              label="Time to answer"
-              help="1 to 10 seconds. Who sends the message waits for it"
-            >
+            <Field label="Time to answer" help="Who sends the message waits for it.">
               <Input
                 required
                 type="number"
                 min={1}
                 max={10}
                 suffix="seconds"
-                className="max-w-40"
                 value={seconds}
                 onChange={(e) => setSeconds(e.currentTarget.value)}
               />
@@ -104,19 +107,16 @@ function ScreeningDialog({
               value={unanswered}
               onValueChange={setUnanswered}
               options={[
-                { value: "let", label: "Go on", hint: "As if there were no program." },
-                { value: "hold", label: "Hold the message", hint: "Until a person releases it." },
+                { value: "let", label: "Let the message in" },
+                { value: "hold", label: "Hold the message" },
               ]}
             />
-            <fieldset>
-              <Legend>Trial</Legend>
-              <Checkbox
-                label="Only watch"
-                hint="Each message says what the program would have held, and none is held for it."
-                checked={shadow}
-                onChange={(e) => setShadow(e.currentTarget.checked)}
-              />
-            </fieldset>
+            <Checkbox
+              label="Only watch"
+              hint="Each message says what the program would have held, and none is held for it."
+              checked={shadow}
+              onChange={(e) => setShadow(e.currentTarget.checked)}
+            />
           </Dialog.Body>
           <Dialog.Footer>
             <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
@@ -131,28 +131,18 @@ function ScreeningDialog({
   );
 }
 
-const SAID = {
-  none: { status: "ok", word: "Nothing to hold" },
-  hold: { status: "ok", word: "Asked to hold" },
-  unanswered: { status: "warn", word: "No answer" },
-} as const;
-
-function Last({ answer }: { answer?: ScreeningAnswer }) {
-  if (!answer) return <span className="text-muted">Not asked since the instance started</span>;
-  const { status, word } = SAID[answer.action];
-  return (
-    <span className="flex flex-col gap-0.5">
-      <span className="flex flex-wrap items-center gap-x-3">
-        <Status status={status}>{word}</Status>
-        <span className="text-muted text-sm">
-          <Timestamp value={answer.at}>{when(answer.at)}</Timestamp>
-          {`, after ${answer.seconds.toFixed(1)} s`}
-        </span>
+/** The last question that got no answer, and why. */
+const Unanswered = ({ answer }: { answer: ScreeningAnswer }) => (
+  <span className="flex flex-col gap-0.5">
+    <span className="flex flex-wrap items-center gap-x-3">
+      <Status status="warn">No answer</Status>
+      <span className="text-muted text-sm">
+        <Timestamp value={answer.at}>{when(answer.at)}</Timestamp>
       </span>
-      {answer.problem ? <span className="text-muted text-sm">{answer.problem}</span> : null}
     </span>
-  );
-}
+    {answer.problem ? <span className="text-muted text-sm">{answer.problem}</span> : null}
+  </span>
+);
 
 function Actions({ onEdit, onSecret }: { onEdit: () => void; onSecret: (secret: string) => void }) {
   const [asked, setAsked] = useState<"secret" | "stop">();
@@ -176,30 +166,18 @@ function Actions({ onEdit, onSecret }: { onEdit: () => void; onSecret: (secret: 
   };
   return (
     <>
-      <Menu.Root>
-        <Menu.Trigger
-          render={
-            <Button
-              size="sm"
-              variant="ghost"
-              iconOnly
-              aria-label="Actions for the screening program"
-              loading={test.isPending || renew.isPending || stop.isPending}
-            />
-          }
-        >
-          <Ellipsis size={16} aria-hidden />
-        </Menu.Trigger>
-        <Menu.Popup align="end">
-          <Menu.Item onClick={onEdit}>Edit</Menu.Item>
-          <Menu.Item onClick={() => test.mutate()}>Send test question</Menu.Item>
-          <Menu.Item onClick={() => setAsked("secret")}>Make new secret</Menu.Item>
-          <Menu.Separator />
-          <Menu.Item variant="danger" onClick={() => setAsked("stop")}>
-            Disconnect program
-          </Menu.Item>
-        </Menu.Popup>
-      </Menu.Root>
+      <RowMenu
+        of="the screening program"
+        loading={test.isPending || renew.isPending || stop.isPending}
+      >
+        <Menu.Item onClick={onEdit}>Edit</Menu.Item>
+        <Menu.Item onClick={() => test.mutate()}>Send test question</Menu.Item>
+        <Menu.Item onClick={() => setAsked("secret")}>Make new secret</Menu.Item>
+        <Menu.Separator />
+        <Menu.Item variant="danger" onClick={() => setAsked("stop")}>
+          Disconnect
+        </Menu.Item>
+      </RowMenu>
       <Confirm
         open={asked === "secret"}
         onOpenChange={close}
@@ -239,7 +217,13 @@ export function Screening() {
     <Section
       title="Screening program"
       aside={
-        hook.url ? <Actions onEdit={() => setEditing(true)} onSecret={setSecret} /> : undefined
+        hook.url ? (
+          <Actions onEdit={() => setEditing(true)} onSecret={setSecret} />
+        ) : (
+          <Button size="sm" onClick={() => setEditing(true)}>
+            Connect program
+          </Button>
+        )
       }
     >
       {hook.problem ? (
@@ -252,31 +236,22 @@ export function Screening() {
           <KeyValue
             divided
             items={[
-              { label: "URL", value: hook.url, mono: true },
+              { label: "URL", value: hook.url },
               { label: "Inboxes", value: <Scope ids={hook.inboxes} /> },
-              { label: "Time to answer", value: plural(hook.timeout, "second") },
-              {
-                label: "Without an answer",
-                value: hook.unanswered === "hold" ? "The message is held" : "The message goes on",
-              },
-              {
-                label: "What it does",
-                value: hook.shadow
-                  ? "Only watches. Nothing is held for it."
-                  : "Can hold a message and write a note",
-              },
-              { label: "Last answer", value: <Last answer={hook.last} /> },
+              ...(hook.unanswered === "hold"
+                ? [{ label: "Without an answer", value: "The message is held" }]
+                : []),
+              ...(hook.shadow ? [{ label: "Only watches", value: "Nothing is held for it" }] : []),
+              ...(hook.last?.action === "unanswered"
+                ? [{ label: "Last answer", value: <Unanswered answer={hook.last} /> }]
+                : []),
             ]}
           />
         </Card>
       ) : (
-        <Card className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <p className="min-w-0 flex-1 basis-60 text-muted">
-            Ask a program of yours about received mail before an agent can read it. It can hold a
-            message and write a note, and nothing else.
-          </p>
-          <Button onClick={() => setEditing(true)}>Connect program</Button>
-        </Card>
+        <p className="text-muted">
+          A program of yours can read received mail before agents do, and hold a message.
+        </p>
       )}
       {editing ? (
         <ScreeningDialog hook={hook} onClose={() => setEditing(false)} onSecret={setSecret} />

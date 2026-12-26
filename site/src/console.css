@@ -572,12 +572,6 @@
   text-align: center;
   animation: rise 240ms var(--ease-swift);
 
-  .stroke {
-    width: calc(28 * var(--px));
-    height: calc(28 * var(--px));
-    color: var(--color-faint);
-  }
-
   p {
     color: var(--color-ink);
     font-weight: 500;

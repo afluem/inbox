@@ -360,7 +360,7 @@ test("two people approve what an inbox sends once a rule says so", async () => {
       "1 person can approve in this inbox; invite another approver, who joins first",
     );
   open("/inboxes/support@inbox.example.com?tab=rules");
-  fireEvent.click(await screen.findByLabelText(/By two people/));
+  fireEvent.click(await screen.findByLabelText("Two people approve each message"));
   press("Save rules");
   await waitFor(() => expect(bodyOf("PATCH /v1/inboxes/inb_1")).toMatchObject({ approvals: 2 }));
   expect(await screen.findByText(/invite another approver, who joins first/)).toBeTruthy();
@@ -369,12 +369,12 @@ test("two people approve what an inbox sends once a rule says so", async () => {
 test("a form opened before two people approve does not lift the rule", async () => {
   replies["PATCH /v1/inboxes/inb_1"] = inbox;
   open("/inboxes/support@inbox.example.com?tab=rules");
-  const two = await screen.findByLabelText<HTMLInputElement>(/By two people/);
+  const two = await screen.findByLabelText<HTMLInputElement>("Two people approve each message");
   expect(two.checked).toBe(false);
   replies["GET /v1/inboxes/support%40inbox.example.com"] = { ...inbox, approvals: 2 };
   press("Save rules");
   await waitFor(() => expect(two.checked).toBe(true));
-  type(/^Name/, "Help");
+  type("Sender name", "Help");
   press("Save rules");
   const saved = () => calls.filter((c) => c.route === "PATCH /v1/inboxes/inb_1");
   await waitFor(() => expect(saved()).toHaveLength(2));
@@ -387,7 +387,7 @@ test("the rules of an inbox where two people approve change after the password",
   replies["GET /v1/inboxes/support%40inbox.example.com"] = two;
   wantsProof("PATCH /v1/inboxes/inb_1", inbox);
   open("/inboxes/support@inbox.example.com?tab=rules");
-  fireEvent.click(await screen.findByLabelText(/By two people/));
+  fireEvent.click(await screen.findByLabelText("Two people approve each message"));
   press("Save rules");
   const dialog = await screen.findByRole("dialog");
   fireEvent.change(within(dialog).getByLabelText("Password"), {
@@ -662,7 +662,7 @@ test("a table with no rows says so inside its frame", async () => {
   open("/keys");
   const table = await screen.findByRole("table", { name: "API keys" });
   expect(await within(table).findByText("No API keys yet.")).toBeTruthy();
-  expect(within(table).getAllByRole("columnheader")).toHaveLength(5);
+  expect(within(table).getAllByRole("columnheader")).toHaveLength(6);
 });
 
 test("the appearance changes in Settings, and the account menu follows", async () => {
@@ -672,7 +672,8 @@ test("the appearance changes in Settings, and the account menu follows", async (
   expect(localStorage.getItem("inbox.theme")).toBe("dark");
   fireEvent.click(screen.getByLabelText("Device"));
   expect(document.documentElement.dataset.theme).toBeUndefined();
-  expect(screen.getByText("INBOX_HOSTNAME")).toBeTruthy();
+  press("About Hostname");
+  expect(await screen.findByText("INBOX_HOSTNAME")).toBeTruthy();
 });
 
 test("the instance searches inboxes and gives them in pages", async () => {
@@ -685,7 +686,7 @@ test("the instance searches inboxes and gives them in pages", async () => {
   };
   open("/inboxes");
   await screen.findByRole("link", { name: /support@inbox.example.com/ });
-  press(/Load more|Load 25 more/);
+  press(/Show more/);
   expect(await screen.findByRole("link", { name: /z@inbox.example.com/ })).toBeTruthy();
   type("Search address or name", "nobody");
   expect(await screen.findByText('No inbox matches "nobody".')).toBeTruthy();
@@ -737,12 +738,12 @@ test("a webhook gets masked mail until a person sends it originals", async () =>
   open("/webhooks");
   await screen.findByText("https://example.com/b");
   const [, first, second] = screen.getAllByRole("row");
-  expect(first?.textContent).toContain("Stays masked");
-  expect(second?.textContent).toContain("Originals");
+  expect(first?.textContent).not.toContain("Sends what inboxes mask");
+  expect(second?.textContent).toContain("Sends what inboxes mask");
   press("Create webhook");
   const dialog = within(await screen.findByRole("dialog"));
   type("URL", "https://example.com/c");
-  fireEvent.click(dialog.getByLabelText(/Send originals/));
+  fireEvent.click(dialog.getByLabelText("Send what inboxes mask"));
   fireEvent.click(dialog.getByRole("button", { name: "Create webhook" }));
   await waitFor(() =>
     expect(bodyOf("POST /v1/webhooks")).toEqual({
@@ -802,7 +803,7 @@ test("an administrator connects a screening program and gets its secret once", a
     shadow: false,
   });
   expect(await screen.findByText("The message is held")).toBeTruthy();
-  expect(screen.getByText("Not asked since the instance started")).toBeTruthy();
+  expect(screen.queryByText("Last answer")).toBeNull();
 });
 
 test("a screening program that does not answer says so, and is disconnected after a question", async () => {
@@ -825,7 +826,7 @@ test("a screening program that does not answer says so, and is disconnected afte
   expect(await screen.findByText("No answer")).toBeTruthy();
   expect(screen.getByText("the endpoint answered 503")).toBeTruthy();
   press("Actions for the screening program");
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Disconnect program" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Disconnect" }));
   fireEvent.click(await screen.findByRole("button", { name: "Disconnect program" }));
   expect(await screen.findByRole("button", { name: "Connect program" })).toBeTruthy();
 });
@@ -922,10 +923,10 @@ test("what waits under every rule is a rule of an inbox that sends without a per
   fireEvent.click(screen.getByLabelText(/Answers and trusted recipients/));
   fireEvent.click(screen.getByLabelText(/^CNPJs/));
   fireEvent.click(
-    within(screen.getByRole("group", { name: "Waits under every rule" })).getByLabelText("IBANs"),
+    within(screen.getByRole("group", { name: /^Also waits/ })).getByLabelText("IBANs"),
   );
-  fireEvent.click(screen.getByLabelText(/What it starts waits for an hour/));
-  fireEvent.click(screen.getByLabelText(/May have new links, files and invitations/));
+  fireEvent.click(screen.getByLabelText("Mail started after unverified mail"));
+  fireEvent.click(screen.getByLabelText("Answers may have new links, files and invitations"));
   type(/^Sites that links may go to/, "Docs.example.com\n\n");
   type(/^Words that wait/, " Heron \n");
   press("Save rules");
@@ -955,28 +956,26 @@ test("the rules show what a message says of the agent that wrote it", async () =
     outgoing: { ...inbox.outgoing, label: { when: "always", text } },
   };
   open("/inboxes/support@inbox.example.com?tab=rules");
-  const says = await screen.findByRole("region", { name: "What the first line says" });
-  expect(says.textContent).toBe(
-    "Sent aloneThis message was written and sent by an AI agent on behalf of Support.",
+  const words = await screen.findByLabelText<HTMLInputElement>(/^In your own words/);
+  expect(words.placeholder).toBe(
+    "This message was written by an AI agent and approved by a person at Support.",
   );
-  type("Name", "Shop.example.");
-  expect(says.textContent).toContain("on behalf of support@inbox.example.com.");
-  type("Name", "Shop Inc.");
-  fireEvent.click(screen.getByLabelText(/In everything agents write/));
-  expect(says.textContent).toContain("by an AI agent and approved by a person at Shop Inc.");
+  type("Sender name", "Shop.example.");
+  expect(words.placeholder).toContain("by a person at support@inbox.example.com.");
+  type("Sender name", "Shop Inc.");
+  fireEvent.click(screen.getByLabelText(/^In everything agents write/));
+  fireEvent.click(screen.getByLabelText(/^To anyone/));
+  expect(words.placeholder).toContain("sent by an AI agent on behalf of Shop Inc.");
   type(/^In your own words/, `${text} `);
-  expect(says.textContent).toBe(`Every one says${text}`);
   press("Save rules");
   await waitFor(() =>
     expect(bodyOf("PATCH /v1/inboxes/inb_1")).toMatchObject({
       outgoing: { label: { when: "always", text: `${text} ` } },
     }),
   );
-  await waitFor(() =>
-    expect(screen.getByLabelText(/^In your own words/)).toHaveProperty("value", text),
-  );
+  await waitFor(() => expect(words.value).toBe(text));
   fireEvent.click(screen.getByLabelText(/^Never/));
-  await waitFor(() => expect(says.closest("[inert]")).toBeTruthy());
+  await waitFor(() => expect(words.closest("[inert]")).toBeTruthy());
 });
 
 test("who approves reads the line that says that an agent wrote it", async () => {
@@ -1123,7 +1122,8 @@ test("Sending says what came back, lets a paused agent send, and lists who gets 
   expect(await screen.findByText(/sends nothing without a person/)).toBeTruthy();
   press("Let it send");
   expect(await screen.findAllByText("Claude Code sends again")).not.toHaveLength(0);
-  expect(await screen.findByText("Does not exist. 550 5.1.1 No such user")).toBeTruthy();
+  const why = (await screen.findAllByText("Does not exist"))[0];
+  expect(why?.title).toBe("550 5.1.1 No such user");
   press("Allow mail to gone@example.org");
   expect(await screen.findAllByText("gone@example.org gets mail again")).not.toHaveLength(0);
   press("Add address");
@@ -1147,7 +1147,7 @@ test("Sending warns before Google counts a domain as a bulk sender", async () =>
   open("/sending");
   const title = await screen.findByText("example.com sent 4,120 messages to Gmail in 24 hours");
   expect(title.closest("[role=status]")?.textContent).toContain(
-    "Past about 5,000 to personal accounts, Google treats a domain as a bulk sender for good.",
+    "Past about 5,000, Google treats it as a bulk sender for good",
   );
   expect(screen.queryByText(/example\.net sent/)).toBeNull();
 });
@@ -1159,9 +1159,9 @@ test("practice and what is masked for agents are rules of the inbox", async () =
     redactions: { kinds: ["card"], patterns: ["ACC-*"] },
   };
   open("/inboxes/support@inbox.example.com?tab=rules");
-  fireEvent.click(await screen.findByLabelText(/Nothing agents write leaves/));
+  fireEvent.click(await screen.findByLabelText("Keep everything agents write in Practice"));
   fireEvent.click(screen.getByLabelText("Card numbers"));
-  fireEvent.click(screen.getByLabelText(/One-time codes of unverified senders/));
+  fireEvent.click(screen.getByLabelText("Codes of unverified senders"));
   type(/^Words to mask/, " Project Heron \n\nACC-*");
   press("Save rules");
   await waitFor(() =>
@@ -1179,9 +1179,9 @@ test("a person says which mail always waits, and which codes agents read", async
     incoming: { hold_account_mail: false, hold_senders: ["bank.example.org"] },
   };
   open("/inboxes/support@inbox.example.com?tab=rules");
-  fireEvent.click(await screen.findByLabelText(/Mail that can take over an account/));
+  fireEvent.click(await screen.findByLabelText("Mail that can take over an account"));
   type(/^Senders to hold/, "Bank.example.org\n");
-  fireEvent.click(screen.getByLabelText(/One-time codes that no agent waits for/));
+  fireEvent.click(screen.getByLabelText("Codes that no agent waits for"));
   press("Save rules");
   await waitFor(() =>
     expect(bodyOf("PATCH /v1/inboxes/inb_1")).toMatchObject({
@@ -1202,9 +1202,9 @@ test("mail with a warning is held by a rule, and files that cannot be masked are
   };
   open("/inboxes/support@inbox.example.com?tab=rules");
   fireEvent.click(await screen.findByLabelText(/^Mail with a warning/));
-  expect(screen.queryByLabelText(/Agents get them as they came/)).toBeNull();
+  expect(screen.queryByLabelText("Agents get files that cannot be masked")).toBeNull();
   fireEvent.click(screen.getByLabelText("Card numbers"));
-  fireEvent.click(screen.getByLabelText(/Agents get them as they came/));
+  fireEvent.click(screen.getByLabelText("Agents get files that cannot be masked"));
   press("Save rules");
   await waitFor(() =>
     expect(bodyOf("PATCH /v1/inboxes/inb_1")).toMatchObject({
@@ -1271,12 +1271,12 @@ test("a key gets limits where it is created, and none on what it writes when it 
   press("Create key");
   type(/^Name/, "Outreach");
   expect(screen.queryByLabelText(/^Messages a day/)).toBeNull();
-  fireEvent.click(screen.getByLabelText(/Limit what it writes/));
+  fireEvent.click(screen.getByLabelText("Limit what it writes"));
   type(/^Messages a day/, "20");
   type(/^Recipient domains/, "example.org");
-  fireEvent.click(screen.getByLabelText(/^Read\s*Reads/));
-  expect(screen.queryByLabelText(/Limit what it writes/)).toBeNull();
-  fireEvent.click(screen.getByLabelText(/Limit what it reads/));
+  fireEvent.click(screen.getByLabelText(/^Read(?! and)/));
+  expect(screen.queryByLabelText("Limit what it writes")).toBeNull();
+  fireEvent.click(screen.getByLabelText("Limit what it reads"));
   fireEvent.click(screen.getByLabelText(/^Facts only/));
   fireEvent.click(screen.getByLabelText(/^Read and send/));
   fireEvent.click(
@@ -1305,9 +1305,12 @@ test("a key shows what it wrote against its limits, and a person changes them", 
   replies["GET /v1/keys"] = page(key, { ...key, id: "key_2", name: "Reader", access: "read" });
   replies["PATCH /v1/keys/key_1"] = key;
   open("/keys");
-  expect(await screen.findByText("3 of 20 messages")).toBeTruthy();
-  expect(screen.getAllByText("Only to example.org").length).toBe(2);
-  fireEvent.click(screen.getAllByRole("button", { name: "Limits" })[0] as HTMLElement);
+  expect(
+    await screen.findAllByText("3 of 20 messages in 24 hours, only to example.org"),
+  ).not.toHaveLength(0);
+  press("Actions for Outreach");
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Limits" }));
+  await screen.findByRole("dialog");
   type(/^Messages a day/, "");
   type(/^New recipients a day/, "5");
   fireEvent.click(screen.getByLabelText(/^Text only/));
@@ -1322,10 +1325,9 @@ test("a key shows what it wrote against its limits, and a person changes them", 
 test("notices go to the address a person sets, and stop without one", async () => {
   replies["PATCH /v1/instance"] = { ...instance, notice_address: "ana@example.com" };
   open("/settings");
-  await screen.findByLabelText(/^Notice address/);
-  type(/^Notice address/, " ana@example.com ");
-  expect(screen.getByText(/never with what the message says/)).toBeTruthy();
-  press("Save address");
+  await screen.findByLabelText("Notice address");
+  type("Notice address", " ana@example.com ");
+  press("Save");
   await waitFor(() =>
     expect(bodyOf("PATCH /v1/instance")).toEqual({ notice_address: "ana@example.com" }),
   );
@@ -1384,7 +1386,7 @@ test("an agent gets limits with its access", async () => {
   replies["GET /v1/consent"] = { name: "Claude Code", host: "127.0.0.1:9" };
   replies["POST /v1/consent"] = { redirect_to: "http://127.0.0.1:9/cb?code=c&state=s" };
   open(CONSENT);
-  fireEvent.click(await screen.findByLabelText(/Limit what it writes/));
+  fireEvent.click(await screen.findByLabelText("Limit what it writes"));
   type(/^Messages a day/, "10");
   type(/^New recipients a day/, "0");
   press("Connect");
@@ -1451,15 +1453,9 @@ test("a narrow table keeps what a person acts on and says the rest in one line",
   await screen.findByText("https://example.com/hooks");
   const leaves = (cell: HTMLElement) => /@max-\[599px\]:hidden/.test(cell.className);
   const headers = screen.getAllByRole("columnheader");
-  expect(headers.map((h) => h.textContent)).toEqual([
-    "URL",
-    "Inboxes",
-    "Masked mail",
-    "Last event",
-    "",
-  ]);
-  expect(headers.map(leaves)).toEqual([false, true, true, true, false]);
-  const [url, , , last] = screen.getAllByRole("cell");
+  expect(headers.map((h) => h.textContent)).toEqual(["URL", "Inboxes", "Status", ""]);
+  expect(headers.map(leaves)).toEqual([false, true, true, false]);
+  const [url, , last] = screen.getAllByRole("cell");
   expect(leaves(last as HTMLElement)).toBe(true);
   const brief = within(url as HTMLElement)
     .getByText("Failed")
@@ -1562,8 +1558,9 @@ test("a stored password stays with its server and goes to no other", async () =>
 test("what the environment sets does not change in the console", async () => {
   replies["GET /v1/sending"] = { ...ses, service: undefined, fixed: true };
   open("/sending?service=ses");
-  expect(await screen.findByText(/INBOX_RELAY_URL sets this/)).toBeTruthy();
-  expect(screen.getByText("Amazon SES")).toBeTruthy();
+  expect(await screen.findByText("Amazon SES")).toBeTruthy();
+  press("About Server");
+  expect(await screen.findByText(/^INBOX_RELAY_URL sets it/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Turn off" })).toBeNull();
 });
 
@@ -1659,16 +1656,22 @@ test("a person makes a new DKIM key, publishes its record, or forgets it", async
   };
   open("/domains/inbox.example.com");
   expect(await screen.findByText("Incomplete")).toBeTruthy();
-  press("New key");
+  press("Actions for the DKIM key");
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Make new key" }));
   fireEvent.click(await screen.findByRole("button", { name: "Make key" }));
   fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "right" } });
   press("Continue");
   expect(await screen.findByText("v=DKIM1; k=rsa; p=NEW")).toBeTruthy();
   expect(screen.getByText("Waiting for DNS")).toBeTruthy();
-  await waitFor(() => expect(screen.queryByRole("button", { name: "New key" })).toBeNull());
-  press("Forget");
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Actions for the DKIM key" })).toBeNull(),
+  );
+  press("Actions for the new DKIM key");
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Forget" }));
   fireEvent.click(await screen.findByRole("button", { name: "Forget key" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "New key" })).toBeTruthy());
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Actions for the DKIM key" })).toBeTruthy(),
+  );
   expect(calls.some((c) => c.route === "DELETE /v1/domains/inbox.example.com/key")).toBe(true);
 });
 
@@ -1731,7 +1734,6 @@ test("a reply goes to the sender alone, and to everyone when a person asks", asy
   open("/threads/thr_1");
   await screen.findByLabelText("Reply to tiago@example.org");
   type("Reply to tiago@example.org", "They are on the way.");
-  expect(screen.getByText("Also to bia@example.org, caio@example.org")).toBeTruthy();
   press("Send reply");
   await waitFor(() =>
     expect(bodyOf("POST /v1/messages")).toEqual({
@@ -1741,7 +1743,9 @@ test("a reply goes to the sender alone, and to everyone when a person asks", asy
   );
   calls = [];
   type("Reply to tiago@example.org", "And the invoice is attached.");
-  fireEvent.click(screen.getByRole("checkbox", { name: /Reply to everyone/ }));
+  fireEvent.click(
+    screen.getByRole("checkbox", { name: "Reply also to bia@example.org, caio@example.org" }),
+  );
   press("Send reply");
   await waitFor(() =>
     expect(bodyOf("POST /v1/messages")).toEqual({
@@ -2489,8 +2493,10 @@ test("an administrator with a passkey asks everyone for one", async () => {
     return replies["GET /v1/instance"];
   };
   open("/people");
-  const rule = await screen.findByLabelText(/Everyone needs a passkey/);
-  expect(screen.getByText("1 person has none, and adds one before anything else.")).toBeTruthy();
+  const rule = await screen.findByLabelText("Everyone needs a passkey");
+  press("About Everyone needs a passkey");
+  const about = await screen.findByRole("dialog");
+  expect(about.textContent).toBe("1 person has none, and adds one before anything else.");
   expect(screen.queryByText("No passkey yet")).toBeNull();
   fireEvent.click(rule);
   expect(await screen.findByText("No passkey yet")).toBeTruthy();
@@ -2501,8 +2507,8 @@ test("an administrator without a passkey adds their own first", async () => {
   replies["GET /v1/people"] = page({ ...marina, email: instance.email, you: true });
   replies["GET /v1/invitations"] = page();
   open("/people");
-  expect(await screen.findByLabelText(/Everyone needs a passkey/)).toHaveProperty("disabled", true);
-  expect(screen.getByText("Add one to your own account first, in Settings.")).toBeTruthy();
+  expect(await screen.findByLabelText("Everyone needs a passkey")).toHaveProperty("disabled", true);
+  expect(screen.getByRole("link", { name: "Add one to your account" })).toBeTruthy();
 });
 
 test("the last passkey stays while everyone needs one", async () => {
@@ -2510,7 +2516,7 @@ test("the last passkey stays while everyone needs one", async () => {
   replies["GET /v1/instance"] = { ...instance, passkeys_required: true };
   replies["GET /v1/account"] = account;
   open("/settings");
-  expect(await screen.findByText("Your only one, and everyone needs one")).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "About Chrome on Mac" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Remove Chrome on Mac" })).toBeNull();
 });
 
@@ -2582,19 +2588,20 @@ test("a person asks for a mail when mail waits, in Settings", async () => {
   await waitFor(() => expect(choice.checked).toBe(true));
 });
 
-test("Settings say when notices cannot reach the person", async () => {
+test("Settings offer no notices that cannot reach the person", async () => {
   replies["GET /v1/account"] = account;
   replies["GET /v1/instance"] = { ...instance, sending: "off" };
   open("/settings");
-  const choice = await screen.findByLabelText<HTMLInputElement>(/does not send mail yet/);
-  expect(choice.disabled).toBe(true);
+  expect(await screen.findByText("Appearance")).toBeTruthy();
+  expect(screen.queryByLabelText("Email me when mail waits")).toBeNull();
 });
 
 test("the person whose address is the notice address has no second choice", async () => {
   replies["GET /v1/account"] = account;
   replies["GET /v1/instance"] = { ...instance, notice_address: "ana@example.com" };
   open("/settings");
-  expect(await screen.findByText("The notice address is yours")).toBeTruthy();
+  expect(await screen.findByText("Appearance")).toBeTruthy();
+  expect(screen.queryByLabelText("Email me when mail waits")).toBeNull();
 });
 
 test("an empty Review offers a mail for when it is not", async () => {

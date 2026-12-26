@@ -256,6 +256,13 @@ export function senderStatus(m: Message): { kind: StatusKind; word: string } {
   return { kind: "unknown", word: "Unverified sender" };
 }
 
+/** What stands beside a message: nothing while all is as it should be, or when a warning says it. */
+export function markOf(m: Message): { kind: StatusKind; word: string } | undefined {
+  const mark = m.status === "received" || m.status === "held" ? senderStatus(m) : STATUS[m.status];
+  const said = m.warnings?.some((w) => PRETENDS.has(w.check) || w.check === "lookalike");
+  return mark.kind === "ok" || (mark.kind === "warn" && said) ? undefined : mark;
+}
+
 /** What the instance says about one part of a message to approve. Without a `kind` it needs no look. */
 export interface Mark {
   kind?: StatusKind;
