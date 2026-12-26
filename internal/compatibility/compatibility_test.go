@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"reflect"
 	"slices"
@@ -30,7 +31,7 @@ const (
 )
 
 // moves are the fields that change by themselves.
-var moves = []string{"version", "last_used_at", "last_seen_at", "checked_at"}
+var moves = []string{"version", "docs_url", "last_used_at", "last_seen_at", "checked_at"}
 
 type object = map[string]any
 
@@ -289,12 +290,16 @@ func (u *user) paths() []string {
 			continue
 		}
 		list, rest, one := strings.Cut(path, "/{")
-		_, rest, _ = strings.Cut(rest, "}")
+		name, rest, _ := strings.Cut(rest, "}")
 		if !one {
 			out = append(out, path)
 		} else if !strings.Contains(rest, "{") {
 			for _, item := range u.get(list).(object)["data"].([]any) {
-				out = append(out, list+"/"+item.(object)["id"].(string)+rest)
+				key, ok := item.(object)[name].(string)
+				if !ok {
+					key = item.(object)["id"].(string)
+				}
+				out = append(out, list+"/"+url.PathEscape(key)+rest)
 			}
 		}
 	}
