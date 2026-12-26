@@ -48,6 +48,7 @@ import {
   PASSWORD,
   PEOPLE,
   placeOf,
+  queueOf,
   REVIEW,
   SENDING,
   SETTINGS,
@@ -302,11 +303,14 @@ function Mail() {
         inbox: params.address,
         thread: params.id,
         anchor,
-        place: placeOf(inReview ? { review: search.tab === "held" ? "held" : "approve" } : search),
+        place: placeOf(inReview ? { review: queueOf(search.tab, instance), q: search.q } : search),
       }}
       instance={instance}
-      go={(href, type) =>
-        void navigate({ ...splitHref(href), ...(type ? { viewTransition: moves(type) } : {}) })
+      go={(href, how) =>
+        void navigate({
+          ...splitHref(href, how),
+          ...(how?.move ? { viewTransition: moves(how.move) } : {}),
+        })
       }
       onSearch={(q) =>
         void navigate({

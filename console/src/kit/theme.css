@@ -262,7 +262,7 @@
   }
 
   :root:active-view-transition-type(next)::view-transition-new(mail-thread) {
-    animation: arrive-up 360ms var(--ease-swift) 200ms both;
+    animation: arrive-up 360ms var(--ease-swift) 80ms both;
   }
 }
 

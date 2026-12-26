@@ -33,9 +33,11 @@ export function createQueryClient() {
     mutationCache: new MutationCache({ onError: leave }),
     defaultOptions: {
       queries: {
+        networkMode: "always",
         retry: (failures, error) => failures < 1 && !(error instanceof ApiError),
         retryDelay: 500,
       },
+      mutations: { networkMode: "always" },
     },
   });
   return queryClient;

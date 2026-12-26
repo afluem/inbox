@@ -187,8 +187,8 @@ function Sidebar({
                 {href === current ? <Current /> : null}
                 <PageIcon name={icon} />
                 <span className="flex-1">{label}</span>
-                {href === REVIEW && instance.waiting_approval > 0 ? (
-                  <Count>{instance.waiting_approval}</Count>
+                {href === REVIEW && instance.waiting_approval + instance.held > 0 ? (
+                  <Count>{instance.waiting_approval + instance.held}</Count>
                 ) : null}
               </A>
             ))}

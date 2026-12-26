@@ -3,14 +3,24 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronUp,
-  CircleX,
   Download,
   Ellipsis,
+  Info,
   Link2,
   X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ask, client, type HistoryEvent, type Message } from "../api.ts";
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { ApiError, ask, client, errorText, type HistoryEvent, type Message } from "../api.ts";
 import {
   ACCOUNT,
   approvalOf,
@@ -18,6 +28,8 @@ import {
   checksOf,
   DECIDED,
   type Decision,
+  decidedOf,
+  decisionOf,
   EVENT,
   evidenceOf,
   followsOf,
@@ -28,6 +40,7 @@ import {
   reasonOf,
   relationOf,
   STATUS,
+  sameLine,
   screenedOf,
   senderStatus,
   size,
@@ -48,7 +61,9 @@ import {
   CopyValue,
   cx,
   Dialog,
+  EmptyState,
   Field,
+  Kbd,
   KeyValue,
   type KeyValueItem,
   LINK,
@@ -62,21 +77,22 @@ import {
   Tooltip,
   useShortcut,
 } from "../kit/index.ts";
-import { SENDING, threadPath } from "../paths.ts";
+import { type Going, type Place, SENDING, threadPath } from "../paths.ts";
 import { domainsQuery, historyQuery, instanceQuery, pageQuery, threadQuery } from "../queries.ts";
 import {
   Confirm,
   FormError,
   isStill,
-  LoadFailed,
   Proof,
   submitKeys,
   useAction,
   useMe,
+  usePhone,
   useRole,
   useTitle,
 } from "../ui.tsx";
 import { formattedOf } from "./formatted.tsx";
+import { Loading } from "./mail-list.tsx";
 import { Review } from "./review.tsx";
 import { Findings, useSend } from "./write.tsx";
 
@@ -84,7 +100,13 @@ import { Findings, useSend } from "./write.tsx";
 export const useThread = (id: string | undefined) =>
   useInfiniteQuery({ ...threadQuery(id ?? ""), enabled: Boolean(id) });
 
-type OnDecided = (after: Message, decision: Decision) => unknown;
+/** What became of a message that waited: what was decided, when this console knows it, and whether the message left its queue. */
+export interface Decided {
+  decision?: Decision;
+  leaves: boolean;
+}
+
+type OnDecided = (id: string, decided: Decided) => unknown;
 
 /** What a person decided about a message, and the message as it was before and is after. */
 interface Verdict {
@@ -92,6 +114,15 @@ interface Verdict {
   before: Message;
   after: Message;
 }
+
+const waits = (m: Pick<Message, "status">) =>
+  m.status === "held" || m.status === "waiting_approval";
+
+/** The refusals that say a message was decided already, by somebody else or by the person before. */
+const SETTLED = new Set(["not_waiting", "not_held", "already_approved"]);
+
+const settledElsewhere = (error: unknown): error is ApiError =>
+  error instanceof ApiError && error.status === 409 && SETTLED.has(error.code);
 
 function decide({ id, review }: Message, decision: Decision, note?: string) {
   const params = { path: { id } };
@@ -111,72 +142,214 @@ function decide({ id, review }: Message, decision: Decision, note?: string) {
   );
 }
 
-const useDecision = (message: Message, onDone: OnDecided) =>
+const useDecision = (message: Message, onDone: (after: Message, decision: Decision) => unknown) =>
   useAction({
     run: ({ kind, note }: { kind: Decision; note?: string }) => decide(message, kind, note),
     onDone: (after, { kind }) => onDone(after, kind),
   });
 
-function Reject({ onReject }: { onReject: (note: string) => void }) {
+const useRemove = (message: Message, onDeleted: () => void) =>
+  useAction({
+    run: () => ask(client.DELETE("/v1/messages/{id}", { params: { path: { id: message.id } } })),
+    done: () => "Deleted the message",
+    failed: "The message was not deleted.",
+    onDone: onDeleted,
+  });
+
+const REJECT = ["Reject without a note", "Reject message"];
+
+function Reject({
+  open,
+  onOpenChange,
+  onReject,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onReject: (note: string) => void;
+}) {
   const [note, setNote] = useState("");
+  const says = REJECT[note.trim() ? 1 : 0];
   return (
-    <Dialog.Root>
-      <Dialog.Trigger render={<Button />}>Reject</Dialog.Trigger>
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Popup>
-        <Dialog.Body>
-          <Dialog.Title>Reject message?</Dialog.Title>
-          <Field label="Note to the agent">
-            <Textarea
-              maxLength={1000}
-              placeholder="Ask for the invoice number first."
-              value={note}
-              onChange={(e) => setNote(e.currentTarget.value)}
-            />
-          </Field>
-        </Dialog.Body>
-        <Dialog.Footer>
-          <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
-          <Dialog.Close render={<Button variant="danger" onClick={() => onReject(note)} />}>
-            Reject message
-          </Dialog.Close>
-        </Dialog.Footer>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            onOpenChange(false);
+            onReject(note);
+          }}
+        >
+          <Dialog.Body>
+            <Dialog.Title>Reject message?</Dialog.Title>
+            <Field label="Note to the agent">
+              <Textarea
+                maxLength={1000}
+                value={note}
+                onChange={(e) => setNote(e.currentTarget.value)}
+                onKeyDown={submitKeys}
+              />
+            </Field>
+          </Dialog.Body>
+          <Dialog.Footer>
+            <Kbd keys="mod+enter" className="mr-1 pointer-coarse:hidden" />
+            <Dialog.Close render={<Button />}>Cancel</Dialog.Close>
+            <Button variant="danger" type="submit">
+              <span className="grid text-center">
+                {REJECT.map((label) => (
+                  <span
+                    key={label}
+                    aria-hidden={label === says ? undefined : true}
+                    className={cx("col-start-1 row-start-1", label !== says && "invisible")}
+                  >
+                    {label}
+                  </span>
+                ))}
+              </span>
+            </Button>
+          </Dialog.Footer>
+        </form>
       </Dialog.Popup>
     </Dialog.Root>
   );
 }
 
-/** What only a person does with a message that waits: send it or not, show it to agents or not. */
+/** Whether something covers the page or takes what a person types, so that a key is not meant for a message. */
+const elsewhere = () =>
+  Boolean(document.querySelector('[role="dialog"]:not([aria-modal="false"]), [role="menu"]')) ||
+  (document.activeElement instanceof HTMLElement &&
+    (document.activeElement.isContentEditable ||
+      /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)));
+
+/** A key held down presses a button once. */
+const ONCE = {
+  onKeyDown: (event: KeyboardEvent) => {
+    if (event.repeat) event.preventDefault();
+  },
+};
+
+/** A button of a decision, which names its keys to who points at it while they work. */
+const Keyed = ({
+  label,
+  keys,
+  children,
+}: {
+  label: string;
+  keys?: string;
+  children: ReactElement<Record<string, unknown>>;
+}) =>
+  keys ? (
+    <Tooltip label={label} keys={keys}>
+      {children}
+    </Tooltip>
+  ) : (
+    children
+  );
+
+/**
+ * What only a person does with a message that waits: send it or not, show it
+ * to agents or delete it. Command and Enter approve or release the message the
+ * page is at, and X opens the rejection. A message whose sender is forged or
+ * that has a virus is released by its button alone, which is not the filled one.
+ */
 function Decide({
   message,
   decision,
+  keys,
+  guarded,
+  onDeleted,
 }: {
   message: Message;
   decision: ReturnType<typeof useDecision>;
+  /** Whether the keys decide about this message. */
+  keys: boolean;
+  /** Whether the message has just come, and takes no decision yet. */
+  guarded: () => boolean;
+  onDeleted: () => void;
 }) {
   const me = useMe();
+  const [rejecting, setRejecting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const reject = useRef<HTMLButtonElement>(null);
+  const remove = useRemove(message, onDeleted);
   const pending = decision.isPending ? decision.variables.kind : undefined;
+  const held = message.status === "held";
+  const risky = senderStatus(message).kind === "fail" || Boolean(message.virus);
+  const given = message.approvals ?? [];
+  const needed = message.approvals_needed ?? 1;
+  const last = given.length + 1 >= needed;
+  const mine = approvedBy(message, me);
+  const label = held ? "Release to agents" : last ? "Approve and send" : "Approve";
+  const act = () => {
+    if (guarded() || decision.isPending) return;
+    decision.mutate({ kind: held ? "release" : "approve" });
+  };
+  const byKey = keys && (held ? !risky : !mine);
+  useShortcut(
+    byKey
+      ? {
+          keys: "mod+enter",
+          description: label,
+          group: "Mail",
+          run: () => {
+            if (!elsewhere()) act();
+          },
+        }
+      : undefined,
+  );
+  useShortcut(
+    keys && !held
+      ? {
+          keys: "x",
+          description: "Reject",
+          group: "Mail",
+          run: () => {
+            if (guarded()) return;
+            reject.current?.focus({ preventScroll: true });
+            setRejecting(true);
+          },
+        }
+      : undefined,
+  );
   const failure = (
     <div className="basis-full empty:hidden">
       <FormError title="Nothing was decided." error={decision.error} />
     </div>
   );
-  if (message.status === "held")
+  if (held)
     return (
       <>
         {failure}
+        <Keyed label={label} keys={byKey ? "mod+enter" : undefined}>
+          <Button
+            variant={risky ? "secondary" : "primary"}
+            loading={pending === "release"}
+            onClick={act}
+            {...ONCE}
+          >
+            {label}
+          </Button>
+        </Keyed>
         <Button
-          variant="primary"
-          loading={pending === "release"}
-          onClick={() => decision.mutate({ kind: "release" })}
+          loading={remove.isPending}
+          onClick={() => {
+            if (!guarded()) setDeleting(true);
+          }}
+          {...ONCE}
         >
-          Release to agents
+          Delete
         </Button>
+        <Confirm
+          open={deleting}
+          onOpenChange={setDeleting}
+          title="Delete message?"
+          action="Delete message"
+          onConfirm={() => remove.mutate()}
+        >
+          It cannot be restored.
+        </Confirm>
       </>
     );
-  const given = message.approvals ?? [];
-  const needed = message.approvals_needed ?? 1;
-  const last = given.length + 1 >= needed;
-  const mine = approvedBy(message, me);
   let state = "";
   if (mine) state = "You approved it. Another person has to.";
   else if (!last) state = "Another person approves it after you.";
@@ -185,15 +358,29 @@ function Decide({
     <>
       {failure}
       {mine ? null : (
-        <Button
-          variant="primary"
-          loading={pending === "approve"}
-          onClick={() => decision.mutate({ kind: "approve" })}
-        >
-          {last ? "Approve and send" : "Approve"}
-        </Button>
+        <Keyed label={label} keys={byKey ? "mod+enter" : undefined}>
+          <Button variant="primary" loading={pending === "approve"} onClick={act} {...ONCE}>
+            {label}
+          </Button>
+        </Keyed>
       )}
-      <Reject onReject={(note) => decision.mutate({ kind: "reject", note })} />
+      <Keyed label="Reject" keys={keys ? "x" : undefined}>
+        <Button
+          ref={reject}
+          loading={pending === "reject"}
+          onClick={() => {
+            if (!guarded()) setRejecting(true);
+          }}
+          {...ONCE}
+        >
+          Reject
+        </Button>
+      </Keyed>
+      <Reject
+        open={rejecting}
+        onOpenChange={setRejecting}
+        onReject={(note) => decision.mutate({ kind: "reject", note })}
+      />
       {state ? (
         <span className="min-w-0 text-muted text-sm [overflow-wrap:anywhere]">{state}</span>
       ) : null}
@@ -205,7 +392,8 @@ function Decide({
 const addresses = (list: { address: string }[] | undefined) =>
   (list ?? []).map((a) => a.address).join(", ");
 
-function facts(m: Message): KeyValueItem[] {
+/** What the details say of a message, beside what happened to it, which its history says. */
+function facts(m: Message, marked: boolean): KeyValueItem[] {
   const items: KeyValueItem[] = [
     { label: "From", value: m.from.address },
     { label: "To", value: addresses(m.to) || "-" },
@@ -213,28 +401,12 @@ function facts(m: Message): KeyValueItem[] {
   if (m.cc?.length) items.push({ label: "Cc", value: addresses(m.cc) });
   if (m.bcc?.length) items.push({ label: "Bcc", value: m.bcc.join(", ") });
   if (m.reply_to) items.push({ label: "Reply to", value: m.reply_to });
-  const inbound = m.direction === "inbound";
-  items.push({ label: inbound ? "Received" : "Written", value: stamp(m.created_at) });
-  if (m.created_by) items.push({ label: "Written by", value: m.created_by });
   if (m.label) items.push({ label: "AI label", value: m.label });
-  if (m.held_reason) items.push({ label: "Held", value: m.held_reason });
-  if (m.decided_at) {
-    const decided = m.status === "rejected" ? "Rejected" : "Approved";
-    items.push({ label: inbound ? "Released" : decided, value: stamp(m.decided_at) });
-  }
-  const approved = (m.approvals ?? []).map((a) => a.by);
-  if (approved.length > 1 || (approved.length && m.status !== "sent"))
-    items.push({ label: "Approved by", value: approved.join(", ") });
-  if (m.decided_by && !(approved.length > 1 && approved.includes(m.decided_by)))
-    items.push({ label: "Decided by", value: m.decided_by });
-  if (m.sent_at) items.push({ label: "Sent", value: stamp(m.sent_at) });
+  const inbound = m.direction === "inbound";
   const a = inbound ? m.authentication : undefined;
   if (a) items.push({ label: "Checks", value: checksOf(a) });
-  if (inbound)
-    items.push({
-      label: "Sender",
-      value: [senderStatus(m).word, relationOf(m)].filter(Boolean).join(". "),
-    });
+  const sender = [marked ? "" : senderStatus(m).word, relationOf(m)].filter(Boolean).join(". ");
+  if (inbound && sender) items.push({ label: "Sender", value: sender });
   if (m.account) items.push({ label: "Account", value: ACCOUNT[m.account] });
   if (m.codes?.length && m.expected) items.push({ label: "Code", value: "An agent waited for it" });
   if (m.removed_characters)
@@ -247,9 +419,19 @@ function facts(m: Message): KeyValueItem[] {
 
 const ACTOR = { person: "", api_key: "API key ", agent: "Agent ", system: "" };
 
-function HistoryItem({ event, last }: { event: HistoryEvent; last: boolean }) {
+function HistoryItem({
+  event,
+  last,
+  known,
+}: {
+  event: HistoryEvent;
+  last: boolean;
+  /** What the details say already, which an event does not say again. */
+  known: string;
+}) {
   const { kind, word } = EVENT[event.kind];
-  const evidence = evidenceOf(event);
+  const said = evidenceOf(event);
+  const evidence = sameLine(said, known) ? "" : said;
   const who = event.actor_kind === "system" ? "Instance" : ACTOR[event.actor_kind] + event.actor;
   return (
     <li className="flex gap-2.5">
@@ -262,7 +444,7 @@ function HistoryItem({ event, last }: { event: HistoryEvent; last: boolean }) {
           <span className="font-medium">{word}</span>
           <span className="min-w-0 text-muted [overflow-wrap:anywhere]">{who}</span>
           <span className="ml-auto text-muted">
-            <Timestamp value={event.at}>{when(event.at)}</Timestamp>
+            <Timestamp value={event.at}>{stamp(event.at)}</Timestamp>
           </span>
         </div>
         {evidence ? (
@@ -276,7 +458,7 @@ function HistoryItem({ event, last }: { event: HistoryEvent; last: boolean }) {
 }
 
 /** What happened to a message and why, asked for when its details open. */
-function History({ id, open }: { id: string; open: boolean }) {
+function History({ id, open, known }: { id: string; open: boolean; known: string }) {
   const query = useQuery({ ...historyQuery(id), enabled: open });
   const events = query.data?.data;
   if (!events?.length)
@@ -289,7 +471,7 @@ function History({ id, open }: { id: string; open: boolean }) {
     <ol aria-label="History" className="arrive flex flex-col">
       {events.map((event, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: the events of a history do not move
-        <HistoryItem key={i} event={event} last={i === events.length - 1} />
+        <HistoryItem key={i} event={event} last={i === events.length - 1} known={known} />
       ))}
     </ol>
   );
@@ -298,12 +480,7 @@ function History({ id, open }: { id: string; open: boolean }) {
 function MessageMenu({ message, onDeleted }: { message: Message; onDeleted: () => void }) {
   const deletes = useRole(message.status === "held" ? "approver" : "admin");
   const [asking, setAsking] = useState(false);
-  const remove = useAction({
-    run: () => ask(client.DELETE("/v1/messages/{id}", { params: { path: { id: message.id } } })),
-    done: () => "Deleted the message",
-    failed: "The message was not deleted.",
-    onDone: onDeleted,
-  });
+  const remove = useRemove(message, onDeleted);
   return (
     <>
       <Menu.Root>
@@ -418,6 +595,9 @@ function Body({ message }: { message: Message }) {
   );
 }
 
+const FILE = "flex h-9 items-center gap-2.5 rounded-md border border-line-strong px-3";
+
+/** The files of a message. The ones of a held message do not download here, as its links do not open. */
 function Files({ message: m }: { message: Message }) {
   if (!m.attachments?.length) return null;
   return (
@@ -427,17 +607,28 @@ function Files({ message: m }: { message: Message }) {
         const inside = insideOf(file);
         return (
           <li key={file.index} className="min-w-0 max-w-full">
-            <a
-              href={`/v1/messages/${m.id}/attachments/${file.index}`}
-              download={file.filename}
-              title={file.detected_type ?? file.content_type}
-              className="flex h-9 items-center gap-2.5 rounded-md border border-line-strong px-3 transition-colors duration-100 hover:bg-hover pointer-coarse:h-11"
-            >
-              <span className="truncate font-medium text-sm">{name}</span>
-              <span className="shrink-0 text-muted text-sm">{size(file.size)}</span>
-              {inside ? <Status status="warn">{inside}</Status> : null}
-              <Download size={14} aria-label="Download" className="text-muted" />
-            </a>
+            {m.status === "held" ? (
+              <span title={file.detected_type ?? file.content_type} className={FILE}>
+                <span className="truncate font-medium text-sm">{name}</span>
+                <span className="shrink-0 text-muted text-sm">{size(file.size)}</span>
+                {inside ? <Status status="warn">{inside}</Status> : null}
+              </span>
+            ) : (
+              <a
+                href={`/v1/messages/${m.id}/attachments/${file.index}`}
+                download={file.filename}
+                title={file.detected_type ?? file.content_type}
+                className={cx(
+                  FILE,
+                  "transition-colors duration-100 hover:bg-hover pointer-coarse:h-11",
+                )}
+              >
+                <span className="truncate font-medium text-sm">{name}</span>
+                <span className="shrink-0 text-muted text-sm">{size(file.size)}</span>
+                {inside ? <Status status="warn">{inside}</Status> : null}
+                <Download size={14} aria-label="Download" className="text-muted" />
+              </a>
+            )}
           </li>
         );
       })}
@@ -457,36 +648,88 @@ const CARD = {
   warn: { border: "border-warn-line", wash: "bg-warn-wash" },
   ok: { border: "border-ok-line", wash: "bg-ok-wash" },
   unknown: { border: "border-line-strong", wash: "bg-sunken" },
+  declined: { border: "border-line-strong", wash: "bg-sunken" },
 } as const;
 
 const RETURNED = new Set<Message["status"]>(["failed", "bounced"]);
 
+/**
+ * One message of a thread. One that waits is a card with what a person decides,
+ * and stays that card once it is decided, by the person or by somebody else,
+ * with a line that says what became of it.
+ */
 function MessageView({
   message,
+  place,
+  keys,
+  guarded,
   onDecided,
   onDeleted,
 }: {
   message: Message;
+  place: Place;
+  /** Whether the keys of a decision are about this message. */
+  keys: boolean;
+  guarded: () => boolean;
   onDecided: OnDecided;
   onDeleted: () => void;
 }) {
   const [verdict, setVerdict] = useState<Verdict>();
-  const decided = RETURNED.has(message.status) ? undefined : verdict;
-  const m = decided?.before ?? message;
+  const waited = useRef<Message>(undefined);
+  if (waits(message)) waited.current = message;
+  const returned = RETURNED.has(message.status);
+  const decided = returned ? undefined : verdict;
+  const m = returned ? message : (verdict?.before ?? waited.current ?? message);
+  const told = useRef(false);
+  const tell = (how: Decided) => {
+    if (told.current) return undefined;
+    told.current = true;
+    return onDecided(m.id, how);
+  };
   const decision = useDecision(m, (after, kind) => {
     setVerdict({ decision: kind, before: m, after });
-    return onDecided(after, kind);
+    return tell({ decision: kind, leaves: after.status !== "waiting_approval" });
   });
+  const conflict = settledElsewhere(decision.error) ? decision.error : undefined;
+  const other =
+    !returned && !verdict && !decision.isPending && !waits(message) && waited.current
+      ? decisionOf(waited.current, message)
+      : undefined;
+  const settled = Boolean(conflict || other);
+  const telling = useRef(tell);
+  telling.current = tell;
+  const stays = conflict?.code === "already_approved";
+  useEffect(() => {
+    if (settled) void telling.current({ decision: other, leaves: !stays });
+  }, [settled, other, stays]);
   const [open, setOpen] = useState(false);
   const decides = useRole("approver");
   const approval = approvalOf(m, useMe());
   const details = useId();
   const own = m.direction === "outbound";
-  const undecided = m.status === "held" || m.status === "waiting_approval";
+  const undecided = waits(m);
   const mark = markOf(m);
-  const warnings = warningsOf(m);
-  const word = decided ? DECIDED[decided.decision] : STATUS[m.status];
+  const marked = Boolean(mark && !(own && undecided));
+  const why = whyOf(m);
+  const warnings = warningsOf(m).filter((warning) => !sameLine(warning, why));
+  const word = decided ? DECIDED[decided.decision] : other ? DECIDED[other] : STATUS[m.status];
   const card = CARD[word.kind as keyof typeof CARD];
+  let result = "";
+  if (decided)
+    result = followsOf(
+      message.status === decided.before.status ? decided.after : message,
+      decided.decision,
+    );
+  else if (conflict) result = errorText(conflict);
+  else if (other) result = decidedOf(message, other);
+  const bar = useRef<HTMLDivElement>(null);
+  const status = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const active = document.activeElement;
+    const lost = !active || active === document.body || !active.isConnected;
+    if (result && (lost || bar.current?.contains(active)))
+      status.current?.focus({ preventScroll: true });
+  }, [result]);
   const name = nameOf(m.from);
   const copies = (m.cc?.length ?? 0) + (m.bcc?.length ?? 0);
   const content = (
@@ -506,7 +749,7 @@ function MessageView({
               aria-expanded={open}
               aria-controls={details}
               onClick={() => setOpen(!open)}
-              className="-mx-1 flex min-h-6 min-w-0 max-w-full items-center gap-1 rounded-sm px-1 text-muted text-sm hover:text-ink pointer-coarse:min-h-7"
+              className="-mx-1 flex min-h-6 min-w-0 max-w-full items-center gap-1 rounded-sm px-1 text-muted text-sm hover:text-ink pointer-coarse:min-h-11"
             >
               {m.review && undecided ? (
                 "Details"
@@ -529,7 +772,7 @@ function MessageView({
             {own && m.created_by ? (
               <span className="text-muted text-sm">{`by ${m.created_by}`}</span>
             ) : null}
-            {mark && !(own && undecided) ? <Status status={mark.kind}>{mark.word}</Status> : null}
+            {mark && marked ? <Status status={mark.kind}>{mark.word}</Status> : null}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5 text-muted text-sm">
@@ -540,9 +783,15 @@ function MessageView({
       <div className="flex min-w-0 flex-col gap-4 sm:pl-11">
         <Reveal id={details} open={open}>
           <div className="flex flex-col gap-4 rounded-lg bg-sunken p-4">
-            <KeyValue items={facts(m)} />
-            {m.review && !undecided ? <Review message={m} review={m.review} /> : null}
-            <History id={m.id} open={open} />
+            <KeyValue items={facts(m, marked)} />
+            {m.review && !undecided ? (
+              <Review message={m} review={m.review} place={place} recipients={false} />
+            ) : null}
+            <History
+              id={m.id}
+              open={open}
+              known={!own && m.authentication ? checksOf(m.authentication) : ""}
+            />
           </div>
         </Reveal>
         {!undecided && reasonOf(m) ? (
@@ -573,15 +822,16 @@ function MessageView({
   if (!undecided)
     return (
       <article id={m.id} className="flex scroll-mt-4 flex-col gap-4 py-7">
-        <FormError title="Nothing was decided." error={decision.error} />
         {content}
       </article>
     );
   return (
     <article
       id={m.id}
+      tabIndex={-1}
+      aria-label={`${word.word}, ${subjectOf(m)}`}
       className={cx(
-        "my-4 scroll-mt-4 overflow-clip rounded-xl border transition-colors duration-300",
+        "my-4 scroll-mt-4 overflow-clip rounded-xl border outline-none transition-colors duration-300",
         card.border,
       )}
     >
@@ -594,11 +844,22 @@ function MessageView({
         <Status status={word.kind}>
           <span className="font-medium text-ink">{word.word}</span>
         </Status>
-        {whyOf(m) ? (
-          <span className="min-w-0 text-muted text-sm [overflow-wrap:anywhere]">{whyOf(m)}</span>
+        {why ? (
+          <span
+            aria-hidden={result ? true : undefined}
+            className={cx(
+              "min-w-0 text-muted text-sm [overflow-wrap:anywhere]",
+              result && "invisible",
+            )}
+          >
+            {why}
+          </span>
         ) : null}
         {m.found_in ? (
-          <A href={threadPath(m.found_in.thread_id, m.found_in.id)} className={cx(LINK, "text-sm")}>
+          <A
+            href={threadPath(m.found_in.thread_id, m.found_in.id, place)}
+            className={cx(LINK, "inline-flex min-h-6 items-center text-sm pointer-coarse:min-h-11")}
+          >
             Show where it arrived
           </A>
         ) : null}
@@ -606,32 +867,48 @@ function MessageView({
       </div>
       {m.review ? (
         <div className="border-line border-b px-4 py-2.5 sm:px-5">
-          <Review message={m} review={m.review} />
+          <Review message={m} review={m.review} place={place} />
         </div>
       ) : null}
       <div className="flex flex-col gap-4 p-4 sm:p-5">{content}</div>
       {decides ? (
-        <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-line border-t bg-surface px-4 py-3 sm:px-5">
-          <span role="status" className="contents">
-            {decided ? (
-              <span className="flex min-h-8 min-w-0 items-center gap-2 font-medium pointer-coarse:min-h-11">
+        <div
+          ref={bar}
+          className="sticky bottom-0 flex flex-wrap items-center gap-2 border-line border-t bg-surface px-4 py-3 sm:px-5"
+        >
+          <span
+            ref={status}
+            role="status"
+            tabIndex={-1}
+            className={cx(
+              "outline-none",
+              result
+                ? "flex min-h-8 min-w-0 items-center gap-2 font-medium pointer-coarse:min-h-11"
+                : "contents",
+            )}
+          >
+            {result ? (
+              <>
                 <span className="land">
-                  {decided.decision === "reject" ? (
-                    <CircleX size={18} aria-hidden className="text-muted" />
-                  ) : (
+                  {decided || other ? (
                     <StatusIcon status={word.kind} size={18} />
+                  ) : (
+                    <Info size={18} aria-hidden className="text-muted" />
                   )}
                 </span>
-                <span className="arrive min-w-0 [overflow-wrap:anywhere]">
-                  {followsOf(
-                    message.status === decided.before.status ? decided.after : message,
-                    decided.decision,
-                  )}
-                </span>
-              </span>
+                <span className="arrive min-w-0 [overflow-wrap:anywhere]">{result}</span>
+              </>
             ) : null}
           </span>
-          {decided ? null : <Decide message={m} decision={decision} />}
+          {result ? null : (
+            <Decide
+              message={m}
+              decision={decision}
+              keys={keys}
+              guarded={guarded}
+              onDeleted={onDeleted}
+            />
+          )}
         </div>
       ) : null}
     </article>
@@ -646,7 +923,17 @@ function othersOf(m: Message, answered: string): string[] {
 }
 
 /** A person's own answer. It leaves at once, unless two people approve what the inbox sends. */
-function Reply({ to, primary, go }: { to: Message; primary: boolean; go: (href: string) => void }) {
+function Reply({
+  to,
+  primary,
+  place,
+  go,
+}: {
+  to: Message;
+  primary: boolean;
+  place: Place;
+  go: (href: string, how?: Going) => void;
+}) {
   const [text, setText] = useState("");
   const [everyone, setEveryone] = useState(false);
   const sendingOff = useQuery(instanceQuery()).data?.sending === "off";
@@ -655,7 +942,14 @@ function Reply({ to, primary, go }: { to: Message; primary: boolean; go: (href: 
   const field = useRef<HTMLTextAreaElement>(null);
   const address = to.reply_to || to.from.address;
   const others = othersOf(to, address);
-  const { send, findings, changed } = useSend({ onDone: () => setText("") });
+  const { send, findings, reading, changed } = useSend({
+    done: (m) =>
+      m.status === "waiting_approval" ? "Another person approves it before it leaves" : "",
+    onDone: (m) => {
+      setText("");
+      go(threadPath(m.thread_id, m.id, place), { replace: true });
+    },
+  });
   useShortcut({
     keys: "r",
     description: "Reply",
@@ -680,16 +974,15 @@ function Reply({ to, primary, go }: { to: Message; primary: boolean; go: (href: 
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
+        if (reading) return;
         send.mutate({ in_reply_to: to.id, text, ...(everyone ? { reply_all: true } : {}) });
       }}
     >
       <FormError title="The reply was not sent." error={send.error} />
       <Findings of={findings} />
       <span className="sr-only" role="status">
-        {send.data && !text
-          ? send.data.status === "waiting_approval"
-            ? "Another person approves the reply before it leaves"
-            : `Replied to ${address}`
+        {send.data && !text && send.data.status !== "waiting_approval"
+          ? `Replied to ${address}`
           : ""}
       </span>
       {others.length ? (
@@ -702,7 +995,7 @@ function Reply({ to, primary, go }: { to: Message; primary: boolean; go: (href: 
           }}
         />
       ) : null}
-      <div className="flex items-end gap-2 rounded-xl border border-line-strong bg-surface p-1.5 pl-3.5 shadow-control focus-within:border-focus focus-within:outline-1 focus-within:outline-focus">
+      <div className="flex items-end gap-2 rounded-xl border border-control bg-surface p-1.5 pl-3.5 shadow-control focus-within:border-focus focus-within:outline-1 focus-within:outline-focus">
         <textarea
           ref={field}
           dir="auto"
@@ -723,6 +1016,7 @@ function Reply({ to, primary, go }: { to: Message; primary: boolean; go: (href: 
           variant={primary ? "primary" : "secondary"}
           disabled={!text.trim()}
           loading={send.isPending}
+          aria-disabled={reading || undefined}
         >
           {findings.length ? "Send anyway" : "Send reply"}
         </Button>
@@ -746,33 +1040,86 @@ function BarButton({
   );
 }
 
-/** A thread: its messages in order, what waits for a person among them, and an answer. */
+/** What the pane of a thread says when it did not load, with another try and the way back. */
+function Failed({
+  error,
+  back,
+  toMessage,
+  trying,
+  onRetry,
+}: {
+  error: unknown;
+  back: string;
+  toMessage: boolean;
+  trying: boolean;
+  onRetry: () => void;
+}) {
+  const gone = error instanceof ApiError && error.status === 404;
+  return (
+    <EmptyState
+      title={gone ? "The thread does not exist." : "The thread did not load."}
+      description={gone ? undefined : errorText(error)}
+      action={
+        <span className="flex flex-wrap items-center justify-center gap-4">
+          {gone ? null : (
+            <Button loading={trying} onClick={onRetry}>
+              Load it again
+            </Button>
+          )}
+          <A href={back} className={LINK}>
+            {toMessage ? "Back" : "Back to the list"}
+          </A>
+        </span>
+      }
+    />
+  );
+}
+
+/**
+ * A thread: its messages in order, what waits for a person among them, and an
+ * answer. It opens at the message its address names, with the focus on that
+ * message when it waits and on the subject otherwise, and the bar repeats the
+ * subject while the one of the page is out of sight.
+ */
 export function ThreadView({
   id,
   anchor,
+  place,
   split,
   back,
+  toMessage,
+  onBack,
   before,
   after,
+  guarded,
   onDecided,
-  onEmpty,
+  onDeleted,
   go,
 }: {
   id: string;
   anchor: string;
+  /** The list it is read from. */
+  place: Place;
   /** Whether its list is beside it. */
   split: boolean;
   back: string;
+  /** Whether the way back leads to the message it was opened from, and not to a list. */
+  toMessage: boolean;
+  /** Goes back, and leaves the list where it was scrolled. */
+  onBack: () => void;
   before?: string;
   after?: string;
+  /** Whether the thread has just come after a decision, and takes none yet. */
+  guarded: () => boolean;
   /** What the page does about a decision, before everything on it is read again. */
   onDecided: OnDecided;
-  /** Its last message was deleted. */
-  onEmpty: () => void;
-  go: (href: string) => void;
+  /** A message was deleted; `last` says that the thread has no other. */
+  onDeleted: (message: Message, last: boolean) => void;
+  go: (href: string, how?: Going) => void;
 }) {
   const query = useThread(id);
   const writes = useRole("approver");
+  const phone = usePhone();
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
   const messages = useMemo(
     () => query.data?.pages.toReversed().flatMap((page) => page.data),
@@ -784,28 +1131,66 @@ export function ThreadView({
 
   const scrolled = useRef("");
   useEffect(() => {
-    if (!anchor || !messages || scrolled.current === anchor) return;
-    if (hasNextPage && !messages.some((m) => m.id === anchor)) {
-      if (!isFetchingNextPage) void fetchNextPage();
+    if (!anchor || !messages || scrolled.current === `${id} ${anchor}`) return;
+    if (!messages.some((m) => m.id === anchor)) {
+      if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
       return;
     }
-    const moved = Boolean(scrolled.current);
-    scrolled.current = anchor;
+    const moved = scrolled.current.startsWith(`${id} `);
+    scrolled.current = `${id} ${anchor}`;
     if (messages[0]?.id !== anchor)
       document
         .getElementById(anchor)
         ?.scrollIntoView({ block: "start", behavior: moved && !isStill() ? "smooth" : "auto" });
-  }, [anchor, messages, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [id, anchor, messages, hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  const waiting = messages?.filter(waits) ?? [];
+  const keyed =
+    waiting.find((m) => m.id === anchor) ?? (waiting.length === 1 ? waiting[0] : undefined);
+  const section = useRef<HTMLElement>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focused = useRef<string>(undefined);
+  const target = keyed?.id;
+  useEffect(() => {
+    if (!messages?.length || focused.current === `${id} ${anchor}`) return;
+    if (anchor && !messages.some((m) => m.id === anchor)) return;
+    const same = focused.current?.startsWith(`${id} `);
+    focused.current = `${id} ${anchor}`;
+    const active = document.activeElement;
+    if (section.current?.contains(active) && (same || active instanceof HTMLTextAreaElement))
+      return;
+    const card = target ? document.getElementById(target) : null;
+    (card ?? heading.current)?.focus({ preventScroll: true });
+  }, [id, anchor, messages, target]);
+
+  const [away, setAway] = useState(false);
+  const loaded = Boolean(first);
+  useEffect(() => {
+    const subject = heading.current;
+    if (!loaded || !subject || typeof IntersectionObserver === "undefined") return;
+    const seen = new IntersectionObserver(([entry]) => setAway(!entry?.isIntersecting), {
+      root: pane.current,
+    });
+    seen.observe(subject);
+    return () => seen.disconnect();
+  }, [loaded]);
 
   const answered = messages?.findLast(
     (m) => m.direction === "inbound" && m.status === "received" && !m.test,
   );
-  const undecided = messages?.some((m) => m.status === "held" || m.status === "waiting_approval");
+  const undecided = waiting.length > 0;
+  const backLabel = toMessage ? "Back" : split ? "Close" : "Back to the list";
   let content: ReactNode = null;
   if (messages && first)
     content = (
       <div className="mx-auto flex min-h-full w-full max-w-[760px] flex-col px-4 sm:px-8">
-        <h1 dir="auto" className="pt-6 font-medium text-xl [overflow-wrap:anywhere] sm:pt-8">
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          dir="auto"
+          className="pt-6 font-medium text-xl outline-none [overflow-wrap:anywhere] sm:pt-8"
+        >
           {title}
         </h1>
         {hasNextPage ? (
@@ -820,38 +1205,85 @@ export function ThreadView({
             <MessageView
               key={m.id}
               message={m}
+              place={place}
+              keys={m.id === target}
+              guarded={guarded}
               onDecided={onDecided}
-              onDeleted={() => {
-                if (messages.length === 1) onEmpty();
-              }}
+              onDeleted={() => onDeleted(m, messages.length === 1)}
             />
           ))}
         </div>
         {answered && writes ? (
           <div className={cx("bg-surface pb-4 sm:pb-6", !undecided && "sticky bottom-0")}>
-            <Reply key={answered.id} to={answered} primary={!undecided} go={go} />
+            <Reply key={answered.id} to={answered} primary={!undecided} place={place} go={go} />
           </div>
         ) : null}
       </div>
     );
-  else if (query.isError) content = <LoadFailed what="The thread" error={query.error} />;
+  else if (query.isError)
+    content = (
+      <Failed
+        error={query.error}
+        back={back}
+        toMessage={toMessage}
+        trying={query.isFetching}
+        onRetry={() => void query.refetch()}
+      />
+    );
+  else if (query.isPending)
+    content = (
+      <div className="mx-auto w-full max-w-[760px] pt-6 [--gutter:1rem] sm:pt-8 sm:[--gutter:2rem]">
+        <Loading />
+      </div>
+    );
   return (
     <section
+      ref={section}
       aria-label="Thread"
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface [view-transition-name:mail-thread]"
     >
       <div className="flex h-12 shrink-0 items-center gap-0.5 border-line border-b px-2">
-        <Tooltip label={split ? "Close" : "Back to the list"} keys="escape">
+        <Tooltip label={backLabel} keys="escape">
           <Button
             variant="ghost"
             iconOnly
-            aria-label={split ? "Close" : "Back to the list"}
-            render={<A href={back} />}
+            aria-label={backLabel}
+            render={
+              <A
+                href={back}
+                onClick={(event: MouseEvent) => {
+                  if (event.button || event.metaKey || event.ctrlKey || event.shiftKey) return;
+                  event.preventDefault();
+                  onBack();
+                }}
+              />
+            }
           >
-            {split ? <X size={17} aria-hidden /> : <ArrowLeft size={17} aria-hidden />}
+            {split && !toMessage ? (
+              <X size={17} aria-hidden />
+            ) : (
+              <ArrowLeft size={17} aria-hidden />
+            )}
           </Button>
         </Tooltip>
-        <span className="flex-1" />
+        <span
+          aria-hidden
+          className={cx(
+            "flex min-w-0 flex-1 items-baseline gap-2 px-1.5 text-sm transition-opacity duration-150 motion-reduce:transition-none",
+            away ? "opacity-100" : "opacity-0",
+          )}
+        >
+          {first ? (
+            <>
+              <span dir="auto" className="truncate font-medium">
+                {title}
+              </span>
+              {place.review && phone ? (
+                <span className="truncate text-muted">{first.inbox}</span>
+              ) : null}
+            </>
+          ) : null}
+        </span>
         <BarButton
           label="Previous"
           keys="k"
@@ -865,11 +1297,16 @@ export function ThreadView({
         </BarButton>
         {first ? (
           <CopyButton value={first.url.replace(/#.*$/, "")} label="Copy link" icon={Link2} />
-        ) : null}
+        ) : (
+          <Button size="sm" variant="ghost" iconOnly disabled aria-label="Copy link">
+            <Link2 size={14} aria-hidden />
+          </Button>
+        )}
       </div>
       <div
+        ref={pane}
         data-scroll-restoration-id={id}
-        className="scroll-quiet relative min-h-0 flex-1 overflow-y-auto"
+        className="scroll-quiet relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto"
       >
         {content}
       </div>

@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouterState } from "@tanstack/react-router";
 import { ArrowLeft, ChevronsUpDown, Ellipsis, Keyboard } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ask, client, type Inbox, type Instance, type Message } from "../api.ts";
-import { approvedBy, type Decision } from "../format.ts";
+import { ask, client, type Inbox, type Instance } from "../api.ts";
+import { approvedBy } from "../format.ts";
 import {
   A,
   Button,
@@ -18,20 +19,32 @@ import {
   useShortcutsHelp,
   useToast,
 } from "../kit/index.ts";
-import { INBOXES, inboxPath, type Place, reviewPath, threadPath, type View } from "../paths.ts";
+import {
+  type Going,
+  INBOXES,
+  inboxPath,
+  type Place,
+  REVIEW,
+  reviewPath,
+  threadPath,
+  type View,
+} from "../paths.ts";
 import { inboxesQuery, inboxQuery, messagesQuery, threadQuery } from "../queries.ts";
 import { AccountMenu, PANEL } from "../shell.tsx";
 import { Confirm, LoadFailed, useAction, usePhone, useRole, useTitle, useWide } from "../ui.tsx";
-import { MailList, type Settled, useEntries, waitingFilter } from "./mail-list.tsx";
+import { type Left, MailList, type Settled, useEntries, waitingFilter } from "./mail-list.tsx";
 import { Rules, RulesInForce } from "./rules.tsx";
-import { ThreadView, useThread } from "./thread.tsx";
+import { type Decided, ThreadView, useThread } from "./thread.tsx";
 import { Compose } from "./write.tsx";
 
-type Go = (href: string, move?: "next") => void;
+type Go = (href: string, how?: Going & { move?: "next" }) => void;
 
 /** How long a decision stays on screen before the next message comes, and how long its line takes to leave the list. */
-const SHOWN_MS = 1200;
+const SHOWN_MS = 800;
 const FOLD_MS = 200;
+
+/** How long the message that came after a decision takes no decision, so that a second click meant for the one before does not land on it. */
+const GUARD_MS = 300;
 
 /** Waits while a person stays on a page, and answers whether they did. */
 function useStay(page: string): (ms: number) => Promise<boolean> {
@@ -109,7 +122,7 @@ function Rail({
               href={inboxPath(address, id)}
               aria-current={id === view ? "page" : undefined}
               className={cx(
-                "relative isolate flex h-9 shrink-0 items-center gap-2 rounded-md px-2.5 font-medium transition-colors duration-100 md:size-9 md:justify-center md:px-0",
+                "relative isolate flex h-9 shrink-0 items-center gap-2 rounded-md px-2.5 font-medium transition-colors duration-100 pointer-coarse:max-md:h-11 md:size-9 md:justify-center md:px-0",
                 id === view ? "text-ink" : "text-muted hover:bg-hover hover:text-ink",
               )}
             >
@@ -247,6 +260,7 @@ function InboxFrame({
   view,
   instance,
   reading,
+  quiet,
   onTest,
   go,
   children,
@@ -257,6 +271,8 @@ function InboxFrame({
   instance: Instance;
   /** Whether a thread takes the screen of a phone, which has room for one bar. */
   reading: boolean;
+  /** Whether the page has a filled button of its own, so that Compose is not one. */
+  quiet: boolean;
   onTest: () => void;
   go: Go;
   children: ReactNode;
@@ -309,7 +325,9 @@ function InboxFrame({
           ) : null}
         </div>
         <div className="flex shrink-0 justify-end">
-          {inbox && writes ? <Compose key={address} from={address} onNavigate={go} /> : null}
+          {inbox && writes ? (
+            <Compose key={address} from={address} quiet={quiet} onNavigate={go} />
+          ) : null}
         </div>
       </header>
       <div className="row-start-3 flex min-h-0 min-w-0 md:col-start-2 md:row-start-2 md:pr-2 md:pb-2">
@@ -353,13 +371,24 @@ export function MailPage({
   const mail = useEntries(place, address || undefined);
   const { entries } = mail;
   const listHref = place.review
-    ? reviewPath(place.review)
+    ? reviewPath(place.review, place.q)
     : inboxPath(address, place.view, place.q);
   const byMessage = entries.findIndex((e) => e.id === anchor);
   const index = byMessage >= 0 ? byMessage : entries.findIndex((e) => e.thread === thread);
   const current = thread ? entries[index] : undefined;
   const beside = (by: 1 | -1) => (current ? entries[index + by]?.href : undefined);
   const [before, after] = [beside(-1), beside(1)];
+
+  const left = useRef<Left>(undefined);
+  if (current) left.current = { id: current.id, index };
+  const origin = useRef<{ thread: string; href: string }>(undefined);
+  if (!thread) origin.current = undefined;
+  else if (current) origin.current = { thread, href: threadPath(thread, current.id, place) };
+  const source =
+    thread && !current && origin.current?.thread !== thread ? origin.current : undefined;
+  const back = source?.href ?? listHref;
+  const leave = () => go(back, { keep: !source });
+
   useShortcut(
     after ? { keys: "j", description: "Next", group: "Mail", run: () => go(after) } : undefined,
   );
@@ -370,11 +399,23 @@ export function MailPage({
   );
   useShortcut(
     thread
-      ? { keys: "escape", description: "Back to the list", group: "Mail", run: () => go(listHref) }
+      ? {
+          keys: "escape",
+          description: source ? "Back" : "Back to the list",
+          group: "Mail",
+          run: leave,
+        }
       : undefined,
   );
   const missing = inbox.isError && !inbox.data;
-  useTitle(thread ? undefined : place.review ? "Review" : address);
+  const queueTitle = place.review === "held" ? "Held" : "To approve";
+  const viewTitle =
+    place.view === "rules"
+      ? `Rules of ${address}`
+      : place.view === "practice"
+        ? `Practice of ${address}`
+        : address;
+  useTitle(thread ? undefined : place.review ? queueTitle : address ? viewTitle : undefined);
   const test = useAction({
     run: () =>
       ask(
@@ -384,34 +425,52 @@ export function MailPage({
     failed: "The test message was not created.",
   });
 
+  const tabless = useRouterState({
+    select: (s) =>
+      s.location.pathname === REVIEW && (s.location.search as { tab?: string }).tab === undefined,
+  });
+  const chosen = tabless && place.review === "held";
+  const heldHref = reviewPath("held", place.q);
+  const going = useRef(go);
+  going.current = go;
+  useEffect(() => {
+    if (chosen) going.current(heldHref, { replace: true });
+  }, [chosen, heldHref]);
+
   const queue = place.view === "approve" || place.view === "held";
   const [settled, setSettled] = useState<Settled>();
   const stay = useStay(`${thread} ${anchor}`);
+  const advanced = useRef(0);
 
-  /** Goes on to the message of a queue that waits below one, or else to the first. */
+  /** Goes on to the message of a queue that waits below one, or else to the first. Review goes on to what is held once nothing is left to approve. */
   const advance = async (from?: string) => {
     const list = await queryClient
       .fetchInfiniteQuery({ ...messagesQuery(waitingFilter(place, address)), staleTime: 0 })
       .catch(() => undefined);
-    const waits = list?.pages.flatMap((p) => p.data).filter((m) => !approvedBy(m, instance.email));
+    const all = list?.pages.flatMap((p) => p.data);
+    const waits = all?.filter((m) => !approvedBy(m, instance.email));
     const below = entries.slice(entries.findIndex((e) => e.id === from) + 1).map((e) => e.id);
     const next = waits?.find((m) => below.includes(m.id)) ?? waits?.[0];
-    if (!next) return go(listHref, "next");
+    advanced.current = Date.now();
+    if (!next) {
+      const held = place.review === "approve" && !place.q && all?.length === 0 && instance.held > 0;
+      return go(held ? heldHref : listHref, { move: "next", replace: true });
+    }
     await queryClient.prefetchInfiniteQuery({ ...threadQuery(next.thread_id), staleTime: 10_000 });
-    go(threadPath(next.thread_id, next.id, place), "next");
+    advanced.current = Date.now();
+    go(threadPath(next.thread_id, next.id, place), { move: "next", replace: true });
   };
 
   /** Shows a decision for a moment. In a queue its line then leaves the list, and the next message comes. */
-  const onDecided = async ({ id, status }: Message, decision: Decision) => {
+  const onDecided = async (id: string, { decision, leaves }: Decided) => {
     if (!queue) return;
-    const leaves = status !== "waiting_approval";
     if (leaves) setSettled({ id, decision, gone: false });
     const stayed = await stay(SHOWN_MS);
     if (leaves) setSettled({ id, decision, gone: true });
     if ((await stay(FOLD_MS)) && stayed) await advance(id);
   };
 
-  const split = wide && Boolean(thread) && Boolean(address || place.review);
+  const split = wide && Boolean(thread);
   const panes = (
     <main className="flex min-h-0 flex-1">
       {split || !thread ? (
@@ -422,6 +481,11 @@ export function MailPage({
           settled={settled}
           current={thread ? (current?.id ?? "") : undefined}
           split={split}
+          left={() => {
+            const was = left.current;
+            left.current = undefined;
+            return was;
+          }}
           onSearch={onSearch}
           action={
             admin ? (
@@ -437,12 +501,19 @@ export function MailPage({
           key={thread}
           id={thread}
           anchor={anchor}
+          place={place}
           split={split}
-          back={listHref}
+          back={back}
+          toMessage={Boolean(source)}
+          onBack={leave}
           before={before}
           after={after}
+          guarded={() => Date.now() - advanced.current < GUARD_MS}
           onDecided={onDecided}
-          onEmpty={() => (queue ? void advance() : go(listHref))}
+          onDeleted={(m, last) => {
+            if (queue && (last || m.id === current?.id)) void advance(m.id);
+            else if (last) go(listHref);
+          }}
           go={go}
         />
       ) : null}
@@ -456,15 +527,18 @@ export function MailPage({
       view={place.view}
       instance={instance}
       reading={Boolean(thread)}
+      quiet={Boolean(thread) || place.view === "rules"}
       onTest={() => test.mutate()}
       go={go}
     >
       {missing && !thread ? (
         <LoadFailed what="The inbox" error={inbox.error} />
       ) : place.view === "rules" && !thread ? (
-        <main className="scroll-quiet relative min-h-0 flex-1 overflow-y-auto [view-transition-name:page]">
+        <main className="scroll-quiet relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto [view-transition-name:page]">
           <div className="mx-auto flex max-w-[600px] flex-col gap-6 px-4 pt-6 pb-16 sm:pt-10">
-            <h1 className="font-medium text-2xl">Rules</h1>
+            <h1 tabIndex={-1} className="font-medium text-2xl outline-none">
+              Rules
+            </h1>
             {inbox.data && admin ? <Rules key={inbox.data.id} inbox={inbox.data} /> : null}
             {inbox.data && !admin ? <RulesInForce inbox={inbox.data} /> : null}
           </div>

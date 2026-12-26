@@ -40,13 +40,21 @@ const viewQuery = ({ view, q }: { view?: View; q?: string }) =>
 export const inboxPath = (address: string, view?: View, q?: string) =>
   `${INBOXES}/${encodeURIComponent(address)}${viewQuery({ view, q })}`;
 
-export const reviewPath = (queue: Queue) => `${REVIEW}${queue === "held" ? "?tab=held" : ""}`;
+/** A queue of Review. Without `chosen`, the address of "To approve" leaves the queue to what waits. */
+export const reviewPath = (queue: Queue, q?: string, chosen = queue === "held") =>
+  `${REVIEW}${queryOf({ tab: chosen ? queue : undefined, q })}`;
+
+/** The queue Review opens: the one its address names, or else the one that has something waiting. */
+export const queueOf = (tab: unknown, waits: { waiting_approval: number; held: number }): Queue =>
+  tab === "held" || (tab !== "approve" && waits.waiting_approval === 0 && waits.held > 0)
+    ? "held"
+    : "approve";
 
 export const domainPath = (name: string) => `${DOMAINS}/${encodeURIComponent(name)}`;
 
 /** A thread, opened at one of its messages, beside the list it is read from. */
 export const threadPath = (id: string, message?: string, place?: Partial<Place>) =>
-  `/threads/${id}${place?.review ? queryOf({ review: place.review }) : viewQuery(place ?? {})}${message ? `#${message}` : ""}`;
+  `/threads/${id}${place?.review ? queryOf({ review: place.review, q: place.q }) : viewQuery(place ?? {})}${message ? `#${message}` : ""}`;
 
 const viewOf = (tab: unknown): View =>
   tab === "approve" || tab === "held" || tab === "practice" || tab === "rules" ? tab : "threads";
@@ -57,22 +65,29 @@ export function placeOf(search: Record<string, unknown>): Place {
     search.review === "approve" || search.review === "held" ? search.review : undefined;
   return {
     view: review ?? viewOf(search.tab),
-    q: search.q === undefined || review ? "" : String(search.q),
+    q: search.q === undefined ? "" : String(search.q),
     review,
   };
+}
+
+/** How a person goes to a page: whether it takes the place of the one before in the history, and whether what scrolls stays where it is. */
+export interface Going {
+  replace?: boolean;
+  keep?: boolean;
 }
 
 /**
  * Splits an href into the parts TanStack Router takes.
  * A link to the page on screen, such as a tab, keeps the scroll.
  */
-export function splitHref(href: string) {
+export function splitHref(href: string, { replace, keep }: Going = {}) {
   const url = new URL(href, "http://console.local");
   return {
     to: url.pathname,
     search: Object.fromEntries(url.searchParams),
     hash: url.hash.replace(/^#/, ""),
-    resetScroll: url.pathname !== globalThis.location?.pathname,
+    resetScroll: !keep && url.pathname !== globalThis.location?.pathname,
+    ...(replace ? { replace } : {}),
   };
 }
 
