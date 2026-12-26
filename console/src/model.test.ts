@@ -155,12 +155,10 @@ test("Cursor and VS Code log in as their documentation says, in the browser", ()
   const stepsOf = (id: string) => all.find((guide) => guide.id === id)?.steps ?? [];
   const [cursor, code] = [stepsOf("cursor"), stepsOf("vscode")];
   expect(cursor[0]?.code?.file).toBe("~/.cursor/mcp.json");
-  expect(cursor[1]?.detail).toBe(
-    "Log in to this instance in the browser and choose what the agent may do.",
-  );
-  expect(code[0]?.detail).toContain("MCP: Add Server");
+  expect(cursor[1]?.title).toBe("Log in to this instance in the browser");
+  expect(code[0]?.help).toContain("MCP: Add Server");
   expect(code[0]?.code?.file).toBe(".vscode/mcp.json");
-  expect(code[1]?.detail).toMatch(/^A browser window opens on the first connection/);
+  expect(code[1]?.title).toBe("Log in when the browser window opens");
   expect(JSON.stringify([cursor, code])).not.toMatch(/Cursor Settings|Choose Start/);
 });
 
@@ -274,9 +272,13 @@ test("the checks say when another domain of the organization proved the sender",
         checks: ["name_with_address"],
       },
     }),
-  ).toBe(
-    "SPF none, DKIM pass, DMARC policy reject; Looks like partner.example; A link names another site; A style sheet may hide text; Its name shows another address",
-  );
+  ).toEqual([
+    "SPF none, DKIM pass, DMARC policy reject",
+    "Looks like partner.example",
+    "A link names another site",
+    "A style sheet may hide text",
+    "Its name shows another address",
+  ]);
 });
 
 test("limits leave out what a person left empty, and come back as they were typed", () => {
@@ -322,14 +324,14 @@ test("a message in practice says what would have happened, in the thread and in 
       kind: "practice",
       evidence: { would_have: "waited", reason: "This inbox sends only after a person approves" },
     }),
-  ).toBe("Would have waited: This inbox sends only after a person approves");
+  ).toEqual(["Would have waited: This inbox sends only after a person approves"]);
   expect(
     evidenceOf({
       ...event,
       kind: "redacted",
       evidence: { reader: "Claude Code", redacted: ["card", "custom"] },
     }),
-  ).toBe("Read by Claude Code; card numbers, listed words");
+  ).toEqual(["Read by Claude Code", "card numbers, listed words"]);
 });
 
 test("Review opens the queue that has something waiting, unless its address names one", () => {

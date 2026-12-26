@@ -12,7 +12,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import { BookOpen, Keyboard, LogOut, Plus } from "lucide-react";
-import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
 import { errorText, type Instance, isSignedOut, needsPasskey, type Role } from "./api.ts";
 import {
   Button,
@@ -27,9 +27,7 @@ import {
   useShortcutsHelp,
 } from "./kit/index.ts";
 import { agentClientOf, agentsPath } from "./pages/agents-model.ts";
-import { LinkPage, LoginPage, PasskeyPage, SetupPage } from "./pages/auth.tsx";
 import { InboxesPage } from "./pages/inboxes.tsx";
-import { MailPage } from "./pages/mail.tsx";
 import {
   ACTIVITY,
   AGENTS,
@@ -57,26 +55,72 @@ import { inboxesQuery, instanceQuery, stateQuery } from "./queries.ts";
 import { GoToKeys, navOf, Shell, useLogOut } from "./shell.tsx";
 import { isStill, openLater, useAnnounced, useRole, useTitle } from "./ui.tsx";
 
+/** A page whose script comes when it is asked for. */
+interface Later<Props> {
+  load: () => Promise<void>;
+  loaded: () => ComponentType<Props> | undefined;
+}
+
+const later = <Module, Props>(
+  from: () => Promise<Module>,
+  pick: (module: Module) => ComponentType<Props>,
+): Later<Props> => {
+  let loaded: ComponentType<Props> | undefined;
+  return {
+    load: async () => {
+      loaded ??= pick(await from());
+    },
+    loaded: () => loaded,
+  };
+};
+
+/**
+ * Shows a page whose script comes later. Its route waits for `load`, so the
+ * page before it stays on screen until this one is whole, and nothing is empty
+ * in between. Outside a route it shows once its script is there.
+ */
+function Show<Props extends object>({ page, props }: { page: Later<Props>; props: Props }) {
+  const [failed, setFailed] = useState<{ error: unknown }>();
+  const [, draw] = useState(false);
+  const Loaded = page.loaded();
+  useEffect(() => {
+    if (!page.loaded())
+      page.load().then(
+        () => draw(true),
+        (error: unknown) => setFailed({ error }),
+      );
+  }, [page]);
+  if (failed) throw failed.error;
+  return Loaded ? <Loaded {...props} /> : null;
+}
+
 const activity = () => import("./pages/activity.tsx");
 const agents = () => import("./pages/agents.tsx");
+const auth = () => import("./pages/auth.tsx");
 const consent = () => import("./pages/consent.tsx");
 const domains = () => import("./pages/domains.tsx");
 const keys = () => import("./pages/keys.tsx");
+const mailbox = () => import("./pages/mail.tsx");
 const people = () => import("./pages/people.tsx");
 const sending = () => import("./pages/sending.tsx");
 const settings = () => import("./pages/settings.tsx");
 const webhooks = () => import("./pages/webhooks.tsx");
 
-const ActivityPage = lazy(() => activity().then((m) => ({ default: m.ActivityPage })));
-const AgentsPage = lazy(() => agents().then((m) => ({ default: m.AgentsPage })));
-const ConsentPage = lazy(() => consent().then((m) => ({ default: m.ConsentPage })));
-const DomainPage = lazy(() => domains().then((m) => ({ default: m.DomainPage })));
-const DomainsPage = lazy(() => domains().then((m) => ({ default: m.DomainsPage })));
-const KeysPage = lazy(() => keys().then((m) => ({ default: m.KeysPage })));
-const PeoplePage = lazy(() => people().then((m) => ({ default: m.PeoplePage })));
-const SendingPage = lazy(() => sending().then((m) => ({ default: m.SendingPage })));
-const SettingsPage = lazy(() => settings().then((m) => ({ default: m.SettingsPage })));
-const WebhooksPage = lazy(() => webhooks().then((m) => ({ default: m.WebhooksPage })));
+const Activity = later(activity, (m) => m.ActivityPage);
+const Agents = later(agents, (m) => m.AgentsPage);
+const Consent = later(consent, (m) => m.ConsentPage);
+const Domain = later(domains, (m) => m.DomainPage);
+const Domains = later(domains, (m) => m.DomainsPage);
+const Keys = later(keys, (m) => m.KeysPage);
+const ByLink = later(auth, (m) => m.LinkPage);
+const LogIn = later(auth, (m) => m.LoginPage);
+const Mailbox = later(mailbox, (m) => m.MailPage);
+const Passkey = later(auth, (m) => m.PasskeyPage);
+const People = later(people, (m) => m.PeoplePage);
+const Sending = later(sending, (m) => m.SendingPage);
+const SetUp = later(auth, (m) => m.SetupPage);
+const Settings = later(settings, (m) => m.SettingsPage);
+const Webhooks = later(webhooks, (m) => m.WebhooksPage);
 
 /** The pages whose script comes when it is asked for, by where the sidebar links to them. */
 const LATER: Record<string, () => Promise<unknown>> = {
@@ -85,6 +129,7 @@ const LATER: Record<string, () => Promise<unknown>> = {
   [DOMAINS]: domains,
   [KEYS]: keys,
   [PEOPLE]: people,
+  [REVIEW]: mailbox,
   [SENDING]: sending,
   [SETTINGS]: settings,
   [WEBHOOKS]: webhooks,
@@ -142,7 +187,7 @@ function SignedIn() {
   const state = useQuery({ ...stateQuery(), enabled: signedOut });
   if (signedOut)
     return state.data ? <Leave to={state.data.setup_required ? SETUP : LOGIN} /> : null;
-  if (needsPasskey(instance.error)) return <PasskeyPage />;
+  if (needsPasskey(instance.error)) return <Show page={Passkey} props={{}} />;
   if (instance.data) return <Frame instance={instance.data} />;
   if (instance.isError)
     return (
@@ -176,6 +221,9 @@ function Frame({ instance }: { instance: Instance }) {
   const admin = instance.role === "admin";
   const moved = useRef(false);
   const seen = useRef(entered);
+  useEffect(() => {
+    void mailbox().catch(() => undefined);
+  }, []);
   const move = (href: string) => {
     moved.current = true;
     go(href);
@@ -353,12 +401,13 @@ function page(
     go: (href: string) => void;
     replace: (search: Search) => void;
   }) => ReactNode,
-  { bare = false, role }: { bare?: boolean; role?: Role } = {},
+  { bare = false, role, load }: { bare?: boolean; role?: Role; load?: () => Promise<void> } = {},
 ) {
   const route = createRoute({
     getParentRoute: () => root,
     path,
     validateSearch: (search: Search): Search => search,
+    loader: load,
     component: function RoutePage() {
       const navigate = useNavigate();
       const location = useRouterState({ select: (s) => s.location });
@@ -377,9 +426,8 @@ function page(
             viewTransition: false,
           }),
       });
-      const later = <Suspense fallback={null}>{content}</Suspense>;
-      if (bare) return later;
-      return <Page>{role === "admin" ? <ForAdmin>{later}</ForAdmin> : later}</Page>;
+      if (bare) return content;
+      return <Page>{role === "admin" ? <ForAdmin>{content}</ForAdmin> : content}</Page>;
     },
   });
   return route;
@@ -414,15 +462,15 @@ function Setup({ code }: { code: string }) {
   const state = useQuery(stateQuery());
   const onDone = useEntered();
   if (state.data && !state.data.setup_required) return <Leave to="/" />;
-  return <SetupPage code={code} onDone={onDone} />;
+  return <Show page={SetUp} props={{ code, onDone }} />;
 }
 
 function UseLink({ kind, token }: { kind: "invitation" | "password"; token: string }) {
-  return <LinkPage key={token} kind={kind} token={token} onDone={useEntered()} />;
+  return <Show key={token} page={ByLink} props={{ kind, token, onDone: useEntered() }} />;
 }
 
 function Login() {
-  return <LoginPage onDone={useEntered()} />;
+  return <Show page={LogIn} props={{ onDone: useEntered() }} />;
 }
 
 /** Whether a place has the frame of one inbox around it, and not the one of the instance. */
@@ -453,34 +501,42 @@ function Mail() {
   const search = match.search as Search;
   const inReview = match.pathname === REVIEW;
   return (
-    <MailPage
-      at={{
-        inbox: params.address,
-        thread: params.id,
-        anchor,
-        place: placeOf(inReview ? { review: queueOf(search.tab, instance), q: search.q } : search),
+    <Show
+      page={Mailbox}
+      props={{
+        at: {
+          inbox: params.address,
+          thread: params.id,
+          anchor,
+          place: placeOf(
+            inReview ? { review: queueOf(search.tab, instance), q: search.q } : search,
+          ),
+        },
+        instance,
+        go: (href, how) =>
+          void navigate({
+            ...splitHref(href, how),
+            ...(how?.move ? { viewTransition: moves(how.move) } : {}),
+          }),
+        onSearch: (q) =>
+          void navigate({
+            to: match.pathname,
+            search: { ...search, q: q || undefined },
+            replace: true,
+            resetScroll: false,
+            viewTransition: false,
+          }),
       }}
-      instance={instance}
-      go={(href, how) =>
-        void navigate({
-          ...splitHref(href, how),
-          ...(how?.move ? { viewTransition: moves(how.move) } : {}),
-        })
-      }
-      onSearch={(q) =>
-        void navigate({
-          to: match.pathname,
-          search: { ...search, q: q || undefined },
-          replace: true,
-          resetScroll: false,
-          viewTransition: false,
-        })
-      }
     />
   );
 }
 
-const mailRoute = createRoute({ getParentRoute: () => root, id: "mail", component: Mail });
+const mailRoute = createRoute({
+  getParentRoute: () => root,
+  id: "mail",
+  loader: Mailbox.load,
+  component: Mail,
+});
 
 const mailPaths = [`${INBOXES}/$address`, "/threads/$id", REVIEW].map((path) =>
   createRoute({
@@ -492,50 +548,62 @@ const mailPaths = [`${INBOXES}/$address`, "/threads/$id", REVIEW].map((path) =>
 
 const mail = mailRoute.addChildren(mailPaths);
 
-const BARE = { bare: true };
-const ADMIN = { role: "admin" } as const;
+const ADMIN = "admin";
 
 const routes = [
   home,
-  page(SETUP, ({ hash }) => <Setup code={hash} />, BARE),
-  page(LOGIN, () => <Login />, BARE),
-  page(JOIN, ({ hash }) => <UseLink kind="invitation" token={hash} />, BARE),
-  page(PASSWORD, ({ hash }) => <UseLink kind="password" token={hash} />, BARE),
+  page(SETUP, ({ hash }) => <Setup code={hash} />, { bare: true, load: SetUp.load }),
+  page(LOGIN, () => <Login />, { bare: true, load: LogIn.load }),
+  page(JOIN, ({ hash }) => <UseLink kind="invitation" token={hash} />, {
+    bare: true,
+    load: ByLink.load,
+  }),
+  page(PASSWORD, ({ hash }) => <UseLink kind="password" token={hash} />, {
+    bare: true,
+    load: ByLink.load,
+  }),
   page(
     CONSENT,
     ({ search, href }) => (
-      <ConsentPage search={search} href={href} onLeave={(to) => window.location.assign(to)} />
+      <Show page={Consent} props={{ search, href, onLeave: (to) => window.location.assign(to) }} />
     ),
-    BARE,
+    { bare: true, load: Consent.load },
   ),
   page(INBOXES, ({ search, go, replace }) => (
     <InboxesPage q={queryOf(search)} onSearch={(q) => replace(q ? { q } : {})} onNavigate={go} />
   )),
   mail,
-  page(PEOPLE, () => <PeoplePage />, ADMIN),
-  page(DOMAINS, ({ go }) => <DomainsPage onNavigate={go} />, ADMIN),
+  page(PEOPLE, () => <Show page={People} props={{}} />, { role: ADMIN, load: People.load }),
+  page(DOMAINS, ({ go }) => <Show page={Domains} props={{ onNavigate: go }} />, {
+    role: ADMIN,
+    load: Domains.load,
+  }),
   page(
     `${DOMAINS}/$name`,
-    ({ params, go }) => <DomainPage key={params.name} name={params.name ?? ""} onNavigate={go} />,
-    ADMIN,
+    ({ params, go }) => (
+      <Show key={params.name} page={Domain} props={{ name: params.name ?? "", onNavigate: go }} />
+    ),
+    { role: ADMIN, load: Domain.load },
   ),
   page(
     SENDING,
     ({ search, go }) => {
       const service = search.service === undefined ? undefined : String(search.service);
-      return <SendingPage key={service} service={service} onNavigate={go} />;
+      return <Show key={service} page={Sending} props={{ service, onNavigate: go }} />;
     },
-    ADMIN,
+    { role: ADMIN, load: Sending.load },
   ),
   page(
     AGENTS,
-    ({ search, go }) => <AgentsPage current={agentClientOf(search.client)} onNavigate={go} />,
-    ADMIN,
+    ({ search, go }) => (
+      <Show page={Agents} props={{ current: agentClientOf(search.client), onNavigate: go }} />
+    ),
+    { role: ADMIN, load: Agents.load },
   ),
-  page(KEYS, () => <KeysPage />, ADMIN),
-  page(WEBHOOKS, () => <WebhooksPage />, ADMIN),
-  page(ACTIVITY, () => <ActivityPage />, ADMIN),
-  page(SETTINGS, () => <SettingsPage />),
+  page(KEYS, () => <Show page={Keys} props={{}} />, { role: ADMIN, load: Keys.load }),
+  page(WEBHOOKS, () => <Show page={Webhooks} props={{}} />, { role: ADMIN, load: Webhooks.load }),
+  page(ACTIVITY, () => <Show page={Activity} props={{}} />, { role: ADMIN, load: Activity.load }),
+  page(SETTINGS, () => <Show page={Settings} props={{}} />, { load: Settings.load }),
 ];
 
 /** The console's router; tests give it a history in memory. */

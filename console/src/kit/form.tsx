@@ -138,7 +138,10 @@ const Label = ({
  * What the control inside an element does not take, in the words of the
  * console: checked when its form is sent and when a person leaves the control,
  * and undefined while the value is fine. A `Field` shows it by itself; a
- * control with a layout of its own shows it in a `Fault`.
+ * control with a layout of its own shows it in a `Fault`. It hears what a
+ * person types at the document, after React has taken the value: heard
+ * earlier, the fault would draw the control again with the value from before,
+ * and the key would be lost.
  */
 export function useFault<Box extends HTMLElement>() {
   const [element, box] = useState<Box | null>(null);
@@ -155,15 +158,16 @@ export function useFault<Box extends HTMLElement>() {
       if (isControl(target) && !pressed && !target.validity.valueMissing) setFault(faultOf(target));
     };
     const onInput = ({ target }: Event) => {
-      if (isControl(target)) setFault((said) => (said ? faultOf(target) : said));
+      if (isControl(target) && element.contains(target))
+        setFault((said) => (said ? faultOf(target) : said));
     };
     element.addEventListener("invalid", onInvalid, true);
     element.addEventListener("focusout", onLeave);
-    element.addEventListener("input", onInput);
+    document.addEventListener("input", onInput);
     return () => {
       element.removeEventListener("invalid", onInvalid, true);
       element.removeEventListener("focusout", onLeave);
-      element.removeEventListener("input", onInput);
+      document.removeEventListener("input", onInput);
     };
   }, [element]);
   return [box, fault] as const;

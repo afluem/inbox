@@ -1094,9 +1094,8 @@ test("a message says what the services outside said of it, each by its name", as
   expect(screen.getByText("The virus scanner found Sample-1 in it.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /^to support/ }));
   expect(await screen.findByText("Did not look: the scanner was busy")).toBeTruthy();
-  expect(
-    await screen.findByText("On a block list: list.example; Screening program: Held it"),
-  ).toBeTruthy();
+  expect(await screen.findByText("On a block list: list.example")).toBeTruthy();
+  expect(screen.getByText("Screening program: Held it")).toBeTruthy();
 });
 
 test("a key that only reports returned mail comes with the call it makes", async () => {
@@ -1389,6 +1388,7 @@ test("Sending says what came back, lets a paused agent send, and lists who gets 
   expect(await screen.findAllByText("Claude Code sends again")).not.toHaveLength(0);
   const why = (await screen.findAllByText("Does not exist"))[0] as HTMLElement;
   expect(why.title).toBe("");
+  fireEvent.keyDown(document.body, { key: "Tab" });
   fireEvent.focus(why);
   expect(await screen.findByText("550 5.1.1 No such user")).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Suppressed addresses" })).toBeTruthy();
@@ -2253,7 +2253,7 @@ test("the instance searches the activity, by the words the page shows too, page 
   expect(await screen.findByText('No activity matches "nothing here".')).toBeTruthy();
 });
 
-test("a cell that is cut shows the whole of it with the focus on it", async () => {
+test("a cell that is cut shows the whole of it with the focus that the Tab key brought", async () => {
   vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(500);
   const url = "https://example.com/hooks/with/a/long/path";
   replies["GET /v1/webhooks"] = page({
@@ -2268,6 +2268,12 @@ test("a cell that is cut shows the whole of it with the focus on it", async () =
   const cell = (await screen.findByText(url)).closest<HTMLElement>('[tabindex="0"]');
   expect(screen.getByRole("columnheader", { name: "Status" })).toBeTruthy();
   expect(screen.getAllByText(url)).toHaveLength(1);
+  fireEvent.pointerDown(document.body);
+  fireEvent.focus(cell as HTMLElement);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.getAllByText(url)).toHaveLength(1);
+  fireEvent.blur(cell as HTMLElement);
+  fireEvent.keyDown(document.body, { key: "Tab" });
   fireEvent.focus(cell as HTMLElement);
   await waitFor(() => expect(screen.getAllByText(url)).toHaveLength(2));
 });

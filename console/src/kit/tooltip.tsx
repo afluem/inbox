@@ -10,11 +10,35 @@ import {
 import { cx } from "./cx.ts";
 import { Kbd } from "./kbd.tsx";
 
+/** Whether the Tab key was the last thing a person pressed, so that the focus is where they took it. */
+let tabbed = false;
+if (typeof document !== "undefined") {
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      tabbed = event.key === "Tab";
+    },
+    true,
+  );
+  document.addEventListener(
+    "pointerdown",
+    () => {
+      tabbed = false;
+    },
+    true,
+  );
+}
+
 export const TooltipProvider = ({ children }: { children: ReactNode }) => (
   <Base.Provider delay={500}>{children}</Base.Provider>
 );
 
-/** Names a control that shows only an icon, with its keys, or says the whole of a text that is cut. */
+/**
+ * Names a control that shows only an icon, with its keys, or says the whole of
+ * a text that is cut. It opens for the pointer, and for the focus that the Tab
+ * key brought: the focus that a dialog or a menu gives back when it closes, or
+ * that a shortcut places, opens nothing, so that Escape is free for the page.
+ */
 export function Tooltip({
   label,
   keys,
@@ -30,7 +54,12 @@ export function Tooltip({
   children: ReactElement<Record<string, unknown>>;
 }) {
   return (
-    <Base.Root disabled={off}>
+    <Base.Root
+      disabled={off}
+      onOpenChange={(open, details) => {
+        if (open && details.reason === "trigger-focus" && !tabbed) details.cancel();
+      }}
+    >
       <Base.Trigger render={children} />
       <Base.Portal>
         <Base.Positioner side={side} sideOffset={6} collisionPadding={8} className="z-50">

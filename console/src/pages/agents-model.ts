@@ -16,10 +16,11 @@ export type AgentClientId = (typeof CLIENTS)[number];
 export interface Guide {
   id: AgentClientId;
   label: string;
-  steps: { title: string; detail?: string; code?: { file?: string; code: string } }[];
+  /** A step says what to do in its title; `help` is what only some people need to know, for who asks. */
+  steps: { title: string; help?: string; code?: { file?: string; code: string } }[];
 }
 
-const LOG_IN = "Log in to this instance in the browser and choose what the agent may do.";
+const REACHABLE = "so the URL must be reachable from the internet.";
 
 /**
  * How each client connects to the MCP server and logs in over OAuth; nobody pastes a key.
@@ -35,7 +36,7 @@ export function guides(url: string): Guide[] {
           title: "Add the server",
           code: { code: `claude mcp add --transport http inbox ${url}` },
         },
-        { title: "Log in", detail: `Run /mcp, pick inbox and choose Authenticate. ${LOG_IN}` },
+        { title: "Run /mcp, pick inbox and choose Authenticate" },
       ],
     },
     {
@@ -46,11 +47,7 @@ export function guides(url: string): Guide[] {
           title: "Add the server",
           code: { code: `codex mcp add inbox --url ${url}` },
         },
-        {
-          title: "Log in",
-          detail: LOG_IN,
-          code: { code: "codex mcp login inbox" },
-        },
+        { title: "Log in", code: { code: "codex mcp login inbox" } },
       ],
     },
     {
@@ -64,7 +61,7 @@ export function guides(url: string): Guide[] {
             code: JSON.stringify({ mcpServers: { inbox: { url } } }, null, 2),
           },
         },
-        { title: "Log in", detail: LOG_IN },
+        { title: "Log in to this instance in the browser" },
       ],
     },
     {
@@ -75,7 +72,7 @@ export function guides(url: string): Guide[] {
           title: "Add the server",
           code: { code: `gemini mcp add --transport http inbox ${url}` },
         },
-        { title: "Log in", detail: `Run /mcp auth inbox. ${LOG_IN}` },
+        { title: "Run /mcp auth inbox" },
       ],
     },
     {
@@ -84,17 +81,13 @@ export function guides(url: string): Guide[] {
       steps: [
         {
           title: "Add the server",
-          detail:
-            "Run MCP: Add Server from the Command Palette, choose HTTP and enter the address, or write the file yourself.",
+          help: "MCP: Add Server in the Command Palette writes this file for you: choose HTTP and enter the address.",
           code: {
             file: ".vscode/mcp.json",
             code: JSON.stringify({ servers: { inbox: { type: "http", url } } }, null, 2),
           },
         },
-        {
-          title: "Log in",
-          detail: `A browser window opens on the first connection to the server. ${LOG_IN}`,
-        },
+        { title: "Log in when the browser window opens" },
       ],
     },
     {
@@ -102,15 +95,11 @@ export function guides(url: string): Guide[] {
       label: "ChatGPT",
       steps: [
         {
-          title: "Add a custom MCP server",
-          detail:
-            "In Plugins, under the plus button. ChatGPT connects from OpenAI's servers, so the URL must be reachable from the internet.",
+          title: "Add a custom MCP server in Plugins, under the plus button",
+          help: `ChatGPT connects from OpenAI's servers, ${REACHABLE}`,
           code: { code: url },
         },
-        {
-          title: "Log in",
-          detail: `Set the authentication to OAuth and select Create as a plugin. ${LOG_IN}`,
-        },
+        { title: "Set the authentication to OAuth and select Create as a plugin" },
       ],
     },
     {
@@ -118,12 +107,11 @@ export function guides(url: string): Guide[] {
       label: "Claude",
       steps: [
         {
-          title: "Add a custom connector",
-          detail:
-            "In Settings > Connectors. Claude connects from Anthropic's servers, so the URL must be reachable from the internet.",
+          title: "Add a custom connector in Settings > Connectors",
+          help: `Claude connects from Anthropic's servers, ${REACHABLE}`,
           code: { code: url },
         },
-        { title: "Log in", detail: `Choose Connect. ${LOG_IN}` },
+        { title: "Choose Connect" },
       ],
     },
     {
@@ -131,11 +119,11 @@ export function guides(url: string): Guide[] {
       label: "Other",
       steps: [
         {
-          title: "Add the URL",
-          detail: "To any client that speaks Streamable HTTP and OAuth with dynamic registration.",
+          title: "Add the URL to the client",
+          help: "Any client that speaks Streamable HTTP and OAuth with dynamic registration connects.",
           code: { code: url },
         },
-        { title: "Log in", detail: LOG_IN },
+        { title: "Log in to this instance in the browser" },
       ],
     },
   ];

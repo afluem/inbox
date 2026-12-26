@@ -10,6 +10,7 @@ import {
   CopyValue,
   cx,
   DataTable,
+  Hint,
   Menu,
   PageHeader,
   Status,
@@ -63,11 +64,14 @@ function Actions({ agent }: { agent: ConnectedAgent }) {
 function Step({
   n,
   title,
+  help,
   later,
   children,
 }: {
   n: number;
   title: string;
+  /** What only some people need to know about the step. */
+  help?: string;
   /** Not its turn yet, so it stands back. */
   later?: boolean;
   children?: ReactNode;
@@ -86,7 +90,10 @@ function Step({
         {n}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-2.5 pt-0.5">
-        <strong className="font-medium">{title}</strong>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <strong className="min-w-0 font-medium [overflow-wrap:anywhere]">{title}</strong>
+          {help ? <Hint about={title}>{help}</Hint> : null}
+        </div>
         {children}
       </div>
     </li>
@@ -108,9 +115,8 @@ function Connect({ current, fresh }: { current: AgentClientId; fresh?: Connected
         tabs={all.map((g) => ({ id: g.id, label: g.label, href: agentsPath(g.id) }))}
       />
       <ol className="flex flex-col gap-6" aria-label={`Connect ${guide?.label}`}>
-        {steps.map(({ title, detail, code }, i) => (
-          <Step key={title} n={i + 1} title={title}>
-            {detail ? <p className="-mt-2 text-muted">{detail}</p> : null}
+        {steps.map(({ title, help, code }, i) => (
+          <Step key={title} n={i + 1} title={title} help={help}>
             {code ? <CodeBlock {...code} /> : null}
             {i === steps.length - 1 ? (
               <div aria-live="polite">

@@ -432,8 +432,7 @@ function HistoryItem({
   known: string;
 }) {
   const { kind, word } = EVENT[event.kind];
-  const said = evidenceOf(event);
-  const evidence = sameLine(said, known) ? "" : said;
+  const evidence = [...new Set(evidenceOf(event))].filter((fact) => !sameLine(fact, known));
   const who = event.actor_kind === "system" ? "Instance" : ACTOR[event.actor_kind] + event.actor;
   return (
     <li className="flex gap-2.5">
@@ -449,11 +448,11 @@ function HistoryItem({
             <Timestamp value={event.at}>{stamp(event.at)}</Timestamp>
           </span>
         </div>
-        {evidence ? (
-          <p dir="auto" className="text-muted [overflow-wrap:anywhere]">
-            {evidence}
+        {evidence.map((fact) => (
+          <p key={fact} dir="auto" className="text-muted [overflow-wrap:anywhere]">
+            {fact}
           </p>
-        ) : null}
+        ))}
       </div>
     </li>
   );
