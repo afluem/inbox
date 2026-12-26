@@ -11,13 +11,14 @@ import {
   useNavigate,
   useRouterState,
 } from "@tanstack/react-router";
-import { Keyboard, LogOut, Plus } from "lucide-react";
+import { BookOpen, Keyboard, LogOut, Plus } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { errorText, type Instance, isSignedOut, needsPasskey, type Role } from "./api.ts";
 import {
   Button,
   type Command,
   CommandMenu,
+  covered,
   EmptyState,
   LINK,
   Page,
@@ -34,6 +35,7 @@ import {
   AGENTS,
   CONSENT,
   DOMAINS,
+  docsPath,
   INBOXES,
   inboxPath,
   JOIN,
@@ -151,7 +153,12 @@ function SignedIn() {
   return null;
 }
 
-/** Holds the page. An inbox has a frame of its own, which leaves the rest of the instance out. */
+/**
+ * Holds the page. An inbox has a frame of its own, which leaves the rest of
+ * the instance out. A page that opens gets the focus on its title when nothing
+ * has it or a shortcut led there; a thread, and the list a thread closes to,
+ * place the focus themselves.
+ */
 function Frame({ instance }: { instance: Instance }) {
   const navigate = useNavigate();
   const go = (href: string) => void navigate(splitHref(href));
@@ -168,16 +175,18 @@ function Frame({ instance }: { instance: Instance }) {
   const logOut = useLogOut();
   const admin = instance.role === "admin";
   const moved = useRef(false);
-  const seen = useRef("");
+  const seen = useRef(entered);
   const move = (href: string) => {
     moved.current = true;
     go(href);
   };
   useEffect(() => {
-    const [first, asked] = [seen.current === "", moved.current];
+    const [was, asked] = [seen.current, moved.current];
     seen.current = path;
     moved.current = false;
-    if (first || !path || path.startsWith("/threads/")) return;
+    const closes =
+      was.startsWith("/threads/") && (path === REVIEW || path.startsWith(`${INBOXES}/`));
+    if (was === "" || !path || path.startsWith("/threads/") || closes) return;
     let tries = 0;
     let mine: HTMLElement | undefined;
     let frame = requestAnimationFrame(function look() {
@@ -185,8 +194,7 @@ function Frame({ instance }: { instance: Instance }) {
       const active = document.activeElement;
       const lost = !active || active === document.body;
       const title = document.querySelector<HTMLElement>("h1");
-      const free = !document.querySelector('[role="dialog"]');
-      if (free && title && title !== mine && (lost || (asked && !mine))) {
+      if (!covered() && title && title !== mine && (lost || (asked && !mine))) {
         if (!title.hasAttribute("tabindex")) title.tabIndex = -1;
         title.focus({ preventScroll: true });
         mine = title;
@@ -232,6 +240,19 @@ function Frame({ instance }: { instance: Instance }) {
       icon: <Keyboard size={16} aria-hidden />,
       run: () => openHelp?.(),
     },
+    ...(instance.docs_url
+      ? [
+          {
+            id: "do docs",
+            label: "Documentation",
+            group: "Do",
+            keywords: ["docs", "help"],
+            icon: <BookOpen size={16} aria-hidden />,
+            run: () =>
+              void window.open(docsPath(instance.docs_url ?? "", path), "_blank", "noopener"),
+          },
+        ]
+      : []),
     {
       id: "do log out",
       label: "Log out",
@@ -374,11 +395,15 @@ const home = createRoute({
   },
 });
 
+/** The page a person logged in on, which the frame takes as the one its first page follows. */
+let entered = "";
+
 /** What follows a login: nothing of who was there before stays, an account exists, and the first page opens. */
 function useEntered() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   return () => {
+    entered = window.location.pathname;
     queryClient.setQueryData(stateQuery().queryKey, { setup_required: false });
     queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "state" });
     void navigate({ to: "/", replace: true });

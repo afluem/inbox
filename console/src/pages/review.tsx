@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode, useId, useState } from "react";
 import type { Review as Found, Message } from "../api.ts";
-import { type Mark, markOfFile, markOfRecipient, marksOfLink } from "../format.ts";
+import { type Mark, markOfFile, markOfRecipient, marksOfLink, NO_SUBJECT } from "../format.ts";
 import { A, Button, cx, LINK, Status, Tooltip } from "../kit/index.ts";
 import { type Place, threadPath } from "../paths.ts";
 
@@ -131,8 +131,8 @@ const FIELDS = [
 
 /**
  * What the instance found out about a message by itself, always in the same
- * order: who gets it, where its links go, what its files are, and what the
- * agent read before. Nothing here comes from what the message says of itself.
+ * order: who gets it, that it has no subject, where its links go, what its
+ * files are, and what the agent read before. Nothing here comes from what the message says of itself.
  * A link that goes to the same address with the same marks is listed once.
  */
 export function Review({
@@ -159,7 +159,9 @@ export function Review({
       return [id, { id, what: l.site, whole: cut(l.url, WHOLE), marks }];
     }),
   );
-  if (!named && !links.size && !review.files?.length && !review.read?.length) return null;
+  const unnamed = review.findings?.some((found) => found.check === NO_SUBJECT);
+  if (!named && !unnamed && !links.size && !review.files?.length && !review.read?.length)
+    return null;
   return (
     <dl aria-label="What the instance found" className="@container flex flex-col gap-2">
       {(named ? FIELDS : []).map(([field, label]) => {
@@ -170,6 +172,19 @@ export function Review({
           <Lines key={field} label={label} many="recipients" lines={lines} />
         ) : null;
       })}
+      {unnamed ? (
+        <Lines
+          label="Subject"
+          many="subjects"
+          lines={[
+            {
+              id: NO_SUBJECT,
+              what: "None",
+              marks: [{ kind: "warn", word: "Recipients see no subject" }],
+            },
+          ]}
+        />
+      ) : null}
       {links.size ? <Lines label="Links" many="links" lines={[...links.values()]} /> : null}
       {review.files?.length ? (
         <Lines

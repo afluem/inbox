@@ -1,6 +1,6 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { Keyboard, LogOut, Menu as MenuIcon, Search, UserRound } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { BookOpen, Keyboard, LogOut, Menu as MenuIcon, Search, UserRound } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { ask, client, type Instance, type Role, reaches } from "./api.ts";
 import {
@@ -24,6 +24,7 @@ import {
   ACTIVITY,
   AGENTS,
   DOMAINS,
+  docsPath,
   INBOXES,
   KEYS,
   LOGIN,
@@ -31,8 +32,10 @@ import {
   REVIEW,
   SENDING,
   SETTINGS,
+  toApprove,
   WEBHOOKS,
 } from "./paths.ts";
+import { instanceQuery } from "./queries.ts";
 
 export interface NavPage {
   label: string;
@@ -90,9 +93,11 @@ export function useLogOut() {
   };
 }
 
-/** The account: its settings, the shortcuts, and the way out. */
+/** The account: its settings, the shortcuts, what the documentation of this version says about the page on screen, and the way out. */
 export function AccountMenu({ email, rail }: { email: string; rail?: boolean }) {
   const navigate = useNavigate();
+  const docs = useQuery({ ...instanceQuery(), enabled: false }).data?.docs_url;
+  const path = useRouterState({ select: (s) => s.location.pathname });
   const openHelp = useShortcutsHelp();
   const logOut = useLogOut();
   return (
@@ -117,6 +122,12 @@ export function AccountMenu({ email, rail }: { email: string; rail?: boolean }) 
           <Keyboard size={15} aria-hidden className="text-muted" />
           Keyboard shortcuts
         </Menu.Item>
+        {docs ? (
+          <Menu.Item render={<a href={docsPath(docs, path)} target="_blank" rel="noreferrer" />}>
+            <BookOpen size={15} aria-hidden className="text-muted" />
+            Documentation
+          </Menu.Item>
+        ) : null}
         <Menu.Item onClick={() => void logOut()}>
           <LogOut size={15} aria-hidden className="text-muted" />
           Log out
@@ -191,8 +202,8 @@ function Sidebar({
                 {href === current ? <Current /> : null}
                 <PageIcon name={icon} />
                 <span className="flex-1">{label}</span>
-                {href === REVIEW && instance.waiting_approval + instance.held > 0 ? (
-                  <Count>{instance.waiting_approval + instance.held}</Count>
+                {href === REVIEW && toApprove(instance) + instance.held > 0 ? (
+                  <Count>{toApprove(instance) + instance.held}</Count>
                 ) : null}
               </A>
             ))}

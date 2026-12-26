@@ -23,6 +23,7 @@ import {
 } from "../kit/index.ts";
 import { DOMAINS, inboxPath, KEYS, REVIEW, SENDING } from "../paths.ts";
 import {
+  accountQuery,
   agentsQuery,
   approvedQuery,
   domainsQuery,
@@ -155,11 +156,15 @@ function CreateInbox({ onNavigate }: { onNavigate: (href: string) => void }) {
   );
 }
 
-const HIDDEN = "inbox.first-steps-hidden";
-
-/** What the first steps of a new instance are told from, once all of it is known. */
+/** What the first steps of a new instance are told from, once all of it is known. A person who hides them hides them for their account, in every browser. */
 function useFirstSteps(on: boolean) {
-  const [hidden, setHidden] = useState(() => localStorage.getItem(HIDDEN) !== null);
+  const account = useQuery({ ...accountQuery(), enabled: on });
+  const hiding = useAction({
+    run: () => ask(client.PATCH("/v1/account", { body: { first_steps_hidden: true } })),
+    failed: "The first steps were not hidden.",
+  });
+  const hidden = account.data?.first_steps_hidden || hiding.isPending || hiding.isSuccess;
+  const known = useSettled(account);
   const asks = on && !hidden;
   const asked = [
     useQuery({ ...instanceQuery(), enabled: asks }),
@@ -176,12 +181,9 @@ function useFirstSteps(on: boolean) {
     asked[4].isError ? false : asked[4].data,
   ];
   const settled = useSettled(...asked);
-  const hide = () => {
-    localStorage.setItem(HIDDEN, "1");
-    setHidden(true);
-  };
-  if (!asks) return { ready: true, hide };
-  if (!settled) return { ready: false, hide };
+  const hide = () => hiding.mutate();
+  if (!on || hidden) return { ready: true, hide };
+  if (!known || !settled) return { ready: false, hide };
   if (!instance || !agents || !keys || !domains || approved === undefined)
     return { ready: true, hide };
   return { ready: true, hide, known: { instance, agents, keys, domains, approved } };

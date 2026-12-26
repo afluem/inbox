@@ -145,7 +145,7 @@ export const EVENT: Record<HistoryEvent["kind"], { kind: StatusKind; word: strin
   held: { kind: "warn", word: "Held" },
   released: { kind: "ok", word: "Released" },
   written: { kind: "ok", word: "Written" },
-  waiting_approval: { kind: "warn", word: "Waits for approval" },
+  waiting_approval: { kind: "warn", word: "To approve" },
   approved: { kind: "ok", word: "Approved" },
   rejected: { kind: "declined", word: "Rejected" },
   handed: { kind: "ok", word: "Sent" },
@@ -338,8 +338,18 @@ const plainly = (doubt: string) =>
     .replace(/^with /, "has ")
     .replace(/^whose /, "its ");
 
-/** The checks whose findings show as a warning beside a link or a file. */
-const MARKED = new Set(["calendar", "forwarded_file", "link", "remote_content", "risky_file"]);
+/** The check that says a new message which waits has no subject. */
+export const NO_SUBJECT = "no_subject";
+
+/** The checks whose findings show as a warning beside a link, a file or the subject. */
+const MARKED = new Set([
+  "calendar",
+  "forwarded_file",
+  "link",
+  NO_SUBJECT,
+  "remote_content",
+  "risky_file",
+]);
 
 /** Why a message to approve waits, apart from what the marks of its links and files say. */
 export function whyOf(m: Pick<Message, "reason" | "review">): string {

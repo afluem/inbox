@@ -107,7 +107,7 @@ function useMissing(within: RefObject<HTMLElement | null>, said: string) {
 }
 
 /** The line under a field or a group that says what is wrong with it. */
-const Fault = ({ id, children }: { id?: string; children: ReactNode }) => (
+export const Fault = ({ id, children }: { id?: string; children: ReactNode }) => (
   <span className="flex items-start gap-1.5 text-fail text-sm" id={id} role="alert">
     <CircleAlert size={14} aria-hidden className="mt-0.5" />
     <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
@@ -133,6 +133,41 @@ const Label = ({
     ) : null}
   </span>
 );
+
+/**
+ * What the control inside an element does not take, in the words of the
+ * console: checked when its form is sent and when a person leaves the control,
+ * and undefined while the value is fine. A `Field` shows it by itself; a
+ * control with a layout of its own shows it in a `Fault`.
+ */
+export function useFault<Box extends HTMLElement>() {
+  const [element, box] = useState<Box | null>(null);
+  const [fault, setFault] = useState<string>();
+  useEffect(() => {
+    if (!element) return;
+    const onInvalid = ({ target }: Event) => {
+      if (isControl(target)) setFault(faultOf(target));
+    };
+    const onLeave = (event: Event) => {
+      const { target } = event;
+      const pressed =
+        event instanceof FocusEvent && event.relatedTarget instanceof HTMLButtonElement;
+      if (isControl(target) && !pressed && !target.validity.valueMissing) setFault(faultOf(target));
+    };
+    const onInput = ({ target }: Event) => {
+      if (isControl(target)) setFault((said) => (said ? faultOf(target) : said));
+    };
+    element.addEventListener("invalid", onInvalid, true);
+    element.addEventListener("focusout", onLeave);
+    element.addEventListener("input", onInput);
+    return () => {
+      element.removeEventListener("invalid", onInvalid, true);
+      element.removeEventListener("focusout", onLeave);
+      element.removeEventListener("input", onInput);
+    };
+  }, [element]);
+  return [box, fault] as const;
+}
 
 /**
  * A label above one control. A line below it says what is wrong with the
@@ -162,8 +197,7 @@ export function Field({
   children: ReactNode;
 }) {
   const id = useId();
-  const box = useRef<HTMLDivElement>(null);
-  const [fault, setFault] = useState<string>();
+  const [box, fault] = useFault<HTMLDivElement>();
   const label = optional ? `${name} (optional)` : name;
   const error = refused ?? fault;
   const describedBy = help || error ? `${id}-note` : undefined;
@@ -174,30 +208,6 @@ export function Field({
     control?.focus();
     control?.scrollIntoView({ block: "center" });
   }, [wrong, id]);
-  useEffect(() => {
-    const element = box.current;
-    if (!element) return;
-    const onInvalid = ({ target }: Event) => {
-      if (isControl(target)) setFault(faultOf(target));
-    };
-    const onLeave = (event: Event) => {
-      const { target } = event;
-      const pressed =
-        event instanceof FocusEvent && event.relatedTarget instanceof HTMLButtonElement;
-      if (isControl(target) && !pressed && !target.validity.valueMissing) setFault(faultOf(target));
-    };
-    const onInput = ({ target }: Event) => {
-      if (isControl(target)) setFault((said) => (said ? faultOf(target) : said));
-    };
-    element.addEventListener("invalid", onInvalid, true);
-    element.addEventListener("focusout", onLeave);
-    element.addEventListener("input", onInput);
-    return () => {
-      element.removeEventListener("invalid", onInvalid, true);
-      element.removeEventListener("focusout", onLeave);
-      element.removeEventListener("input", onInput);
-    };
-  }, []);
   return (
     <div ref={box} className={cx("flex min-w-0 flex-col gap-1.5", className)}>
       <div className="flex items-baseline justify-between gap-3">

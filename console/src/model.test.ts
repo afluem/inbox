@@ -150,6 +150,20 @@ test("every client gets the URL of the instance, and no guide asks for a key", (
   }
 });
 
+test("Cursor and VS Code log in as their documentation says, in the browser", () => {
+  const all = guides("https://inbox.example.com/mcp");
+  const stepsOf = (id: string) => all.find((guide) => guide.id === id)?.steps ?? [];
+  const [cursor, code] = [stepsOf("cursor"), stepsOf("vscode")];
+  expect(cursor[0]?.code?.file).toBe("~/.cursor/mcp.json");
+  expect(cursor[1]?.detail).toBe(
+    "Log in to this instance in the browser and choose what the agent may do.",
+  );
+  expect(code[0]?.detail).toContain("MCP: Add Server");
+  expect(code[0]?.code?.file).toBe(".vscode/mcp.json");
+  expect(code[1]?.detail).toMatch(/^A browser window opens on the first connection/);
+  expect(JSON.stringify([cursor, code])).not.toMatch(/Cursor Settings|Choose Start/);
+});
+
 test("a key's calls stay within its access and never carry the key", () => {
   const ids = (access: Parameters<typeof snippets>[1]) =>
     snippets("https://inbox.example.com", access, "a@inbox.example.com").map((c) => c.id);

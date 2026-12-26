@@ -65,6 +65,7 @@ function DnsRecord({
   name,
   host: at,
   value,
+  addresses,
   given,
   where,
   status,
@@ -75,6 +76,8 @@ function DnsRecord({
   /** Its type and its host, such as "MX example.com". */
   host: string;
   value?: string;
+  /** The addresses the instance saw for its own hostname, each a value to copy in place of `value`. */
+  addresses?: { type: string; value: string }[];
   /** Whether the instance does not know the value, so that there is nothing to copy. */
   given?: boolean;
   /** The page of who does know the value. */
@@ -124,7 +127,22 @@ function DnsRecord({
       <Part label="Host">
         {given && name === "DKIM" ? <span className="text-muted">{host}</span> : copied(host)}
       </Part>
-      <Part label="Value">{value ? shown(value) : null}</Part>
+      <Part label="Value">
+        {addresses?.length ? (
+          <span className="flex flex-col items-start gap-1.5">
+            {addresses.map((address) => (
+              <span key={address.value} className="flex max-w-full items-baseline gap-3">
+                {address.type === type ? null : (
+                  <span className="font-mono text-muted text-sm">{address.type}</span>
+                )}
+                {copied(address.value)}
+              </span>
+            ))}
+          </span>
+        ) : value ? (
+          shown(value)
+        ) : null}
+      </Part>
       {children ? (
         <div className="order-2 col-span-full text-muted text-sm [overflow-wrap:anywhere] @min-[680px]:col-start-3">
           {children}
@@ -254,6 +272,12 @@ function OldKey({ old }: { old: NonNullable<DomainSigning["old"]>[number] }) {
 /** What a record says in place of a value the instance does not know: the address of the server in its own words, and the rest as the instance says it. */
 const SERVER = "The IP address of this server";
 
+/** The addresses the instance saw for its hostname, which are what the Server record and the one for IPv6 beside it hold. */
+const addressesOf = ({ ipv4, ipv6 }: DnsCheck) => [
+  ...(ipv4 ? [{ type: "A", value: ipv4 }] : []),
+  ...(ipv6 ? [{ type: "AAAA", value: ipv6 }] : []),
+];
+
 /** The records of a domain, in one list. What a sending service gives leads to the page of that service. */
 function Records({ domain }: { domain: Domain }) {
   const { name, signing } = domain;
@@ -282,6 +306,7 @@ function Records({ domain }: { domain: Domain }) {
                 name={record.name}
                 host={record.host}
                 value={record.hint && record.host.startsWith("A ") ? SERVER : record.expected}
+                addresses={addressesOf(record)}
                 given={record.hint}
                 where={
                   record.hint && (record.name === "SPF" || record.name === "DKIM")

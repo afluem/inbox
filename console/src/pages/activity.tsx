@@ -52,6 +52,7 @@ const ACTION: Record<string, string> = {
   "key.revoked": "Revoked a key",
   "message.approved": "Approved a message",
   "message.deleted": "Deleted a message",
+  "message.refused": "Refused a message",
   "message.rejected": "Rejected a message",
   "message.released": "Released a message",
   "message.written": "Wrote a message",

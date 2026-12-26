@@ -45,8 +45,8 @@ also hold every message with a [warning](api.md#mail-with-a-warning).
 An operator can [connect more checks](#checks-from-outside): block lists, a
 virus scanner and a program of their own. All are off by default.
 
-An inbox receives from anyone, or only from the **Trusted** list of its
-rules: addresses and domains, one per line. A domain covers its own
+An inbox receives from anyone, or only from the **Trusted addresses and domains** of its
+rules, one per line. A domain covers its own
 addresses and not those of its subdomains: `example.com` is not
 `mail.example.com`. `*.example.com` covers every subdomain of
 `example.com`, and not `example.com` itself. Upper and lower case are the
@@ -122,7 +122,7 @@ and a sentence in `detail`:
 Under **Answers and trusted recipients**, an answer to a sender who imitates
 another domain, name or notice, or who wants answers elsewhere, waits for a
 person. A person can hold every message with a [warning](api.md#mail-with-a-warning),
-and list senders in **Senders to hold** whose mail always waits, also trusted
+and list senders in **Hold mail from** whose mail always waits, also trusted
 ones, such as a bank.
 
 A report about a message this inbox sent is a `notice` when it came to the address
@@ -872,8 +872,9 @@ trusted list of the inbox that gets them: then they count like those of `POST
 /v1/returns`. From anybody else a report is taken only about the own address, or
 one of the own domain. That address gets no more mail, and nobody is paused.
 
-**Sending** lists these addresses. An administrator removes one that works
-again, and adds one that asked for no more. No agent and no key does either.
+**Sending** lists them under **Suppressed addresses**. An administrator selects
+**Allow again** for one that works again, and **Suppress an address** for one
+that asked for no more. No agent and no key does either.
 
 An agent or a key whose mail came back three times in 24 hours for that reason
 sends nothing more without a person, and so does every one in a domain from the
@@ -972,7 +973,7 @@ administrator can, and may have to give their password.
    key. The page says from when it can go, and shows it until DNS no longer has
    it.
 
-A new key that DNS does not have yet can be forgotten. An instance signs with
+A new key that DNS does not have yet can be deleted. An instance signs with
 the selector `inbox` until its first new key, and nothing makes one by itself.
 
 ### The records of a domain

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { CircleAlert, PenLine } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { PenLine } from "lucide-react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import {
   ApiError,
   ask,
@@ -10,7 +10,18 @@ import {
   type Message,
   type NewMessage,
 } from "../api.ts";
-import { Alert, Button, cx, Dialog, Kbd, Tooltip, useShortcut } from "../kit/index.ts";
+import {
+  Alert,
+  Button,
+  cx,
+  Dialog,
+  Fault,
+  Form,
+  Kbd,
+  Tooltip,
+  useFault,
+  useShortcut,
+} from "../kit/index.ts";
 import { threadPath } from "../paths.ts";
 import { instanceQuery } from "../queries.ts";
 import { FormError, submitKeys, useAction, useRole } from "../ui.tsx";
@@ -93,6 +104,23 @@ export function wrongAddresses(error: unknown): string | undefined {
   return wrong.length ? `Not an email address: ${wrong.join(", ")}` : said;
 }
 
+/** What is wrong with one field of a new message, on a line of its own under the field. */
+const Wrong = ({
+  id,
+  className,
+  children,
+}: {
+  id: string;
+  className: string;
+  children: ReactNode;
+}) => (
+  <div className={cx("arrive px-5", className)}>
+    <Fault id={id}>{children}</Fault>
+  </div>
+);
+
+const UNDER = "border-line border-b py-2";
+
 /** A new message from an inbox. It leaves at once, unless two people approve what the inbox sends. */
 export function Compose({
   from,
@@ -131,10 +159,14 @@ export function Compose({
     group: "Mail",
     run: () => setOpen(true),
   });
-  const wrong = wrongAddresses(send.error);
+  const refused = wrongAddresses(send.error);
   useEffect(() => {
-    if (wrong) first.current?.focus();
-  }, [wrong]);
+    if (refused) first.current?.focus();
+  }, [refused]);
+  const [toLine, toFault] = useFault<HTMLDivElement>();
+  const [subjectLine, subjectFault] = useFault<HTMLDivElement>();
+  const [textBox, textFault] = useFault<HTMLDivElement>();
+  const wrong = refused ?? toFault;
   return (
     <Dialog.Root
       open={open}
@@ -152,9 +184,8 @@ export function Compose({
         </Button>
       </Tooltip>
       <Dialog.Popup wide initialFocus={first}>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
+        <Form
+          onSubmit={() => {
             if (reading) return;
             send.mutate({
               from,
@@ -168,7 +199,7 @@ export function Compose({
             <Dialog.Title>New message</Dialog.Title>
             <span className="min-w-0 truncate text-muted">{`from ${from}`}</span>
           </div>
-          <div className={LINE}>
+          <div ref={toLine} className={LINE}>
             <label className="w-14 shrink-0 text-muted" htmlFor={`${id}-to`}>
               To
             </label>
@@ -187,16 +218,11 @@ export function Compose({
             />
           </div>
           {wrong ? (
-            <p
-              id={`${id}-wrong`}
-              role="alert"
-              className="arrive flex items-start gap-1.5 border-line border-b px-5 py-2 text-fail text-sm"
-            >
-              <CircleAlert size={14} aria-hidden className="mt-0.5 shrink-0" />
-              <span className="min-w-0 [overflow-wrap:anywhere]">{wrong}</span>
-            </p>
+            <Wrong id={`${id}-wrong`} className={UNDER}>
+              {wrong}
+            </Wrong>
           ) : null}
-          <div className={LINE}>
+          <div ref={subjectLine} className={LINE}>
             <label className="w-14 shrink-0 text-muted" htmlFor={`${id}-subject`}>
               Subject
             </label>
@@ -205,22 +231,38 @@ export function Compose({
               dir="auto"
               required
               autoComplete="off"
+              aria-invalid={subjectFault ? true : undefined}
+              aria-describedby={subjectFault ? `${id}-subject-wrong` : undefined}
               className={INNER}
               value={draft.subject}
               onChange={(e) => set({ subject: e.currentTarget.value })}
             />
           </div>
-          <textarea
-            dir="auto"
-            required
-            aria-label="Message"
-            placeholder="Message"
-            className="field-sizing-content scroll-quiet block max-h-[50dvh] min-h-56 w-full resize-none bg-transparent px-5 py-4 text-read outline-none pointer-coarse:text-[16px]"
-            value={draft.text}
-            onChange={(e) => set({ text: e.currentTarget.value })}
-            onKeyDown={submitKeys}
-          />
-          {(send.error && !wrong) || findings.length || sendingOff ? (
+          {subjectFault ? (
+            <Wrong id={`${id}-subject-wrong`} className={UNDER}>
+              {subjectFault}
+            </Wrong>
+          ) : null}
+          <div ref={textBox}>
+            <textarea
+              dir="auto"
+              required
+              aria-label="Message"
+              aria-invalid={textFault ? true : undefined}
+              aria-describedby={textFault ? `${id}-text-wrong` : undefined}
+              placeholder="Message"
+              className="field-sizing-content scroll-quiet block max-h-[50dvh] min-h-56 w-full resize-none bg-transparent px-5 py-4 text-read outline-none pointer-coarse:text-[16px]"
+              value={draft.text}
+              onChange={(e) => set({ text: e.currentTarget.value })}
+              onKeyDown={submitKeys}
+            />
+          </div>
+          {textFault ? (
+            <Wrong id={`${id}-text-wrong`} className="pb-4">
+              {textFault}
+            </Wrong>
+          ) : null}
+          {(send.error && !refused) || findings.length || sendingOff ? (
             <div className="flex flex-col gap-3 px-5 pb-4">
               <FormError title="The message was not sent." error={send.error} fields={["to"]} />
               <Findings of={findings} />
@@ -250,7 +292,7 @@ export function Compose({
               {findings.length ? "Send anyway" : "Send message"}
             </Button>
           </Dialog.Footer>
-        </form>
+        </Form>
       </Dialog.Popup>
     </Dialog.Root>
   );

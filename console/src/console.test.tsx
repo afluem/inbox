@@ -1730,7 +1730,8 @@ test("creating the first account ends at the inboxes, however late the instance 
     type(/^Password/, "a password of the test");
     press("Create account");
     await waitFor(() => expect(router.state.location.pathname).toBe("/inboxes"));
-    expect(await screen.findByRole("heading", { name: "Inboxes" })).toBeTruthy();
+    const title = await screen.findByRole("heading", { name: "Inboxes" });
+    await waitFor(() => expect(document.activeElement).toBe(title));
     cleanup();
   }
 }, 30_000);
@@ -2256,8 +2257,9 @@ test("a cell that is cut shows the whole of it with the focus on it", async () =
   await waitFor(() => expect(screen.getAllByText(url)).toHaveLength(2));
 });
 
-test("first steps lead to the first approval, until a person hides them", async () => {
-  localStorage.clear();
+test("first steps lead to the first approval, until a person hides them for their account", async () => {
+  const account = { email: instance.email, role: "admin", passkeys: [], notices: false };
+  replies["GET /v1/account"] = account;
   replies["GET /v1/instance"] = { ...instance, sending: "off", relay: undefined };
   replies["GET /v1/activity"] = page();
   const router = open("/inboxes");
@@ -2292,9 +2294,18 @@ test("first steps lead to the first approval, until a person hides them", async 
   expect(screen.queryByText("Receive mail from the internet")).toBeNull();
   expect(screen.getAllByLabelText("Done")).toHaveLength(2);
   expect(screen.queryByRole("button", { name: "Open Review" })).toBeNull();
+  replies["PATCH /v1/account"] = () => {
+    replies["GET /v1/account"] = { ...account, first_steps_hidden: true };
+    return { ...account, first_steps_hidden: true };
+  };
   press("Hide");
+  await waitFor(() => expect(screen.queryByText("First steps")).toBeNull());
+  expect(bodyOf("PATCH /v1/account")).toEqual({ first_steps_hidden: true });
+  expect(localStorage.getItem("inbox.first-steps-hidden")).toBeNull();
+  cleanup();
+  open("/inboxes");
+  await screen.findByRole("link", { name: inbox.address });
   expect(screen.queryByText("First steps")).toBeNull();
-  localStorage.clear();
 });
 
 test("the agents page says when one connects", async () => {
@@ -3470,4 +3481,206 @@ test("a wrong address of a new message is named under To, in one sentence", asyn
   });
   expect(screen.queryByText("The message was not sent.")).toBeNull();
   await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("To")));
+});
+
+test("both queues say why each message waits, in the words of the instance", async () => {
+  replies["GET /v1/messages"] = page({ ...summary(waiting), reason: waiting.reason });
+  open("/review?tab=approve");
+  const row = await screen.findByRole("link", { name: /Order 4821/ });
+  expect(within(row).getByText("This inbox sends only after a person approves")).toBeTruthy();
+  cleanup();
+  replies["GET /v1/messages"] = page({
+    ...summary(heldMail),
+    reason: "example.org did not send this message",
+    warnings: ["name_of_another"],
+  });
+  open("/review?tab=held");
+  const held = await screen.findByRole("link", { name: /Order 4821/ });
+  expect(within(held).getByText("example.org did not send this message")).toBeTruthy();
+  expect(within(held).queryByText("Has the name of another sender")).toBeNull();
+});
+
+test("Review counts what waits for the person, without what they approved already", async () => {
+  replies["GET /v1/instance"] = { ...instance, waiting_approval: 3, waiting_for_you: 1, held: 2 };
+  open("/review?tab=approve");
+  const review = (await screen.findAllByRole("link", { name: /^Review/ }))[0] as HTMLElement;
+  expect(within(review).getByText("3")).toBeTruthy();
+  const tab = screen.getByRole("link", { name: /^To approve/ });
+  expect(within(tab).getByText("1")).toBeTruthy();
+  cleanup();
+  replies["GET /v1/instance"] = { ...instance, waiting_approval: 2, waiting_for_you: 0, held: 1 };
+  replies["GET /v1/messages"] = page(summary(heldMail));
+  const router = open("/review");
+  await waitFor(() => expect(router.state.location.search).toEqual({ tab: "held" }));
+});
+
+test("the activity says that a message was refused while sending is off", async () => {
+  replies["GET /v1/activity"] = page({
+    at: AT,
+    actor: "Claude Code",
+    actor_kind: "agent",
+    action: "message.refused",
+    subject: "",
+    detail: "to ana@example.org from trial@localhost, sending is off",
+  });
+  open("/activity");
+  const what = await screen.findByText("Refused a message");
+  expect(what.textContent).toBe(
+    "Refused a message to ana@example.org from trial@localhost, sending is off",
+  );
+});
+
+test("the Server record of a domain has the addresses of the instance to copy", async () => {
+  const server = {
+    name: "Server",
+    host: "A inbox.example.com",
+    expected: "The address of this server",
+    hint: true,
+    status: "fail",
+    detail: "No A or AAAA record",
+  };
+  replies["GET /v1/domains"] = page({
+    ...direct,
+    records: [{ ...server, ipv4: "203.0.113.7", ipv6: "2001:db8::7" }],
+  });
+  open("/domains/inbox.example.com");
+  const four = await screen.findByText("203.0.113.7");
+  expect(four.closest("button")?.getAttribute("title")).toBe("Copy");
+  const six = screen.getByText("2001:db8::7");
+  expect(six.closest("button")).toBeTruthy();
+  expect(six.closest("button")?.parentElement?.textContent).toBe("AAAA2001:db8::7");
+  expect(screen.queryByText("The IP address of this server")).toBeNull();
+});
+
+test("the account menu leads to the documentation of the version, at the page about the one on screen", async () => {
+  const docs = "https://github.com/afluem/inbox/blob/v0.11.0/docs";
+  replies["GET /v1/instance"] = { ...instance, docs_url: docs };
+  const router = open("/agents");
+  fireEvent.click(await screen.findByRole("button", { name: /ana@example.com/ }));
+  const link = await screen.findByRole("menuitem", { name: "Documentation" });
+  expect(link.getAttribute("href")).toBe(`${docs}/agents.md`);
+  expect(link.getAttribute("target")).toBe("_blank");
+  fireEvent.keyDown(link, { key: "Escape" });
+  await router.navigate({ to: "/review" });
+  fireEvent.click(await screen.findByRole("button", { name: /ana@example.com/ }));
+  expect(
+    (await screen.findByRole("menuitem", { name: "Documentation" })).getAttribute("href"),
+  ).toBe(`${docs}/mail.md#what-a-person-looks-at-first`);
+  cleanup();
+  replies["GET /v1/instance"] = instance;
+  open("/agents");
+  fireEvent.click(await screen.findByRole("button", { name: /ana@example.com/ }));
+  await screen.findByRole("menuitem", { name: "Account" });
+  expect(screen.queryByRole("menuitem", { name: "Documentation" })).toBeNull();
+});
+
+test("a toast covers nothing, so the keys of a message work while one shows", async () => {
+  const toast = document.createElement("div");
+  toast.setAttribute("role", "dialog");
+  toast.setAttribute("aria-modal", "false");
+  document.body.append(toast);
+  try {
+    replies["POST /v1/messages/msg_2/approve"] = { ...waiting, status: "queued" };
+    open("/threads/thr_1?review=approve#msg_2");
+    await screen.findByRole("button", { name: "Approve and send" });
+    fireEvent.keyDown(document.body, { key: "x" });
+    expect(await screen.findByRole("dialog", { name: "Reject message?" })).toBeTruthy();
+    cleanup();
+    const router = open("/threads/thr_1?review=approve#msg_2");
+    await screen.findByRole("button", { name: "Approve and send" });
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/review"));
+  } finally {
+    toast.remove();
+  }
+});
+
+test("the history of a message calls what waits by the name its queue has", async () => {
+  replies["GET /v1/messages/msg_2/history"] = page({
+    at: AT,
+    kind: "waiting_approval",
+    actor_kind: "system",
+    actor: "instance",
+    evidence: { reason: waiting.reason },
+  });
+  open("/threads/thr_1");
+  await screen.findByText("I sent two new ones.");
+  fireEvent.click(screen.getAllByRole("button", { name: /Details/ }).at(-1) as HTMLElement);
+  const history = await screen.findByRole("list", { name: "History" });
+  expect(within(history).getByText("To approve")).toBeTruthy();
+  expect(screen.queryByText("Waits for approval")).toBeNull();
+});
+
+test("a message without a subject says so among what the instance found, once", async () => {
+  const unnamed: Message = {
+    ...looked,
+    subject: "",
+    reason: "This inbox sends only after a person approves. This message has no subject",
+    review: {
+      ...looked.review,
+      findings: [
+        { check: "send_policy", detail: "This inbox sends only after a person approves" },
+        { check: "no_subject", detail: "This message has no subject" },
+      ],
+    } as Message["review"],
+  };
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [unnamed] };
+  open("/threads/thr_1");
+  const found = await screen.findByLabelText("What the instance found");
+  expect(within(found).getByText("Subject")).toBeTruthy();
+  expect(within(found).getByText("Recipients see no subject")).toBeTruthy();
+  expect(screen.getByText("This inbox sends only after a person approves")).toBeTruthy();
+  expect(screen.queryByText(/This message has no subject/)).toBeNull();
+});
+
+test("a new message says in the words of the console what it lacks, at each field", async () => {
+  open("/inboxes/support@inbox.example.com");
+  fireEvent.click(await screen.findByRole("button", { name: "Compose" }));
+  press("Send message");
+  expect(await screen.findAllByText("Fill this in.")).toHaveLength(3);
+  expect(calls.some((c) => c.route === "POST /v1/messages/check")).toBe(false);
+  expect(document.activeElement).toBe(screen.getByLabelText("To"));
+  expect(screen.getByLabelText("To").closest("form")?.noValidate).toBe(true);
+  fireEvent.input(screen.getByLabelText("To"), { target: { value: "tiago@example.org" } });
+  expect(screen.getAllByText("Fill this in.")).toHaveLength(2);
+});
+
+test("a decision that fails interrupts a screen reader, and a reply and a rejection check themselves", async () => {
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [received, waiting] };
+  replies["POST /v1/messages/msg_2/approve"] = () =>
+    problem(409, "daily_limit", "this inbox sent its 100 messages of today");
+  open("/threads/thr_1");
+  await screen.findByText("I sent two new ones.");
+  expect(screen.getByLabelText(/^Reply to/).closest("form")?.noValidate).toBe(true);
+  press("Approve and send");
+  const failure = await screen.findByText("Nothing was decided.");
+  expect(failure.closest('[role="alert"]')).toBeTruthy();
+  press("Reject");
+  const dialog = await screen.findByRole("dialog", { name: "Reject message?" });
+  expect(dialog.querySelector("form")?.noValidate).toBe(true);
+});
+
+test("the skip link goes to the thread while one is open, and to the list without one", async () => {
+  open("/review?tab=approve");
+  await screen.findByRole("link", { name: /Order 4821/ });
+  fireEvent.click(screen.getByRole("button", { name: "Skip to content" }));
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Messages");
+  fireEvent.click(screen.getByRole("link", { name: /Order 4821/ }));
+  await screen.findByRole("article", { name: "To approve, Order 4821" });
+  expect(document.querySelectorAll("#content")).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Skip to content" }));
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Thread");
+});
+
+test("a thread that its list does not have gives the focus to the title of the list when it closes", async () => {
+  replies["GET /v1/messages"] = page();
+  replies["GET /v1/threads/thr_1"] = { id: "thr_1", data: [received] };
+  const router = open("/threads/thr_1?review=approve");
+  const subject = await screen.findByRole("heading", { name: "Order 4821" });
+  await waitFor(() => expect(document.activeElement).toBe(subject));
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await waitFor(() => expect(router.state.location.pathname).toBe("/review"));
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Review" })),
+  );
 });

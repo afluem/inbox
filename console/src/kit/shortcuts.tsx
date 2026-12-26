@@ -35,7 +35,9 @@ const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
-const covered = () => Boolean(document.querySelector('[role="dialog"], [role="menu"]'));
+/** Whether a dialog or a menu covers the page, so that a key is not meant for what is under it. A toast covers nothing, and does not count. */
+export const covered = () =>
+  Boolean(document.querySelector('[role="dialog"]:not([aria-modal="false"]), [role="menu"]'));
 
 /** Runs the shortcuts of what is on screen, and lists them with "?". */
 export function ShortcutsProvider({ children }: { children: ReactNode }) {

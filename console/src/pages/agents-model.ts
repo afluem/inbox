@@ -64,7 +64,7 @@ export function guides(url: string): Guide[] {
             code: JSON.stringify({ mcpServers: { inbox: { url } } }, null, 2),
           },
         },
-        { title: "Log in", detail: `In Cursor Settings > MCP, connect inbox. ${LOG_IN}` },
+        { title: "Log in", detail: LOG_IN },
       ],
     },
     {
@@ -84,12 +84,17 @@ export function guides(url: string): Guide[] {
       steps: [
         {
           title: "Add the server",
+          detail:
+            "Run MCP: Add Server from the Command Palette, choose HTTP and enter the address, or write the file yourself.",
           code: {
             file: ".vscode/mcp.json",
             code: JSON.stringify({ servers: { inbox: { type: "http", url } } }, null, 2),
           },
         },
-        { title: "Log in", detail: `Choose Start above inbox in mcp.json. ${LOG_IN}` },
+        {
+          title: "Log in",
+          detail: `A browser window opens on the first connection to the server. ${LOG_IN}`,
+        },
       ],
     },
     {

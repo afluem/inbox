@@ -381,6 +381,7 @@ export function MailPage({
 
   const left = useRef<Left>(undefined);
   if (current) left.current = { id: current.id, index };
+  else if (thread) left.current ??= { index: -1 };
   const origin = useRef<{ thread: string; href: string }>(undefined);
   if (!thread) origin.current = undefined;
   else if (current) origin.current = { thread, href: threadPath(thread, current.id, place) };
@@ -535,7 +536,11 @@ export function MailPage({
         <LoadFailed what="The inbox" error={inbox.error} />
       ) : place.view === "rules" && !thread ? (
         <main className="scroll-quiet relative min-h-0 flex-1 scroll-pb-20 overflow-y-auto [view-transition-name:page]">
-          <div className="mx-auto flex max-w-[600px] flex-col gap-6 px-4 pt-6 pb-16 sm:pt-10">
+          <div
+            id="content"
+            tabIndex={-1}
+            className="mx-auto flex max-w-[600px] flex-col gap-6 px-4 pt-6 pb-16 outline-none sm:pt-10"
+          >
             <h1 tabIndex={-1} className="font-medium text-2xl outline-none">
               Rules
             </h1>

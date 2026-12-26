@@ -70,8 +70,8 @@ export interface Entry {
   would?: Summary["would_have"];
   approvals?: Summary["approvals"];
   approvals_needed?: Summary["approvals_needed"];
-  /** The first thing that speaks against believing a received message. */
-  warning?: string;
+  /** Why a message waits for a person, or else the first thing that speaks against believing a received one. */
+  reason?: string;
 }
 
 const entryOf = (m: Summary, place: Place) => ({
@@ -87,7 +87,7 @@ const entryOf = (m: Summary, place: Place) => ({
   would: m.would_have,
   approvals: m.approvals,
   approvals_needed: m.approvals_needed,
-  warning: m.warnings?.[0] && warningWord(m.warnings[0]),
+  reason: m.reason || (m.warnings?.[0] && warningWord(m.warnings[0])),
   messages: 1,
   href: threadPath(m.thread_id, m.id, place),
 });
@@ -246,11 +246,11 @@ function Row({
         {place.view === "approve" && approval && !verdict ? (
           <Status status={approval.kind}>{approval.word}</Status>
         ) : null}
-        {place.view === "held" && entry.warning && !verdict ? (
+        {(place.view === "approve" || place.view === "held") && entry.reason && !verdict ? (
           <span className="inline-flex min-w-0 items-center gap-1.5 text-muted text-sm @3xl:max-w-64">
             <StatusIcon status="warn" className="shrink-0" />
             <span dir="auto" className="truncate">
-              {entry.warning}
+              {entry.reason}
             </span>
           </span>
         ) : null}
@@ -293,7 +293,11 @@ function QueueTabs({
   onSearch: (q: string) => void;
 }) {
   const tabs = [
-    { id: "approve", label: "To approve", count: instance?.waiting_approval },
+    {
+      id: "approve",
+      label: "To approve",
+      count: instance?.waiting_for_you ?? instance?.waiting_approval,
+    },
     { id: "held", label: "Held", count: instance?.held },
   ] as const;
   const Heading = split ? "h2" : "h1";
@@ -336,9 +340,9 @@ interface Kept {
   top: number;
 }
 
-/** The row a person was at before a thread covered the list: its entry, and where it stood. */
+/** The row a person was at before a thread covered the list: its entry, and where it stood, which is nowhere for a thread the list does not have. */
 export interface Left {
-  id: string;
+  id?: string;
   index: number;
 }
 
@@ -370,7 +374,7 @@ export function MailList({
   split: boolean;
   /** What to do about an inbox without mail. */
   action?: ReactNode;
-  /** Gives, once, the row of the thread that was open, which gets the focus when no control has it. */
+  /** Gives, once, the row of the thread that was open, which gets the focus when no control has it; without that row, the title of the list gets it. */
   left?: () => Left | undefined;
   onSearch: (q: string) => void;
 }) {
@@ -436,7 +440,8 @@ export function MailList({
     if (!was || (active && active !== document.body && active.isConnected)) return;
     const all = rowsIn(rows.current);
     const row =
-      all.find((r) => r.dataset.id === was.id) ?? all[Math.min(was.index, all.length - 1)];
+      all.find((r) => r.dataset.id === was.id) ??
+      (was.index < 0 ? undefined : all[Math.min(was.index, all.length - 1)]);
     (row ?? heading.current)?.focus({ preventScroll: true });
   }, [open]);
 
@@ -445,9 +450,11 @@ export function MailList({
   const sendingOff = instance.data?.sending === "off";
   return (
     <section
+      id={open ? undefined : "content"}
+      tabIndex={-1}
       aria-label="Messages"
       className={cx(
-        "@container flex min-h-0 min-w-0 flex-col bg-surface [--gutter:max(1rem,calc((100cqw-1180px)/2))] [view-transition-name:mail-list]",
+        "@container flex min-h-0 min-w-0 flex-col bg-surface outline-none [--gutter:max(1rem,calc((100cqw-1180px)/2))] [view-transition-name:mail-list]",
         split ? "w-[360px] shrink-0 border-line border-r" : "flex-1",
       )}
     >

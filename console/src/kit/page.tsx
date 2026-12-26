@@ -6,11 +6,8 @@ import { A } from "./link.tsx";
 import { Skeleton } from "./skeleton.tsx";
 import { StatusIcon } from "./status.tsx";
 
-/** Where the page itself starts, after what every page has around it. */
-const contentOf = () =>
-  document.querySelector<HTMLElement>('section[aria-label="Thread"]') ??
-  document.getElementById("content") ??
-  document.querySelector<HTMLElement>("main");
+/** Where the page itself starts, after what every page has around it: what carries the id `content`, which is the thread while one is open. */
+const contentOf = () => document.getElementById("content") ?? document.querySelector("main");
 
 /** The first stop of the Tab key, seen only with the focus on it: it goes past the navigation to the page. */
 export function SkipLink() {

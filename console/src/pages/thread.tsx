@@ -59,10 +59,12 @@ import {
   Checkbox,
   CopyButton,
   CopyValue,
+  covered,
   cx,
   Dialog,
-  EmptyState,
+  Fault,
   Field,
+  Form,
   Kbd,
   KeyValue,
   type KeyValueItem,
@@ -75,6 +77,7 @@ import {
   Textarea,
   Timestamp,
   Tooltip,
+  useFault,
   useShortcut,
 } from "../kit/index.ts";
 import { type Going, type Place, SENDING, threadPath } from "../paths.ts";
@@ -83,6 +86,7 @@ import {
   Confirm,
   FormError,
   isStill,
+  LoadFailed,
   Proof,
   submitKeys,
   useAction,
@@ -172,10 +176,8 @@ function Reject({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Popup>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
+        <Form
+          onSubmit={() => {
             onOpenChange(false);
             onReject(note);
           }}
@@ -208,7 +210,7 @@ function Reject({
               </span>
             </Button>
           </Dialog.Footer>
-        </form>
+        </Form>
       </Dialog.Popup>
     </Dialog.Root>
   );
@@ -216,7 +218,7 @@ function Reject({
 
 /** Whether something covers the page or takes what a person types, so that a key is not meant for a message. */
 const elsewhere = () =>
-  Boolean(document.querySelector('[role="dialog"]:not([aria-modal="false"]), [role="menu"]')) ||
+  covered() ||
   (document.activeElement instanceof HTMLElement &&
     (document.activeElement.isContentEditable ||
       /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)));
@@ -940,6 +942,8 @@ function Reply({
   const admin = useRole("admin");
   const domains = useQuery(domainsQuery()).data?.data;
   const field = useRef<HTMLTextAreaElement>(null);
+  const [box, fault] = useFault<HTMLDivElement>();
+  const wrong = useId();
   const address = to.reply_to || to.from.address;
   const others = othersOf(to, address);
   const { send, findings, reading, changed } = useSend({
@@ -970,11 +974,10 @@ function Reply({
       />
     );
   return (
-    <form
+    <Form
       className="flex flex-col gap-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (reading) return;
+      onSubmit={() => {
+        if (reading || !text.trim()) return;
         send.mutate({ in_reply_to: to.id, text, ...(everyone ? { reply_all: true } : {}) });
       }}
     >
@@ -995,12 +998,17 @@ function Reply({
           }}
         />
       ) : null}
-      <div className="flex items-end gap-2 rounded-xl border border-control bg-surface p-1.5 pl-3.5 shadow-control focus-within:border-focus focus-within:outline-1 focus-within:outline-focus">
+      <div
+        ref={box}
+        className="flex items-end gap-2 rounded-xl border border-control bg-surface p-1.5 pl-3.5 shadow-control focus-within:border-focus focus-within:outline-1 focus-within:outline-focus"
+      >
         <textarea
           ref={field}
           dir="auto"
           required
           rows={1}
+          aria-invalid={fault ? true : undefined}
+          aria-describedby={fault ? wrong : undefined}
           aria-label={`Reply to ${address}`}
           placeholder={`Reply to ${address}`}
           className="field-sizing-content scroll-quiet block max-h-[40dvh] min-h-8 w-full min-w-0 resize-none bg-transparent py-1.5 outline-none placeholder:truncate pointer-coarse:min-h-10 pointer-coarse:py-2 pointer-coarse:text-[16px]"
@@ -1021,7 +1029,8 @@ function Reply({
           {findings.length ? "Send anyway" : "Send reply"}
         </Button>
       </div>
-    </form>
+      {fault ? <Fault id={wrong}>{fault}</Fault> : null}
+    </Form>
   );
 }
 
@@ -1037,41 +1046,6 @@ function BarButton({
         {children}
       </Button>
     </Tooltip>
-  );
-}
-
-/** What the pane of a thread says when it did not load, with another try and the way back. */
-function Failed({
-  error,
-  back,
-  toMessage,
-  trying,
-  onRetry,
-}: {
-  error: unknown;
-  back: string;
-  toMessage: boolean;
-  trying: boolean;
-  onRetry: () => void;
-}) {
-  const gone = error instanceof ApiError && error.status === 404;
-  return (
-    <EmptyState
-      title={gone ? "The thread does not exist." : "The thread did not load."}
-      description={gone ? undefined : errorText(error)}
-      action={
-        <span className="flex flex-wrap items-center justify-center gap-4">
-          {gone ? null : (
-            <Button loading={trying} onClick={onRetry}>
-              Load it again
-            </Button>
-          )}
-          <A href={back} className={LINK}>
-            {toMessage ? "Back" : "Back to the list"}
-          </A>
-        </span>
-      }
-    />
   );
 }
 
@@ -1222,12 +1196,15 @@ export function ThreadView({
     );
   else if (query.isError)
     content = (
-      <Failed
+      <LoadFailed
+        what="The thread"
         error={query.error}
-        back={back}
-        toMessage={toMessage}
-        trying={query.isFetching}
-        onRetry={() => void query.refetch()}
+        action={
+          <Button loading={query.isFetching} onClick={() => void query.refetch()}>
+            Load it again
+          </Button>
+        }
+        back={{ label: toMessage ? "Back" : "Back to the list", href: back }}
       />
     );
   else if (query.isPending)
@@ -1239,8 +1216,10 @@ export function ThreadView({
   return (
     <section
       ref={section}
+      id="content"
+      tabIndex={-1}
       aria-label="Thread"
-      className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface [view-transition-name:mail-thread]"
+      className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface outline-none [view-transition-name:mail-thread]"
     >
       <div className="flex h-12 shrink-0 items-center gap-0.5 border-line border-b px-2">
         <Tooltip label={backLabel} keys="escape">
@@ -1295,13 +1274,12 @@ export function ThreadView({
         <BarButton label="Next" keys="j" disabled={!after} onClick={() => after && go(after)}>
           <ChevronDown size={17} aria-hidden />
         </BarButton>
-        {first ? (
-          <CopyButton value={first.url.replace(/#.*$/, "")} label="Copy link" icon={Link2} />
-        ) : (
-          <Button size="sm" variant="ghost" iconOnly disabled aria-label="Copy link">
-            <Link2 size={14} aria-hidden />
-          </Button>
-        )}
+        <CopyButton
+          value={first?.url.replace(/#.*$/, "") ?? ""}
+          label="Copy link"
+          icon={Link2}
+          disabled={!first}
+        />
       </div>
       <div
         ref={pane}

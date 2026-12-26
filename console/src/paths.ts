@@ -44,11 +44,35 @@ export const inboxPath = (address: string, view?: View, q?: string) =>
 export const reviewPath = (queue: Queue, q?: string, chosen = queue === "held") =>
   `${REVIEW}${queryOf({ tab: chosen ? queue : undefined, q })}`;
 
-/** The queue Review opens: the one its address names, or else the one that has something waiting. */
-export const queueOf = (tab: unknown, waits: { waiting_approval: number; held: number }): Queue =>
-  tab === "held" || (tab !== "approve" && waits.waiting_approval === 0 && waits.held > 0)
+/** How many messages wait for the approval of the person who is logged in: the ones they approved, which wait for somebody else, do not count where the instance says so. */
+export const toApprove = (waits: { waiting_approval: number; waiting_for_you?: number }) =>
+  waits.waiting_for_you ?? waits.waiting_approval;
+
+/** The queue Review opens: the one its address names, or else the one that has something waiting for the person. */
+export const queueOf = (
+  tab: unknown,
+  waits: { waiting_approval: number; waiting_for_you?: number; held: number },
+): Queue =>
+  tab === "held" || (tab !== "approve" && toApprove(waits) === 0 && waits.held > 0)
     ? "held"
     : "approve";
+
+/** The page of the documentation that is about a page of the console, by the start of its path. */
+const DOCS: [path: string, page: string][] = [
+  [AGENTS, "agents.md"],
+  [KEYS, "api.md#keys"],
+  [WEBHOOKS, "api.md#webhooks"],
+  [PEOPLE, "people.md"],
+  [SETTINGS, "people.md#passkeys"],
+  [DOMAINS, "mail.md#the-records-of-a-domain"],
+  [SENDING, "mail.md#send"],
+  [ACTIVITY, "security.md#what-the-server-enforces"],
+  [REVIEW, "mail.md#what-a-person-looks-at-first"],
+];
+
+/** Where the documentation says more about the page at a path, under the address the instance gives for the version that runs. */
+export const docsPath = (docs: string, path: string) =>
+  `${docs}/${DOCS.find(([start]) => path === start || path.startsWith(`${start}/`))?.[1] ?? "mail.md"}`;
 
 export const domainPath = (name: string) => `${DOMAINS}/${encodeURIComponent(name)}`;
 
