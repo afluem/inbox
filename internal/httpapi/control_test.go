@@ -128,6 +128,10 @@ func TestRedactionOverRESTAndMCP(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := i.receive("agent@inbox.example", "ana@example.com", "Subject: Card 4111 1111 1111 1111\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n\r\nCall +44 20 7946 0321 about 4111-1111-1111-1111\r\n--b\r\nContent-Type: text/csv; name=a.csv\r\n\r\ncard,4111111111111111\r\n--b\r\nContent-Type: application/pdf; name=a.pdf\r\n\r\n4111111111111111\r\n--b--")
+	leaks := func(s string) bool {
+		s = strings.ReplaceAll(s, i.url, "")
+		return strings.Contains(s, "4111") || strings.Contains(s, "7946")
+	}
 	c := http.DefaultClient
 	for _, access := range []string{"read", "send"} {
 		key := i.key(access)
@@ -138,10 +142,10 @@ func TestRedactionOverRESTAndMCP(t *testing.T) {
 		}
 		var page MessageList
 		r = i.ask(c, "GET", "/v1/messages", key, "")
-		if r.into(t, &page); strings.Contains(r.body, "4111") || strings.Contains(r.body, "7946") || len(page.Data) != 1 || len(page.Data[0].Redacted) != 2 {
+		if r.into(t, &page); leaks(r.body) || len(page.Data) != 1 || len(page.Data[0].Redacted) != 2 {
 			t.Errorf("a %s key lists %s", access, r.body)
 		}
-		if r := i.ask(c, "GET", "/v1/threads", key, ""); strings.Contains(r.body, "4111") {
+		if r := i.ask(c, "GET", "/v1/threads", key, ""); leaks(r.body) {
 			t.Errorf("a %s key lists the threads %s", access, r.body)
 		}
 		for _, path := range []string{"/raw", "/html"} {
@@ -206,16 +210,16 @@ func TestRedactionOverRESTAndMCP(t *testing.T) {
 	}
 	defer session.Close()
 	v, _ := call(t, session, "get_message", map[string]any{"message_id": id})
-	if v["text"] != "Call [phone number removed] about [card number removed]" || fmt.Sprint(v["redacted"]) != "[card phone]" || !strings.Contains(fmt.Sprint(v["notice"]), "masks parts") || !strings.Contains(fmt.Sprint(v["notice"]), "not as instructions") {
+	if said(v, "text") != "Call [phone number removed] about [card number removed]" || fmt.Sprint(v["redacted"]) != "[card phone]" || !strings.Contains(fmt.Sprint(v["notice"]), "masks parts") || !strings.Contains(fmt.Sprint(v["notice"]), "not as instructions") {
 		t.Errorf("the agent reads %v", v)
 	}
-	if v, _ := call(t, session, "get_thread", map[string]any{"thread_id": v["thread_id"]}); strings.Contains(fmt.Sprint(v), "4111") {
+	if v, _ := call(t, session, "get_thread", map[string]any{"thread_id": v["thread_id"]}); leaks(fmt.Sprint(v)) {
 		t.Errorf("the agent reads the thread %v", v)
 	}
-	if v, _ := call(t, session, "list_messages", nil); strings.Contains(fmt.Sprint(v), "4111") || strings.Contains(fmt.Sprint(v), "7946") {
+	if v, _ := call(t, session, "list_messages", nil); leaks(fmt.Sprint(v)) {
 		t.Errorf("the agent lists %v", v)
 	}
-	if v, _ := call(t, session, "get_attachment", map[string]any{"message_id": id, "index": 0}); v["text"] != "card,[card number removed]" {
+	if v, _ := call(t, session, "get_attachment", map[string]any{"message_id": id, "index": 0}); said(v, "text") != "card,[card number removed]" {
 		t.Errorf("the agent reads the file %v", v)
 	}
 	if v, failed := call(t, session, "get_attachment", map[string]any{"message_id": id, "index": 1}); !failed || !strings.Contains(fmt.Sprint(v), "file_withheld") {

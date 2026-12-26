@@ -12,6 +12,7 @@ import {
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ask, client, type HistoryEvent, type Message } from "../api.ts";
 import {
+  ACCOUNT,
   approvalOf,
   approvedBy,
   checksOf,
@@ -21,6 +22,7 @@ import {
   nameOf,
   plural,
   reasonOf,
+  relationOf,
   STATUS,
   senderStatus,
   size,
@@ -206,6 +208,10 @@ function facts(m: Message): KeyValueItem[] {
   if (m.sent_at) items.push({ label: "Sent", value: stamp(m.sent_at) });
   const a = inbound ? m.authentication : undefined;
   if (a) items.push({ label: "Checks", value: checksOf(a) });
+  const relation = relationOf(m);
+  if (relation) items.push({ label: "Sender", value: relation });
+  if (m.account) items.push({ label: "Account", value: ACCOUNT[m.account] });
+  if (m.codes?.length && m.expected) items.push({ label: "Code", value: "An agent waited for it" });
   if (m.removed_characters)
     items.push({ label: "Removed", value: plural(m.removed_characters, "invisible character") });
   return items;

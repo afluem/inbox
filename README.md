@@ -27,8 +27,9 @@ enforced by the server, not by the prompt.
   Cloud, Azure and Cloudflare, and an installer for any Linux server.
 - **Any team.** Administrators, approvers and readers, for every inbox or
   some, with passkeys, and each message says who approved it.
-- **Mail is untrusted input.** Mail that its sender's domain disowns is
-  held before an agent reads it, and text hidden in HTML is left out.
+- **Mail is untrusted input.** Mail that its sender's domain disowns, and mail
+  that can take over an account, is held before an agent reads it. Text hidden in
+  HTML is left out, and an agent can wait for a code without reading the message.
 
 ## Try it on your machine
 

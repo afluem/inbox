@@ -52,6 +52,7 @@ func (s *server) api(mux *http.ServeMux) huma.API {
 	api := humago.New(mux, cfg)
 	api.UseMiddleware(s.authenticate(api))
 	s.inboxes(api)
+	s.awaited(api)
 	s.messages(api)
 	s.webhooks(api)
 	s.console(api)
@@ -238,7 +239,8 @@ type Inbox struct {
 	Practice         bool             `json:"practice" doc:"While true, what agents and API keys write is kept with status practice and never leaves"`
 	Redactions       store.Redactions `json:"redactions" doc:"What is masked in the mail that agents, and API keys without manage access, read and search. To those callers patterns is always empty"`
 	Outgoing         store.Outgoing   `json:"outgoing" doc:"What makes a message of an agent or an API key wait for a person whatever send_policy says. To callers that read masked mail words is always empty"`
-	HoldWarnings     bool             `json:"hold_warnings" doc:"While true, received mail with a warning is held for a person, whoever sent it: hidden_text, hidden_text_possible, misleading_link or lookalike_of"`
+	Incoming         store.Incoming   `json:"incoming" doc:"What received mail is held for a person whatever receive_policy says"`
+	HoldWarnings     bool             `json:"hold_warnings" doc:"While true, received mail with something in warnings is held for a person, whoever sent it"`
 	WaitingApproval  int              `json:"waiting_approval" doc:"How many of its messages wait for approval"`
 	Held             int              `json:"held" doc:"How many messages are held for a person"`
 	PracticeMessages int              `json:"practice_messages" doc:"How many messages were written in practice"`
@@ -252,7 +254,7 @@ func inboxView(i store.Inbox) Inbox {
 		ID: i.ID, Address: i.Address, Domain: i.Domain, Name: i.Name, ReceivePolicy: i.ReceivePolicy, SendPolicy: i.SendPolicy, Approvals: i.Approvals, Trusted: i.Trusted,
 		DailyLimit: i.DailyLimit, WaitingApproval: i.Waiting, Held: i.Held, CreatedBy: i.CreatedBy, CreatedAt: i.CreatedAt,
 		Practice: i.Practice, Redactions: redactionsView(i.Redactions), HoldWarnings: i.HoldWarnings, PracticeMessages: i.Practiced,
-		Outgoing: outgoingView(i.Outgoing),
+		Outgoing: outgoingView(i.Outgoing), Incoming: incomingView(i.Incoming),
 	}
 	if !i.LastAt.IsZero() {
 		v.LastMessageAt = &i.LastAt
@@ -301,6 +303,7 @@ type InboxChanges struct {
 	Redactions    *store.Redactions `json:"redactions,omitempty" doc:"What to mask in the mail agents read, replacing both lists and unmasked_files"`
 	HoldWarnings  *bool             `json:"hold_warnings,omitempty" doc:"Whether received mail with a warning is held for a person"`
 	Outgoing      *store.Outgoing   `json:"outgoing,omitempty" doc:"What makes a message of an agent or an API key wait for a person whatever send_policy says, replacing all of it"`
+	Incoming      *store.Incoming   `json:"incoming,omitempty" doc:"What received mail is held for a person whatever receive_policy says, replacing all of it"`
 }
 
 // Waited is the answer of a wait.

@@ -31,7 +31,7 @@ key may do, with its `limits`, its `usage` in the last 24 hours and what is
 
 A person may give a key (`limits` in `POST /v1/keys`, `PATCH /v1/keys/{id}`)
 or a connected agent (the consent page, `PATCH /v1/agents/{id}`) limits of
-its own, beside the rules of the inboxes. `PATCH` replaces all three: one
+its own, beside the rules of the inboxes. `PATCH` replaces them all: one
 that is absent is lifted.
 
 | Limit | Means |
@@ -39,6 +39,20 @@ that is absent is lifted.
 | `daily_messages` | the most messages it writes in 24 hours, 0 to 100000 |
 | `daily_new_recipients` | the most addresses it writes to in 24 hours that never wrote to the inbox, counted once each |
 | `recipient_domains` | the only domains it writes to, up to 100, as `example.com` or `*.example.com` for the subdomains of one |
+| `reads` | how much it reads of a received message: `everything`, also when absent; `text`, without the links and the files; or `facts` |
+
+With `facts` it gets the sender, the checks, the `relation`, the `warnings`, the
+time and the size, and no word of a sender: no subject, name, text, code, link or
+file name, and of what another server said only the codes, such as `550 5.7.1`.
+A search answers `403 reads_facts` and a download `403 reads_less`.
+
+With `text` it gets `[link withheld]` in place of each address in the text, and a
+search finds whole words and whole numbers only. A word that mixes letters and
+digits, as the secret of a link does, answers `403 reads_less`.
+
+Either way a key that reads less than everything cannot add, change or test a
+webhook, which would get the rest: that answers `403 reads_less`. The codes it [waits for](#wait-for-a-code) still come. `not_shown` in a message
+says what is missing.
 
 A message past a limit is not refused and not dropped: it gets
 `waiting_approval`, a `reason` that names the limit, and `limit` with its
@@ -81,6 +95,29 @@ while True:
 
 `watch` of the [clients](#api) is this loop, and goes on while the instance is
 away.
+
+### Wait for a code
+
+`POST /v1/inboxes/{inbox}/wait-for-code` with the domain of a service in `from`
+answers when that service sends a one-time code or a link, or after `timeout`
+seconds:
+
+```json
+{ "timed_out": false, "cursor": "2a", "code": { "message_id": "msg_06ha7adah4eapsnqsme7qbts6m", "from": "no-reply@example.org", "relation": "first", "codes": ["482913"], "links": [], "created_at": "2026-12-23T16:08:55.177Z" } }
+```
+
+It takes only mail that was verified for that organization, and answers with no
+word of it. When `from` names a host such as `login.example.org` and the code
+comes from another one under `example.org`, `warnings` has `other_host`: at some
+services each customer writes from a host of its own. `links` has the links that go to the same organization, and
+`other_links` how many go elsewhere. Without a code, `detail` says what came
+instead: nothing, a message that could not be verified, or one that is held.
+`after` works as in the other wait, and without it the last five minutes count
+too.
+
+The call also tells the instance that somebody asked: in an inbox that masks
+[codes nobody asked for](#masked-mail), the codes of that organization are shown
+from then on for 30 minutes, and **Activity** has `code.awaited`.
 
 ## Send
 
@@ -260,6 +297,7 @@ list, and `unmasked_files`, for [files](#files) that cannot be masked.
 | `iban` | an IBAN that passes its check | `[IBAN removed]` |
 | `phone` | a number with `+`, with an area code in parentheses, one that starts with 0, or three, three and four digits | `[phone number removed]` |
 | `code` | the one-time codes of a message whose sender is not verified, also where a later message of the thread repeats one | `[code removed]`, and no `codes` |
+| `unexpected_code` | those, and the one-time codes of a verified sender when no agent [waited for one](#wait-for-a-code) of its organization | the same |
 | a pattern | a word or a phrase in any case; `*` stands for characters that are not spaces, as in `ACC-*` | `[text removed]` |
 
 There are up to 50 patterns of up to 100 characters, each with at least 3
@@ -299,13 +337,20 @@ its name, its size and `"withheld": true`, and its download answers
 `"unmasked_files": true` in `redactions`, by a person, agents get such
 files as they came.
 
+## Mail that is held
+
+`incoming` in `PATCH /v1/inboxes/{inbox}`, by a person, has two rules on what
+arrives, whoever sent it. `hold_account_mail`, on from the start, holds [mail that
+can take over an account](mail.md#mail-that-can-take-over-an-account).
+`hold_senders` names up to 500 addresses and domains whose mail is always held,
+written like the trusted list, and wins over it.
+
 ## Mail with a warning
 
 `"hold_warnings": true` in `PATCH /v1/inboxes/{inbox}`, by a person, holds
-each received message that has a warning, whoever sent it:
-`misleading_link`, `lookalike_of`, `hidden_text` or `hidden_text_possible`.
-`reason` says which one it was. It is off until a person turns it on, since
-newsletters often have one.
+each received message that has something in [`warnings`](mail.md#who-a-sender-is),
+whoever sent it. `reason` says what it was. It is off until a person turns it on,
+since newsletters often have one.
 
 ## Notices
 

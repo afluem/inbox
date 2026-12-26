@@ -48,6 +48,9 @@ func (s *Service) Original(ctx context.Context, a Actor, ref string) (store.Mess
 	if err != nil || a.Kind == Person {
 		return m, err
 	}
+	if notShown[a.reads] != nil {
+		return store.Message{}, refuse(http.StatusForbidden, "reads_less", "%s reads only a part of each message, so the message as it came is for a person", a.Name)
+	}
 	if a.masked() && !m.Masks.Empty() {
 		return store.Message{}, refuse(http.StatusForbidden, "redacted", "this inbox masks parts of its mail for %s, so the message as it came is for a person or an API key with manage access; read its text instead", a.Name)
 	}
@@ -64,7 +67,7 @@ type cover struct {
 func coverOf(m store.Message) *cover {
 	c := &cover{masker: redact.New(m.Masks.Kinds, m.Masks.Patterns)}
 	if c.masker.Has(redact.Code) {
-		c.codes = m.Unverified()
+		c.codes = m.Covered()
 	}
 	return c
 }
@@ -172,6 +175,7 @@ func covered(m store.Message, start string) store.Message {
 		}
 		m.Codes = left
 	}
+	m.Codes = slices.DeleteFunc(slices.Clone(m.Codes), func(code string) bool { return c.text(code) != code })
 	m.FoundIn = nil
 	m.WaitingReason, m.HeldReason, m.Error, m.Note = c.reason(m.WaitingReason), c.text(m.HeldReason), c.text(m.Error), c.text(m.Note)
 	m.Redacted = redact.Order(c.kinds)
@@ -184,6 +188,9 @@ func covered(m store.Message, start string) store.Message {
 // where only the start of the text is read, it gets none.
 func (s *Service) mask(ctx context.Context, a Actor, whole bool, list ...*store.Message) error {
 	if !a.masked() {
+		for _, m := range list {
+			*m = a.narrowed(*m)
+		}
 		return nil
 	}
 	var starts map[string]string
@@ -203,7 +210,7 @@ func (s *Service) mask(ctx context.Context, a Actor, whole bool, list ...*store.
 	}
 	var noted []*store.Message
 	for _, m := range list {
-		*m = covered(withhold(*m, starts[m.ID]))
+		*m = a.narrowed(covered(withhold(*m, starts[m.ID])))
 		m.Review = nil
 		if whole && slices.ContainsFunc(m.Redacted, func(k string) bool { return !slices.Contains(m.Masked, k) }) {
 			noted = append(noted, m)
@@ -231,10 +238,11 @@ func (s *Service) mask(ctx context.Context, a Actor, whole bool, list ...*store.
 }
 
 // quote notes in a new message the codes it repeats of one in its thread
-// whose sender could not be verified, so that they are masked in it too.
+// whose sender could not be verified, so that they are masked in it too,
+// and those of a verified one that nobody asked for.
 func quote(ctx context.Context, q store.Q, m *store.Message) error {
-	codes, err := store.UnverifiedCodes(ctx, q, m.ThreadID)
-	if err != nil || len(codes) == 0 {
+	unverified, others, err := store.CodesOf(ctx, q, m.ThreadID)
+	if err != nil || len(unverified)+len(others) == 0 {
 		return err
 	}
 	texts := []string{m.Subject, m.Text, m.FromName}
@@ -244,7 +252,8 @@ func quote(ctx context.Context, q store.Q, m *store.Message) error {
 	for _, f := range m.Attachments {
 		texts = append(texts, f.Filename)
 	}
-	m.QuotedCodes = redact.Quoted(strings.Join(texts, "\n"), codes)
+	said := strings.Join(texts, "\n")
+	m.QuotedCodes, m.QuotedOthers = redact.Quoted(said, unverified), redact.Quoted(said, others)
 	return nil
 }
 
@@ -308,8 +317,11 @@ func (s *Service) KeepIndexed(ctx context.Context, every time.Duration) {
 
 // subjectHas reports whether a message matches the subject a wait of who
 // reads masked text looks for.
-func subjectHas(m store.Message, part string) bool {
-	return strings.Contains(strings.ToLower(covered(withhold(m, "")).Subject), strings.ToLower(part))
+func (a Actor) subjectHas(m store.Message, part string) bool {
+	if a.masked() {
+		m = covered(withhold(m, ""))
+	}
+	return strings.Contains(strings.ToLower(a.narrowed(m).Subject), strings.ToLower(part))
 }
 
 // replyTitle answers the subject of an answer to r that a masked reader

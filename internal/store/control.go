@@ -28,10 +28,18 @@ const (
 	WouldWait = "waited"
 )
 
-// Limits are what a person lets one agent or one API key write, whatever
-// the rules of the inbox allow. A nil number and an empty list limit
-// nothing.
+// How much of a received message an agent or an API key reads.
+const (
+	ReadsEverything = "everything"
+	ReadsText       = "text"
+	ReadsFacts      = "facts"
+)
+
+// Limits are what a person lets one agent or one API key write and read,
+// whatever the rules of the inbox allow. A nil number and an empty list or
+// text limit nothing.
 type Limits struct {
+	Reads              string   `json:"reads,omitempty" enum:"everything,text,facts" doc:"How much of a received message it reads. everything, also when absent: all of it. text: its text without the links and the files. facts: what the instance knows, such as the sender, the checks and the time, and no word of the sender; the codes it asks for with a wait for a code still come"`
 	DailyMessages      *int     `json:"daily_messages,omitempty" minimum:"0" maximum:"100000" doc:"The most messages it writes in 24 hours before a person approves each; absent is no limit"`
 	DailyNewRecipients *int     `json:"daily_new_recipients,omitempty" minimum:"0" maximum:"100000" doc:"The most addresses that never wrote to the inbox it writes to in 24 hours before a person approves each message; absent is no limit"`
 	RecipientDomains   []string `json:"recipient_domains,omitempty" doc:"The only domains it writes to without a person, as example.com or *.example.com for the subdomains of one; absent is every domain"`
@@ -46,7 +54,7 @@ type Usage struct {
 
 // Redactions are what an inbox masks in the mail agents read.
 type Redactions struct {
-	Kinds    []string `json:"kinds" enum:"card,iban,phone,code" doc:"What is masked: card numbers that pass the Luhn check, IBANs that pass their check, phone numbers, and the one-time codes of senders that could not be verified"`
+	Kinds    []string `json:"kinds" enum:"card,iban,phone,code,unexpected_code" doc:"What is masked: card numbers that pass the Luhn check, IBANs that pass their check, phone numbers, and with code the one-time codes of senders that could not be verified. unexpected_code masks those and every other code that no agent waited for"`
 	Patterns []string `json:"patterns" doc:"Words to mask, in any case. A * stands for any characters that are not spaces"`
 
 	// UnmaskedFiles gives agents the files that cannot be masked.

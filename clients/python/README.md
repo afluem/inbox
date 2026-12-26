@@ -30,10 +30,13 @@ from afluem_inbox import Client
 inbox = Client()
 address = inbox.create_inbox()["address"]
 # Sign up somewhere with the address, and then:
-answer = inbox.wait(address, from_="example.org", timeout=120)
-if "message" in answer:
-    print(answer["message"]["codes"])
+answer = inbox.wait_for_code(address, "example.org", timeout=120)
+if "code" in answer:
+    print(answer["code"]["codes"], answer["code"]["links"])
 ```
+
+`wait_for_code` answers only with what a verified sender of that domain sent, and
+with no word around it. `wait` gives the whole message.
 
 ## Answer what arrives
 
@@ -82,7 +85,7 @@ deleting are not repeated.
 ## More
 
 The methods follow the [API](https://github.com/afluem/inbox/blob/main/docs/api.md):
-`me`, `inboxes`, `messages`, `message`, `history`, `attachment`, `threads`,
+`me`, `inboxes`, `wait`, `messages`, `message`, `history`, `attachment`, `threads`,
 `thread`, `webhooks` and those that create, change and delete. Lists are
 iterators over every page. A client may be used from several threads; in async
 code, call it with `asyncio.to_thread`. The types come from `openapi.json`.

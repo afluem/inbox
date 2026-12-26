@@ -17,6 +17,7 @@ interface Schema {
 }
 
 const ROOTS = [
+  "CodeWaited",
   "CreatedWebhook",
   "HeldEvent",
   "InboxList",

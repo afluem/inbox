@@ -416,6 +416,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/inboxes/{inbox}/wait-for-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Wait for a one-time code
+         * @description Needs an API key with read access, or a reader logged in to the console.
+         */
+        post: operations["waitForCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/ingest": {
         parameters: {
             query?: never;
@@ -1469,6 +1489,8 @@ export interface components {
             withheld?: boolean;
         };
         Authentication: {
+            /** @description Another program received the message and handed it in, so spf rests on the address that program named */
+            declared?: boolean;
             /** @description pass when a signature verified, fail when none did, none without a signature */
             dkim: string;
             /** @description The policy that applies to the message (RFC 9989): none, quarantine, reject, or empty without one. A domain that tests its policy gets one level less */
@@ -1505,6 +1527,49 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "warn" | "fail" | "unknown";
+        };
+        Code: {
+            /** @description What looks like one-time codes, the best candidate first */
+            codes: string[];
+            /**
+             * Format: date-time
+             * @description When it came
+             */
+            created_at: string;
+            /** @description The address it came from, which was verified */
+            from: string;
+            /** @description The links that go to the organization of the sender */
+            links: components["schemas"]["CodeLink"][];
+            /** @description The id of the message */
+            message_id: string;
+            /**
+             * Format: int64
+             * @description How many links go elsewhere. They are in the message
+             */
+            other_links?: number;
+            /**
+             * @description What the sender is to the inbox
+             * @enum {string}
+             */
+            relation: "notice" | "trusted" | "answer" | "written_to" | "known" | "first";
+            /** @description What the instance found that speaks against the message. other_host: it came from another part of the service than the caller named, which may be of another customer of it */
+            warnings?: components["schemas"]["Finding"][];
+        };
+        CodeLink: {
+            /** @description The site it goes to */
+            site: string;
+            /** @description Where the link goes */
+            url: string;
+        };
+        CodeWaited: {
+            /** @description What the service sent */
+            code?: components["schemas"]["Code"];
+            /** @description The after of the next wait, which then sees only what comes later */
+            cursor: string;
+            /** @description What came from that domain instead: mail that nobody could verify, or that is held for a person */
+            detail?: string;
+            /** @description No code came in time; ask again with after */
+            timed_out: boolean;
         };
         ConnectedAgent: {
             /**
@@ -1743,7 +1808,7 @@ export interface components {
             authentication?: components["schemas"]["Authentication"];
             /** @description A program sent it */
             automatic?: boolean;
-            /** @description The checks on what agents write that made it wait, or would have */
+            /** @description The checks on what agents write that made it wait, or would have; on received and held, the checks on who it says it comes from that found something */
             checks?: string[];
             /** @description On approved, what the person approved: a SHA-256 of the message, its recipients, who wrote it and the rules its inbox had */
             digest?: string;
@@ -1896,13 +1961,15 @@ export interface components {
              * @description How many messages are held for a person
              */
             held: number;
-            /** @description While true, received mail with a warning is held for a person, whoever sent it: hidden_text, hidden_text_possible, misleading_link or lookalike_of */
+            /** @description While true, received mail with something in warnings is held for a person, whoever sent it */
             hold_warnings: boolean;
             /**
              * @description The id of the inbox
              * @example inb_06f0k3m8x1
              */
             id: string;
+            /** @description What received mail is held for a person whatever receive_policy says */
+            incoming: components["schemas"]["Incoming"];
             /**
              * Format: date-time
              * @description When its last message came or was written
@@ -1953,6 +2020,8 @@ export interface components {
             daily_limit?: number;
             /** @description Whether received mail with a warning is held for a person */
             hold_warnings?: boolean;
+            /** @description What received mail is held for a person whatever receive_policy says, replacing all of it */
+            incoming?: components["schemas"]["Incoming"];
             /** @description The name recipients see */
             name?: string;
             /** @description What makes a message of an agent or an API key wait for a person whatever send_policy says, replacing all of it */
@@ -1979,6 +2048,17 @@ export interface components {
             data: components["schemas"]["Inbox"][];
             /** @description The cursor of the next page, absent on the last */
             next_cursor?: string;
+        };
+        Incoming: {
+            /** @description Hold for a person, whoever sent it, a message that lets who opens it take over an account: a link or a code that resets a password, changes an address, turns off a second factor, approves a device or gives the account away. Codes to sign in and to confirm a new account are not held */
+            hold_account_mail: boolean;
+            /**
+             * @description Senders whose mail always waits for a person, also when they are on the trusted list: addresses, domains, and *.example.com for the subdomains of one
+             * @example [
+             *       "billing.example.com"
+             *     ]
+             */
+            hold_senders: string[];
         };
         Ingested: {
             /** @description The ids of the new messages, empty when the same message was handed in before */
@@ -2110,6 +2190,11 @@ export interface components {
              * @description The most addresses that never wrote to the inbox it writes to in 24 hours before a person approves each message; absent is no limit
              */
             daily_new_recipients?: number;
+            /**
+             * @description How much of a received message it reads. everything, also when absent: all of it. text: its text without the links and the files. facts: what the instance knows, such as the sender, the checks and the time, and no word of the sender; the codes it asks for with a wait for a code still come
+             * @enum {string}
+             */
+            reads?: "everything" | "text" | "facts";
             /** @description The only domains it writes to without a person, as example.com or *.example.com for the subdomains of one; absent is every domain */
             recipient_domains?: string[];
         };
@@ -2199,6 +2284,11 @@ export interface components {
             usage: components["schemas"]["Usage"];
         };
         Message: {
+            /**
+             * @description What a link or a code of the message lets who opens it do with an account
+             * @enum {string}
+             */
+            account?: "password" | "address" | "second_factor" | "recovery" | "device" | "ownership" | "payout";
             /** @description Who approved it, the first one first. A person who writes in an inbox that asks for two people approves with that */
             approvals?: components["schemas"]["Approval"][];
             /**
@@ -2214,6 +2304,8 @@ export interface components {
             automatic?: boolean;
             /** @description The Bcc addresses of a message written here */
             bcc?: string[];
+            /** @description It went to a list or to many */
+            bulk?: boolean;
             /** @description The Cc addresses */
             cc?: components["schemas"]["Address"][];
             /** @description What looks like one-time codes, the best candidate first */
@@ -2237,6 +2329,8 @@ export interface components {
              * @enum {string}
              */
             direction: "inbound" | "outbound";
+            /** @description An agent or an API key waited for a code of the organization of its sender when it came, or asked for it later */
+            expected?: boolean;
             /** @description The received message that gave the code or the secret this one has, when it waits for that. Left out for a caller that reads the inbox masked */
             found_in?: components["schemas"]["Origin"];
             /** @description Who wrote it */
@@ -2269,18 +2363,25 @@ export interface components {
             /** @description The links of the message */
             links?: components["schemas"]["Link"][];
             /**
-             * @description The domain on the trusted list that the domain of the sender looks like, when the sender is not on that list
+             * @description The domain that the domain of the sender looks like: one on the trusted list, one of the instance, or one the inbox writes to. warnings says which
              * @example partner.example
              */
             lookalike_of?: string;
             /** @description A link shows the address of one site and goes to another: see names in links */
             misleading_link?: boolean;
+            /** @description What the caller does not read of received mail, since a person chose so */
+            not_shown?: ("text" | "links" | "files")[];
             /** @description What the person who rejected the message wrote */
             note?: string;
             /** @description Why the message is held, waits for approval, is tried again, failed or bounced, which recipients the relay refused, or why one written in practice would have waited */
             reason?: string;
             /** @description The kinds of content the inbox masks for the caller that were replaced in this message, by words such as [card number removed]. A person in the console reads the original */
             redacted?: ("card" | "iban" | "phone" | "code" | "custom")[];
+            /**
+             * @description What the sender of a received message is to the inbox. notice: a mail system says that a message of this inbox came back or is late. trusted: on the trusted list and verified. answer: verified, and answers a message this inbox sent to it. written_to: verified, and this inbox sent it mail before. known: verified, and wrote before. first: verified, and never wrote before. unverified: nobody proved that the address sent it. Absent on mail that came before version 0.11
+             * @enum {string}
+             */
+            relation?: "notice" | "trusted" | "answer" | "written_to" | "known" | "first" | "unverified";
             /**
              * Format: int64
              * @description How many characters that a person does not see, such as zero width ones, were removed from the text, the subject and the names. Newsletters and some programs write a few
@@ -2323,6 +2424,8 @@ export interface components {
             trusted?: boolean;
             /** @description Where a person reads it in the console, and approves or releases it */
             url: string;
+            /** @description What the instance found in a received message that speaks against believing it, one for each check. No word of it is by the sender */
+            warnings?: components["schemas"]["Finding"][];
             /**
              * @description What the rules would have done with a message written in practice: sent it, or made it wait for the reason
              * @enum {string}
@@ -2365,6 +2468,21 @@ export interface components {
              * @example invoice.pdf
              */
             filename: string;
+        };
+        NewCodeWait: {
+            /** @description The cursor of the previous wait; only later messages count. Without it, the last five minutes count too */
+            after?: string;
+            /**
+             * @description The domain of the service that sends the code
+             * @example example.com
+             */
+            from: string;
+            /**
+             * Format: int64
+             * @description Seconds to wait
+             * @default 60
+             */
+            timeout?: number;
         };
         NewDomain: {
             /**
@@ -2732,7 +2850,7 @@ export interface components {
              * @example not_found
              * @enum {string}
              */
-            code: "add_passkey" | "address_taken" | "already_approved" | "already_set_up" | "already_suppressed" | "bad_request" | "being_sent" | "changed" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "file_withheld" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "key_pending" | "last_admin" | "last_passkey" | "link_ended" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_passkeys" | "no_relay" | "not_acceptable" | "not_direct" | "not_found" | "not_held" | "not_waiting" | "own_account" | "passkey_refused" | "passkey_required" | "person_exists" | "person_required" | "proof_required" | "redacted" | "relay_refused" | "request_timeout" | "role_required" | "set_by_environment" | "suppressed" | "too_few_people" | "too_large" | "too_many_attempts" | "too_many_waiting" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
+            code: "add_passkey" | "address_taken" | "already_approved" | "already_set_up" | "already_suppressed" | "bad_request" | "being_sent" | "changed" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "file_withheld" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "key_pending" | "last_admin" | "last_passkey" | "link_ended" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_passkeys" | "no_relay" | "not_acceptable" | "not_direct" | "not_found" | "not_held" | "not_waiting" | "own_account" | "passkey_refused" | "passkey_required" | "person_exists" | "person_required" | "proof_required" | "reads_facts" | "reads_less" | "redacted" | "relay_refused" | "request_timeout" | "role_required" | "set_by_environment" | "suppressed" | "too_few_people" | "too_large" | "too_many_attempts" | "too_many_waiting" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
             /** @description What happened and what to do about it */
             detail: string;
             /** @description The fields that are wrong */
@@ -2772,8 +2890,8 @@ export interface components {
             trusted?: boolean;
         };
         Redactions: {
-            /** @description What is masked: card numbers that pass the Luhn check, IBANs that pass their check, phone numbers, and the one-time codes of senders that could not be verified */
-            kinds: ("card" | "iban" | "phone" | "code")[];
+            /** @description What is masked: card numbers that pass the Luhn check, IBANs that pass their check, phone numbers, and with code the one-time codes of senders that could not be verified. unexpected_code masks those and every other code that no agent waited for */
+            kinds: ("card" | "iban" | "phone" | "code" | "unexpected_code")[];
             /** @description Words to mask, in any case. A * stands for any characters that are not spaces */
             patterns: string[];
             /** @description Give agents also the files that cannot be masked, such as images and PDFs, as they came. Without it those are for a person while anything is masked */
@@ -3009,10 +3127,17 @@ export interface components {
              * @example agent@inbox.example.com
              */
             inbox: string;
+            /** @description What the caller does not read of received mail */
+            not_shown?: ("text" | "links" | "files")[];
             /** @description The first characters of the text */
             preview: string;
             /** @description The kinds of content masked in the subject and the preview for the caller */
             redacted?: ("card" | "iban" | "phone" | "code" | "custom")[];
+            /**
+             * @description What the sender of a received message is to the inbox, as a message says it
+             * @enum {string}
+             */
+            relation?: "notice" | "trusted" | "answer" | "written_to" | "known" | "first" | "unverified";
             /**
              * @description held waits for a person to release it; waiting_approval waits for a person to approve it; practice was written while the inbox was in practice, and never leaves
              * @enum {string}
@@ -3024,6 +3149,8 @@ export interface components {
             thread_id: string;
             /** @description Who it is for */
             to: string[];
+            /** @description The checks that found something in a received message; the message has what they say */
+            warnings?: string[];
             /**
              * @description What the rules would have done with a message written in practice
              * @enum {string}
@@ -5255,6 +5382,105 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    waitForCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id or the address of the inbox */
+                inbox: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewCodeWait"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeWaited"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

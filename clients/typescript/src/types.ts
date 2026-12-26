@@ -1,5 +1,52 @@
 // Generated from openapi.json by clients/generate.ts. Do not edit it.
 
+export interface CodeLink {
+  /** The site it goes to */
+  site: string;
+  /** Where the link goes */
+  url: string;
+}
+
+export interface Finding {
+  /** The name of the check, as docs/mail.md lists them */
+  check: string;
+  /** The same in words */
+  detail: string;
+}
+
+export interface Code {
+  /** What looks like one-time codes, the best candidate first */
+  codes: string[];
+  /** When it came */
+  created_at: string;
+  /** The address it came from, which was verified */
+  from: string;
+  /** The links that go to the organization of the sender */
+  links: CodeLink[];
+  /** The id of the message */
+  message_id: string;
+  /** How many links go elsewhere. They are in the message */
+  other_links?: number;
+  /** What the sender is to the inbox */
+  relation: "notice" | "trusted" | "answer" | "written_to" | "known" | "first";
+  /**
+   * What the instance found that speaks against the message. other_host: it came from another part of the
+   * service than the caller named, which may be of another customer of it
+   */
+  warnings?: Finding[];
+}
+
+export interface CodeWaited {
+  /** What the service sent */
+  code?: Code;
+  /** The after of the next wait, which then sees only what comes later */
+  cursor: string;
+  /** What came from that domain instead: mail that nobody could verify, or that is held for a person */
+  detail?: string;
+  /** No code came in time; ask again with after */
+  timed_out: boolean;
+}
+
 export interface WebhookDelivery {
   /** How many times it was tried */
   attempts: number;
@@ -76,6 +123,20 @@ export interface HeldEvent {
   type: "message.held";
 }
 
+export interface Incoming {
+  /**
+   * Hold for a person, whoever sent it, a message that lets who opens it take over an account: a link or
+   * a code that resets a password, changes an address, turns off a second factor, approves a device or
+   * gives the account away. Codes to sign in and to confirm a new account are not held
+   */
+  hold_account_mail: boolean;
+  /**
+   * Senders whose mail always waits for a person, also when they are on the trusted list: addresses,
+   * domains, and *.example.com for the subdomains of one
+   */
+  hold_senders: string[];
+}
+
 export interface Outgoing {
   /**
    * unverified: once an agent or an API key read a message whose sender could not be verified, what it
@@ -105,9 +166,10 @@ export interface Outgoing {
 export interface Redactions {
   /**
    * What is masked: card numbers that pass the Luhn check, IBANs that pass their check, phone numbers,
-   * and the one-time codes of senders that could not be verified
+   * and with code the one-time codes of senders that could not be verified. unexpected_code masks those
+   * and every other code that no agent waited for
    */
-  kinds: ("card" | "iban" | "phone" | "code")[];
+  kinds: ("card" | "iban" | "phone" | "code" | "unexpected_code")[];
   /** Words to mask, in any case. A * stands for any characters that are not spaces */
   patterns: string[];
   /**
@@ -135,13 +197,12 @@ export interface Inbox {
   domain: string;
   /** How many messages are held for a person */
   held: number;
-  /**
-   * While true, received mail with a warning is held for a person, whoever sent it: hidden_text,
-   * hidden_text_possible, misleading_link or lookalike_of
-   */
+  /** While true, received mail with something in warnings is held for a person, whoever sent it */
   hold_warnings: boolean;
   /** The id of the inbox */
   id: string;
+  /** What received mail is held for a person whatever receive_policy says */
+  incoming: Incoming;
   /** When its last message came or was written */
   last_message_at?: string;
   /** The name recipients see */
@@ -198,6 +259,12 @@ export interface Limits {
    * each message; absent is no limit
    */
   daily_new_recipients?: number;
+  /**
+   * How much of a received message it reads. everything, also when absent: all of it. text: its text
+   * without the links and the files. facts: what the instance knows, such as the sender, the checks and
+   * the time, and no word of the sender; the codes it asks for with a wait for a code still come
+   */
+  reads?: "everything" | "text" | "facts";
   /**
    * The only domains it writes to without a person, as example.com or *.example.com for the subdomains of
    * one; absent is every domain
@@ -257,6 +324,8 @@ export interface Attachment {
 }
 
 export interface Authentication {
+  /** Another program received the message and handed it in, so spf rests on the address that program named */
+  declared?: boolean;
   /** pass when a signature verified, fail when none did, none without a signature */
   dkim: string;
   /**
@@ -330,13 +399,6 @@ export interface SentFile {
   sha256: string;
 }
 
-export interface Finding {
-  /** The name of the check, as docs/mail.md lists them */
-  check: string;
-  /** The same in words */
-  detail: string;
-}
-
 export interface SentLink {
   /** What about a new address can carry data or hide where it goes */
   doubt?: string;
@@ -406,6 +468,8 @@ export interface Review {
 }
 
 export interface Message {
+  /** What a link or a code of the message lets who opens it do with an account */
+  account?: "password" | "address" | "second_factor" | "recovery" | "device" | "ownership" | "payout";
   /**
    * Who approved it, the first one first. A person who writes in an inbox that asks for two people
    * approves with that
@@ -421,6 +485,8 @@ export interface Message {
   automatic?: boolean;
   /** The Bcc addresses of a message written here */
   bcc?: string[];
+  /** It went to a list or to many */
+  bulk?: boolean;
   /** The Cc addresses */
   cc?: Address[];
   /** What looks like one-time codes, the best candidate first */
@@ -435,6 +501,11 @@ export interface Message {
   decided_by?: string;
   /** inbound was received, outbound was written here */
   direction: "inbound" | "outbound";
+  /**
+   * An agent or an API key waited for a code of the organization of its sender when it came, or asked for
+   * it later
+   */
+  expected?: boolean;
   /**
    * The received message that gave the code or the secret this one has, when it waits for that. Left out
    * for a caller that reads the inbox masked
@@ -467,12 +538,14 @@ export interface Message {
   /** The links of the message */
   links?: Link[];
   /**
-   * The domain on the trusted list that the domain of the sender looks like, when the sender is not on
-   * that list
+   * The domain that the domain of the sender looks like: one on the trusted list, one of the instance, or
+   * one the inbox writes to. warnings says which
    */
   lookalike_of?: string;
   /** A link shows the address of one site and goes to another: see names in links */
   misleading_link?: boolean;
+  /** What the caller does not read of received mail, since a person chose so */
+  not_shown?: ("text" | "links" | "files")[];
   /** What the person who rejected the message wrote */
   note?: string;
   /**
@@ -485,6 +558,14 @@ export interface Message {
    * as [card number removed]. A person in the console reads the original
    */
   redacted?: ("card" | "iban" | "phone" | "code" | "custom")[];
+  /**
+   * What the sender of a received message is to the inbox. notice: a mail system says that a message of
+   * this inbox came back or is late. trusted: on the trusted list and verified. answer: verified, and
+   * answers a message this inbox sent to it. written_to: verified, and this inbox sent it mail before.
+   * known: verified, and wrote before. first: verified, and never wrote before. unverified: nobody proved
+   * that the address sent it. Absent on mail that came before version 0.11
+   */
+  relation?: "notice" | "trusted" | "answer" | "written_to" | "known" | "first" | "unverified";
   /**
    * How many characters that a person does not see, such as zero width ones, were removed from the text,
    * the subject and the names. Newsletters and some programs write a few
@@ -531,6 +612,11 @@ export interface Message {
   /** Where a person reads it in the console, and approves or releases it */
   url: string;
   /**
+   * What the instance found in a received message that speaks against believing it, one for each check.
+   * No word of it is by the sender
+   */
+  warnings?: Finding[];
+  /**
    * What the rules would have done with a message written in practice: sent it, or made it wait for the
    * reason
    */
@@ -575,7 +661,10 @@ export interface Evidence {
   authentication?: Authentication;
   /** A program sent it */
   automatic?: boolean;
-  /** The checks on what agents write that made it wait, or would have */
+  /**
+   * The checks on what agents write that made it wait, or would have; on received and held, the checks on
+   * who it says it comes from that found something
+   */
   checks?: string[];
   /**
    * On approved, what the person approved: a SHA-256 of the message, its recipients, who wrote it and the
@@ -678,10 +767,14 @@ export interface Summary {
   id: string;
   /** The address of the inbox */
   inbox: string;
+  /** What the caller does not read of received mail */
+  not_shown?: ("text" | "links" | "files")[];
   /** The first characters of the text */
   preview: string;
   /** The kinds of content masked in the subject and the preview for the caller */
   redacted?: ("card" | "iban" | "phone" | "code" | "custom")[];
+  /** What the sender of a received message is to the inbox, as a message says it */
+  relation?: "notice" | "trusted" | "answer" | "written_to" | "known" | "first" | "unverified";
   /**
    * held waits for a person to release it; waiting_approval waits for a person to approve it; practice
    * was written while the inbox was in practice, and never leaves
@@ -693,6 +786,8 @@ export interface Summary {
   thread_id: string;
   /** Who it is for */
   to: string[];
+  /** The checks that found something in a received message; the message has what they say */
+  warnings?: string[];
   /** What the rules would have done with a message written in practice */
   would_have?: "sent" | "waited";
 }
@@ -779,7 +874,7 @@ export interface ErrorDetail {
 
 export interface Problem {
   /** A stable name for a program to act on */
-  code: "add_passkey" | "address_taken" | "already_approved" | "already_set_up" | "already_suppressed" | "bad_request" | "being_sent" | "changed" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "file_withheld" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "key_pending" | "last_admin" | "last_passkey" | "link_ended" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_passkeys" | "no_relay" | "not_acceptable" | "not_direct" | "not_found" | "not_held" | "not_waiting" | "own_account" | "passkey_refused" | "passkey_required" | "person_exists" | "person_required" | "proof_required" | "redacted" | "relay_refused" | "request_timeout" | "role_required" | "set_by_environment" | "suppressed" | "too_few_people" | "too_large" | "too_many_attempts" | "too_many_waiting" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
+  code: "add_passkey" | "address_taken" | "already_approved" | "already_set_up" | "already_suppressed" | "bad_request" | "being_sent" | "changed" | "cross_origin" | "daily_limit" | "domain_exists" | "domain_in_use" | "file_withheld" | "forbidden" | "held" | "idempotency_key_reused" | "internal" | "invalid" | "invalid_client" | "key_pending" | "last_admin" | "last_passkey" | "link_ended" | "message_deleted" | "method_not_allowed" | "no_hostname" | "no_passkeys" | "no_relay" | "not_acceptable" | "not_direct" | "not_found" | "not_held" | "not_waiting" | "own_account" | "passkey_refused" | "passkey_required" | "person_exists" | "person_required" | "proof_required" | "reads_facts" | "reads_less" | "redacted" | "relay_refused" | "request_timeout" | "role_required" | "set_by_environment" | "suppressed" | "too_few_people" | "too_large" | "too_many_attempts" | "too_many_waiting" | "unauthorized" | "unknown_recipient" | "unsupported_media_type" | "wrong_code" | "wrong_credentials";
   /** What happened and what to do about it */
   detail: string;
   /** The fields that are wrong */

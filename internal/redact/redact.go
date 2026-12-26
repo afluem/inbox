@@ -21,11 +21,15 @@ const (
 	Phone  = "phone"
 	Code   = "code"
 	Custom = "custom"
+
+	// Unexpected are the codes that nobody asked for, beside those of Code.
+	// They are masked as codes.
+	Unexpected = "unexpected_code"
 )
 
 // Kinds are the kinds a person turns on, in the order a message names
 // them.
-var Kinds = []string{Card, IBAN, Phone, Code}
+var Kinds = []string{Card, IBAN, Phone, Code, Unexpected}
 
 // Limits of the patterns of an inbox.
 const (
@@ -83,6 +87,9 @@ type Masker struct {
 // New answers a masker for kinds and patterns that Pattern accepted.
 func New(kinds, patterns []string) Masker {
 	m := Masker{kinds: kinds}
+	if m.Has(Unexpected) && !m.Has(Code) {
+		m.kinds = append(slices.Clone(kinds), Code)
+	}
 	for _, p := range patterns {
 		parts := strings.Split(fold(read(p, false).plain), "*")
 		one := phrase{open: parts[0] == "", closed: parts[len(parts)-1] == ""}

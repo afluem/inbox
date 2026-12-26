@@ -274,6 +274,11 @@ func (p *playing) setUp(ctx context.Context) error {
 		if i.HoldWarnings {
 			r.HoldWarnings = &i.HoldWarnings
 		}
+		if i.HoldSenders != nil {
+			in := store.NewIncoming()
+			in.HoldSenders = i.HoldSenders
+			r.Incoming = &in
+		}
 		if i.Links != nil || i.AnswersCarry || i.WaitWords != nil {
 			o := store.NewOutgoing()
 			o.Links, o.AnswersCarry, o.Words = i.Links, i.AnswersCarry, i.WaitWords

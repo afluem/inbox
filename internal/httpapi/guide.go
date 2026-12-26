@@ -11,15 +11,17 @@ const guideText = `# Inbox
 
 ## Connect
 
-- MCP: URL/mcp (Streamable HTTP, OAuth). Tools: list_inboxes, create_inbox, delete_inbox, wait_for_message, list_messages, get_message, get_message_history, get_thread, get_attachment, send_message, get_limits.
+- MCP: URL/mcp (Streamable HTTP, OAuth). Tools: list_inboxes, create_inbox, delete_inbox, wait_for_code, wait_for_message, list_messages, get_message, get_message_history, get_thread, get_attachment, send_message, get_limits.
 - REST: URL/v1 with Authorization: Bearer ibx_... The OpenAPI document is URL/openapi.json.
 
 ## Receive a code
 
     curl -sH "Authorization: Bearer $INBOX_API_KEY" -d '{"address":"signup"}' -H 'Content-Type: application/json' URL/v1/inboxes
-    curl -sH "Authorization: Bearer $INBOX_API_KEY" 'URL/v1/inboxes/signup@HOST/wait?from=example.com&timeout=60'
+    curl -sH "Authorization: Bearer $INBOX_API_KEY" -d '{"from":"example.com"}' -H 'Content-Type: application/json' URL/v1/inboxes/signup@HOST/wait-for-code
 
-The answer has message.codes, message.links and message.text, or timed_out: true. Pass its cursor as after in the next wait, which then sees only what comes later.
+The answer has code.codes and code.links from a verified sender of that domain, and none of its words, or timed_out: true and what came instead in detail. Pass its cursor as after in the next wait, which then sees only what comes later.
+
+GET URL/v1/inboxes/signup@HOST/wait?from=example.com&timeout=60 waits for any message and answers the whole of it: message.text, message.codes, message.links, who sent it in message.relation, and what speaks against it in message.warnings.
 
 ## Answer a message
 
@@ -33,7 +35,7 @@ It goes to the sender alone; "reply_all": true also copies the others in to and 
 - Only a person in the console approves a message, releases a held one or changes the rules of an inbox.
 - An error is JSON with code and detail (RFC 9457), and Retry-After when waiting helps.
 - GET URL/v1/me says what your key may do, the limits a person gave it and what is left of them. Past a limit a message waits for a person.
-- Words such as [card number removed] stand for parts an inbox masks before you read. A search does not find them, and a file marked withheld is for a person: its download answers file_withheld.
+- Words such as [card number removed] stand for parts an inbox masks before you read. A search does not find them, and a file marked withheld is for a person: its download answers file_withheld. not_shown names what a person chose that you do not read.
 `
 
 func (s *server) guide(w http.ResponseWriter, _ *http.Request) {

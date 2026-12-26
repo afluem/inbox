@@ -133,6 +133,27 @@ func Strip(text string, with func(site string) string) string {
 	return replace(text, with, func(_, path string) bool { return path != "" })
 }
 
+// secretLabel is the length from which a part of a host name with letters
+// and digits is more than a name.
+const secretLabel = 10
+
+// All puts what with answers in the place of each address in a text that a
+// reader could open, or that may hold a secret: all but the plain name of a
+// site.
+func All(text string, with func(site string) string) string {
+	return written.ReplaceAllStringFunc(text, func(found string) string {
+		host, path := destination(found)
+		labels := strings.Split(host, ".")
+		secret := !slices.Contains(fileEnds, labels[len(labels)-1]) && slices.ContainsFunc(labels, func(label string) bool {
+			return len(label) >= secretLabel && strings.ContainsAny(label, "0123456789") && strings.ContainsAny(label, "abcdefghijklmnopqrstuvwxyz")
+		})
+		if path != "" || secret || strings.ContainsAny(found, ":/\\?#") {
+			return with(host)
+		}
+		return found
+	})
+}
+
 func replace(text string, with func(site string) string, goes func(host, path string) bool) string {
 	return written.ReplaceAllStringFunc(text, func(found string) string {
 		if host, path := destination(found); goes(host, path) {

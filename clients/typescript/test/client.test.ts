@@ -58,6 +58,13 @@ test("a message goes from one inbox to another with its code and its file", asyn
   assert.equal((await inbox.thread(message.thread_id)).data[0]?.id, message.id);
   const later = await inbox.wait(own.address, { after: cursor }, { timeout: 1 });
   assert.equal(later.timed_out, true);
+  const service = open.split("@")[1] ?? "";
+  const { code, ...asked } = await inbox.waitForCode(own.address, service, { timeout: 30 });
+  assert.deepEqual(code?.codes, ["482913"]);
+  assert.equal(code?.message_id, message.id);
+  const none = await inbox.waitForCode(own.address, service, { after: asked.cursor, timeout: 1 });
+  assert.equal(none.timed_out, true);
+  assert.match(none.detail ?? "", /nothing with a code/);
 });
 
 test("watching gives each message once, and ends with its signal", async () => {

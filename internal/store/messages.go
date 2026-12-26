@@ -158,7 +158,8 @@ func DeleteMessage(ctx context.Context, q Q, m Message) error {
 // Filter chooses messages; an empty field filters nothing. Before and
 // After are the Seq of messages, and Text asks for the whole text. Masked
 // are the inboxes whose masked text, and not the text as it came, Query
-// is looked for in.
+// is looked for in. Whole looks for the words of Query as they are, and
+// not for those that start so.
 type Filter struct {
 	Inboxes   []string
 	Thread    string
@@ -170,6 +171,7 @@ type Filter struct {
 	Subject   string
 	Query     string
 	Masked    []MaskedInbox
+	Whole     bool
 	After     int64
 	Before    int64
 	Oldest    bool
@@ -204,7 +206,11 @@ func (f Filter) lookups() []lookup {
 	if len(words) == 0 {
 		return nil
 	}
-	q := "{subject sender text} : (\"" + strings.Join(words, "\"* AND \"") + "\"*)"
+	end := "\"*"
+	if f.Whole {
+		end = "\""
+	}
+	q := "{subject sender text} : (\"" + strings.Join(words, end+" AND \"") + end + ")"
 	within := func(names []string) string { return "inbox : (\"" + strings.Join(names, "\" OR \"") + "\")" }
 	var whole, masked, versions []string
 	for _, i := range f.Masked {

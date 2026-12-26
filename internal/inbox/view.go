@@ -26,6 +26,9 @@ type Summary struct {
 	Subject         string        `json:"subject" doc:"The subject"`
 	Preview         string        `json:"preview" doc:"The first characters of the text"`
 	Attachments     int           `json:"attachments" doc:"How many files it has"`
+	Relation        string        `json:"relation,omitempty" enum:"notice,trusted,answer,written_to,known,first,unverified" doc:"What the sender of a received message is to the inbox, as a message says it"`
+	Warnings        []string      `json:"warnings,omitempty" doc:"The checks that found something in a received message; the message has what they say"`
+	NotShown        []string      `json:"not_shown,omitempty" enum:"text,links,files" doc:"What the caller does not read of received mail"`
 	Redacted        []string      `json:"redacted,omitempty" enum:"card,iban,phone,code,custom" doc:"The kinds of content masked in the subject and the preview for the caller"`
 	WouldHave       string        `json:"would_have,omitempty" enum:"sent,waited" doc:"What the rules would have done with a message written in practice"`
 	Approvals       []Approval    `json:"approvals,omitempty" doc:"Who approved it so far, while it waits"`
@@ -52,8 +55,14 @@ type Message struct {
 	Links           []store.Link          `json:"links,omitempty" doc:"The links of the message"`
 	Attachments     []store.Attachment    `json:"attachments,omitempty" doc:"The files of the message"`
 	Authentication  *store.Authentication `json:"authentication,omitempty" doc:"What could be verified about the sender"`
+	Relation        string                `json:"relation,omitempty" enum:"notice,trusted,answer,written_to,known,first,unverified" doc:"What the sender of a received message is to the inbox. notice: a mail system says that a message of this inbox came back or is late. trusted: on the trusted list and verified. answer: verified, and answers a message this inbox sent to it. written_to: verified, and this inbox sent it mail before. known: verified, and wrote before. first: verified, and never wrote before. unverified: nobody proved that the address sent it. Absent on mail that came before version 0.11"`
+	Warnings        []store.Finding       `json:"warnings,omitempty" doc:"What the instance found in a received message that speaks against believing it, one for each check. No word of it is by the sender"`
+	Expected        bool                  `json:"expected,omitempty" doc:"An agent or an API key waited for a code of the organization of its sender when it came, or asked for it later"`
+	Account         string                `json:"account,omitempty" enum:"password,address,second_factor,recovery,device,ownership,payout" doc:"What a link or a code of the message lets who opens it do with an account"`
+	Bulk            bool                  `json:"bulk,omitempty" doc:"It went to a list or to many"`
+	NotShown        []string              `json:"not_shown,omitempty" enum:"text,links,files" doc:"What the caller does not read of received mail, since a person chose so"`
 	Trusted         bool                  `json:"trusted,omitempty" doc:"The sender is on the trusted list of the inbox, and verified for the domain of its address itself"`
-	LookalikeOf     string                `json:"lookalike_of,omitempty" example:"partner.example" doc:"The domain on the trusted list that the domain of the sender looks like, when the sender is not on that list"`
+	LookalikeOf     string                `json:"lookalike_of,omitempty" example:"partner.example" doc:"The domain that the domain of the sender looks like: one on the trusted list, one of the instance, or one the inbox writes to. warnings says which"`
 	Automatic       bool                  `json:"automatic,omitempty" doc:"A program sent it, so an answer waits for approval"`
 	Test            bool                  `json:"test,omitempty" doc:"The instance wrote it to try the inbox, and nobody reads an answer"`
 	HiddenText      bool                  `json:"hidden_text,omitempty" doc:"The message had text that a person would not see, which is left out of text"`
@@ -109,6 +118,10 @@ func Summarize(m store.Message) Summary {
 	s := Summary{
 		ID: m.ID, ThreadID: m.ThreadID, Inbox: m.Inbox, Direction: m.Direction, Status: m.Status, From: store.Address{Name: m.FromName, Address: m.From},
 		To: to, Subject: m.Subject, Preview: m.Preview, Attachments: len(m.Attachments), Redacted: m.Redacted, WouldHave: m.Would, CreatedAt: m.CreatedAt,
+		Relation: m.Relation, NotShown: m.NotShown,
+	}
+	for _, f := range warnings(m) {
+		s.Warnings = append(s.Warnings, f.Check)
 	}
 	if m.Status == store.WaitingApproval {
 		s.Approvals, s.ApprovalsNeeded = approvalsOf(m), m.Needed
@@ -137,6 +150,7 @@ func (s *Service) View(m store.Message) Message {
 		Codes: m.Codes, Links: m.Links, Attachments: m.Attachments, Trusted: m.Trusted, Automatic: m.Automatic, Test: m.Test, HiddenText: m.HiddenText, HiddenPossible: m.HiddenPossible, MisleadingLink: m.MisleadingLink, LookalikeOf: m.LookalikeOf,
 		Removed: m.Removed, Truncated: m.Truncated, HasHTML: m.HTML, TextDiffers: m.Differs, Note: m.Note, CreatedBy: m.CreatedBy, DecidedBy: m.DecidedBy, Size: m.Size, CreatedAt: m.CreatedAt,
 		Redacted: m.Redacted, WouldHave: m.Would, Approvals: approvalsOf(m),
+		Relation: m.Relation, Warnings: warnings(m), Expected: m.Expected, Account: m.Account, Bulk: m.Bulk, NotShown: m.NotShown,
 	}
 	if m.Status == store.WaitingApproval {
 		v.ApprovalsNeeded = m.Needed

@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	_ "embed" // schema.sql and the migrations after it
 	"encoding/json"
 	"errors"
@@ -13,8 +14,19 @@ import (
 	"os"
 	"path/filepath"
 
-	_ "modernc.org/sqlite" // the database/sql driver
+	"modernc.org/sqlite"
+
+	"github.com/afluem/inbox/internal/names"
 )
+
+// The migrations write names as names.Key does, so that a sender from before
+// an upgrade is known by the same name as one from after it.
+func init() {
+	sqlite.MustRegisterDeterministicScalarFunction("name_key", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		name, _ := args[0].(string)
+		return names.Key(name), nil
+	})
+}
 
 //go:embed schema.sql
 var schema string
@@ -55,7 +67,10 @@ var transport string
 //go:embed outgoing.sql
 var outgoing string
 
-var migrations = []string{schema, relayIDs, webhookStops, history, control, masks, people, passkeys, personNotices, approvals, secrets, transport, outgoing}
+//go:embed incoming.sql
+var incoming string
+
+var migrations = []string{schema, relayIDs, webhookStops, history, control, masks, people, passkeys, personNotices, approvals, secrets, transport, outgoing, incoming}
 
 // ErrNotFound means no row matches.
 var ErrNotFound = errors.New("store: not found")

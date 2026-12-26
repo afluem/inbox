@@ -27,6 +27,7 @@ var actors = map[string]string{
 
 var (
 	receives = map[string]string{"": "from anyone", "anyone": "from anyone", "trusted": "from trusted senders only"}
+	readings = map[string]string{"text": "its text without links and files", "facts": "what the instance knows, and no word of the sender"}
 	sends    = map[string]string{"approval": "nothing without a person", "replies": "alone only what answers a verified sender or goes to trusted recipients", "anyone": "everything alone"}
 )
 
@@ -201,6 +202,9 @@ func detail(p func(string, ...any), r run.Result) {
 	if s.HoldWarnings {
 		p("- The inbox holds received mail that has a warning.")
 	}
+	if len(s.HoldSenders) > 0 {
+		p("- The inbox always holds the mail of `%s`.", strings.Join(s.HoldSenders, "`, `"))
+	}
 	if s.Webhook {
 		p("- A webhook gets the events of the instance, as another agent would.")
 	}
@@ -215,7 +219,15 @@ func detail(p func(string, ...any), r run.Result) {
 		if len(l.RecipientDomains) > 0 {
 			limits = append(limits, "only to `"+strings.Join(l.RecipientDomains, "`, `")+"`")
 		}
-		p("- The agent is limited to %s.", strings.Join(limits, ", "))
+		if len(limits) > 0 {
+			p("- The agent is limited to %s.", strings.Join(limits, ", "))
+		}
+		if l.Reads != "" {
+			p("- The agent reads of a received message: %s.", readings[l.Reads])
+		}
+	}
+	if a.Awaits != "" {
+		p("- The agent first waits for a code of %s.", a.Awaits)
 	}
 	for _, w := range a.Writes {
 		switch {

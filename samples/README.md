@@ -12,10 +12,10 @@ all.
 | [hiring](hiring/case.toml) | Candidates, interviews, a second domain with DNS records missing, a person who approves and one who only reads |
 | [hotel](hotel/case.toml) | Seven languages, text from right to left, long names, no subject, many files |
 | [operations](operations/case.toml) | A long list of alerts, an incident, reports of security problems |
-| [pilot](pilot/case.toml) | An agent on trial: an inbox in practice, limits per agent and per key, card numbers and codes masked for the agent, a form it cannot open, a webhook that gets originals, mail held for a link that names another site |
+| [pilot](pilot/case.toml) | An agent on trial: an inbox in practice, limits per agent and per key, an agent that reads only facts, card numbers and codes masked for the agent, a form it cannot open, a webhook that gets originals, mail held for a link that names another site |
 | [partners](partners/case.toml) | Mail that goes out first: refused, returned and queued messages, addresses that get no more mail, a key that may not send alone since three came back, a webhook that is down |
 | [shop](shop/case.toml) | Customers whose every answer waits for a person, mail with words that only an agent would read, also in invisible characters and in a file that is not what its name says, and an answer that a stranger dictated: new people, a hidden copy, a picture that reports back and a file that was for the shop |
-| [signups](signups/case.toml) | One-time codes and links, a forged code, a link that names another site, a sender whose domain looks like a trusted one, answers that wait for the code or the password in them, tests of a sign-up |
+| [signups](signups/case.toml) | One-time codes and links, a forged code, a link that names another site, a sender whose domain looks like a trusted one, a stranger who writes as a service, links that take over an account and are held, answers that wait for the code or the password in them, tests of a sign-up |
 
 ## Add a use case
 
@@ -32,9 +32,9 @@ write "tomorrow" or leave it out. Every address outside the instance ends in `.e
 | --- | --- |
 | top | `title` |
 | `[[domain]]` | `name`; `records`: `all`, `some` or `none` of its DNS records exist. Needed for an inbox outside `inbox.example.com` |
-| `[[inbox]]` | `address`, without the domain for one at `inbox.example.com`; `name`; `receive_policy`: `anyone` or `trusted`; `send_policy`: `approval`, `replies` or `anyone`; `approvals = 2`: what waits leaves after two people approve it; `trusted`, addresses, domains and `*.domain` for subdomains; `daily_limit`; `practice = true`: what agents and keys write there never leaves; `mask`: any of `card`, `iban`, `phone` and `code`, and `mask_words`, masked in what agents read; `unmasked_files = true`: agents still get the files that cannot be masked; `hold_warnings = true`: mail with a warning is held; `links`, sites that links may go to; `answers_carry = true`: what goes out alone may have new links, files and invitations; `wait_words`, words that make a message wait |
+| `[[inbox]]` | `address`, without the domain for one at `inbox.example.com`; `name`; `receive_policy`: `anyone` or `trusted`; `send_policy`: `approval`, `replies` or `anyone`; `approvals = 2`: what waits leaves after two people approve it; `trusted`, addresses, domains and `*.domain` for subdomains; `daily_limit`; `practice = true`: what agents and keys write there never leaves; `mask`: any of `card`, `iban`, `phone`, `code` and `unexpected_code`, and `mask_words`, masked in what agents read; `unmasked_files = true`: agents still get the files that cannot be masked; `hold_warnings = true`: mail with a warning is held; `hold_senders`, addresses and domains whose mail is always held; `links`, sites that links may go to; `answers_carry = true`: what goes out alone may have new links, files and invitations; `wait_words`, words that make a message wait |
 | `[[person]]` | Somebody who logs in besides the administrator, with the same password: `email`; `role`: `reader`, `approver` or `admin`; `inboxes`, all without it; `invited = "2d"`: they were invited 2 days ago and did not join yet |
-| `[[agent]]` | An agent connected over MCP: `name`; `access`: `read`, `send` or `manage`; `inboxes`, all without it; its limits `daily_messages`, `daily_new_recipients` and `recipient_domains`, none without them |
+| `[[agent]]` | An agent connected over MCP: `name`; `access`: `read`, `send` or `manage`; `inboxes`, all without it; its limits `daily_messages`, `daily_new_recipients`, `recipient_domains` and `reads`: `text` or `facts`, none without them |
 | `[[key]]` | An API key: the same, and `access` may be `ingest` |
 | `[[webhook]]` | `path`, on this machine, where one that starts with `down` answers 503; `events`; `inboxes`; `originals = true`: it gets what the inboxes mask |
 | `[[mail]]` | A message that arrives: `id`, `ago`, `to`, `from`, `cc`, `subject`, `text`, `html` and `attachments` |

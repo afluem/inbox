@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"blitiri.com.ar/go/spf"
@@ -79,7 +80,7 @@ func (s *Service) CreateInbox(ctx context.Context, a Actor, address, name string
 	}
 	i := store.Inbox{
 		ID: id.New("inb"), Address: local + "@" + domain, Domain: domain, Name: name, ReceivePolicy: store.ReceiveAnyone, SendPolicy: s.Config.DefaultSendPolicy, Approvals: 1,
-		Trusted: []string{}, DailyLimit: DefaultDailyLimit, Outgoing: store.NewOutgoing(), CreatedBy: a.Name, CreatedAt: s.Now(),
+		Trusted: []string{}, DailyLimit: DefaultDailyLimit, Outgoing: store.NewOutgoing(), Incoming: store.NewIncoming(), CreatedBy: a.Name, CreatedAt: s.Now(),
 	}
 	if a.Kind != Person {
 		i.SendPolicy = store.SendApproval
@@ -149,6 +150,7 @@ type Rules struct {
 	Redactions    *store.Redactions
 	HoldWarnings  *bool
 	Outgoing      *store.Outgoing
+	Incoming      *store.Incoming
 }
 
 // MostApprovals is the most people an inbox asks to approve a message.
@@ -266,19 +268,8 @@ func (r Rules) apply(i *store.Inbox) (changed []string, err error) {
 		changed = append(changed, "approvals: "+map[int]string{1: "one person", 2: "two people"}[i.Approvals])
 	}
 	if r.Trusted != nil {
-		i.Trusted = []string{}
-		for _, t := range *r.Trusted {
-			t, ok := trustedEntry(t)
-			if t == "" || slices.Contains(i.Trusted, t) {
-				continue
-			}
-			if !ok {
-				return nil, invalid("trusted: %q is not an address, a domain, or *.example.com for the subdomains of one", t)
-			}
-			i.Trusted = append(i.Trusted, t)
-		}
-		if len(i.Trusted) > 500 {
-			return nil, invalid("trusted has at most 500 entries")
+		if i.Trusted, err = senders("trusted", *r.Trusted); err != nil {
+			return nil, err
 		}
 		changed = append(changed, "trusted: "+strings.Join(i.Trusted, ", "))
 	}
@@ -336,12 +327,29 @@ func (s *Service) scope(ctx context.Context, a Actor, inbox string, f *store.Fil
 		}
 		f.Hide = store.Held
 	}
+	if f.Query != "" && a.reads == store.ReadsFacts {
+		return errFacts
+	}
+	if f.Query != "" && a.reads == store.ReadsText {
+		if f.Whole = true; mixes(f.Query) {
+			return errWholeWords
+		}
+	}
 	if !a.masked() || f.Query == "" {
 		return nil
 	}
 	var err error
 	f.Masked, err = store.MaskedInboxes(ctx, s.DB.Read(), f.Inboxes)
 	return err
+}
+
+// mixes reports whether a word of a search has letters and digits, as the
+// secret of a link does: who may not read one would find it out, a part at
+// a time, by what a search answers.
+func mixes(query string) bool {
+	return slices.ContainsFunc(strings.FieldsFunc(query, func(c rune) bool { return !unicode.IsLetter(c) && !unicode.IsNumber(c) }), func(word string) bool {
+		return strings.ContainsFunc(word, unicode.IsLetter) && strings.ContainsFunc(word, unicode.IsNumber)
+	})
 }
 
 var errHeld = &Error{Status: http.StatusForbidden, Code: "held", Detail: "held messages are for a person, who releases or deletes them in the console; an inbox says how many it has"}
@@ -397,23 +405,46 @@ func (s *Service) Threads(ctx context.Context, a Actor, inbox string, f store.Fi
 // name of who wrote, and the message that came back. No name keeps an
 // address in it, which a misleading link may go to.
 func (s *Service) maskThread(ctx context.Context, a Actor, t *store.Thread) (err error) {
-	if !a.masked() {
+	if a.reads == store.ReadsFacts {
+		if t.From != nil {
+			t.From = &store.Address{Address: wordless(t.From.Address)}
+		}
+		if t.Returned != nil {
+			t.Returned = &store.Returned{ID: t.Returned.ID}
+		}
 		return nil
 	}
-	c := coverOf(t.Last)
+	limited := notShown[a.reads] != nil
+	if !a.masked() && !limited {
+		return nil
+	}
+	c := &cover{}
+	if a.masked() {
+		c = coverOf(t.Last)
+	}
+	cut := func(s string) string {
+		if limited {
+			return linkless(s)
+		}
+		return s
+	}
 	name := func(who store.Address) store.Address {
-		return store.Address{Name: c.text(link.Strip(who.Name, link.With(linkWithheld))), Address: who.Address}
+		return store.Address{Name: c.text(cut(link.Strip(who.Name, link.With(linkWithheld)))), Address: who.Address}
 	}
 	if c.masker.Has(redact.Code) && t.Returned != nil {
-		if c.codes, err = store.UnverifiedCodes(ctx, s.DB.Read(), t.Last.ThreadID); err != nil {
+		unverified, others, err := store.CodesOf(ctx, s.DB.Read(), t.Last.ThreadID)
+		if err != nil {
 			return err
+		}
+		if c.codes = unverified; c.masker.Has(redact.Unexpected) {
+			c.codes = slices.Concat(unverified, others)
 		}
 	}
 	if t.From != nil {
 		t.From = new(name(*t.From))
 	}
 	if t.Returned != nil {
-		back := store.Returned{ID: t.Returned.ID, Subject: c.text(t.Returned.Subject)}
+		back := store.Returned{ID: t.Returned.ID, Subject: c.text(cut(t.Returned.Subject))}
 		for _, to := range t.Returned.To {
 			back.To = append(back.To, name(to))
 		}

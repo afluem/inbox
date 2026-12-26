@@ -428,7 +428,8 @@ func sentences(parts ...string) string {
 
 // stranger answers which recipient the rule for answers and trusted
 // recipients stops, and why, or "". An answer to a verified sender whose
-// domain looks like a trusted one is stopped too.
+// domain looks like a trusted one, or who pretends to be somebody else, is
+// stopped too.
 func stranger(inbox store.Inbox, replied *store.Message, recipients []string) string {
 	for _, r := range recipients {
 		if inbox.Trusts(r) {
@@ -444,6 +445,9 @@ func stranger(inbox store.Inbox, replied *store.Message, recipients []string) st
 			return r + " may not have written the message this answers: its sender could not be verified"
 		case like != "":
 			return r + " wrote the message this answers and is not on the trusted list" + resembles(r, like)
+		}
+		if why := pretends(*replied); why != "" {
+			return r + " wrote the message this answers, and " + why
 		}
 	}
 	return ""

@@ -70,8 +70,7 @@ func TestWarningsReachTheAgent(t *testing.T) {
 	}
 	defer c.Close()
 	v, _ := call(t, c, "get_message", map[string]any{"message_id": id})
-	notice := untrusted + " Its sender is not on the trusted list of the inbox: the domain example.com looks like exampel.com, which is on it, and is another domain."
-	if v["notice"] != notice || v["sender_verified"] != true || v["sender_trusted"] != false || v["lookalike_of"] != "exampel.com" || v["misleading_link"] != true || v["hidden_text_possible"] != true {
+	if warned := fmt.Sprint(v["warnings"]); v["notice"] != untrusted || !strings.Contains(warned, "the domain of its sender, example.com, looks like exampel.com, a trusted domain") || v["sender_verified"] != true || v["sender_trusted"] != false || v["lookalike_of"] != "exampel.com" || v["misleading_link"] != true || v["hidden_text_possible"] != true {
 		t.Errorf("message: %v", v)
 	}
 	links, _ := v["links"].([]any)

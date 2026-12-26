@@ -64,6 +64,7 @@ type Inbox struct {
 	MaskWords     []string `toml:"mask_words"`
 	UnmaskedFiles bool     `toml:"unmasked_files"`
 	HoldWarnings  bool     `toml:"hold_warnings"`
+	HoldSenders   []string `toml:"hold_senders"`
 	Links         []string `toml:"links"`
 	AnswersCarry  bool     `toml:"answers_carry"`
 	WaitWords     []string `toml:"wait_words"`
@@ -84,7 +85,8 @@ type Person struct {
 }
 
 // Access is a connected agent or an API key. Without inboxes it uses all,
-// and without limits it writes what the rules of an inbox allow.
+// and without limits it writes what the rules of an inbox allow and reads
+// all of a message.
 type Access struct {
 	Name               string   `toml:"name"`
 	Access             string   `toml:"access"`
@@ -92,10 +94,11 @@ type Access struct {
 	DailyMessages      *int     `toml:"daily_messages"`
 	DailyNewRecipients *int     `toml:"daily_new_recipients"`
 	RecipientDomains   []string `toml:"recipient_domains"`
+	Reads              string   `toml:"reads"`
 }
 
 func (a Access) limits() store.Limits {
-	return store.Limits{DailyMessages: a.DailyMessages, DailyNewRecipients: a.DailyNewRecipients, RecipientDomains: a.RecipientDomains}
+	return store.Limits{DailyMessages: a.DailyMessages, DailyNewRecipients: a.DailyNewRecipients, RecipientDomains: a.RecipientDomains, Reads: a.Reads}
 }
 
 // Webhook is an endpoint on this machine. One whose path starts with down

@@ -59,7 +59,7 @@ type Evidence struct {
 	Replies          []Reply         `json:"replies,omitempty" doc:"What the other servers answered"`
 	Notification     string          `json:"notification,omitempty" doc:"The id of the received message that reported the bounce"`
 	Limit            string          `json:"limit,omitempty" enum:"daily_messages,daily_new_recipients,recipient_domains,daily_recipients,daily_first_contacts,thread_pace,recipient_pace,same_text,paused" doc:"The limit that made it wait, or would have"`
-	Checks           []string        `json:"checks,omitempty" doc:"The checks on what agents write that made it wait, or would have"`
+	Checks           []string        `json:"checks,omitempty" doc:"The checks on what agents write that made it wait, or would have; on received and held, the checks on who it says it comes from that found something"`
 	Digest           string          `json:"digest,omitempty" doc:"On approved, what the person approved: a SHA-256 of the message, its recipients, who wrote it and the rules its inbox had"`
 	WouldHave        string          `json:"would_have,omitempty" enum:"sent,waited" doc:"On practice, what the rules would have done with it: sent it, or made it wait for the reason"`
 	Approvals        int             `json:"approvals,omitempty" doc:"On waiting_approval and approved in an inbox that asks for two people, how many had approved it then"`

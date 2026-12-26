@@ -72,6 +72,7 @@ func (s *Service) Receive(ctx context.Context, env Envelope, raw io.ReadSeeker) 
 	if !env.Local && auth.Result == "pass" && auth.Exact {
 		a.Links, a.MisleadingLink = owned(a.Links, a.Named, a.From.Address)
 	}
+	auth.Declared = env.Handed
 	var ids, done []string
 	for _, to := range env.To {
 		if !env.Local && s.returned(ctx, to, auth) {
@@ -93,7 +94,7 @@ func (s *Service) Receive(ctx context.Context, env Envelope, raw io.ReadSeeker) 
 			Text: a.Text, HeaderID: a.MessageID, Digest: a.digest, CreatedAt: s.Now(),
 			Detail: store.Detail{
 				FromName: a.From.Name, To: a.To, Cc: a.Cc, ReplyTo: a.ReplyTo, References: a.References, InReplyTo: a.InReplyTo, Links: a.Links, Codes: a.Codes, Secrets: a.kept,
-				Attachments: a.Attachments, Authentication: auth, Automatic: a.Automatic, HiddenText: a.HiddenText, HiddenPossible: a.HiddenPossible, MisleadingLink: a.MisleadingLink, Truncated: a.Truncated, Removed: a.Removed, HTML: a.HTML, Local: env.Local, Test: env.Test, Handed: env.Handed, Size: a.size,
+				Attachments: a.Attachments, Authentication: auth, Automatic: a.Automatic, Bulk: a.Bulk, Account: a.Account, HiddenText: a.HiddenText, HiddenPossible: a.HiddenPossible, MisleadingLink: a.MisleadingLink, Truncated: a.Truncated, Removed: a.Removed, HTML: a.HTML, Local: env.Local, Test: env.Test, Handed: env.Handed, Size: a.size,
 			},
 		}
 		added, err := s.put(ctx, inbox, m, a, env.Test, markIn(to), raw)
@@ -145,6 +146,10 @@ type arrived struct {
 	size   int
 	dsn    *bounce.DSN
 	kept   []string
+
+	// about says that it is a report about a message of the inbox, and
+	// proven that a mail server which had that message wrote it.
+	about, proven bool
 }
 
 // read parses a message, a few at a time, since each may take as much
@@ -198,6 +203,11 @@ func (s *Service) put(ctx context.Context, inbox store.Inbox, m store.Message, f
 				return err
 			}
 		}
+		if from.about = returned != nil; from.about {
+			if from.proven, err = s.reports(ctx, q, m, *returned, mark); err != nil {
+				return err
+			}
+		}
 		switch {
 		case returned != nil:
 			m.ThreadID = returned.ThreadID
@@ -209,7 +219,12 @@ func (s *Service) put(ctx context.Context, inbox store.Inbox, m store.Message, f
 		if inbox, err = foundInbox(store.GetInbox(ctx, q, inbox.ID)); err != nil {
 			return err
 		}
-		if m.Status, m.HeldReason, err = s.admit(ctx, q, inbox, &m, test, returned != nil); err != nil {
+		if m.Authentication.Result == "pass" && len(m.Codes)+len(m.Links) > 0 {
+			if m.Expected, err = store.Expected(ctx, q, inbox.ID, organization(m.From), m.CreatedAt); err != nil {
+				return err
+			}
+		}
+		if m.Status, m.HeldReason, err = s.admit(ctx, q, inbox, &m, from, parent, test); err != nil {
 			return err
 		}
 		if err := quote(ctx, q, &m); err != nil {
@@ -225,6 +240,9 @@ func (s *Service) put(ctx context.Context, inbox store.Inbox, m store.Message, f
 			return err
 		}
 		if err := s.kept(ctx, q, inbox, m); err != nil {
+			return err
+		}
+		if err := meet(ctx, q, m); err != nil {
 			return err
 		}
 		added = true
@@ -276,40 +294,34 @@ func answerTo(subject string) string {
 }
 
 // admit decides whether an agent may read a message at once: by its
-// sender, and then, in an inbox that holds mail with a warning, by what
-// the instance found in it, whoever sent it.
-func (s *Service) admit(ctx context.Context, q store.Q, inbox store.Inbox, m *store.Message, test, returned bool) (status, reason string, err error) {
+// sender, by what it lets who opens it do with an account, and in an inbox
+// that holds mail with a warning by what the instance found in it, whoever
+// sent it.
+func (s *Service) admit(ctx context.Context, q store.Q, inbox store.Inbox, m *store.Message, from arrived, parent store.Message, test bool) (status, reason string, err error) {
 	if test {
 		return store.Received, "", nil
 	}
-	if status, reason, err = s.admitSender(ctx, q, inbox, m, returned); err != nil || !inbox.HoldWarnings {
+	if status, reason, err = s.admitSender(ctx, q, inbox, m, from.about); err != nil {
 		return status, reason, err
 	}
-	found := warnings(*m)
-	if found == nil {
-		return status, reason, nil
+	if err := s.judge(ctx, q, inbox, m, from, parent); err != nil {
+		return status, reason, err
 	}
-	return store.Held, sentences(reason, "This inbox holds mail with a warning: "+strings.Join(found, "; ")), nil
-}
-
-// warnings answers what the instance found in a received message that a
-// person should look at, in words that hold nothing of the message but the
-// domain of its sender.
-func warnings(m store.Message) []string {
-	var found []string
-	if m.MisleadingLink {
-		found = append(found, "a link shows the address of one site and goes to another")
+	hold := func(why string) { status, reason = store.Held, sentences(reason, why) }
+	if inbox.Holds(m.From) {
+		hold("This inbox always holds mail of " + m.From)
 	}
-	if m.LookalikeOf != "" {
-		found = append(found, "the domain of its sender, "+m.From[strings.LastIndexByte(m.From, '@')+1:]+", looks like "+m.LookalikeOf+", a trusted domain")
+	if m.Account != "" && inbox.Incoming.HoldAccount && !m.Local {
+		hold("Whoever opens this message " + accountDoes[m.Account])
 	}
-	if m.HiddenText {
-		found = append(found, "it had text that a person would not see")
+	if found := warnings(*m); found != nil && inbox.HoldWarnings {
+		var details []string
+		for _, f := range found {
+			details = append(details, f.Detail)
+		}
+		hold("This inbox holds mail with a warning: " + strings.Join(details, "; "))
 	}
-	if m.HiddenPossible {
-		found = append(found, "a style sheet may hide some of its text")
-	}
-	return found
+	return status, reason, nil
 }
 
 // admitSender decides by who sent it whether an agent may read a message.
@@ -422,6 +434,31 @@ func (s *Service) bounced(ctx context.Context, q store.Q, inbox store.Inbox, dsn
 	return &m, nil
 }
 
+// reports reports whether a mail server that had a message wrote the
+// report m about it: the report came to the address that only such a server
+// knows, or from the name that mail systems keep for themselves, verified,
+// at the relay or at the domain of a recipient. Whoever got the message can
+// write a report that names it.
+func (s *Service) reports(ctx context.Context, q store.Q, m, about store.Message, mark string) (bool, error) {
+	if mark != "" {
+		sent, err := store.ByRelayIDs(ctx, q, m.InboxID, []string{mark})
+		if err == nil && sent.ID == about.ID {
+			return true, nil
+		}
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return false, err
+		}
+	}
+	if m.Authentication.Result != "pass" || !mail.IsDaemon(m.From) {
+		return false, nil
+	}
+	from := organization(m.From)
+	if r := s.Relay(); r != nil && !r.Direct && (from == organization(r.Host) || from == "amazonses.com" && organization(r.Host) == "amazonaws.com") {
+		return true, nil
+	}
+	return slices.ContainsFunc(about.Recipients(), func(to string) bool { return organization(to) == from }), nil
+}
+
 func clean(s string) string {
 	s = mail.Line(s)
 	if r := []rune(s); len(r) > 500 {
@@ -456,6 +493,9 @@ func (s *Service) Release(ctx context.Context, a Actor, ref, note string) (store
 			return err
 		}
 		if err := s.happened(ctx, q, m, store.KindReleased, a, store.Evidence{Status: m.Status, Reason: m.HeldReason, Note: note}); err != nil {
+			return err
+		}
+		if err := meet(ctx, q, m); err != nil {
 			return err
 		}
 		if err := s.log(ctx, q, a, "message.released", m.ID, "from "+m.From+" in "+m.Inbox); err != nil {
@@ -532,6 +572,9 @@ func (s *Service) Wait(ctx context.Context, a Actor, w Waited) (m *store.Message
 	if err != nil {
 		return nil, "", err
 	}
+	if w.Subject != "" && a.reads == store.ReadsFacts {
+		return nil, "", errFacts
+	}
 	f := store.Filter{Inboxes: []string{inbox.ID}, Direction: store.Inbound, Status: store.Received, From: w.From, To: w.To, Oldest: true}
 	if f.After, err = s.start(ctx, a, inbox.ID, w); err != nil {
 		return nil, "", err
@@ -577,9 +620,10 @@ func (s *Service) Wait(ctx context.Context, a Actor, w Waited) (m *store.Message
 const looked = 100
 
 // next answers the first message a filter chooses with part of a subject,
-// or nil. For who reads masked text the subject is the masked one.
+// or nil. For who reads masked text, or less than all of it, the subject is
+// the one that they read.
 func (s *Service) next(ctx context.Context, a Actor, f store.Filter, subject string) (*store.Message, error) {
-	if !a.masked() || subject == "" {
+	if subject == "" || !a.masked() && notShown[a.reads] == nil {
 		f.Subject, f.Text, f.Limit = subject, true, 1
 		list, err := store.ListMessages(ctx, s.DB.Read(), f)
 		if err != nil || len(list) == 0 {
@@ -594,7 +638,7 @@ func (s *Service) next(ctx context.Context, a Actor, f store.Filter, subject str
 		}
 		for _, m := range list {
 			f.After = m.Seq
-			if !subjectHas(m, subject) {
+			if !a.subjectHas(m, subject) {
 				continue
 			}
 			if m, err = store.GetMessage(ctx, s.DB.Read(), m.ID); !errors.Is(err, store.ErrNotFound) {

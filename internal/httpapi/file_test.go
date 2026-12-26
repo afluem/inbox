@@ -52,7 +52,7 @@ func TestFilesOverRESTAndMCP(t *testing.T) {
 		t.Errorf("the agent reads %v", v)
 	}
 	v, _ := call(t, session, "get_attachment", map[string]any{"message_id": id, "index": 0})
-	if text := fmt.Sprint(v["text"]); v["hidden_text_removed"] != true || fmt.Sprint(v["removed_characters"]) != "1" || v["notice"] != untrusted || !strings.Contains(text, read) || !strings.HasSuffix(text, "Invoice 4866") {
+	if text := said(v, "text"); v["hidden_text_removed"] != true || fmt.Sprint(v["removed_characters"]) != "1" || v["notice"] != untrusted || !strings.Contains(text, read) || !strings.HasSuffix(text, "Invoice 4866") {
 		t.Errorf("the agent reads the page %v", v)
 	}
 	if v, failed := call(t, session, "get_attachment", map[string]any{"message_id": id, "index": 1}); !failed || !strings.Contains(fmt.Sprint(v), "file_withheld") {

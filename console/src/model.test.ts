@@ -8,6 +8,7 @@ import {
   insideOf,
   lasted,
   reasonOf,
+  relationOf,
   senderStatus,
   size,
   stamp,
@@ -18,7 +19,7 @@ import { MARK } from "./kit/drawings.ts";
 import { guides } from "./pages/agents-model.ts";
 import { parseRequest } from "./pages/consent.tsx";
 import { snippets } from "./pages/keys.tsx";
-import { draftOf, hasLimits, limitsOf, otherLimits, usageOf } from "./pages/limits.tsx";
+import { draftOf, limitsOf, NO_LIMITS, otherLimits, usageOf, withLimits } from "./pages/limits.tsx";
 import { PRESETS, regionOf, senderOf } from "./pages/sending-model.ts";
 import { inboxPath, placeOf, rememberReturn, splitHref, takeReturn, threadPath } from "./paths.ts";
 
@@ -155,6 +156,13 @@ const mail: Message = {
 test("a received message warns about what only looks right", () => {
   expect(warningsOf(mail)).toEqual([]);
   expect(senderStatus(mail).word).toBe("Verified sender");
+  expect(senderStatus({ ...mail, relation: "notice" }).word).toBe("Notice about sent mail");
+  expect(relationOf(mail)).toBeUndefined();
+  expect(relationOf({ ...mail, relation: "unverified" })).toBeUndefined();
+  expect(relationOf({ ...mail, relation: "first" })).toBe("Never wrote to this inbox before");
+  const found = (check: string, detail = "it is so") => ({ check, detail });
+  expect(senderStatus({ ...mail, warnings: [found("name_with_address")] }).kind).toBe("warn");
+  expect(senderStatus({ ...mail, warnings: [found("hidden_text")] }).kind).toBe("ok");
   const lookalike = { ...mail, lookalike_of: "partner.example" };
   expect(senderStatus(lookalike)).toEqual({ kind: "warn", word: "Lookalike sender" });
   expect(senderStatus({ ...lookalike, trusted: true }).word).toBe("Trusted sender");
@@ -169,24 +177,26 @@ test("a received message warns about what only looks right", () => {
   ];
   expect(
     warningsOf({
-      ...lookalike,
+      ...mail,
       links,
-      misleading_link: true,
-      hidden_text: true,
-      hidden_text_possible: true,
+      warnings: [
+        found("misleading_link"),
+        found("lookalike", "the domain of its sender looks like partner.example, a trusted domain"),
+        found("hidden_text"),
+        found("hidden_text_possible"),
+      ],
     }),
   ).toEqual([
-    "partnner.example looks like partner.example, which this inbox trusts. It is another domain.",
     "A link shows harborbooks.example and goes to harborbooks-login.example. 1 other link does the same.",
+    "The domain of its sender looks like partner.example, a trusted domain.",
     "This mail hides text from people. The text version leaves it out.",
     "A style sheet may hide parts of this mail from people. The text version has them.",
   ]);
-  expect(warningsOf({ ...mail, links: links.slice(0, 2), misleading_link: true })).toEqual([
+  const warnings = [found("misleading_link", "a link shows one site and goes to another")];
+  expect(warningsOf({ ...mail, links: links.slice(0, 2), warnings })).toEqual([
     "A link shows harborbooks.example and goes to harborbooks-login.example.",
   ]);
-  expect(warningsOf({ ...mail, misleading_link: true })).toEqual([
-    "A link shows one site and goes to another.",
-  ]);
+  expect(warningsOf({ ...mail, warnings })).toEqual(["A link shows one site and goes to another."]);
 });
 
 test("a file says what it is when its name promises something else", () => {
@@ -223,16 +233,18 @@ test("the checks say when another domain of the organization proved the sender",
         lookalike_of: "partner.example",
         misleading_link: true,
         hidden_text_possible: true,
+        checks: ["name_with_address"],
       },
     }),
   ).toBe(
-    "SPF none, DKIM pass, DMARC policy reject; Looks like partner.example; A link names another site; A style sheet may hide text",
+    "SPF none, DKIM pass, DMARC policy reject; Looks like partner.example; A link names another site; A style sheet may hide text; Its name shows another address",
   );
 });
 
 test("limits leave out what a person left empty, and come back as they were typed", () => {
-  expect(limitsOf({ messages: "", recipients: " ", domains: "\n" })).toEqual({});
+  expect(limitsOf({ ...NO_LIMITS, recipients: " ", domains: "\n" })).toEqual({});
   const limits = limitsOf({
+    ...NO_LIMITS,
     messages: "20",
     recipients: "0",
     domains: "example.org,\n*.example.com ",
@@ -243,8 +255,10 @@ test("limits leave out what a person left empty, and come back as they were type
     recipient_domains: ["example.org", "*.example.com"],
   });
   expect(limitsOf(draftOf(limits))).toEqual(limits);
-  expect(hasLimits({})).toBe(false);
-  expect(hasLimits({ daily_new_recipients: 0 })).toBe(true);
+  expect(withLimits(NO_LIMITS, true)).toEqual({});
+  const facts = { ...draftOf(limits), reads: "facts" } as const;
+  expect(withLimits(facts, true)).toEqual({ limits: { ...limits, reads: "facts" } });
+  expect(withLimits(facts, false)).toEqual({ limits: { reads: "facts" } });
 });
 
 test("a row says what was written against the limit", () => {
@@ -256,6 +270,7 @@ test("a row says what was written against the limit", () => {
   expect(
     otherLimits({ daily_new_recipients: 2, recipient_domains: ["a.example", "b.example"] }, usage),
   ).toBe("1 of 2 new recipients · Only to 2 domains");
+  expect(otherLimits({ reads: "text" }, usage)).toBe("Reads only text");
 });
 
 test("a message in practice says what would have happened, in the thread and in its history", () => {

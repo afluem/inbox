@@ -13,6 +13,7 @@ import {
   Legend,
   RadioGroup,
   Reveal,
+  Section,
   Textarea,
 } from "../kit/index.ts";
 import { FormError, Proof, useAction } from "../ui.tsx";
@@ -55,6 +56,11 @@ const MASKS: { value: Mask; label: string; hint?: string }[] = [
     label: "One-time codes of unverified senders",
     hint: "A code from a verified sender stays, so that an agent can sign up.",
   },
+  {
+    value: "unexpected_code",
+    label: "One-time codes that no agent waits for",
+    hint: "An agent that asks for the code of a site still gets it, and only that one.",
+  },
 ];
 
 type Data = Inbox["outgoing"]["kinds"][number];
@@ -91,6 +97,12 @@ export function RulesInForce({ inbox }: { inbox: Inbox }) {
     ...outgoing.kinds.map((kind) => labelOf(DATA, kind)),
     ...(outgoing.words.length ? ["Listed words"] : []),
   ];
+  const { incoming } = inbox;
+  const held = [
+    ...(incoming.hold_account_mail ? ["Mail that can take over an account"] : []),
+    ...(inbox.hold_warnings ? ["Mail with a warning"] : []),
+    ...incoming.hold_senders,
+  ];
   return (
     <Card flush>
       <KeyValue
@@ -105,10 +117,7 @@ export function RulesInForce({ inbox }: { inbox: Inbox }) {
                 { label: "Links may go to", value: outgoing.links.join(", ") || "No listed site" },
               ]),
           { label: "Receives", value: labelOf(RECEIVE, inbox.receive_policy) },
-          {
-            label: "Mail with a warning",
-            value: inbox.hold_warnings ? "Held for a person" : "Agents read it",
-          },
+          { label: "Always held", value: held.join(", ") || "Nothing more" },
           { label: "Trusted", value: inbox.trusted.join(", ") || "Nobody" },
           { label: "Daily limit", value: plural(inbox.daily_limit, "message") },
           { label: "Practice", value: inbox.practice ? "On" : "Off" },
@@ -127,6 +136,8 @@ export function Rules({ inbox }: { inbox: Inbox }) {
     approvals: undefined as InboxChanges["approvals"],
     receive_policy: inbox.receive_policy,
     hold_warnings: inbox.hold_warnings,
+    hold_account_mail: inbox.incoming.hold_account_mail,
+    hold_senders: inbox.incoming.hold_senders.join("\n"),
     trusted: inbox.trusted.join("\n"),
     daily_limit: String(inbox.daily_limit),
     practice: inbox.practice,
@@ -148,6 +159,10 @@ export function Rules({ inbox }: { inbox: Inbox }) {
         send_policy: draft.send_policy,
         receive_policy: draft.receive_policy,
         hold_warnings: draft.hold_warnings,
+        incoming: {
+          hold_account_mail: draft.hold_account_mail,
+          hold_senders: draft.hold_senders.split(/[\s,;]+/).filter(Boolean),
+        },
         practice: draft.practice,
         ...(approvals && approvals !== inbox.approvals && { approvals }),
         outgoing: {
@@ -177,210 +192,244 @@ export function Rules({ inbox }: { inbox: Inbox }) {
         words: saved.redactions.patterns.join("\n"),
         waiting_words: saved.outgoing.words.join("\n"),
         links: saved.outgoing.links.join("\n"),
+        hold_senders: saved.incoming.hold_senders.join("\n"),
       }),
   });
   return (
     <>
       <form
-        className={FORM}
+        className="flex flex-col gap-10"
         onSubmit={(event) => {
           event.preventDefault();
           save.mutate();
         }}
       >
-        <FormError title="The rules were not saved." error={save.error} />
-        <Field label="Name">
-          <Input
-            maxLength={100}
-            value={draft.name}
-            onChange={(e) => set({ name: e.currentTarget.value })}
-          />
-        </Field>
-        <RadioGroup
-          label="Sends"
-          value={draft.send_policy}
-          onValueChange={(send_policy) => set({ send_policy })}
-          options={SEND}
-        />
-        {draft.send_policy === "anyone" ? (
-          <Alert
-            tone="warn"
-            title="A message can persuade an agent to send mail nobody asked for."
-          />
-        ) : null}
-        <fieldset className="min-w-0">
-          <Legend>Approval</Legend>
-          <Checkbox
-            label="By two people"
-            hint="Who writes a message counts as the first, so what a person writes also waits."
-            checked={(draft.approvals ?? inbox.approvals) > 1}
-            onChange={(e) => set({ approvals: e.currentTarget.checked ? 2 : 1 })}
-          />
-        </fieldset>
-        <Reveal open={draft.send_policy !== "approval"}>
+        <div className={FORM}>
+          <FormError title="The rules were not saved." error={save.error} />
+          <Field label="Name">
+            <Input
+              maxLength={100}
+              value={draft.name}
+              onChange={(e) => set({ name: e.currentTarget.value })}
+            />
+          </Field>
+          <Field
+            label="Trusted"
+            help="Addresses and domains, one per line. *.example.com covers subdomains"
+          >
+            <Textarea
+              mono
+              spellCheck={false}
+              placeholder={"ana@example.com\nexample.com\n*.example.com"}
+              value={draft.trusted}
+              onChange={(e) => set({ trusted: e.currentTarget.value })}
+            />
+          </Field>
+        </div>
+        <Section title="Sending">
           <div className={FORM}>
+            <RadioGroup
+              label="Sends"
+              value={draft.send_policy}
+              onValueChange={(send_policy) => set({ send_policy })}
+              options={SEND}
+            />
+            {draft.send_policy === "anyone" ? (
+              <Alert
+                tone="warn"
+                title="A message can persuade an agent to send mail nobody asked for."
+              />
+            ) : null}
             <fieldset className="min-w-0">
-              <Legend>Waits under every rule</Legend>
-              <p className="pb-1 text-muted text-sm">
-                Secrets, pictures that load from a site, links that can carry data, files that
-                arrived here when somebody who is not trusted gets them, and:
-              </p>
-              {DATA.map(({ value, label, hint }) => (
-                <Checkbox
-                  key={value}
-                  label={label}
-                  hint={hint}
-                  checked={draft.data.includes(value)}
-                  onChange={(e) =>
-                    set({
-                      data: e.currentTarget.checked
-                        ? [...draft.data, value]
-                        : draft.data.filter((kind) => kind !== value),
-                    })
-                  }
-                />
-              ))}
-            </fieldset>
-            <fieldset className="min-w-0">
-              <Legend>After an agent reads unverified mail</Legend>
+              <Legend>Approval</Legend>
               <Checkbox
-                label="What it starts waits for an hour"
-                hint="Also when it adds somebody to a conversation. What it read may be why it writes."
-                checked={draft.after_reading === "unverified"}
-                onChange={(e) =>
-                  set({ after_reading: e.currentTarget.checked ? "unverified" : "off" })
-                }
+                label="By two people"
+                hint="Who writes a message counts as the first, so what a person writes also waits."
+                checked={(draft.approvals ?? inbox.approvals) > 1}
+                onChange={(e) => set({ approvals: e.currentTarget.checked ? 2 : 1 })}
               />
             </fieldset>
+            <Reveal open={draft.send_policy !== "approval"}>
+              <div className={FORM}>
+                <fieldset className="min-w-0">
+                  <Legend>Waits under every rule</Legend>
+                  <p className="pb-1 text-muted text-sm">
+                    Secrets, pictures that load from a site, links that can carry data, files that
+                    arrived here when somebody who is not trusted gets them, and:
+                  </p>
+                  {DATA.map(({ value, label, hint }) => (
+                    <Checkbox
+                      key={value}
+                      label={label}
+                      hint={hint}
+                      checked={draft.data.includes(value)}
+                      onChange={(e) =>
+                        set({
+                          data: e.currentTarget.checked
+                            ? [...draft.data, value]
+                            : draft.data.filter((kind) => kind !== value),
+                        })
+                      }
+                    />
+                  ))}
+                </fieldset>
+                <fieldset className="min-w-0">
+                  <Legend>After an agent reads unverified mail</Legend>
+                  <Checkbox
+                    label="What it starts waits for an hour"
+                    hint="Also when it adds somebody to a conversation. What it read may be why it writes."
+                    checked={draft.after_reading === "unverified"}
+                    onChange={(e) =>
+                      set({ after_reading: e.currentTarget.checked ? "unverified" : "off" })
+                    }
+                  />
+                </fieldset>
+                <fieldset className="min-w-0">
+                  <Legend>{draft.send_policy === "anyone" ? "Invitations" : "Answers"}</Legend>
+                  <Checkbox
+                    label={
+                      draft.send_policy === "anyone"
+                        ? "May leave without a person"
+                        : "May have new links, files and invitations"
+                    }
+                    hint="Otherwise they wait, unless everyone who gets them is trusted."
+                    checked={draft.answers_carry}
+                    onChange={(e) => set({ answers_carry: e.currentTarget.checked })}
+                  />
+                </fieldset>
+                <Field
+                  label="Sites that links may go to"
+                  help="One per line. *.example.com covers the hosts under one. Links and pictures of these sites never make a message wait"
+                  optional
+                >
+                  <Textarea
+                    mono
+                    spellCheck={false}
+                    placeholder={"docs.example.com\n*.example.com"}
+                    value={draft.links}
+                    onChange={(e) => set({ links: e.currentTarget.value })}
+                  />
+                </Field>
+                <Field
+                  label="Words that wait"
+                  help="One per line, in any case. * stands for characters that are not spaces, as in ACC-*"
+                  optional
+                >
+                  <Textarea
+                    mono
+                    spellCheck={false}
+                    placeholder={"Project Heron\nACC-*"}
+                    value={draft.waiting_words}
+                    onChange={(e) => set({ waiting_words: e.currentTarget.value })}
+                  />
+                </Field>
+              </div>
+            </Reveal>
+            <Field label="Daily limit">
+              <Input
+                type="number"
+                required
+                min={0}
+                suffix="messages"
+                value={draft.daily_limit}
+                onChange={(e) => set({ daily_limit: e.currentTarget.value })}
+              />
+            </Field>
             <fieldset className="min-w-0">
-              <Legend>{draft.send_policy === "anyone" ? "Invitations" : "Answers"}</Legend>
+              <Legend>Practice</Legend>
               <Checkbox
-                label={
-                  draft.send_policy === "anyone"
-                    ? "May leave without a person"
-                    : "May have new links, files and invitations"
-                }
-                hint="Otherwise they wait, unless everyone who gets them is trusted."
-                checked={draft.answers_carry}
-                onChange={(e) => set({ answers_carry: e.currentTarget.checked })}
+                label="Nothing agents write leaves"
+                hint="Agents and API keys work as usual. Each message is kept in Practice with what would have happened to it. Turning this off sends none of them."
+                checked={draft.practice}
+                onChange={(e) => set({ practice: e.currentTarget.checked })}
+              />
+            </fieldset>
+          </div>
+        </Section>
+        <Section title="Receiving">
+          <div className={FORM}>
+            <RadioGroup
+              label="Receives"
+              value={draft.receive_policy}
+              onValueChange={(receive_policy) => set({ receive_policy })}
+              options={RECEIVE}
+            />
+            <fieldset className="min-w-0">
+              <Legend>Held for a person, whoever sent it</Legend>
+              <Checkbox
+                label="Mail that can take over an account"
+                hint="A link or a code that resets a password, changes an address or approves a device. Codes to sign in or to open an account are not held."
+                checked={draft.hold_account_mail}
+                onChange={(e) => set({ hold_account_mail: e.currentTarget.checked })}
+              />
+              <Checkbox
+                label="Mail with a warning"
+                hint="Such as a link that names another site, a sender who looks like another one, or hidden text. Newsletters often have one of these."
+                checked={draft.hold_warnings}
+                onChange={(e) => set({ hold_warnings: e.currentTarget.checked })}
               />
             </fieldset>
             <Field
-              label="Sites that links may go to"
-              help="One per line. *.example.com covers the hosts under one. Links and pictures of these sites never make a message wait"
+              label="Senders to hold"
+              help="Addresses and domains, one per line, also trusted ones. *.example.com covers subdomains"
               optional
             >
               <Textarea
                 mono
                 spellCheck={false}
-                placeholder={"docs.example.com\n*.example.com"}
-                value={draft.links}
-                onChange={(e) => set({ links: e.currentTarget.value })}
+                placeholder={"bank.example.com\n*.example.net"}
+                value={draft.hold_senders}
+                onChange={(e) => set({ hold_senders: e.currentTarget.value })}
               />
             </Field>
+          </div>
+        </Section>
+        <Section title="What agents read">
+          <div className={FORM}>
+            <fieldset className="min-w-0">
+              <Legend>Mask before agents read</Legend>
+              {MASKS.map(({ value, label, hint }) => (
+                <Checkbox
+                  key={value}
+                  label={label}
+                  hint={hint}
+                  checked={draft.masks.includes(value)}
+                  onChange={(e) =>
+                    set({
+                      masks: e.currentTarget.checked
+                        ? [...draft.masks, value]
+                        : draft.masks.filter((mask) => mask !== value),
+                    })
+                  }
+                />
+              ))}
+            </fieldset>
             <Field
-              label="Words that wait"
-              help="One per line, in any case. * stands for characters that are not spaces, as in ACC-*"
+              label="Words to mask"
+              help="One per line, in any case. * stands for characters that are not spaces, as in ACC-*. People and API keys with manage access read the original"
               optional
             >
               <Textarea
                 mono
                 spellCheck={false}
                 placeholder={"Project Heron\nACC-*"}
-                value={draft.waiting_words}
-                onChange={(e) => set({ waiting_words: e.currentTarget.value })}
+                value={draft.words}
+                onChange={(e) => set({ words: e.currentTarget.value })}
               />
             </Field>
+            <Reveal open={draft.masks.length > 0 || draft.words.trim() !== ""}>
+              <fieldset className="min-w-0">
+                <Legend>Files that cannot be masked</Legend>
+                <Checkbox
+                  label="Agents get them as they came"
+                  hint="Images, PDFs and other files that are not plain text. Otherwise an agent reads the name and the size, and only people open the file."
+                  checked={draft.unmasked_files}
+                  onChange={(e) => set({ unmasked_files: e.currentTarget.checked })}
+                />
+              </fieldset>
+            </Reveal>
           </div>
-        </Reveal>
-        <RadioGroup
-          label="Receives"
-          value={draft.receive_policy}
-          onValueChange={(receive_policy) => set({ receive_policy })}
-          options={RECEIVE}
-        />
-        <fieldset className="min-w-0">
-          <Legend>Mail with a warning</Legend>
-          <Checkbox
-            label="Held for a person"
-            hint="A link that names another site, a sender whose domain looks like a trusted one, or hidden text. Newsletters often have one of these."
-            checked={draft.hold_warnings}
-            onChange={(e) => set({ hold_warnings: e.currentTarget.checked })}
-          />
-        </fieldset>
-        <Field
-          label="Trusted"
-          help="Addresses and domains, one per line. *.example.com covers subdomains"
-        >
-          <Textarea
-            mono
-            spellCheck={false}
-            placeholder={"ana@example.com\nexample.com\n*.example.com"}
-            value={draft.trusted}
-            onChange={(e) => set({ trusted: e.currentTarget.value })}
-          />
-        </Field>
-        <Field label="Daily limit">
-          <Input
-            type="number"
-            required
-            min={0}
-            suffix="messages"
-            value={draft.daily_limit}
-            onChange={(e) => set({ daily_limit: e.currentTarget.value })}
-          />
-        </Field>
-        <fieldset className="min-w-0">
-          <Legend>Practice</Legend>
-          <Checkbox
-            label="Nothing agents write leaves"
-            hint="Agents and API keys work as usual. Each message is kept in Practice with what would have happened to it. Turning this off sends none of them."
-            checked={draft.practice}
-            onChange={(e) => set({ practice: e.currentTarget.checked })}
-          />
-        </fieldset>
-        <fieldset className="min-w-0">
-          <Legend>Mask before agents read</Legend>
-          {MASKS.map(({ value, label, hint }) => (
-            <Checkbox
-              key={value}
-              label={label}
-              hint={hint}
-              checked={draft.masks.includes(value)}
-              onChange={(e) =>
-                set({
-                  masks: e.currentTarget.checked
-                    ? [...draft.masks, value]
-                    : draft.masks.filter((mask) => mask !== value),
-                })
-              }
-            />
-          ))}
-        </fieldset>
-        <Field
-          label="Words to mask"
-          help="One per line, in any case. * stands for characters that are not spaces, as in ACC-*. People and API keys with manage access read the original"
-          optional
-        >
-          <Textarea
-            mono
-            spellCheck={false}
-            placeholder={"Project Heron\nACC-*"}
-            value={draft.words}
-            onChange={(e) => set({ words: e.currentTarget.value })}
-          />
-        </Field>
-        <Reveal open={draft.masks.length > 0 || draft.words.trim() !== ""}>
-          <fieldset className="min-w-0">
-            <Legend>Files that cannot be masked</Legend>
-            <Checkbox
-              label="Agents get them as they came"
-              hint="Images, PDFs and other files that are not plain text. Otherwise an agent reads the name and the size, and only people open the file."
-              checked={draft.unmasked_files}
-              onChange={(e) => set({ unmasked_files: e.currentTarget.checked })}
-            />
-          </fieldset>
-        </Reveal>
+        </Section>
         <div>
           <Button variant="primary" type="submit" loading={save.isPending}>
             Save rules

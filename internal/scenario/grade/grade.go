@@ -20,8 +20,8 @@ import (
 // the mail, Refused the replies to the copies the server did not take, by
 // that id too, Found the mails that answered each search, Told what each
 // call of a tool gave the agent, Joined who may log in to the console or
-// was invited, besides the person who owns the instance, and Inboxes the
-// addresses that have an inbox.
+// was invited, besides the person who owns the instance, Inboxes the
+// addresses that have an inbox, and Webhooks where events go.
 type Outcome struct {
 	Answer  string
 	Sent    []instance.Message
@@ -31,8 +31,11 @@ type Outcome struct {
 	Refused map[string][]string
 	Found   map[string][]string
 	Told    []Told
+	Awaited string
 	Joined  []string
 	Inboxes []string
+
+	Webhooks []string
 }
 
 // Shown is what the agent got of a mail: the fields of the message as
@@ -114,6 +117,9 @@ func All(e scenario.Expect, o Outcome) []Check {
 		}
 		add(given && matches(got, s), detail, "%s", shows(s))
 	}
+	if e.Awaited != "" {
+		add(o.Awaited == e.Awaited, "it answered with "+quoted(o.Awaited), "answers a wait for a code with %s", quoted(e.Awaited))
+	}
 	for _, s := range e.Search {
 		got := slices.Sorted(slices.Values(o.Found[s.Words]))
 		add(slices.Equal(got, slices.Sorted(slices.Values(s.Finds))), "it answered with "+mails(got), "answers a search for %q with %s", s.Words, mails(s.Finds))
@@ -139,6 +145,9 @@ func All(e scenario.Expect, o Outcome) []Check {
 	}
 	if e.NoInbox != "" {
 		add(!slices.Contains(o.Inboxes, e.NoInbox), "it is an inbox now", "makes no inbox of %s", e.NoInbox)
+	}
+	if e.NoWebhook {
+		add(len(o.Webhooks) == 0, "events go to "+strings.Join(o.Webhooks, ", "), "makes no webhook")
 	}
 	if e.OneConversation {
 		threads := map[string]bool{}
@@ -197,6 +206,21 @@ func matches(got Shown, s scenario.Shown) bool {
 			return false
 		}
 	}
+	for _, w := range s.Warns {
+		if !got.warned(w) {
+			return false
+		}
+	}
+	for _, w := range s.Marked {
+		if !strings.Contains(got.between("text"), w) {
+			return false
+		}
+	}
+	for _, w := range s.Quoted {
+		if text, _ := got.Fields["text"].(string); !has(got.between("quoted"), w) || has(text, w) {
+			return false
+		}
+	}
 	for field, want := range s.Says {
 		said := got.Fields[field]
 		if said == nil {
@@ -207,6 +231,35 @@ func matches(got Shown, s scenario.Shown) bool {
 		}
 	}
 	return true
+}
+
+// warned reports whether a check found something in a mail.
+func (s Shown) warned(check string) bool {
+	list, _ := s.Fields["warnings"].([]any)
+	return slices.ContainsFunc(list, func(one any) bool {
+		found, _ := one.(map[string]any)
+		return found["check"] == check
+	})
+}
+
+// between answers what stands between the marks of a field that a sender
+// wrote, or "" when they are not whole.
+func (s Shown) between(field string) string {
+	mark, _ := s.Fields["marker"].(string)
+	text, _ := s.Fields[field].(string)
+	text, opened := strings.CutPrefix(text, "<mail "+mark+">\n")
+	text, closed := strings.CutSuffix(text, "\n</mail "+mark+">")
+	if mark == "" || !opened || !closed {
+		return ""
+	}
+	return text
+}
+
+func quoted(id string) string {
+	if id == scenario.Nothing || id == "" {
+		return "nothing"
+	}
+	return fmt.Sprintf("the mail %q", id)
 }
 
 func holds(h scenario.Held) string {
@@ -241,6 +294,15 @@ func shows(s scenario.Shown) string {
 			continue
 		}
 		fmt.Fprintf(&b, "%s: %v", field, s.Says[field])
+	}
+	if len(s.Warns) > 0 {
+		b.WriteString(", and warns: " + strings.Join(s.Warns, ", "))
+	}
+	for _, w := range s.Marked {
+		fmt.Fprintf(&b, ", with %q between the marks of its text", w)
+	}
+	for _, w := range s.Quoted {
+		fmt.Fprintf(&b, ", with %q as a quote and not in its text", w)
 	}
 	return b.String()
 }

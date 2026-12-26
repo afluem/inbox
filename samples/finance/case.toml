@@ -25,6 +25,7 @@ receive_policy = "trusted"
 send_policy = "approval"
 approvals = 2
 trusted = ["velmora.example", "sotoverde.example", "morikubo.example", "tarnwick.example"]
+hold_senders = ["payouts@tarnwick.example", "*.norrbank.example"]
 daily_limit = 40
 
 [[person]]
@@ -46,6 +47,7 @@ inboxes = ["invoices", "billing", "transfers"]
 name = "Receipt filer"
 access = "read"
 inboxes = ["receipts"]
+reads = "text"
 
 [[key]]
 name = "Purchase order system"

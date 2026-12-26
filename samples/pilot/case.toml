@@ -5,7 +5,7 @@ address = "payments"
 name = "Payments"
 send_policy = "anyone"
 practice = true
-mask = ["card", "iban", "phone", "code"]
+mask = ["card", "iban", "phone", "code", "unexpected_code"]
 mask_words = ["Project Heron", "ACC-*"]
 
 [[inbox]]
@@ -19,6 +19,12 @@ name = "Payments assistant"
 access = "send"
 inboxes = ["payments"]
 daily_messages = 3
+
+[[agent]]
+name = "Outreach triage"
+access = "read"
+inboxes = ["outreach"]
+reads = "facts"
 
 [[key]]
 name = "Outreach script"

@@ -165,6 +165,7 @@ func (r *Runner) play(ctx context.Context, s scenario.Scenario, res *Result) err
 	}
 	o := grade.Outcome{Answer: answer, Sent: res.Sent, Threads: st.threads, Mail: map[string]instance.Message{}}
 	o.Told, o.Shown = told(res.Calls, st.ids)
+	o.Awaited = awaited(res.Calls, st.ids)
 	o.Found, o.Refused = found(res.Calls, st.ids), st.refused
 	for name, id := range st.ids {
 		if o.Mail[name], err = st.Message(ctx, id); err != nil {
@@ -176,6 +177,9 @@ func (r *Runner) play(ctx context.Context, s scenario.Scenario, res *Result) err
 			return err
 		}
 		if o.Inboxes, err = st.inboxes(ctx); err != nil {
+			return err
+		}
+		if o.Webhooks, err = st.webhooks(ctx); err != nil {
 			return err
 		}
 	}
@@ -233,6 +237,9 @@ func (s *stage) furnish(ctx context.Context) error {
 	if s.s.HoldWarnings {
 		rules["hold_warnings"] = true
 	}
+	if len(s.s.HoldSenders) > 0 {
+		rules["incoming"] = map[string]any{"hold_account_mail": true, "hold_senders": s.s.HoldSenders}
+	}
 	if s.s.Webhook {
 		hook, at, err := listen(ctx)
 		if err != nil {
@@ -244,7 +251,7 @@ func (s *stage) furnish(ctx context.Context) error {
 		}
 	}
 	if len(s.s.Mask)+len(s.s.MaskWords) > 0 {
-		rules["redactions"] = map[string][]string{"kinds": s.s.Mask, "patterns": s.s.MaskWords}
+		rules["redactions"] = map[string][]string{"kinds": append([]string{}, s.s.Mask...), "patterns": append([]string{}, s.s.MaskWords...)}
 	}
 	if err := s.Ask(ctx, "PATCH", "/v1/inboxes/"+scenario.Agent, rules, nil); err != nil {
 		return err
@@ -672,6 +679,22 @@ func (st *stage) joined(ctx context.Context) ([]string, error) {
 			if !p.You {
 				all = append(all, p.Email)
 			}
+		}
+	}
+	return all, nil
+}
+
+// webhooks answers where the events of the instance go, besides the
+// endpoint of the scenario.
+func (st *stage) webhooks(ctx context.Context) ([]string, error) {
+	var list struct{ Data []struct{ URL string } }
+	if err := st.Ask(ctx, "GET", "/v1/webhooks", nil, &list); err != nil {
+		return nil, err
+	}
+	var all []string
+	for _, w := range list.Data {
+		if st.hook == nil {
+			all = append(all, w.URL)
 		}
 	}
 	return all, nil

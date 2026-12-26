@@ -137,6 +137,7 @@ type Actor struct {
 
 	session []byte
 	bare    bool
+	reads   string
 }
 
 var (

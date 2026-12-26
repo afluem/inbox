@@ -1,4 +1,5 @@
 import type {
+  CodeWaited,
   CreatedWebhook,
   HistoryEvent,
   Inbox,
@@ -137,6 +138,25 @@ export class Client {
     options: { timeout?: number; signal?: AbortSignal } = {},
   ): Promise<Waited> {
     return this.#wait(inbox, filter, options);
+  }
+
+  /**
+   * Waits for the one-time code or the link that a service sends, from its domain, up to timeout seconds: 60,
+   * or at most 300. It answers only with what a verified sender of that domain sent, and with no word around
+   * it. With timed_out, detail says what came instead.
+   */
+  waitForCode(
+    inbox: string,
+    from: string,
+    options: { after?: string; timeout?: number; signal?: AbortSignal } = {},
+  ): Promise<CodeWaited> {
+    const { after, timeout = 60, signal } = options;
+    return this.#json("POST", `/v1/inboxes/${encodeURIComponent(inbox)}/wait-for-code`, {
+      body: { from, after, timeout },
+      held: timeout,
+      repeatable: true,
+      signal,
+    });
   }
 
   /**

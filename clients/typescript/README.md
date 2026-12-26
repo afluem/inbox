@@ -30,9 +30,12 @@ import { Client } from "@afluem/inbox";
 const inbox = new Client();
 const { address } = await inbox.createInbox();
 // Sign up somewhere with the address, and then:
-const { message } = await inbox.wait(address, { from: "example.org" }, { timeout: 120 });
-console.log(message?.codes?.[0], message?.links?.[0]?.url);
+const { code } = await inbox.waitForCode(address, "example.org", { timeout: 120 });
+console.log(code?.codes[0], code?.links[0]?.url);
 ```
+
+`waitForCode` answers only with what a verified sender of that domain sent, and
+with no word around it. `wait` gives the whole message.
 
 ## Answer what arrives
 
@@ -78,7 +81,7 @@ deleting are not repeated.
 ## More
 
 The methods follow the [API](https://github.com/afluem/inbox/blob/main/docs/api.md):
-`me`, `inboxes`, `messages`, `message`, `history`, `attachment`, `threads`,
+`me`, `inboxes`, `wait`, `messages`, `message`, `history`, `attachment`, `threads`,
 `thread`, `webhooks` and those that create, change and delete. Lists are async
 iterators over every page. The types come from `openapi.json`.
 

@@ -14,6 +14,7 @@ from typing import Any
 from urllib.parse import quote, urlencode
 
 from .types import (
+    CodeWaited,
     CreatedWebhook,
     HistoryEvent,
     Inbox,
@@ -102,6 +103,16 @@ class Client:
         """
         query = {"from": from_, "to": to, "subject": subject, "after": after, "since": _moment(since)}
         return self._wait(inbox, query, timeout)
+
+    def wait_for_code(self, inbox: str, from_: str, *, after: str | None = None, timeout: int = 60) -> CodeWaited:
+        """Waits for the one-time code or the link that a service sends, up to timeout seconds, at most 300.
+
+        from_ is the domain of the service. The answer has only what a verified sender of that domain sent, and
+        no word around it. With timed_out, detail says what came instead.
+        """
+        body = _given(**{"from": from_}, after=after, timeout=timeout)
+        path = f"/v1/inboxes/{_part(inbox)}/wait-for-code"
+        return self._json("POST", path, body=body, held=timeout, repeatable=True)
 
     def watch(
         self,
