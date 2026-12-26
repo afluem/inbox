@@ -12,6 +12,7 @@ import (
 )
 
 func TestMetrics(t *testing.T) {
+	t.Parallel()
 	const key = "0123456789abcdef0123456789abcdef"
 	if off := start(t); off.ask(http.DefaultClient, "GET", "/metrics", "", "").status != http.StatusNotFound || off.ask(off.browser(), "GET", "/metrics", "", "").status != http.StatusNotFound {
 		t.Error("there is a page of metrics without INBOX_METRICS_KEY")

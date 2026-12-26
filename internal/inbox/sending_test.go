@@ -30,6 +30,7 @@ func restarted(t *testing.T, s *inbox.Service, key []byte) *inbox.Service {
 }
 
 func TestSetSending(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	r := inboxtest.NewRelay(t)
 	s := inboxtest.New(t, config.Config{}, zone)
@@ -68,6 +69,7 @@ func TestSetSending(t *testing.T) {
 }
 
 func TestSendingFixedByTheEnvironment(t *testing.T) {
+	t.Parallel()
 	r := inboxtest.NewRelay(t)
 	s := inboxtest.New(t, config.Config{Relay: r.Config()}, zone)
 	if _, err := s.SetSending(t.Context(), person, chosen(r, new(inboxtest.Login))); code(err) != "set_by_environment" {
@@ -79,6 +81,7 @@ func TestSendingFixedByTheEnvironment(t *testing.T) {
 }
 
 func TestSendingTestComesBack(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	r := inboxtest.NewRelay(t)
 	s := inboxtest.New(t, config.Config{Relay: r.Config()}, inboxtest.Zone{"inbox.example": "v=spf1 ip4:192.0.2.1 -all"})
@@ -105,6 +108,7 @@ func TestSendingTestComesBack(t *testing.T) {
 }
 
 func TestSendingDirect(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	mx := carriertest.NewMX(t)
 	s := inboxtest.New(t, config.Config{}, zone)
@@ -139,6 +143,7 @@ func TestSendingDirect(t *testing.T) {
 }
 
 func TestAnswersFindTheirThread(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
@@ -194,6 +199,7 @@ func id(parts ...string) string {
 }
 
 func TestMailHandedIn(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, config.Config{}, inboxtest.Zone{"MX inbox.example": "route1.mx.cloudflare.net.", "A inbox.example": "192.0.2.7"})
 	i := create(t, s, "a")

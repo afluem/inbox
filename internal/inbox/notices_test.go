@@ -80,6 +80,7 @@ func (n *noticed) next() time.Duration {
 }
 
 func TestNoticeIsTriedAgain(t *testing.T) {
+	t.Parallel()
 	n := notifies(t)
 	n.relay.Refuse(later)
 	n.waits()
@@ -109,6 +110,7 @@ func TestNoticeIsTriedAgain(t *testing.T) {
 }
 
 func TestNoticeIsGivenUp(t *testing.T) {
+	t.Parallel()
 	n := notifies(t)
 	n.relay.Refuse(later)
 	n.waits()
@@ -148,6 +150,7 @@ func TestNoticeIsGivenUp(t *testing.T) {
 }
 
 func TestNoticeWithNothingToSayIsDropped(t *testing.T) {
+	t.Parallel()
 	n := notifies(t)
 	n.relay.Refuse(later)
 	m := n.waits()
@@ -204,6 +207,7 @@ func (n *noticed) to() []string {
 }
 
 func TestNoticesOfPeople(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	n := notifies(t)
 	b := create(t, n.s, "b")
@@ -282,6 +286,7 @@ func TestNoticesOfPeople(t *testing.T) {
 }
 
 func TestNoNoticeForWhoWrites(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	n := notifies(t)
 	tove, _ := inboxtest.Join(t, n.s, "tove@example.com", store.RoleApprover)
@@ -317,6 +322,7 @@ func TestNoNoticeForWhoWrites(t *testing.T) {
 }
 
 func TestNoticesOfPeopleAreTriedApart(t *testing.T) {
+	t.Parallel()
 	n := notifies(t)
 	tove, _ := inboxtest.Join(t, n.s, "tove@example.com", store.RoleApprover)
 	if err := n.s.SetNotices(t.Context(), tove, true); err != nil {

@@ -17,6 +17,7 @@ import (
 )
 
 func TestPeopleOverREST(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	mine, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "mine", "")
 	if err != nil {
@@ -91,6 +92,7 @@ func TestPeopleOverREST(t *testing.T) {
 }
 
 func TestReaderInTheConsole(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	if _, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "agent", ""); err != nil {
 		t.Fatal(err)
@@ -116,6 +118,7 @@ func TestReaderInTheConsole(t *testing.T) {
 }
 
 func TestARequestDoesNotOutliveItsRole(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	_, session := inboxtest.Join(t, i.s, "marina@example.com", store.RoleAdmin)
 	marina, err := i.s.BySession(t.Context(), session)

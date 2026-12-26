@@ -14,6 +14,7 @@ import (
 )
 
 func TestScreening(t *testing.T) {
+	t.Parallel()
 	i := startWith(t, config.Config{PrivateWebhooks: true})
 	i.s.Ask = webhook.Ask(webhook.Client(true), time.Now)
 	var got string
@@ -68,6 +69,7 @@ func TestScreening(t *testing.T) {
 }
 
 func TestReturns(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	c := i.browser()
 	i.ask(c, "POST", "/v1/inboxes", "", `{"address":"a"}`)

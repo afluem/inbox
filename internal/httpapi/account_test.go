@@ -16,6 +16,7 @@ import (
 )
 
 func TestAccountOverREST(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	here, there := i.browser(), i.browser()
 	var v Account
@@ -43,6 +44,7 @@ func TestAccountOverREST(t *testing.T) {
 }
 
 func TestPasskeyOverREST(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	i.s.Passkeys = passkey.New("https://inbox.example")
 	pack := base64.RawURLEncoding.EncodeToString
@@ -99,6 +101,7 @@ func TestPasskeyOverREST(t *testing.T) {
 }
 
 func TestOwnNotices(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	approver, reader := i.join("tove@example.com", store.RoleApprover), i.join("ravi@example.com", store.RoleReader)
 	for _, on := range []bool{true, false} {

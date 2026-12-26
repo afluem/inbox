@@ -43,6 +43,7 @@ func checks(t *testing.T, s *inbox.Service, m store.Message) string {
 const pixel = "https://collect.example/p.png?d=482913"
 
 func TestWhatAnAgentWritesIsLookedAt(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{SendPolicy: new(store.SendAnyone), Outgoing: &store.Outgoing{Links: []string{"https://docs.example.com/start", "*.shop.example"}, AfterReading: store.ReadingUnverified, Kinds: inbox.OutgoingKinds, Words: []string{"Project Heron"}}})
@@ -115,6 +116,7 @@ func TestWhatAnAgentWritesIsLookedAt(t *testing.T) {
 }
 
 func TestAnswersCarryNothingNewAlone(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{SendPolicy: new(store.SendReplies), Trusted: &[]string{"team.example"}})
@@ -149,6 +151,7 @@ func TestAnswersCarryNothingNewAlone(t *testing.T) {
 }
 
 func TestAnInboxOfAnAgentSendsNothingAlone(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, config.Config{Relay: relay.Relay, DefaultSendPolicy: store.SendAnyone}, zone)
 	i, err := s.CreateInbox(t.Context(), agent("manage"), "own", "")
 	if err != nil || i.SendPolicy != store.SendApproval {
@@ -160,6 +163,7 @@ func TestAnInboxOfAnAgentSendsNothingAlone(t *testing.T) {
 }
 
 func TestReadingAStrangerMakesTheNextMessageWait(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	now := time.Now()
 	s.Now = func() time.Time { return now }
@@ -210,6 +214,7 @@ func TestReadingAStrangerMakesTheNextMessageWait(t *testing.T) {
 }
 
 func TestAnApprovalIsOfWhatWasSeen(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
@@ -251,6 +256,7 @@ func TestAnApprovalIsOfWhatWasSeen(t *testing.T) {
 }
 
 func TestARuleThatChangesTakesApprovalsBack(t *testing.T) {
+	t.Parallel()
 	p := twoApprove(t)
 	m := p.write(agent("send"))
 	if _, err := p.s.Approve(t.Context(), p.marina, m.ID, "", ""); err != nil {
@@ -266,6 +272,7 @@ func TestARuleThatChangesTakesApprovalsBack(t *testing.T) {
 }
 
 func TestWhatCannotBeTakenBackAsksWhoApproves(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, relay, zone)
 	now := time.Now()
@@ -287,6 +294,7 @@ func TestWhatCannotBeTakenBackAsksWhoApproves(t *testing.T) {
 }
 
 func TestApprovalsRunOut(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, config.Config{Relay: relay.Relay, ApprovalLasts: 48 * time.Hour}, zone)
 	now := time.Now()
 	s.Now = func() time.Time { return now }
@@ -311,6 +319,7 @@ func TestApprovalsRunOut(t *testing.T) {
 }
 
 func TestOnlySoManyWait(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{DailyLimit: new(1000)})
@@ -332,6 +341,7 @@ func TestOnlySoManyWait(t *testing.T) {
 }
 
 func TestMailLeavesNoFasterThanAPersonWrites(t *testing.T) {
+	t.Parallel()
 	const words = "We would like to show you how our new service works, so please tell us a good time to call."
 	open := func(t *testing.T, cfg config.Config) (*inbox.Service, store.Inbox, inbox.Actor) {
 		t.Helper()
@@ -399,6 +409,7 @@ func failed(sent store.Message, about, status, said string) letter {
 }
 
 func TestAddressesThatDoNotExistGetNoMore(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
@@ -460,6 +471,7 @@ func TestAddressesThatDoNotExistGetNoMore(t *testing.T) {
 }
 
 func TestAnswersOfAServerSuppress(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
@@ -475,6 +487,7 @@ func TestAnswersOfAServerSuppress(t *testing.T) {
 }
 
 func TestMailThatComesBackStopsAnAgent(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
@@ -519,6 +532,7 @@ func TestMailThatComesBackStopsAnAgent(t *testing.T) {
 }
 
 func TestAReportFindsItsMessageByWhereItCame(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, config.Config{Relay: &config.Relay{Direct: true}}, zone)
 	i := create(t, s, "a")
 	m := send(t, s, person, inbox.Draft{Inbox: i.ID, To: []string{"gone@new.example"}, Text: "Hello"})
@@ -543,6 +557,7 @@ func TestAReportFindsItsMessageByWhereItCame(t *testing.T) {
 }
 
 func TestRulesOfWhatLeaves(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	if !i.Outgoing.Same(store.NewOutgoing()) {
@@ -582,6 +597,7 @@ func TestRulesOfWhatLeaves(t *testing.T) {
 }
 
 func TestSecretsInOtherLetters(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{SendPolicy: new(store.SendAnyone)})

@@ -49,6 +49,7 @@ func doubts(s *inbox.Service, m store.Message) string {
 }
 
 func TestRelation(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, wide)
 	i := create(t, s, "agent")
 	set(t, s, i, inbox.Rules{Trusted: &[]string{"bia@example.com"}})
@@ -86,6 +87,7 @@ func TestRelation(t *testing.T) {
 }
 
 func TestWhatASenderClaims(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, wide)
 	i := create(t, s, "agent")
 	set(t, s, i, inbox.Rules{Trusted: &[]string{"bia@example.com"}})
@@ -130,6 +132,7 @@ func TestWhatASenderClaims(t *testing.T) {
 }
 
 func TestMailThatTakesOverAnAccount(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, wide)
 	i := create(t, s, "agent")
 	set(t, s, i, inbox.Rules{Trusted: &[]string{"hub.example"}})
@@ -161,6 +164,7 @@ func TestMailThatTakesOverAnAccount(t *testing.T) {
 }
 
 func TestWaitForCode(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, wide)
 	i := create(t, s, "agent")
 	set(t, s, i, inbox.Rules{Redactions: &store.Redactions{Kinds: []string{"unexpected_code"}}})
@@ -215,6 +219,7 @@ func TestWaitForCode(t *testing.T) {
 }
 
 func TestReadsLess(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, wide)
 	i := create(t, s, "agent")
 	set(t, s, i, inbox.Rules{})

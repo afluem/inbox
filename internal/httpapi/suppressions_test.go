@@ -19,6 +19,7 @@ import (
 )
 
 func TestSuppressionsOverREST(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	c := i.browser()
 	var v Suppression
@@ -68,6 +69,7 @@ func TestSuppressionsOverREST(t *testing.T) {
 }
 
 func TestPausesOverREST(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	c := i.browser()
 	var h Health
@@ -96,6 +98,7 @@ func TestPausesOverREST(t *testing.T) {
 }
 
 func TestLabelOverREST(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	c := i.browser()
 	box, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "a", "Shop")
@@ -146,6 +149,7 @@ func TestLabelOverREST(t *testing.T) {
 }
 
 func TestReviewOverREST(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	c := i.browser()
 	i.s.Passkeys = passkey.New("https://inbox.example")

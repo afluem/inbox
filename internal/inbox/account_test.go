@@ -63,6 +63,7 @@ func challenge(t *testing.T, s *inbox.Service) string {
 }
 
 func TestChangePassword(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, config.Config{}, zone)
 	marina, here := inboxtest.Join(t, s, "marina@example.com", store.RoleReader)
@@ -116,6 +117,7 @@ func TestChangePassword(t *testing.T) {
 }
 
 func TestPasskeys(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, config.Config{PublicURL: "https://inbox.example"}, zone)
 	marina, here := inboxtest.Join(t, s, "marina@example.com", store.RoleApprover)
@@ -162,6 +164,7 @@ func TestPasskeys(t *testing.T) {
 }
 
 func TestPasskeyRefused(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, config.Config{PublicURL: "https://inbox.example"}, zone)
 	marina, _ := inboxtest.Join(t, s, "marina@example.com", store.RoleReader)
@@ -208,6 +211,7 @@ func TestPasskeyRefused(t *testing.T) {
 }
 
 func TestLostPasskey(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, config.Config{PublicURL: "https://inbox.example"}, zone)
 	marina, _ := inboxtest.Join(t, s, "marina@example.com", store.RoleReader)
@@ -244,6 +248,7 @@ func TestLostPasskey(t *testing.T) {
 }
 
 func TestPasskeysOfAnotherAddress(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, config.Config{PublicURL: "https://inbox.example"}, zone)
 	addPasskey(t, s, person, "Phone")
@@ -263,6 +268,7 @@ func TestPasskeysOfAnotherAddress(t *testing.T) {
 }
 
 func TestAccessNeedsProof(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	r := inboxtest.NewRelay(t)
 	s := inboxtest.New(t, config.Config{PublicURL: "https://inbox.example"}, zone)
@@ -355,6 +361,7 @@ func TestAccessNeedsProof(t *testing.T) {
 }
 
 func TestNewPasswordEndsWhatTheOldOneMade(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, config.Config{}, zone)
 	ana, _ := inboxtest.Join(t, s, "ana.admin@example.com", store.RoleAdmin)
@@ -383,6 +390,7 @@ func TestNewPasswordEndsWhatTheOldOneMade(t *testing.T) {
 }
 
 func TestFirstPasskeyEndsPasswordSessions(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, config.Config{PublicURL: "https://inbox.example"}, zone)
 	marina, here := inboxtest.Join(t, s, "marina@example.com", store.RoleReader)
@@ -405,6 +413,7 @@ func TestFirstPasskeyEndsPasswordSessions(t *testing.T) {
 }
 
 func TestMostPasskeys(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, config.Config{PublicURL: "https://inbox.example"}, zone)
 	var asked []string
@@ -427,6 +436,7 @@ func TestMostPasskeys(t *testing.T) {
 }
 
 func TestAccountIsOfAPerson(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, config.Config{PublicURL: "https://inbox.example"}, zone)
 	a := agent(store.AccessManage)
@@ -446,6 +456,7 @@ func TestAccountIsOfAPerson(t *testing.T) {
 }
 
 func TestPasskeysRequired(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, config.Config{PublicURL: "https://inbox.example"}, zone)
 	now := time.Now().Truncate(time.Millisecond)

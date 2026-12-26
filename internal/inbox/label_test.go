@@ -78,6 +78,7 @@ func labelled(t *testing.T, s *inbox.Service, address string, l store.Label, r i
 }
 
 func TestLabelOfWhatLeaves(t *testing.T) {
+	t.Parallel()
 	const own = "An assistant of the shop wrote this."
 	s := inboxtest.New(t, relay, zone)
 	for n, tc := range []struct {
@@ -140,6 +141,7 @@ func TestLabelOfWhatLeaves(t *testing.T) {
 }
 
 func TestLabelTheAgentWorksAgainst(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := labelled(t, s, "a", store.Label{When: store.LabelUnattended}, inbox.Rules{SendPolicy: new(store.SendAnyone)})
 	a := key(t, s, "send")
@@ -164,6 +166,7 @@ func TestLabelTheAgentWorksAgainst(t *testing.T) {
 }
 
 func TestALimitChangesTheLabel(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := labelled(t, s, "a", store.Label{When: store.LabelAlways}, inbox.Rules{SendPolicy: new(store.SendAnyone)})
 	from := receive(t, s, i.Address, letter{from: "ana@example.com"})
@@ -178,6 +181,7 @@ func TestALimitChangesTheLabel(t *testing.T) {
 }
 
 func TestLabelOnceForEachPersonOfAConversation(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := labelled(t, s, "a", store.Label{When: store.LabelFirst}, inbox.Rules{SendPolicy: new(store.SendApproval)})
 	from := receive(t, s, i.Address, letter{from: "ana@example.com"})
@@ -205,6 +209,7 @@ func TestLabelOnceForEachPersonOfAConversation(t *testing.T) {
 }
 
 func TestLabelInPractice(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := labelled(t, s, "a", store.Label{When: store.LabelAlways}, inbox.Rules{SendPolicy: new(store.SendAnyone), Practice: new(true)})
 	for text, want := range map[string]string{"Hello": sentAlone, "Charge 4111 1111 1111 1111": sentByAsk} {
@@ -215,6 +220,7 @@ func TestLabelInPractice(t *testing.T) {
 }
 
 func TestLabelWhereTwoPeopleApprove(t *testing.T) {
+	t.Parallel()
 	p := twoApprove(t)
 	set(t, p.s, p.i, inbox.Rules{Outgoing: &store.Outgoing{Label: store.Label{When: store.LabelAlways}}, Name: new("Shop.com")})
 	m := p.write(p.marina)
@@ -230,6 +236,7 @@ func TestLabelWhereTwoPeopleApprove(t *testing.T) {
 }
 
 func TestLabelRule(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	if i.Outgoing.Label != (store.Label{When: store.LabelUnattended}) {
@@ -254,6 +261,7 @@ func TestLabelRule(t *testing.T) {
 }
 
 func TestMailToGmailIsCounted(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, config.Config{Hostname: "mail.shop.example", Relay: relay.Relay}, zone)
 	if _, err := s.AddDomain(t.Context(), person, "news.shop.example"); err != nil {
 		t.Fatal(err)

@@ -13,6 +13,7 @@ import (
 )
 
 func TestFilesOverRESTAndMCP(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	mine, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "agent", "")
 	if err != nil {

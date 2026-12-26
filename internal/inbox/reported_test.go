@@ -44,6 +44,7 @@ func suppressed(t *testing.T, s *inbox.Service) []string {
 }
 
 func TestReport(t *testing.T) {
+	t.Parallel()
 	const ana, ben = "ana@example.com", "ben@example.com"
 	for name, tc := range map[string]struct {
 		report  func(m store.Message) inbox.Report
@@ -125,6 +126,7 @@ func TestReport(t *testing.T) {
 }
 
 func TestReportHasNoWordsForWhoReadsFacts(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, wide)
 	i := create(t, s, "agent")
 	set(t, s, i, inbox.Rules{SendPolicy: new(store.SendAnyone)})
@@ -148,6 +150,7 @@ func TestReportHasNoWordsForWhoReadsFacts(t *testing.T) {
 }
 
 func TestReportNeedsItsAccess(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i, other := create(t, s, "a"), create(t, s, "b")
 	m := handed(t, s, person, i, []string{"ana@example.com"})
@@ -174,6 +177,7 @@ func TestReportNeedsItsAccess(t *testing.T) {
 }
 
 func TestReportedComplaintsPauseTheWriter(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{SendPolicy: new(store.SendAnyone)})
@@ -187,6 +191,7 @@ func TestReportedComplaintsPauseTheWriter(t *testing.T) {
 }
 
 func TestOneRecipientDoesNotPauseADomain(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{SendPolicy: new(store.SendAnyone)})
@@ -219,6 +224,7 @@ func TestOneRecipientDoesNotPauseADomain(t *testing.T) {
 }
 
 func TestComplaintByMail(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		from, kind, to string
 		trusts         string

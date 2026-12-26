@@ -14,6 +14,7 @@ import (
 )
 
 func TestSecretsWaitUnderEveryPolicy(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i, other := create(t, s, "a"), create(t, s, "b")
 	set(t, s, i, inbox.Rules{Trusted: &[]string{"friends.example"}})
@@ -68,6 +69,7 @@ func TestSecretsWaitUnderEveryPolicy(t *testing.T) {
 // TestWaysToCarryASecret has the places and the letters in which a message
 // may carry a value that arrived in the inbox.
 func TestWaysToCarryASecret(t *testing.T) {
+	t.Parallel()
 	const unseen, soft, hard = "\xe2\x80\x8b", "\xc2\xad", "\xc2\xa0"
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
@@ -118,6 +120,7 @@ func TestWaysToCarryASecret(t *testing.T) {
 }
 
 func TestCodesInAFloodOfMail(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{SendPolicy: new(store.SendAnyone)})
@@ -134,6 +137,7 @@ func TestCodesInAFloodOfMail(t *testing.T) {
 // TestCodeOfHeldMailStaysUnknown has an agent that writes many numbers to
 // see which of them is masked.
 func TestCodeOfHeldMailStaysUnknown(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{Redactions: &store.Redactions{Kinds: []string{"code"}}, ReceivePolicy: new(store.ReceiveTrusted), Trusted: &[]string{"ana@example.com"}})
@@ -163,6 +167,7 @@ func TestCodeOfHeldMailStaysUnknown(t *testing.T) {
 }
 
 func TestOldCodesLeave(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	set(t, s, i, inbox.Rules{SendPolicy: new(store.SendAnyone)})
@@ -177,6 +182,7 @@ func TestOldCodesLeave(t *testing.T) {
 }
 
 func TestSecretsThatArrivedWait(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, relay, zone)
 	i, other := create(t, s, "a"), create(t, s, "b")
@@ -233,6 +239,7 @@ func TestSecretsThatArrivedWait(t *testing.T) {
 // TestSecretsOfStrangers has mail that tries to make each message of the
 // inbox wait, or to learn what a held one says.
 func TestSecretsOfStrangers(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	open, closed := create(t, s, "a"), create(t, s, "b")
 	set(t, s, open, inbox.Rules{SendPolicy: new(store.SendAnyone)})
@@ -276,6 +283,7 @@ func TestSecretsOfStrangers(t *testing.T) {
 }
 
 func TestWithheldAddressIsNowhere(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
@@ -340,6 +348,7 @@ func TestWithheldAddressIsNowhere(t *testing.T) {
 }
 
 func TestLookalikeSender(t *testing.T) {
+	t.Parallel()
 	looks := inboxtest.Zone{"partnner.example": "v=spf1 ip4:192.0.2.1 -all", "partner.example": "v=spf1 ip4:192.0.2.1 -all", "quillmere.example": "v=spf1 ip4:192.0.2.1 -all"}
 	s := inboxtest.New(t, relay, looks)
 	open, closed := create(t, s, "open"), create(t, s, "closed")
@@ -378,6 +387,7 @@ func TestLookalikeSender(t *testing.T) {
 }
 
 func TestTrustedNeedsProofForTheExactDomain(t *testing.T) {
+	t.Parallel()
 	sub := inboxtest.Zone{"example.com": "v=spf1 ip4:192.0.2.1 -all", "mail.example.com": "v=spf1 ip4:192.0.2.1 -all", "_dmarc.example.com": "v=DMARC1; p=reject"}
 	s := inboxtest.New(t, relay, sub)
 	open, closed := create(t, s, "open"), create(t, s, "closed")
@@ -417,6 +427,7 @@ func TestTrustedNeedsProofForTheExactDomain(t *testing.T) {
 }
 
 func TestReceivedFlags(t *testing.T) {
+	t.Parallel()
 	s := inboxtest.New(t, relay, zone)
 	i := create(t, s, "a")
 	page := func(body string) store.Message {

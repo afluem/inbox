@@ -16,6 +16,7 @@ import (
 )
 
 func TestLimitsPracticeAndNoticesOverREST(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	person := i.browser()
 	var made Inbox
@@ -118,6 +119,7 @@ func TestLimitsPracticeAndNoticesOverREST(t *testing.T) {
 }
 
 func TestRedactionOverRESTAndMCP(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	mine, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "agent", "")
 	if err != nil {
@@ -259,6 +261,7 @@ func TestRedactionOverRESTAndMCP(t *testing.T) {
 }
 
 func TestSearchWhileMailIsIndexedAgain(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	mine, err := i.s.CreateInbox(t.Context(), inboxtest.Person, "agent", "")
 	if err != nil {
@@ -308,6 +311,7 @@ func TestSearchWhileMailIsIndexedAgain(t *testing.T) {
 }
 
 func TestOnlyAPersonLetsAWebhookHaveOriginals(t *testing.T) {
+	t.Parallel()
 	i := start(t)
 	key, person := i.key("manage"), i.browser()
 	if r := i.ask(http.DefaultClient, "POST", "/v1/webhooks", key, `{"url":"https://example.com/a","originals":true}`); r.code() != "person_required" {
