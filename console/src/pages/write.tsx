@@ -97,12 +97,16 @@ export const addressesOf = (line: string) =>
     .map((address) => address.trim())
     .filter(Boolean);
 
-/** What is wrong with the addresses of a message, in one sentence. */
-export function wrongAddresses(error: unknown): string | undefined {
+/** What is wrong with the addresses of a message, in one sentence. It names the wrong ones only when others of what was typed are right. */
+export function wrongAddresses(error: unknown, typed: string[] = []): string | undefined {
   const said = fieldError(error, "to");
   if (!said || !(error instanceof ApiError)) return said;
   const wrong = [...error.message.matchAll(/"([^"]*)" is not an email address/g)].map((m) => m[1]);
-  return wrong.length ? `Not an email address: ${wrong.join(", ")}` : said;
+  if (!wrong.length) return said;
+  if (wrong.length === typed.length) {
+    return wrong.length === 1 ? "Not an email address" : "Not email addresses";
+  }
+  return `Not an email address: ${wrong.join(", ")}`;
 }
 
 /**
@@ -118,7 +122,7 @@ const Wrong = ({
   className?: string;
   children: ReactNode;
 }) => (
-  <div className={cx("arrive max-w-[60%] shrink-0", className)}>
+  <div className={cx("arrive max-w-[60%] shrink-0 max-sm:max-w-[45%]", className)}>
     <Fault id={id}>{children}</Fault>
   </div>
 );
@@ -161,7 +165,7 @@ export function Compose({
     group: "Mail",
     run: () => setOpen(true),
   });
-  const refused = wrongAddresses(send.error);
+  const refused = wrongAddresses(send.error, addressesOf(draft.to));
   useEffect(() => {
     if (refused) first.current?.focus();
   }, [refused]);
@@ -197,7 +201,7 @@ export function Compose({
             });
           }}
         >
-          <div className={cx(LINE, "min-h-12 gap-2 [&>h2]:shrink-0")}>
+          <div className={cx(LINE, "min-h-12 gap-2 [&>h2]:shrink-0 [&>h2]:whitespace-nowrap")}>
             <Dialog.Title>New message</Dialog.Title>
             <span className="min-w-0 truncate text-muted">{`from ${from}`}</span>
           </div>

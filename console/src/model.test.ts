@@ -393,6 +393,10 @@ test("the addresses of a new message are apart by commas, semicolons and lines o
     '"not an address" is not an email address',
   );
   expect(wrongAddresses(refused)).toBe("Not an email address: not an address, x y");
+  expect(wrongAddresses(refused, ["not an address", "x y", "ana@example.org"])).toBe(
+    "Not an email address: not an address, x y",
+  );
+  expect(wrongAddresses(refused, ["not an address", "x y"])).toBe("Not email addresses");
   expect(wrongAddresses(new ApiError(409, "daily_limit", "no"))).toBeUndefined();
 });
 
