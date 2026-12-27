@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.2](https://github.com/afluem/inbox/compare/v0.12.1...v0.12.2) (2026-12-27)
+
+
+### Fixed
+
+* send a message of only text as one part ([#65](https://github.com/afluem/inbox/issues/65)) ([3972c3b](https://github.com/afluem/inbox/commit/3972c3b089d8702ba39b236180dc3c431e18e41f))
+
 ## [0.12.1](https://github.com/afluem/inbox/compare/v0.12.0...v0.12.1) (2026-12-26)
 
 
