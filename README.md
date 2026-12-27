@@ -9,7 +9,7 @@
   </picture>
 </a>
 
-Email inboxes for AI agents, on your own server.
+The control point for email sent by AI agents, on your own server.
 
 An agent gets an address, waits for a message, reads the code or the link
 in it, and answers. A person approves what goes out, and that rule is

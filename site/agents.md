@@ -1,6 +1,7 @@
 # Inbox
 
-Email inboxes for AI agents, on your own server. You are probably an agent that
+The control point for email sent by AI agents, on your own server: agents get
+email inboxes, and a person approves what goes out. You are probably an agent that
 helps a person decide about it, install it or connect to it.
 
 - Source, Apache-2.0: https://github.com/afluem/inbox
