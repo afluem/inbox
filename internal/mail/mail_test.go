@@ -843,6 +843,37 @@ func TestComposeRoundTrip(t *testing.T) {
 	}
 }
 
+func TestComposeHasNoAlternativeOfOne(t *testing.T) {
+	file := File{Filename: "a.txt", ContentType: "text/plain", Content: []byte("file")}
+	for name, c := range map[string]struct {
+		html  string
+		files []File
+		kind  string
+		parts bool
+	}{
+		"text":                {"", nil, "text/plain", false},
+		"text and file":       {"", []File{file}, "multipart/mixed", false},
+		"text, page":          {"<p>Olá</p>", nil, "multipart/alternative", true},
+		"text, page and file": {"<p>Olá</p>", []File{file}, "multipart/mixed", true},
+	} {
+		raw, err := Compose(Outgoing{
+			From: store.Address{Address: "agent@example.com"}, To: []store.Address{{Address: "ana@example.com"}},
+			Subject: "Olá", Text: "Olá, " + strings.Repeat("é", 90), HTML: c.html, MessageID: "m1@example.com", Date: time.Unix(1700000000, 0), Attachments: c.files,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		head, _, _ := bytes.Cut(raw, []byte("\r\n\r\n"))
+		if !bytes.Contains(head, []byte("Content-Type: "+c.kind)) || bytes.Contains(raw, []byte("multipart/alternative")) != c.parts {
+			t.Errorf("%s: want %s at the top, an alternative %v:\n%s", name, c.kind, c.parts, raw)
+		}
+		m, err := Parse(bytes.NewReader(raw))
+		if err != nil || !c.parts && m.Text != "Olá, "+strings.Repeat("é", 90) || len(m.Attachments) != len(c.files) || m.HTML != c.parts {
+			t.Errorf("%s: read back %+v, %v\n%s", name, m, err, raw)
+		}
+	}
+}
+
 func FuzzParse(f *testing.F) {
 	f.Add([]byte(crlf(signup)))
 	f.Add([]byte("From: a@b\r\nContent-Type: text/html\r\n\r\n<p hidden>x"))

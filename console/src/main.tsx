@@ -15,6 +15,14 @@ import "./kit/theme.css";
 
 applyTheme(readTheme());
 
+const isSkippedTransition = (reason: unknown) =>
+  reason instanceof DOMException &&
+  reason.name === "AbortError" &&
+  reason.message.includes("Transition was skipped");
+window.addEventListener("unhandledrejection", (event) => {
+  if (isSkippedTransition(event.reason)) event.preventDefault();
+});
+
 const queryClient = createQueryClient();
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root element");

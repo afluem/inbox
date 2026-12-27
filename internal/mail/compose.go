@@ -73,6 +73,15 @@ func Compose(o Outgoing) ([]byte, error) {
 }
 
 func compose(b io.Writer, h mail.Header, o Outgoing) error {
+	if len(o.Attachments) == 0 && o.HTML == "" {
+		h.SetContentType(plainText, inUTF8)
+		h.Set("Content-Transfer-Encoding", "quoted-printable")
+		w, err := mail.CreateSingleInlineWriter(b, h)
+		if err != nil {
+			return err
+		}
+		return finish(w, []byte(o.Text))
+	}
 	if len(o.Attachments) == 0 {
 		iw, err := mail.CreateInlineWriter(b, h)
 		if err != nil {
@@ -84,12 +93,25 @@ func compose(b io.Writer, h mail.Header, o Outgoing) error {
 	if err != nil {
 		return err
 	}
-	iw, err := mw.CreateInline()
-	if err != nil {
-		return err
-	}
-	if err := bodies(iw, o); err != nil {
-		return err
+	if o.HTML == "" {
+		var ih mail.InlineHeader
+		ih.SetContentType(plainText, inUTF8)
+		ih.Set("Content-Transfer-Encoding", "quoted-printable")
+		w, err := mw.CreateSingleInline(ih)
+		if err != nil {
+			return err
+		}
+		if err := finish(w, []byte(o.Text)); err != nil {
+			return err
+		}
+	} else {
+		iw, err := mw.CreateInline()
+		if err != nil {
+			return err
+		}
+		if err := bodies(iw, o); err != nil {
+			return err
+		}
 	}
 	for _, f := range o.Attachments {
 		var ah mail.AttachmentHeader
@@ -110,13 +132,14 @@ func compose(b io.Writer, h mail.Header, o Outgoing) error {
 	return mw.Close()
 }
 
+const plainText = "text/plain"
+
+var inUTF8 = map[string]string{"charset": "utf-8"}
+
 func bodies(iw *mail.InlineWriter, o Outgoing) error {
-	for _, p := range []struct{ kind, body string }{{"text/plain", o.Text}, {"text/html", o.HTML}} {
-		if p.body == "" && p.kind == "text/html" {
-			continue
-		}
+	for _, p := range []struct{ kind, body string }{{plainText, o.Text}, {"text/html", o.HTML}} {
 		var ih mail.InlineHeader
-		ih.SetContentType(p.kind, map[string]string{"charset": "utf-8"})
+		ih.SetContentType(p.kind, inUTF8)
 		ih.Set("Content-Transfer-Encoding", "quoted-printable")
 		w, err := iw.CreatePart(ih)
 		if err != nil {
